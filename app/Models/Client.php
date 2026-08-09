@@ -35,14 +35,4 @@ class Client extends Model
     {
         return $this->hasMany(Inquiry::class);
     }
-
-    public function feedback(): HasMany
-    {
-        return $this->hasMany(ClientFeedback::class);
-    }
-
-    public function sentClientNotifications(): HasMany
-    {
-        return $this->hasMany(SentClientNotification::class);
-    }
 }

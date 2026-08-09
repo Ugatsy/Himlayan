@@ -3,7 +3,6 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
-use App\Models\ActivityLog;
 use App\Models\Plot;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -38,6 +37,9 @@ class PlotController extends Controller
         'burial_time',
         'inquirer_name',
         'deceased_name',
+        'lease_started_at',
+        'lease_expires_at',
+        'last_renewed_at',
     ];
 
     public function index(Request $request): JsonResponse
@@ -106,7 +108,7 @@ class PlotController extends Controller
             'plot_number' => ['required', 'string'],
             'name' => ['nullable', 'string'],
             'section' => ['required', 'string'],
-            'lot_type' => ['required', 'string', 'in:single,family,apartment,path,border,entrance'],
+            'lot_type' => ['required', 'string', 'in:single,family,apartment,path,border,entrance,block'],
             'capacity' => ['nullable', 'integer', 'min:1'],
             'price' => ['nullable', 'numeric', 'min:0'],
             'status' => ['nullable', 'string', 'in:available,reserved,occupied,full'],
@@ -116,6 +118,7 @@ class PlotController extends Controller
             'width' => ['nullable', 'integer'],
             'height' => ['nullable', 'integer'],
             'rotation' => ['nullable', 'integer'],
+            'color' => ['nullable', 'string'],
             'cemetery_id' => ['nullable', 'string'],
         ]);
 
@@ -139,12 +142,11 @@ class PlotController extends Controller
             'width' => $data['width'] ?? null,
             'height' => $data['height'] ?? null,
             'rotation' => $data['rotation'] ?? null,
+            'color' => $data['color'] ?? null,
             'cemetery_id' => $data['cemetery_id'] ?? null,
             'nearest_path_node_id' => 'node-1',
             'notes' => $data['notes'] ?? null,
         ]);
-
-        ActivityLog::record('CREATE_PLOT', 'Plots', "Created plot {$plot->plot_number} in Section {$plot->section}", $request);
 
         return response()->json(['success' => true, 'data' => $plot]);
     }
@@ -163,7 +165,7 @@ class PlotController extends Controller
             'section' => ['sometimes', 'string'],
             'lat' => ['sometimes', 'numeric'],
             'lng' => ['sometimes', 'numeric'],
-            'lot_type' => ['sometimes', 'string', 'in:single,family,apartment,path,border,entrance'],
+            'lot_type' => ['sometimes', 'string', 'in:single,family,apartment,path,border,entrance,block'],
             'capacity' => ['sometimes', 'integer', 'min:1'],
             'current_occupants' => ['sometimes', 'integer', 'min:0'],
             'status' => ['sometimes', 'string', 'in:available,reserved,occupied,full'],
@@ -191,8 +193,6 @@ class PlotController extends Controller
         $plot->fill(array_intersect_key($data, array_flip(self::UPDATABLE_FIELDS)));
         $plot->save();
 
-        ActivityLog::record('UPDATE_PLOT', 'Plots', "Updated plot {$plot->plot_number} status/data", $request);
-
         return response()->json(['success' => true, 'data' => $plot->refresh()]);
     }
 
@@ -203,8 +203,6 @@ class PlotController extends Controller
         if (! $plot) {
             return response()->json(['success' => false, 'error' => 'Plot not found'], 404);
         }
-
-        ActivityLog::record('DELETE_PLOT', 'Plots', "Deleted plot {$plot->plot_number} from Section {$plot->section}", $request);
 
         $plot->delete();
 

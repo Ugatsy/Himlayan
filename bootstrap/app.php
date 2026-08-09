@@ -25,6 +25,8 @@ return Application::configure(basePath: dirname(__DIR__))
 
         $middleware->alias([
             'role' => \App\Http\Middleware\EnsureUserRole::class,
+            'feature' => \App\Http\Middleware\EnsureFeatureEnabled::class,
+            'feature_for_role' => \App\Http\Middleware\EnsureFeatureForRole::class,
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {

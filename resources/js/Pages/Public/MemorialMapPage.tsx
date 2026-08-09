@@ -41,11 +41,13 @@ const MapFlyToController = ({ center, zoom }: { center: [number, number] | null;
 };
 
 // Custom Colored Markers / DivIcons for plots matching legend box
-const createPlotIcon = (plot: Plot, zoomLevel: number = 16) => {
+const createPlotIcon = (plot: Plot, zoomLevel: number = 16, showStatus: boolean = true) => {
     const { status, lot_type: lotType, width, height, rotation, capacity } = plot;
     let color = '#00c853'; // Green (available)
-    if (status === 'reserved') color = '#f59e0b'; // Amber
-    if (status === 'occupied' || status === 'full') color = '#ff1744'; // Red
+    if (showStatus) {
+        if (status === 'reserved') color = '#f59e0b'; // Amber
+        if (status === 'occupied' || status === 'full') color = '#ff1744'; // Red
+    }
 
     const scale = Math.pow(1.22, Math.max(0, zoomLevel - 16));
 
@@ -398,8 +400,15 @@ const calculateHaversineDistance = (lat1: number, lon1: number, lat2: number, lo
 };
 
 export const MemorialMapPage: React.FC = () => {
-    const { url } = usePage();
+    const { url, props } = usePage();
     const searchParams = useMemo(() => new URL(url, window.location.origin).searchParams, [url]);
+
+    const mapVisibility = props.mapVisibility;
+    const showPrices = mapVisibility?.prices?.enabled ?? true;
+    const showDeceasedNames = mapVisibility?.deceased_names?.enabled ?? true;
+    const showDates = mapVisibility?.dates?.enabled ?? true;
+    const showStatus = mapVisibility?.status?.enabled ?? true;
+    const showBurialSchedule = mapVisibility?.burial_schedule?.enabled ?? true;
 
     const [plots, setPlots] = useState<Plot[]>([]);
     const [burials, setBurials] = useState<Burial[]>([]);
@@ -1184,7 +1193,7 @@ export const MemorialMapPage: React.FC = () => {
                                     <Marker
                                         key={plot.id}
                                         position={[pLat, pLng]}
-                                        icon={createPlotIcon(plot, zoomLevel)}
+                                        icon={createPlotIcon(plot, zoomLevel, showStatus)}
                                         eventHandlers={{
                                             click: () => {
                                                 setSelectedPlot(plot);
@@ -1207,9 +1216,13 @@ export const MemorialMapPage: React.FC = () => {
                                                 {isOccupied || isReserved ? (
                                                     <>
                                                         <span className="font-bold text-sm block text-slate-900">
-                                                            {plot.deceased_name ||
-                                                                burialRecord?.deceased_name ||
-                                                                (isReserved ? 'Reserved Lot' : 'Occupied Lot')}
+                                                            {showDeceasedNames
+                                                                ? plot.deceased_name ||
+                                                                  burialRecord?.deceased_name ||
+                                                                  (isReserved ? 'Reserved Lot' : 'Occupied Lot')
+                                                                : isReserved
+                                                                  ? 'Reserved Lot'
+                                                                  : 'Occupied Lot'}
                                                         </span>
                                                         <span className="text-slate-700 font-semibold text-xs block">
                                                             Lot #{plot.plot_number}
@@ -1230,7 +1243,7 @@ export const MemorialMapPage: React.FC = () => {
                                                 )}
 
                                                 {/* 1. OCCUPIED / RED BOX: Date of Birth and Death (NO Price) */}
-                                                {isOccupied && (
+                                                {isOccupied && showDates && (
                                                     <div className="bg-rose-50/90 border border-rose-200 rounded p-1.5 text-[11px] text-rose-950 font-medium space-y-0.5 mt-1">
                                                         <div className="flex items-center gap-1 font-bold text-rose-900">
                                                             <Calendar className="w-3.5 h-3.5 text-rose-600 shrink-0" />
@@ -1248,7 +1261,7 @@ export const MemorialMapPage: React.FC = () => {
                                                 )}
 
                                                 {/* 2. RESERVED / YELLOW BOX: Scheduled Burial Date (NO Price) */}
-                                                {isReserved && (
+                                                {isReserved && showBurialSchedule && (
                                                     <div className="bg-amber-50 border border-amber-300 rounded p-1.5 text-[11px] text-amber-950 font-medium space-y-0.5 mt-1">
                                                         <div className="flex items-center gap-1 font-bold text-amber-900">
                                                             <Calendar className="w-3.5 h-3.5 text-amber-600 shrink-0" />
@@ -1259,7 +1272,7 @@ export const MemorialMapPage: React.FC = () => {
                                                 )}
 
                                                 {/* 3. AVAILABLE / GREEN BOX: Show Price */}
-                                                {plot.status === 'available' && !isOccupied && !isReserved && (
+                                                {plot.status === 'available' && !isOccupied && !isReserved && showPrices && (
                                                     <span className="font-bold text-emerald-700 block mt-1 text-sm">
                                                         ₱{plot.price?.toLocaleString() || '35,000'}
                                                     </span>
@@ -1334,13 +1347,15 @@ export const MemorialMapPage: React.FC = () => {
                                             <div className="text-slate-900 font-body text-xs p-1 space-y-1.5 max-w-xs">
                                                 <div className="bg-emerald-950 text-white rounded-md p-2 shadow-sm border border-emerald-800">
                                                     <span className="text-[10px] uppercase font-bold text-emerald-400 block tracking-wider">
-                                                        {selectedPlot.deceased_name
+                                                        {selectedPlot.deceased_name && showDeceasedNames
                                                             ? 'Resting Place / Grave'
                                                             : 'Target Lot Location'}
                                                     </span>
                                                     <span className="font-heading italic font-bold text-sm block text-white mt-0.5">
-                                                        {selectedPlot.deceased_name ||
-                                                            `Lot #${selectedPlot.plot_number}`}
+                                                        {showDeceasedNames
+                                                            ? selectedPlot.deceased_name ||
+                                                              `Lot #${selectedPlot.plot_number}`
+                                                            : `Lot #${selectedPlot.plot_number}`}
                                                     </span>
                                                 </div>
                                                 <div className="text-slate-700 text-[11px] space-y-1">
@@ -1358,7 +1373,7 @@ export const MemorialMapPage: React.FC = () => {
                                                     </div>
 
                                                     {/* 1. OCCUPIED / FULL (RED): Date of Birth & Death */}
-                                                    {isSelOccupied && (
+                                                    {isSelOccupied && showDates && (
                                                         <div className="bg-rose-50 border border-rose-200 text-rose-950 p-1.5 rounded text-[11px] mt-1 space-y-0.5">
                                                             <div>
                                                                 <strong className="text-rose-900">Born:</strong>{' '}
@@ -1372,7 +1387,7 @@ export const MemorialMapPage: React.FC = () => {
                                                     )}
 
                                                     {/* 2. RESERVED (YELLOW): Burial Date */}
-                                                    {isSelReserved && (
+                                                    {isSelReserved && showBurialSchedule && (
                                                         <div className="bg-amber-50 border border-amber-300 text-amber-950 p-1.5 rounded text-[11px] mt-1 space-y-0.5">
                                                             <strong className="text-amber-900 block font-bold">
                                                                 📅 Scheduled Burial:
@@ -1386,7 +1401,8 @@ export const MemorialMapPage: React.FC = () => {
                                                     {/* 3. AVAILABLE (GREEN): Price */}
                                                     {selectedPlot.status === 'available' &&
                                                         !isSelOccupied &&
-                                                        !isSelReserved && (
+                                                        !isSelReserved &&
+                                                        showPrices && (
                                                             <div className="font-bold text-emerald-700 text-xs mt-1">
                                                                 Price: ₱
                                                                 {selectedPlot.price?.toLocaleString() || '35,000'}
@@ -1459,22 +1475,26 @@ export const MemorialMapPage: React.FC = () => {
                                     </div>
 
                                     {/* Reserved */}
-                                    <div className="px-4 py-2.5 flex items-center justify-between">
-                                        <div className="flex items-center gap-2">
-                                            <span className="text-slate-900 font-bold">•</span>
-                                            <span className="text-slate-800 font-medium">Reserved</span>
+                                    {showStatus && (
+                                        <div className="px-4 py-2.5 flex items-center justify-between">
+                                            <div className="flex items-center gap-2">
+                                                <span className="text-slate-900 font-bold">•</span>
+                                                <span className="text-slate-800 font-medium">Reserved</span>
+                                            </div>
+                                            <div className="w-4 h-5 bg-[#f59e0b] rounded-[2px] shadow-2xs" />
                                         </div>
-                                        <div className="w-4 h-5 bg-[#f59e0b] rounded-[2px] shadow-2xs" />
-                                    </div>
+                                    )}
 
                                     {/* Occupied */}
-                                    <div className="px-4 py-2.5 flex items-center justify-between">
-                                        <div className="flex items-center gap-2">
-                                            <span className="text-slate-900 font-bold">•</span>
-                                            <span className="text-slate-800 font-medium">Occupied</span>
+                                    {showStatus && (
+                                        <div className="px-4 py-2.5 flex items-center justify-between">
+                                            <div className="flex items-center gap-2">
+                                                <span className="text-slate-900 font-bold">•</span>
+                                                <span className="text-slate-800 font-medium">Occupied</span>
+                                            </div>
+                                            <div className="w-4 h-5 bg-[#ff1744] rounded-[2px] shadow-2xs" />
                                         </div>
-                                        <div className="w-4 h-5 bg-[#ff1744] rounded-[2px] shadow-2xs" />
-                                    </div>
+                                    )}
 
                                     {/* Apartment Type */}
                                     <div className="px-4 py-2.5 flex items-center justify-between">
@@ -1499,10 +1519,10 @@ export const MemorialMapPage: React.FC = () => {
                                     </div>
 
                                     {/* Entrance Node */}
-                                    <div className="px-4 py-2 flex items-center justify-between bg-teal-50/50">
+                                    <div className="px-4 py-2.5 flex items-center justify-between">
                                         <div className="flex items-center gap-2">
                                             <span className="text-slate-900 font-bold">•</span>
-                                            <span className="text-slate-900 font-bold text-xs">Entrance Node</span>
+                                            <span className="text-slate-800 font-medium">Entrance Node</span>
                                         </div>
                                         <div className="w-5 h-5 rounded-full border-2 border-amber-500 bg-teal-600 shadow-2xs flex items-center justify-center shrink-0">
                                             <svg
@@ -1597,45 +1617,52 @@ export const MemorialMapPage: React.FC = () => {
                                 </div>
                                 <div>
                                     <h3 className="text-lg font-bold font-heading text-white">
-                                        {selectedDeceasedName ||
-                                            selectedBurial?.deceased_name ||
-                                            selectedPlot?.deceased_name ||
-                                            selectedPlot?.inquirer_name ||
-                                            (selectedPlot ? `Grave Lot #${selectedPlot.plot_number}` : 'Selected Record')}
+                                        {showDeceasedNames
+                                            ? selectedDeceasedName ||
+                                              selectedBurial?.deceased_name ||
+                                              selectedPlot?.deceased_name ||
+                                              selectedPlot?.inquirer_name ||
+                                              (selectedPlot ? `Grave Lot #${selectedPlot.plot_number}` : 'Selected Record')
+                                            : selectedPlot
+                                              ? `Grave Lot #${selectedPlot.plot_number}`
+                                              : 'Selected Record'}
                                     </h3>
-                                    <div className="text-xs text-emerald-200/90 font-medium flex items-center gap-2 mt-1">
-                                        <Calendar className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
-                                        <span>
-                                            Born:{' '}
-                                            {selectedBurial?.date_of_birth
-                                                ? new Date(selectedBurial.date_of_birth).toLocaleDateString('en-US', {
-                                                      month: 'short',
-                                                      day: 'numeric',
-                                                      year: 'numeric',
-                                                  })
-                                                : 'May 12, 1945'}
-                                        </span>
-                                        <span>•</span>
-                                        <span>
-                                            Died:{' '}
-                                            {selectedBurial?.date_of_death
-                                                ? new Date(selectedBurial.date_of_death).toLocaleDateString('en-US', {
-                                                      month: 'short',
-                                                      day: 'numeric',
-                                                      year: 'numeric',
-                                                  })
-                                                : selectedPlot?.burial_date
-                                                  ? new Date(selectedPlot.burial_date).toLocaleDateString('en-US', {
-                                                        month: 'short',
-                                                        day: 'numeric',
-                                                        year: 'numeric',
-                                                    })
-                                                  : 'October 24, 2021'}
-                                        </span>
-                                    </div>
+                                    {showDates && (
+                                        <div className="text-xs text-emerald-200/90 font-medium flex items-center gap-2 mt-1">
+                                            <Calendar className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+                                            <span>
+                                                Born:{' '}
+                                                {selectedBurial?.date_of_birth
+                                                    ? new Date(selectedBurial.date_of_birth).toLocaleDateString('en-US', {
+                                                          month: 'short',
+                                                          day: 'numeric',
+                                                          year: 'numeric',
+                                                      })
+                                                    : 'May 12, 1945'}
+                                            </span>
+                                            <span>•</span>
+                                            <span>
+                                                Died:{' '}
+                                                {selectedBurial?.date_of_death
+                                                    ? new Date(selectedBurial.date_of_death).toLocaleDateString('en-US', {
+                                                          month: 'short',
+                                                          day: 'numeric',
+                                                          year: 'numeric',
+                                                      })
+                                                    : selectedPlot?.burial_date
+                                                      ? new Date(selectedPlot.burial_date).toLocaleDateString('en-US', {
+                                                            month: 'short',
+                                                            day: 'numeric',
+                                                            year: 'numeric',
+                                                        })
+                                                      : 'October 24, 2021'}
+                                            </span>
+                                        </div>
+                                    )}
                                 </div>
 
                                 {selectedPlot &&
+                                    showDeceasedNames &&
                                     (() => {
                                         const occupantNames = getPlotDeceasedNames(selectedPlot).filter(
                                             (n) => n && n.trim().length > 0,

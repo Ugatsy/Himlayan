@@ -87,6 +87,31 @@ export const MemorialLotsPage: React.FC = () => {
     const [page, setPage] = useState(1);
     const [totalPages, setTotalPages] = useState(1);
 
+    // Cemetery map images (base64) keyed by cemetery_id, used as lot card hero image
+    const [cemeteryImages, setCemeteryImages] = useState<Record<string, string>>({});
+
+    useEffect(() => {
+        window.axios
+            .get('/api/cemetery-map')
+            .then((res) => {
+                if (res.data?.success && Array.isArray(res.data.data)) {
+                    const map: Record<string, string> = {};
+                    res.data.data.forEach((m: { cemetery_id?: string; id: string; image?: string | null }) => {
+                        if (m.image) {
+                            map[m.cemetery_id || m.id] = m.image;
+                        }
+                    });
+                    setCemeteryImages(map);
+                }
+            })
+            .catch(() => {});
+    }, []);
+
+    const getLotImage = (plot: Plot) => {
+        const cemeteryImg = plot.cemetery_id && cemeteryImages[plot.cemetery_id];
+        return cemeteryImg || getSectionImage(plot.section);
+    };
+
     const fetchPlots = async () => {
         setLoading(true);
         try {
@@ -405,7 +430,7 @@ export const MemorialLotsPage: React.FC = () => {
                                 <div>
                                     <div className="relative h-36 w-full overflow-hidden bg-slate-900">
                                         <img
-                                            src={getSectionImage(plot.section)}
+                                            src={getLotImage(plot)}
                                             alt={`Section ${plot.section} Memorial Grounds`}
                                             referrerPolicy="no-referrer"
                                             className="w-full h-full object-cover group-hover:scale-110 transition-transform duration-500 ease-out"

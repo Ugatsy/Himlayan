@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
-import { router } from '@inertiajs/react';
+import { router, usePage } from '@inertiajs/react';
 import { motion, AnimatePresence } from 'motion/react';
 import {
     Search,
@@ -163,6 +163,12 @@ const FAQItem: React.FC<{ question: string; answer: string }> = ({ question, ans
 };
 
 export const LandingPage: React.FC = () => {
+    const { props } = usePage();
+    const features = props.features;
+    const lotsEnabled = features?.tools?.lots?.enabled ?? true;
+    const mapEnabled = features?.tools?.map?.enabled ?? true;
+    const inquiryEnabled = features?.tools?.inquiry?.enabled ?? true;
+    const reserveEnabled = features?.tools?.reserve?.enabled ?? true;
     const [searchQuery, setSearchQuery] = useState('');
     const [activeCategory, setActiveCategory] = useState<string>('ALL');
     const [selectedGalleryItem, setSelectedGalleryItem] = useState<GalleryItem | null>(null);
@@ -183,6 +189,7 @@ export const LandingPage: React.FC = () => {
         loadUsage();
 
         const fetchPlotsAndBurials = async () => {
+            if (!lotsEnabled) return;
             try {
                 const [plotsRes, burialsRes] = await Promise.all([
                     window.axios.get('/api/plots', { params: { limit: 1000 } }),
@@ -1154,30 +1161,36 @@ export const LandingPage: React.FC = () => {
                                         Home
                                     </a>
                                 </li>
-                                <li>
-                                    <a
-                                        href="/map"
-                                        className="text-sm text-slate-400 hover:text-emerald-400 transition-colors"
-                                    >
-                                        Interactive Map
-                                    </a>
-                                </li>
-                                <li>
-                                    <a
-                                        href="/lots"
-                                        className="text-sm text-slate-400 hover:text-emerald-400 transition-colors"
-                                    >
-                                        Memorial Lots
-                                    </a>
-                                </li>
-                                <li>
-                                    <a
-                                        href="/inquiry"
-                                        className="text-sm text-slate-400 hover:text-emerald-400 transition-colors"
-                                    >
-                                        Inquiry Form
-                                    </a>
-                                </li>
+                                {mapEnabled && (
+                                    <li>
+                                        <a
+                                            href="/map"
+                                            className="text-sm text-slate-400 hover:text-emerald-400 transition-colors"
+                                        >
+                                            Interactive Map
+                                        </a>
+                                    </li>
+                                )}
+                                {lotsEnabled && (
+                                    <li>
+                                        <a
+                                            href="/lots"
+                                            className="text-sm text-slate-400 hover:text-emerald-400 transition-colors"
+                                        >
+                                            Memorial Lots
+                                        </a>
+                                    </li>
+                                )}
+                                {inquiryEnabled && (
+                                    <li>
+                                        <a
+                                            href="/inquiry"
+                                            className="text-sm text-slate-400 hover:text-emerald-400 transition-colors"
+                                        >
+                                            Inquiry Form
+                                        </a>
+                                    </li>
+                                )}
                                 <li>
                                     <a
                                         href="/login"
@@ -1195,17 +1208,19 @@ export const LandingPage: React.FC = () => {
                                 Our Services
                             </h3>
                             <ul className="space-y-4">
+                                {reserveEnabled && (
+                                    <li>
+                                        <a
+                                            href="/reserve"
+                                            className="text-sm text-slate-400 hover:text-emerald-400 transition-colors"
+                                        >
+                                            Lot Reservations
+                                        </a>
+                                    </li>
+                                )}
                                 <li>
                                     <a
-                                        href="#"
-                                        className="text-sm text-slate-400 hover:text-emerald-400 transition-colors"
-                                    >
-                                        Lot Reservations
-                                    </a>
-                                </li>
-                                <li>
-                                    <a
-                                        href="#"
+                                        href={reserveEnabled ? '/reserve' : '#'}
                                         className="text-sm text-slate-400 hover:text-emerald-400 transition-colors"
                                     >
                                         Internment Scheduling

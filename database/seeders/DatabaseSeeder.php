@@ -4,10 +4,8 @@ namespace Database\Seeders;
 
 use App\Models\ActivityLog;
 use App\Models\Burial;
-use App\Models\BurialPermit;
 use App\Models\CemeteryMap;
 use App\Models\Client;
-use App\Models\ClientFeedback;
 use App\Models\ColumbaryNiche;
 use App\Models\Contract;
 use App\Models\Inquiry;
@@ -42,8 +40,6 @@ class DatabaseSeeder extends Seeder
         $this->seedPreNeedPlans();
         $this->seedColumbaryNiches();
         $this->seedInstallmentSchedules();
-        $this->seedBurialPermits();
-        $this->seedClientFeedback();
         $this->seedUserNotifications();
         $this->seedActivityLog();
         $this->seedCemeteryMap();
@@ -439,36 +435,6 @@ class DatabaseSeeder extends Seeder
                 'paid_at' => $status === 'paid' ? now()->subDays(3) : null,
             ]);
         }
-    }
-
-    private function seedBurialPermits(): void
-    {
-        BurialPermit::create([
-            'id' => 'prm-1',
-            'contract_id' => 'ctr-1',
-            'permit_number' => 'AF58-000001',
-            'deceased_name' => 'Roberto Santos',
-            'date_of_birth' => '1945-05-12',
-            'date_of_death' => '2026-01-10',
-            'death_certificate_number' => 'DC-2026-0012',
-            'burial_permit_fee' => 1500,
-            'status' => 'used',
-            'issued_by' => 'usr-2',
-            'issued_at' => '2026-01-17T09:00:00Z',
-        ]);
-    }
-
-    private function seedClientFeedback(): void
-    {
-        ClientFeedback::create([
-            'id' => 'fb-1',
-            'contract_id' => 'ctr-1',
-            'client_id' => 'cli-1',
-            'rating' => 5,
-            'comments' => 'The staff were very compassionate and handled everything professionally during our family\'s time of need.',
-            'status' => 'submitted',
-            'submitted_at' => '2026-02-01T10:00:00Z',
-        ]);
     }
 
     private function seedUserNotifications(): void

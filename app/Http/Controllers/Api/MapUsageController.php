@@ -3,7 +3,6 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
-use App\Models\ActivityLog;
 use App\Models\Setting;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -23,8 +22,6 @@ class MapUsageController extends Controller
         $count = (int) Setting::get('map_usage_count', 0) + 1;
 
         Setting::set('map_usage_count', $count);
-
-        ActivityLog::record('MAP_USAGE', 'Map', "Worldwide map usage counter incremented to {$count}", $request);
 
         return response()->json(['success' => true, 'count' => $count]);
     }

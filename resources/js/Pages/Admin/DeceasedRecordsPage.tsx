@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   Search,
   Plus,
@@ -6,7 +6,6 @@ import {
   Eye,
   MapPin,
   User,
-  FileText,
   Edit,
   Trash2,
   Download,
@@ -15,24 +14,52 @@ import {
   X,
   FileSpreadsheet,
   AlertTriangle,
-  CheckCircle,
-  Clock,
-  Briefcase
+  ChevronLeft,
+  ChevronRight,
+  CircleDollarSign,
+  Hash,
+  ScrollText,
+  Users
 } from 'lucide-react';
-import { motion, AnimatePresence } from 'motion/react';
 import type { ReactNode } from 'react';
-import { Burial, Plot } from '@/types';
+import { Burial, Plot, CemeterySection } from '@/types';
 import AdminLayout from '@/Layouts/AdminLayout';
+
+interface ImportRow {
+  deceased_name: string;
+  date_of_birth: string;
+  date_of_death: string;
+  burial_date: string;
+  notes: string;
+  ledger_number: string;
+  section: string;
+  tomb_lot_no: string;
+  tomb_size: string;
+  date_paid: string;
+  receipt_number: string;
+  amount_paid: string;
+  term_begin: string;
+  term_end: string;
+  informant_name: string;
+  informant_address: string;
+  remarks: string;
+  plot_id: string;
+}
 
 export default function DeceasedRecordsPage() {
   const [burials, setBurials] = useState<Burial[]>([]);
   const [plots, setPlots] = useState<Plot[]>([]);
+  const [sections, setSections] = useState<CemeterySection[]>([]);
   const [loading, setLoading] = useState(true);
 
   // Search & Filter State
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<string>('all');
   const [sectionFilter, setSectionFilter] = useState<string>('all');
+
+  // Pagination State
+  const [page, setPage] = useState(1);
+  const pageSize = 25;
 
   // Modal State
   const [selectedBurial, setSelectedBurial] = useState<Burial | null>(null);
@@ -43,11 +70,23 @@ export default function DeceasedRecordsPage() {
 
   // Add Form State
   const [deceasedName, setDeceasedName] = useState('');
-  const [dateOfBirth, setDateOfBirth] = useState('1950-01-01');
-  const [dateOfDeath, setDateOfDeath] = useState('2026-01-01');
-  const [burialDate, setBurialDate] = useState('2026-07-28T10:00');
-  const [plotId, setPlotId] = useState('plot-01');
+  const [dateOfBirth, setDateOfBirth] = useState('');
+  const [dateOfDeath, setDateOfDeath] = useState('');
+  const [burialDate, setBurialDate] = useState('');
+  const [plotId, setPlotId] = useState('');
   const [notes, setNotes] = useState('');
+  const [ledgerNumber, setLedgerNumber] = useState('');
+  const [tombLotNo, setTombLotNo] = useState('');
+  const [tombSize, setTombSize] = useState('');
+  const [section, setSection] = useState('');
+  const [datePaid, setDatePaid] = useState('');
+  const [receiptNumber, setReceiptNumber] = useState('');
+  const [amountPaid, setAmountPaid] = useState('');
+  const [termBegin, setTermBegin] = useState('');
+  const [termEnd, setTermEnd] = useState('');
+  const [informantName, setInformantName] = useState('');
+  const [informantAddress, setInformantAddress] = useState('');
+  const [remarks, setRemarks] = useState('');
 
   // Edit Form State
   const [editDeceasedName, setEditDeceasedName] = useState('');
@@ -57,11 +96,40 @@ export default function DeceasedRecordsPage() {
   const [editBurialStatus, setEditBurialStatus] = useState<'scheduled' | 'completed' | 'cancelled'>('scheduled');
   const [editPlotId, setEditPlotId] = useState('');
   const [editNotes, setEditNotes] = useState('');
+  const [editLedgerNumber, setEditLedgerNumber] = useState('');
+  const [editTombLotNo, setEditTombLotNo] = useState('');
+  const [editTombSize, setEditTombSize] = useState('');
+  const [editSection, setEditSection] = useState('');
+  const [editDatePaid, setEditDatePaid] = useState('');
+  const [editReceiptNumber, setEditReceiptNumber] = useState('');
+  const [editAmountPaid, setEditAmountPaid] = useState('');
+  const [editTermBegin, setEditTermBegin] = useState('');
+  const [editTermEnd, setEditTermEnd] = useState('');
+  const [editInformantName, setEditInformantName] = useState('');
+  const [editInformantAddress, setEditInformantAddress] = useState('');
+  const [editRemarks, setEditRemarks] = useState('');
 
   // Import State
-  const [importPreview, setImportPreview] = useState<any[]>([]);
+  const [importPreview, setImportPreview] = useState<ImportRow[]>([]);
   const [importError, setImportError] = useState<string | null>(null);
   const [importLoading, setImportLoading] = useState(false);
+
+  // Formatting Helpers
+  const formatDate = (d?: string) => {
+    if (!d) return '—';
+    const dt = new Date(d);
+    if (Number.isNaN(dt.getTime())) return d;
+    return dt.toLocaleDateString('en-PH', { year: 'numeric', month: 'short', day: 'numeric' });
+  };
+
+  const formatAmount = (v?: number | string) => {
+    if (v === undefined || v === null || v === '') return '—';
+    const n = Number(v);
+    if (Number.isNaN(n)) return '—';
+    return n.toLocaleString('en-PH', { style: 'currency', currency: 'PHP', maximumFractionDigits: 2 });
+  };
+
+  const getSectionLabel = (b: Burial) => b.section || b.plot?.section || '';
 
   const fetchBurials = async () => {
     setLoading(true);
@@ -91,9 +159,21 @@ export default function DeceasedRecordsPage() {
     }
   };
 
+  const fetchSections = async () => {
+    try {
+      const res = await window.axios.get('/api/cemetery-sections');
+      if (res.data?.success) {
+        setSections(res.data.data);
+      }
+    } catch (err) {
+      console.error('Error fetching sections:', err);
+    }
+  };
+
   useEffect(() => {
     fetchBurials();
     fetchPlots();
+    fetchSections();
   }, []);
 
   // Handle Edit Activation
@@ -101,18 +181,23 @@ export default function DeceasedRecordsPage() {
     setEditingBurial(b);
     setEditDeceasedName(b.deceased_name);
     setEditDateOfBirth(b.date_of_birth || '');
-    setEditDateOfDeath(b.date_of_death);
-    // Format burial date for datetime-local
-    const bDate = new Date(b.burial_date);
-    const year = bDate.getFullYear();
-    const month = String(bDate.getMonth() + 1).padStart(2, '0');
-    const day = String(bDate.getDate()).padStart(2, '0');
-    const hours = String(bDate.getHours()).padStart(2, '0');
-    const minutes = String(bDate.getMinutes()).padStart(2, '0');
-    setEditBurialDate(`${year}-${month}-${day}T${hours}:${minutes}`);
+    setEditDateOfDeath(b.date_of_death || '');
+    setEditBurialDate(b.burial_date ? new Date(b.burial_date).toISOString().slice(0, 16) : '');
     setEditBurialStatus(b.burial_status);
-    setEditPlotId(b.plot_id);
+    setEditPlotId(b.plot_id || '');
     setEditNotes(b.notes || '');
+    setEditLedgerNumber(b.ledger_number || '');
+    setEditTombLotNo(b.tomb_lot_no || '');
+    setEditTombSize(b.tomb_size || '');
+    setEditSection(getSectionLabel(b));
+    setEditDatePaid(b.date_paid || '');
+    setEditReceiptNumber(b.receipt_number || '');
+    setEditAmountPaid(b.amount_paid !== undefined && b.amount_paid !== null ? String(b.amount_paid) : '');
+    setEditTermBegin(b.term_begin || '');
+    setEditTermEnd(b.term_end || '');
+    setEditInformantName(b.informant_name || '');
+    setEditInformantAddress(b.informant_address || '');
+    setEditRemarks(b.remarks || '');
   };
 
   // Create Burial Action
@@ -120,17 +205,28 @@ export default function DeceasedRecordsPage() {
     e.preventDefault();
     try {
       const res = await window.axios.post('/api/burials', {
-        plot_id: plotId,
+        plot_id: plotId || null,
         deceased_name: deceasedName,
-        date_of_birth: dateOfBirth,
-        date_of_death: dateOfDeath,
-        burial_date: burialDate,
+        date_of_birth: dateOfBirth || null,
+        date_of_death: dateOfDeath || null,
+        burial_date: burialDate || null,
         notes,
+        ledger_number: ledgerNumber || null,
+        tomb_lot_no: tombLotNo || null,
+        tomb_size: tombSize || null,
+        section: section || null,
+        date_paid: datePaid || null,
+        receipt_number: receiptNumber || null,
+        amount_paid: amountPaid || null,
+        term_begin: termBegin || null,
+        term_end: termEnd || null,
+        informant_name: informantName || null,
+        informant_address: informantAddress || null,
+        remarks: remarks || null,
       });
 
       if (res.data?.success) {
         setShowAddModal(false);
-        // Reset form fields
         setDeceasedName('');
         setNotes('');
         fetchBurials();
@@ -147,12 +243,24 @@ export default function DeceasedRecordsPage() {
     try {
       const res = await window.axios.put(`/api/burials/${editingBurial.id}`, {
         deceased_name: editDeceasedName,
-        date_of_birth: editDateOfBirth,
-        date_of_death: editDateOfDeath,
-        burial_date: editBurialDate,
+        date_of_birth: editDateOfBirth || null,
+        date_of_death: editDateOfDeath || null,
+        burial_date: editBurialDate || null,
         burial_status: editBurialStatus,
-        plot_id: editPlotId,
-        notes: editNotes,
+        plot_id: editPlotId || null,
+        notes: editNotes || null,
+        ledger_number: editLedgerNumber || null,
+        tomb_lot_no: editTombLotNo || null,
+        tomb_size: editTombSize || null,
+        section: editSection || null,
+        date_paid: editDatePaid || null,
+        receipt_number: editReceiptNumber || null,
+        amount_paid: editAmountPaid || null,
+        term_begin: editTermBegin || null,
+        term_end: editTermEnd || null,
+        informant_name: editInformantName || null,
+        informant_address: editInformantAddress || null,
+        remarks: editRemarks || null,
       });
 
       if (res.data?.success) {
@@ -195,47 +303,87 @@ export default function DeceasedRecordsPage() {
         }
 
         const headers = lines[0].split(',').map(h => h.trim().replace(/^"|"$/g, '').toLowerCase());
-        const parsedRows: any[] = [];
+        const parsedRows: ImportRow[] = [];
 
         for (let i = 1; i < lines.length; i++) {
           const line = lines[i]?.trim();
           if (!line) continue;
 
-          // Split by comma, taking care of quoted values
           const matches = line.match(/(".*?"|[^",\s]+)(?=\s*,|\s*$)/g) || line.split(',');
           const values = matches.map(v => v.trim().replace(/^"|"$/g, ''));
 
-          const item: any = {};
+          const item: ImportRow = {
+            deceased_name: '',
+            date_of_birth: '',
+            date_of_death: '',
+            burial_date: '',
+            notes: '',
+            ledger_number: '',
+            section: '',
+            tomb_lot_no: '',
+            tomb_size: '',
+            date_paid: '',
+            receipt_number: '',
+            amount_paid: '',
+            term_begin: '',
+            term_end: '',
+            informant_name: '',
+            informant_address: '',
+            remarks: '',
+            plot_id: '',
+          };
+
           headers.forEach((header, index) => {
             const val = values[index] || '';
-            // normalize header mappings
-            if (header.includes('name') || header === 'deceased') {
+            const h = header.toLowerCase();
+            if (h.includes('name') || h === 'deceased') {
               item.deceased_name = val;
-            } else if (header.includes('birth') || header === 'dob') {
+            } else if (h.includes('birth') || h === 'dob') {
               item.date_of_birth = val;
-            } else if (header.includes('death') || header === 'dod') {
+            } else if (h.includes('death') || h === 'dod') {
               item.date_of_death = val;
-            } else if (header.includes('burial') || header === 'date') {
+            } else if (h.includes('burial') || h === 'date') {
               item.burial_date = val;
-            } else if (header.includes('status')) {
-              item.burial_status = val.toLowerCase() === 'completed' ? 'completed' : 'scheduled';
-            } else if (header.includes('notes')) {
+            } else if (h.includes('status')) {
+              // ignored — imported rows default to completed
+            } else if (h.includes('notes')) {
               item.notes = val;
-            } else if (header.includes('plot') || header.includes('lot')) {
-              item.plot_number = val;
+            } else if (h.includes('ledger') || h.includes('no')) {
+              item.ledger_number = val;
+            } else if (h.includes('section')) {
+              item.section = val;
+            } else if (h.includes('tomb') || h.includes('lot')) {
+              item.tomb_lot_no = val;
+            } else if (h.includes('size')) {
+              item.tomb_size = val;
+            } else if (h.includes('paid') || h.includes('pay')) {
+              item.date_paid = val;
+            } else if (h.includes('receipt') || h.includes('or')) {
+              item.receipt_number = val;
+            } else if (h.includes('amount')) {
+              item.amount_paid = val;
+            } else if (h.includes('term') && h.includes('begin')) {
+              item.term_begin = val;
+            } else if (h.includes('term') && h.includes('end')) {
+              item.term_end = val;
+            } else if (h.includes('informant')) {
+              item.informant_name = val;
+            } else if (h.includes('address')) {
+              item.informant_address = val;
+            } else if (h.includes('remarks')) {
+              item.remarks = val;
+            } else if (h.includes('plot') && h.includes('number')) {
+              const matched = plots.find(p => p.plot_number.toLowerCase() === val.toLowerCase());
+              item.plot_id = matched ? matched.id : '';
+              if (matched) item.tomb_lot_no = matched.plot_number;
             }
           });
 
           // Fallbacks for empty required values
           if (!item.deceased_name) item.deceased_name = `Imported Deceased #${i}`;
-          if (!item.date_of_death) item.date_of_death = new Date().toISOString().split('T')[0];
-          if (!item.burial_date) item.burial_date = new Date().toISOString();
-          if (!item.burial_status) item.burial_status = 'scheduled';
-
-          // Match plot_number to actual plot id
-          const matchedPlot = plots.find(p => p.plot_number.toLowerCase() === (item.plot_number || '').toLowerCase());
-          item.plot_id = matchedPlot ? matchedPlot.id : (plots[0]?.id || 'plot-01');
-          item.plot_number_display = matchedPlot ? matchedPlot.plot_number : (item.plot_number || 'A-01');
+          if (!item.date_of_death) item.date_of_death = '';
+          if (!item.burial_date) item.burial_date = '';
+          if (!item.plot_id) item.plot_id = '';
 
           parsedRows.push(item);
         }
@@ -256,12 +404,25 @@ export default function DeceasedRecordsPage() {
     try {
       const promises = importPreview.map(async (item) => {
         return window.axios.post('/api/burials', {
-          plot_id: item.plot_id,
+          plot_id: item.plot_id || null,
           deceased_name: item.deceased_name,
-          date_of_birth: item.date_of_birth || '1950-01-01',
-          date_of_death: item.date_of_death,
-          burial_date: item.burial_date.includes('T') ? item.burial_date : `${item.burial_date}T10:00`,
-          notes: item.notes || 'Imported via CSV template.'
+          date_of_birth: item.date_of_birth || null,
+          date_of_death: item.date_of_death || null,
+          burial_date: item.burial_date || null,
+          burial_status: 'completed',
+          notes: item.notes || 'Imported via CSV template.',
+          ledger_number: item.ledger_number || null,
+          section: item.section || null,
+          tomb_lot_no: item.tomb_lot_no || null,
+          tomb_size: item.tomb_size || null,
+          date_paid: item.date_paid || null,
+          receipt_number: item.receipt_number || null,
+          amount_paid: item.amount_paid || null,
+          term_begin: item.term_begin || null,
+          term_end: item.term_end || null,
+          informant_name: item.informant_name || null,
+          informant_address: item.informant_address || null,
+          remarks: item.remarks || null,
         });
       });
 
@@ -278,10 +439,11 @@ export default function DeceasedRecordsPage() {
 
   // Download Sample Excel CSV Template
   const handleDownloadTemplate = () => {
-    const csvContent = "data:text/csv;charset=utf-8,Deceased Name,Date of Birth,Date of Death,Burial Date,Notes,Plot Number\n"
-      + "John Doe,1960-05-15,2026-06-10,2026-07-28T10:00,Chapel rites standard,A-01\n"
-      + "Jane Smith,1948-11-20,2026-07-02,2026-07-30T13:30,Family honor service,A-02";
-    
+    const csvContent = "data:text/csv;charset=utf-8,"
+      + "Ledger Number,Section,Tomb/Lot No.,Size,Deceased Name,Date of Birth,Date of Death,Date Paid,Receipt/OR No.,Amount,Term Begin,Term End,Informant Name,Informant Address,Remarks,Burial Date,Notes\n"
+      + "1001,LW,1,L2,Juan Dela Cruz,1960-05-15,2026-06-10,2026-07-28,1598773,2000.00,2021,2031,Maria Dela Cruz,Curifang,Chapel rites standard,2026-07-28T10:00,Imported\n"
+      + "1002,NMC-North,2,FL,Jane Smith,1948-11-20,2026-07-02,2026-07-30,3961716,13280.00,2022,2032,John Smith,Bayombong,Family honor service,2026-07-30T13:30,Imported";
+
     const encodedUri = encodeURI(csvContent);
     const link = document.createElement("a");
     link.setAttribute("href", encodedUri);
@@ -293,22 +455,28 @@ export default function DeceasedRecordsPage() {
 
   // Export to CSV/Excel Action
   const handleExportToExcel = () => {
-    const headers = ['ID', 'Deceased Name', 'Plot Number', 'Section', 'Date of Birth', 'Date of Death', 'Burial Date', 'Burial Status', 'Notes'];
-    const rows = burials.map(b => [
-      b.id,
+    const headers = ['Ledger No.', 'Section', 'Tomb/Lot No.', 'Size', 'Deceased', 'Born', 'Died', 'Date Paid', 'OR No.', 'Amount', 'Term', 'Informant', 'Address', 'Remarks', 'Status'];
+    const rows = filtered.map(b => [
+      b.ledger_number || '',
+      getSectionLabel(b),
+      b.tomb_lot_no || '',
+      b.tomb_size || '',
       b.deceased_name,
-      b.plot?.plot_number || b.plot_id || '',
-      b.plot?.section || 'A',
       b.date_of_birth || '',
       b.date_of_death || '',
-      b.burial_date ? new Date(b.burial_date).toLocaleString() : '',
-      b.burial_status,
-      b.notes || ''
+      b.date_paid || '',
+      b.receipt_number || '',
+      b.amount_paid !== undefined && b.amount_paid !== null ? String(b.amount_paid) : '',
+      `${b.term_begin || ''}${b.term_begin && b.term_end ? ' — ' : ''}${b.term_end || ''}`,
+      b.informant_name || '',
+      b.informant_address || '',
+      b.remarks || '',
+      b.burial_status
     ]);
 
-    const csvContent = "data:text/csv;charset=utf-8," 
+    const csvContent = "data:text/csv;charset=utf-8,"
       + [headers.join(','), ...rows.map(e => e.map(val => `"${String(val).replace(/"/g, '""')}"`).join(','))].join('\n');
-    
+
     const encodedUri = encodeURI(csvContent);
     const link = document.createElement("a");
     link.setAttribute("href", encodedUri);
@@ -319,32 +487,129 @@ export default function DeceasedRecordsPage() {
   };
 
   // Filter Logic
-  const filtered = burials.filter((b) => {
-    const matchesSearch =
-      b.deceased_name.toLowerCase().includes(search.toLowerCase()) ||
-      (b.plot?.plot_number || '').toLowerCase().includes(search.toLowerCase()) ||
-      (b.notes || '').toLowerCase().includes(search.toLowerCase());
+  const filtered = useMemo(() => {
+    return burials.filter((b) => {
+      const q = search.toLowerCase();
+      const matchesSearch =
+        b.deceased_name.toLowerCase().includes(q) ||
+        (b.plot?.plot_number || '').toLowerCase().includes(q) ||
+        (b.tomb_lot_no || '').toLowerCase().includes(q) ||
+        (b.ledger_number || '').toLowerCase().includes(q) ||
+        (b.receipt_number || '').toLowerCase().includes(q) ||
+        (b.informant_name || '').toLowerCase().includes(q) ||
+        (b.notes || '').toLowerCase().includes(q);
 
-    const matchesStatus = statusFilter === 'all' || b.burial_status === statusFilter;
-    const matchesSection = sectionFilter === 'all' || b.plot?.section === sectionFilter;
+      const matchesStatus = statusFilter === 'all' || b.burial_status === statusFilter;
+      const matchesSection = sectionFilter === 'all' || getSectionLabel(b) === sectionFilter;
 
-    return matchesSearch && matchesStatus && matchesSection;
-  });
+      return matchesSearch && matchesStatus && matchesSection;
+    });
+  }, [burials, search, statusFilter, sectionFilter]);
+
+  const totalPages = Math.max(1, Math.ceil(filtered.length / pageSize));
+  const currentPage = Math.min(page, totalPages);
+  const paginated = filtered.slice((currentPage - 1) * pageSize, currentPage * pageSize);
+
+  const amountTotal = useMemo(() => {
+    return burials.reduce((sum, b) => sum + (Number(b.amount_paid) || 0), 0);
+  }, [burials]);
+
+  useEffect(() => {
+    setPage(1);
+  }, [search, statusFilter, sectionFilter]);
 
   return (
     <div className="space-y-6">
       {/* Header Area */}
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 bg-white p-6 border border-slate-200/80 rounded-3xl shadow-xs">
+        {/* Header */}
         <div>
-          <span className="text-xs font-bold uppercase tracking-widest text-emerald-700">Memorial Records</span>
-          <h1 className="text-2xl font-heading italic font-bold text-slate-900 mt-0.5">Deceased Records Registry</h1>
+          <span className="text-xs font-bold uppercase tracking-widest text-emerald-700">Burial Registry</span>
+          <h1 className="text-2xl font-heading italic font-bold text-slate-900 mt-0.5">Deceased Records & Lot Rental Ledger</h1>
           <p className="text-xs text-slate-500 font-medium mt-0.5">
-            Administer historical interments, update medical & chapel records, and audit lot listings.
+            Full lot-rental ledger — section, tomb lot, size, payments, and informant details.
           </p>
         </div>
+      </div>
 
-        {/* Header Action Buttons */}
-        <div className="flex items-center gap-2.5 flex-wrap">
+      {/* Stats Row */}
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+        <div className="bg-white border border-slate-200/80 rounded-3xl p-5 shadow-xs">
+          <div className="flex items-center gap-2 text-slate-400 mb-1">
+            <Users className="w-4 h-4" />
+            <span className="text-[10px] font-bold uppercase tracking-wider">Total Deceased</span>
+          </div>
+          <p className="text-2xl font-heading font-bold text-slate-900">{burials.length.toLocaleString()}</p>
+        </div>
+        <div className="bg-white border border-slate-200/80 rounded-3xl p-5 shadow-xs">
+          <div className="flex items-center gap-2 text-slate-400 mb-1">
+            <MapPin className="w-4 h-4" />
+            <span className="text-[10px] font-bold uppercase tracking-wider">Tomb/Lot Entries</span>
+          </div>
+          <p className="text-2xl font-heading font-bold text-slate-900">{new Set(burials.map(b => b.tomb_lot_no || b.plot?.plot_number || '')).size.toLocaleString()}</p>
+        </div>
+        <div className="bg-white border border-slate-200/80 rounded-3xl p-5 shadow-xs">
+          <div className="flex items-center gap-2 text-slate-400 mb-1">
+            <Calendar className="w-4 h-4" />
+            <span className="text-[10px] font-bold uppercase tracking-wider">Active Terms</span>
+          </div>
+          <p className="text-2xl font-heading font-bold text-slate-900">{burials.filter(b => !b.term_end || Number(b.term_end) >= new Date().getFullYear()).length.toLocaleString()}</p>
+        </div>
+        <div className="bg-white border border-slate-200/80 rounded-3xl p-5 shadow-xs">
+          <div className="flex items-center gap-2 text-slate-400 mb-1">
+            <CircleDollarSign className="w-4 h-4" />
+            <span className="text-[10px] font-bold uppercase tracking-wider">Total Collected</span>
+          </div>
+          <p className="text-2xl font-heading font-bold text-slate-900">{formatAmount(amountTotal)}</p>
+        </div>
+      </div>
+
+      {/* Filter / Search Toolbar */}
+      <div className="bg-white border border-slate-200/80 rounded-3xl p-5 shadow-xs flex flex-col lg:flex-row items-center justify-between gap-4">
+        <div className="flex flex-col md:flex-row md:items-center gap-3 w-full">
+          {/* Search Input */}
+          <div className="relative w-full md:max-w-md">
+            <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-3.5" />
+            <input
+              type="text"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Search name, ledger, tomb, OR no., informant..."
+              className="w-full bg-slate-50 border border-slate-200 rounded-xl pl-10 pr-4 py-2.5 text-xs text-slate-900 placeholder-slate-400 focus:outline-none focus:border-emerald-600 focus:ring-2 focus:ring-emerald-500/10 transition-all font-medium"
+            />
+          </div>
+
+          {/* Dropdowns filters */}
+          <div className="flex items-center gap-2 bg-slate-50 px-3 py-1.5 rounded-xl border border-slate-200 shrink-0">
+            <Filter className="w-3.5 h-3.5 text-slate-400" />
+            <select
+              value={sectionFilter}
+              onChange={(e) => setSectionFilter(e.target.value)}
+              className="bg-transparent border-none text-xs font-bold text-slate-700 focus:outline-none cursor-pointer"
+            >
+              <option value="all">All Sections</option>
+              {sections.map((s) => (
+                <option key={s.id} value={s.code}>{s.label}</option>
+              ))}
+            </select>
+          </div>
+
+          <div className="flex items-center gap-2 bg-slate-50 px-3 py-1.5 rounded-xl border border-slate-200 shrink-0">
+            <Calendar className="w-3.5 h-3.5 text-slate-400" />
+            <select
+              value={statusFilter}
+              onChange={(e) => setStatusFilter(e.target.value)}
+              className="bg-transparent border-none text-xs font-bold text-slate-700 focus:outline-none cursor-pointer"
+            >
+              <option value="all">All Statuses</option>
+              <option value="scheduled">Scheduled</option>
+              <option value="completed">Completed</option>
+              <option value="cancelled">Cancelled</option>
+            </select>
+          </div>
+        </div>
+
+        <div className="flex items-center gap-2.5 flex-wrap shrink-0 justify-end">
           <button
             onClick={() => setShowImportModal(true)}
             className="border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-bold px-3.5 py-2 rounded-xl text-xs flex items-center gap-2 transition-all cursor-pointer shadow-sm active:scale-95"
@@ -373,53 +638,6 @@ export default function DeceasedRecordsPage() {
         </div>
       </div>
 
-      {/* Filter / Search Toolbar */}
-      <div className="bg-white border border-slate-200/80 rounded-3xl p-5 shadow-xs flex flex-col md:flex-row items-center justify-between gap-4">
-        {/* Search Input */}
-        <div className="relative w-full md:max-w-md">
-          <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-3.5" />
-          <input
-            type="text"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search name, notes, or lot..."
-            className="w-full bg-slate-50 border border-slate-200 rounded-xl pl-10 pr-4 py-2.5 text-xs text-slate-900 placeholder-slate-400 focus:outline-none focus:border-emerald-600 focus:ring-2 focus:ring-emerald-500/10 transition-all font-medium"
-          />
-        </div>
-
-        {/* Dropdowns filters */}
-        <div className="flex items-center gap-3 w-full md:w-auto shrink-0 justify-end">
-          <div className="flex items-center gap-2 bg-slate-50 px-3 py-1.5 rounded-xl border border-slate-200">
-            <Filter className="w-3.5 h-3.5 text-slate-400" />
-            <select
-              value={statusFilter}
-              onChange={(e) => setStatusFilter(e.target.value)}
-              className="bg-transparent border-none text-xs font-bold text-slate-700 focus:outline-none cursor-pointer"
-            >
-              <option value="all">All Statuses</option>
-              <option value="scheduled">Scheduled</option>
-              <option value="completed">Completed</option>
-              <option value="cancelled">Cancelled</option>
-            </select>
-          </div>
-
-          <div className="flex items-center gap-2 bg-slate-50 px-3 py-1.5 rounded-xl border border-slate-200">
-            <MapPin className="w-3.5 h-3.5 text-slate-400" />
-            <select
-              value={sectionFilter}
-              onChange={(e) => setSectionFilter(e.target.value)}
-              className="bg-transparent border-none text-xs font-bold text-slate-700 focus:outline-none cursor-pointer"
-            >
-              <option value="all">All Sections</option>
-              <option value="A">Section A</option>
-              <option value="B">Section B</option>
-              <option value="C">Section C</option>
-              <option value="D">Section D</option>
-            </select>
-          </div>
-        </div>
-      </div>
-
       {/* Table Records Card */}
       <div className="bg-white border border-slate-200/80 rounded-3xl shadow-xs overflow-hidden">
         {loading ? (
@@ -435,77 +653,64 @@ export default function DeceasedRecordsPage() {
           </div>
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs text-slate-600">
+            <table className="w-full text-left text-xs text-slate-600 min-w-[1200px]">
               <thead className="bg-slate-50 text-slate-500 uppercase text-[10px] tracking-wider border-b border-slate-200 font-bold">
                 <tr>
-                  <th className="p-4 pl-6">Deceased Individual</th>
-                  <th className="p-4">Plot Location</th>
-                  <th className="p-4">Date of Birth</th>
-                  <th className="p-4">Date of Death</th>
-                  <th className="p-4">Burial Date</th>
-                  <th className="p-4">Burial Status</th>
-                  <th className="p-4 text-right pr-6">Actions</th>
+                  <th className="p-3 pl-6">Ledger No.</th>
+                  <th className="p-3">Section</th>
+                  <th className="p-3">Tomb/Lot No.</th>
+                  <th className="p-3">Size</th>
+                  <th className="p-3">Deceased Individual</th>
+                  <th className="p-3">Born</th>
+                  <th className="p-3">Died</th>
+                  <th className="p-3">Date Paid</th>
+                  <th className="p-3">OR No.</th>
+                  <th className="p-3 text-right">Amount</th>
+                  <th className="p-3">Term</th>
+                  <th className="p-3">Informant</th>
+                  <th className="p-3">Address</th>
+                  <th className="p-3">Remarks</th>
+                  <th className="p-3 text-right pr-6">Actions</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 font-semibold">
-                {filtered.map((b) => (
+                {paginated.map((b) => (
                   <tr key={b.id} className="hover:bg-slate-50/50 transition-colors">
-                    {/* Name */}
-                    <td className="p-4 pl-6 font-bold text-slate-900 text-sm">
-                      <div className="flex items-center gap-3">
-                        <div className="w-8 h-8 rounded-full bg-slate-100 flex items-center justify-center font-bold text-[11px] text-slate-700 uppercase shrink-0">
+                    <td className="p-3 pl-6 text-slate-400 font-mono whitespace-nowrap">{b.ledger_number || '—'}</td>
+                    <td className="p-3">
+                      <span className="px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-800 text-[10px] font-extrabold border border-emerald-100 whitespace-nowrap">
+                        {getSectionLabel(b) || '—'}
+                      </span>
+                    </td>
+                    <td className="p-3 text-emerald-700 font-bold whitespace-nowrap">{b.tomb_lot_no || '—'}</td>
+                    <td className="p-3 text-slate-500 whitespace-nowrap">{b.tomb_size || '—'}</td>
+                    <td className="p-3">
+                      <div className="flex items-center gap-2.5">
+                        <div className="w-7 h-7 rounded-full bg-slate-100 flex items-center justify-center font-bold text-[10px] text-slate-700 uppercase shrink-0">
                           {b.deceased_name.substring(0, 2)}
                         </div>
-                        <div>
-                          <span>{b.deceased_name}</span>
+                        <div className="min-w-[140px]">
+                          <span className="font-bold text-slate-900">{b.deceased_name}</span>
                           {b.notes && (
-                            <span className="block text-[10px] text-slate-400 italic max-w-xs truncate font-medium mt-0.5">
-                              "{b.notes}"
-                            </span>
+                            <span className="block text-[10px] text-slate-400 italic truncate max-w-[180px] font-medium mt-0.5">"{b.notes}"</span>
                           )}
                         </div>
                       </div>
                     </td>
-
-                    {/* Lot location */}
-                    <td className="p-4 text-emerald-700 font-bold text-xs">
-                      <div className="flex items-center gap-1.5">
-                        <MapPin className="w-3.5 h-3.5 text-emerald-600" />
-                        <span>Lot #{b.plot?.plot_number || b.plot_id || 'N/A'} (Sec {b.plot?.section || 'A'})</span>
-                      </div>
+                    <td className="p-3 text-slate-500 whitespace-nowrap">{formatDate(b.date_of_birth)}</td>
+                    <td className="p-3 text-slate-500 whitespace-nowrap">{formatDate(b.date_of_death)}</td>
+                    <td className="p-3 text-slate-500 whitespace-nowrap">{formatDate(b.date_paid)}</td>
+                    <td className="p-3 text-slate-500 font-mono whitespace-nowrap">{b.receipt_number || '—'}</td>
+                    <td className="p-3 text-right font-bold text-slate-800 whitespace-nowrap">{formatAmount(b.amount_paid)}</td>
+                    <td className="p-3 text-slate-500 whitespace-nowrap">
+                      {b.term_begin || b.term_end ? (
+                        <span className="font-mono">{b.term_begin || '?'}{b.term_begin && b.term_end ? '–' : ''}{b.term_end || ''}</span>
+                      ) : '—'}
                     </td>
-
-                    {/* DOB */}
-                    <td className="p-4 text-slate-500">{b.date_of_birth || 'N/A'}</td>
-
-                    {/* DOD */}
-                    <td className="p-4 text-slate-500">{b.date_of_death}</td>
-
-                    {/* Burial Date */}
-                    <td className="p-4 font-mono text-slate-600">
-                      <div className="text-slate-800">{new Date(b.burial_date).toLocaleDateString()}</div>
-                      <div className="text-[10px] text-slate-400 mt-0.5 font-sans">
-                        {new Date(b.burial_date).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
-                      </div>
-                    </td>
-
-                    {/* Status */}
-                    <td className="p-4">
-                      <span
-                        className={`px-2.5 py-1 rounded-full text-[9px] font-extrabold uppercase tracking-wider ${
-                          b.burial_status === 'completed'
-                            ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
-                            : b.burial_status === 'scheduled'
-                            ? 'bg-amber-100 text-amber-850 border border-amber-300'
-                            : 'bg-slate-100 text-slate-600 border border-slate-200'
-                        }`}
-                      >
-                        {b.burial_status}
-                      </span>
-                    </td>
-
-                    {/* Actions */}
-                    <td className="p-4 text-right pr-6 space-x-1.5 shrink-0 whitespace-nowrap">
+                    <td className="p-3 text-slate-600 whitespace-nowrap">{b.informant_name || '—'}</td>
+                    <td className="p-3 text-slate-500 max-w-[140px] truncate" title={b.informant_address || ''}>{b.informant_address || '—'}</td>
+                    <td className="p-3 text-slate-400 max-w-[160px] truncate italic" title={b.remarks || ''}>{b.remarks || '—'}</td>
+                    <td className="p-3 text-right pr-6 space-x-1.5 shrink-0 whitespace-nowrap">
                       <button
                         onClick={() => setSelectedBurial(b)}
                         className="p-1.5 bg-slate-50 hover:bg-slate-100 text-slate-600 hover:text-slate-900 rounded-lg transition-colors cursor-pointer inline-flex border border-slate-150"
@@ -536,12 +741,40 @@ export default function DeceasedRecordsPage() {
             </table>
           </div>
         )}
+
+        {/* Pagination */}
+        <div className="flex items-center justify-between gap-4 px-6 py-3 border-t border-slate-100">
+          <span className="text-[11px] text-slate-500 font-semibold">
+            Showing {filtered.length === 0 ? 0 : (currentPage - 1) * pageSize + 1}–{Math.min(currentPage * pageSize, filtered.length)} of {filtered.length.toLocaleString()} records
+          </span>
+          <div className="flex items-center gap-1.5">
+            <button
+              onClick={() => setPage((p) => Math.max(1, p - 1))}
+              disabled={currentPage <= 1}
+              className="p-1.5 rounded-lg text-slate-500 hover:bg-slate-100 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer inline-flex"
+              title="Previous page"
+            >
+              <ChevronLeft className="w-4 h-4" />
+            </button>
+            <span className="px-3 py-1 rounded-lg bg-slate-900 text-white text-[11px] font-bold">
+              {currentPage} / {totalPages}
+            </span>
+            <button
+              onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+              disabled={currentPage >= totalPages}
+              className="p-1.5 rounded-lg text-slate-500 hover:bg-slate-100 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer inline-flex"
+              title="Next page"
+            >
+              <ChevronRight className="w-4 h-4" />
+            </button>
+          </div>
+        </div>
       </div>
 
       {/* --- MODAL 1: VIEW DETAILS --- */}
       {selectedBurial && (
         <div className="fixed inset-0 z-50 bg-black/40 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="bg-white border border-slate-200 rounded-3xl max-w-md w-full p-6 space-y-4 text-slate-900 shadow-2xl relative overflow-hidden">
+          <div className="bg-white border border-slate-200 rounded-3xl max-w-lg w-full p-6 space-y-4 text-slate-900 shadow-2xl relative overflow-hidden">
             <div className="absolute top-0 left-0 right-0 h-1.5 bg-emerald-600" />
             <div className="flex items-center justify-between border-b border-slate-100 pb-2">
               <h3 className="text-lg font-heading italic font-bold text-slate-900">Deceased Record Card</h3>
@@ -561,42 +794,83 @@ export default function DeceasedRecordsPage() {
                 </div>
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
+              {/* Ledger info */}
+              <div className="grid grid-cols-3 gap-3">
                 <div className="bg-slate-50 p-3 rounded-2xl border border-slate-150">
-                  <span className="text-slate-400 text-[10px] uppercase tracking-wider block">Date of Birth</span>
-                  <span className="text-slate-800 block font-bold mt-1">{selectedBurial.date_of_birth || 'N/A'}</span>
+                  <span className="text-slate-400 text-[10px] uppercase tracking-wider block flex items-center gap-1"><Hash className="w-3 h-3" /> Ledger No.</span>
+                  <span className="text-slate-800 block font-bold mt-1">{selectedBurial.ledger_number || 'N/A'}</span>
                 </div>
                 <div className="bg-slate-50 p-3 rounded-2xl border border-slate-150">
-                  <span className="text-slate-400 text-[10px] uppercase tracking-wider block">Date of Death</span>
-                  <span className="text-slate-800 block font-bold mt-1">{selectedBurial.date_of_death}</span>
+                  <span className="text-slate-400 text-[10px] uppercase tracking-wider block flex items-center gap-1"><MapPin className="w-3 h-3" /> Section</span>
+                  <span className="text-slate-800 block font-bold mt-1">{getSectionLabel(selectedBurial) || 'N/A'}</span>
+                </div>
+                <div className="bg-slate-50 p-3 rounded-2xl border border-slate-150">
+                  <span className="text-slate-400 text-[10px] uppercase tracking-wider block flex items-center gap-1"><ScrollText className="w-3 h-3" /> Tomb/Lot</span>
+                  <span className="text-slate-800 block font-bold mt-1">{selectedBurial.tomb_lot_no || selectedBurial.plot?.plot_number || 'N/A'}</span>
                 </div>
               </div>
 
+              <div className="grid grid-cols-2 gap-3">
+                <div className="bg-slate-50 p-3 rounded-2xl border border-slate-150">
+                  <span className="text-slate-400 text-[10px] uppercase tracking-wider block">Date of Birth</span>
+                  <span className="text-slate-800 block font-bold mt-1">{formatDate(selectedBurial.date_of_birth)}</span>
+                </div>
+                <div className="bg-slate-50 p-3 rounded-2xl border border-slate-150">
+                  <span className="text-slate-400 text-[10px] uppercase tracking-wider block">Date of Death</span>
+                  <span className="text-slate-800 block font-bold mt-1">{formatDate(selectedBurial.date_of_death)}</span>
+                </div>
+              </div>
+
+              {/* Payment details */}
               <div className="bg-slate-50 p-3.5 rounded-2xl border border-slate-150 space-y-2">
-                <div>
-                  <span className="text-slate-400 text-[10px] uppercase tracking-wider block">Allotted Lot Placement</span>
-                  <span className="font-bold text-emerald-700 text-sm block mt-1">
-                    Lot #{selectedBurial.plot?.plot_number || selectedBurial.plot_id} (Section {selectedBurial.plot?.section || 'A'})
-                  </span>
-                  <span className="text-[10px] text-slate-400 block mt-0.5">
-                    Type: {selectedBurial.plot?.lot_type.replace('_', ' ') || 'Single Lawn'}
-                  </span>
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <span className="text-slate-400 text-[10px] uppercase tracking-wider block">Date Paid</span>
+                    <span className="font-bold text-slate-800 block mt-0.5">{formatDate(selectedBurial.date_paid)}</span>
+                  </div>
+                  <div>
+                    <span className="text-slate-400 text-[10px] uppercase tracking-wider block">OR / Receipt No.</span>
+                    <span className="font-bold text-slate-800 block mt-0.5">{selectedBurial.receipt_number || 'N/A'}</span>
+                  </div>
+                  <div>
+                    <span className="text-slate-400 text-[10px] uppercase tracking-wider block">Amount Paid</span>
+                    <span className="font-bold text-emerald-700 block mt-0.5">{formatAmount(selectedBurial.amount_paid)}</span>
+                  </div>
+                  <div>
+                    <span className="text-slate-400 text-[10px] uppercase tracking-wider block">Term</span>
+                    <span className="font-bold text-slate-800 block mt-0.5 font-mono">
+                      {selectedBurial.term_begin || '?'}{selectedBurial.term_begin && selectedBurial.term_end ? '–' : ''}{selectedBurial.term_end || ''}
+                    </span>
+                  </div>
                 </div>
 
                 <div className="pt-2 border-t border-slate-200">
                   <span className="text-slate-400 text-[10px] uppercase tracking-wider block">Interment Ceremony</span>
                   <span className="text-slate-800 font-bold block mt-1">
-                    {new Date(selectedBurial.burial_date).toLocaleString('en-US', {
-                      weekday: 'long',
-                      year: 'numeric',
-                      month: 'short',
-                      day: 'numeric',
-                      hour: '2-digit',
-                      minute: '2-digit'
-                    })}
+                    {selectedBurial.burial_date
+                      ? new Date(selectedBurial.burial_date).toLocaleString('en-US', {
+                          weekday: 'long',
+                          year: 'numeric',
+                          month: 'short',
+                          day: 'numeric',
+                          hour: '2-digit',
+                          minute: '2-digit'
+                        })
+                      : 'N/A'}
                   </span>
                 </div>
               </div>
+
+              {/* Informant */}
+              {(selectedBurial.informant_name || selectedBurial.informant_address) && (
+                <div className="bg-sky-50/50 p-3 rounded-2xl border border-sky-100">
+                  <span className="text-sky-700 text-[10px] uppercase tracking-wider block font-bold flex items-center gap-1"><User className="w-3 h-3" /> Informant</span>
+                  <span className="text-slate-800 font-bold block mt-1">{selectedBurial.informant_name || 'N/A'}</span>
+                  {selectedBurial.informant_address && (
+                    <span className="text-slate-500 font-medium text-[11px] block mt-0.5">{selectedBurial.informant_address}</span>
+                  )}
+                </div>
+              )}
 
               {selectedBurial.notes && (
                 <div className="bg-amber-50/40 p-3 rounded-2xl border border-amber-100">
@@ -604,6 +878,13 @@ export default function DeceasedRecordsPage() {
                   <p className="text-slate-600 font-medium italic mt-1 font-sans">
                     "{selectedBurial.notes}"
                   </p>
+                </div>
+              )}
+
+              {selectedBurial.remarks && (
+                <div className="bg-slate-50 p-3 rounded-2xl border border-slate-150">
+                  <span className="text-slate-400 text-[10px] uppercase tracking-wider block font-bold">Remarks</span>
+                  <p className="text-slate-600 font-medium mt-1">{selectedBurial.remarks}</p>
                 </div>
               )}
             </div>
@@ -620,8 +901,8 @@ export default function DeceasedRecordsPage() {
 
       {/* --- MODAL 2: ADD RECORD --- */}
       {showAddModal && (
-        <div className="fixed inset-0 z-50 bg-black/40 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="bg-white border border-slate-200 rounded-3xl max-w-md w-full p-6 space-y-4 text-slate-900 shadow-2xl relative">
+        <div className="fixed inset-0 z-50 bg-black/40 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto">
+          <div className="bg-white border border-slate-200 rounded-3xl max-w-2xl w-full p-6 space-y-4 text-slate-900 shadow-2xl relative my-8">
             <div className="flex items-center justify-between border-b border-slate-100 pb-2">
               <h3 className="text-lg font-heading italic font-bold text-slate-900">Add Deceased Record</h3>
               <button onClick={() => setShowAddModal(false)} className="p-1 hover:bg-slate-100 rounded-lg">
@@ -638,10 +919,68 @@ export default function DeceasedRecordsPage() {
                     required
                     value={deceasedName}
                     onChange={(e) => setDeceasedName(e.target.value)}
-                    placeholder="e.g. Fernando Poe"
+                    placeholder="e.g. Cadiente, Catalina P."
                     className="w-full bg-slate-50 border border-slate-200 rounded-xl pl-9 pr-3.5 py-2.5 text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-600 transition-all font-medium"
                   />
                   <User className="w-4 h-4 text-slate-400 absolute left-3 top-3" />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-600 mb-1">Ledger No.</label>
+                  <input
+                    type="text"
+                    value={ledgerNumber}
+                    onChange={(e) => setLedgerNumber(e.target.value)}
+                    placeholder="e.g. 1112"
+                    className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-600 transition-all font-medium"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-600 mb-1">Section</label>
+                  <select
+                    value={section}
+                    onChange={(e) => setSection(e.target.value)}
+                    className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-600 transition-all font-medium cursor-pointer"
+                  >
+                    <option value="">Select section...</option>
+                    {sections.map((s) => (
+                      <option key={s.id} value={s.code}>{s.label}</option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-3 gap-3">
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-600 mb-1">Tomb/Lot No.</label>
+                  <input
+                    type="text"
+                    value={tombLotNo}
+                    onChange={(e) => setTombLotNo(e.target.value)}
+                    placeholder="e.g. 1"
+                    className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-600 transition-all font-medium"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-600 mb-1">Size</label>
+                  <input
+                    type="text"
+                    value={tombSize}
+                    onChange={(e) => setTombSize(e.target.value)}
+                    placeholder="e.g. L2"
+                    className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-600 transition-all font-medium"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-600 mb-1">Burial Date</label>
+                  <input
+                    type="datetime-local"
+                    value={burialDate}
+                    onChange={(e) => setBurialDate(e.target.value)}
+                    className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-600 transition-all font-medium"
+                  />
                 </div>
               </div>
 
@@ -656,10 +995,9 @@ export default function DeceasedRecordsPage() {
                   />
                 </div>
                 <div>
-                  <label className="block text-[11px] font-bold text-slate-600 mb-1">Date of Death *</label>
+                  <label className="block text-[11px] font-bold text-slate-600 mb-1">Date of Death</label>
                   <input
                     type="date"
-                    required
                     value={dateOfDeath}
                     onChange={(e) => setDateOfDeath(e.target.value)}
                     className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-600 transition-all font-medium"
@@ -667,38 +1005,99 @@ export default function DeceasedRecordsPage() {
                 </div>
               </div>
 
-              <div>
-                <label className="block text-[11px] font-bold text-slate-600 mb-1">Burial Ceremony Date & Time *</label>
-                <input
-                  type="datetime-local"
-                  required
-                  value={burialDate}
-                  onChange={(e) => setBurialDate(e.target.value)}
-                  className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-600 transition-all font-medium"
-                />
+              <div className="grid grid-cols-4 gap-3">
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-600 mb-1">Date Paid</label>
+                  <input
+                    type="date"
+                    value={datePaid}
+                    onChange={(e) => setDatePaid(e.target.value)}
+                    className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-600 transition-all font-medium"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-600 mb-1">OR / Receipt No.</label>
+                  <input
+                    type="text"
+                    value={receiptNumber}
+                    onChange={(e) => setReceiptNumber(e.target.value)}
+                    placeholder="e.g. 1598773"
+                    className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-600 transition-all font-medium"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-600 mb-1">Amount Paid</label>
+                  <input
+                    type="number"
+                    min="0"
+                    step="0.01"
+                    value={amountPaid}
+                    onChange={(e) => setAmountPaid(e.target.value)}
+                    placeholder="0.00"
+                    className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-600 transition-all font-medium"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-600 mb-1">Term Begin</label>
+                  <input
+                    type="text"
+                    value={termBegin}
+                    onChange={(e) => setTermBegin(e.target.value)}
+                    placeholder="e.g. 2021"
+                    className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-600 transition-all font-medium"
+                  />
+                </div>
               </div>
 
-              <div>
-                <label className="block text-[11px] font-bold text-slate-600 mb-1">Target Lot Location *</label>
-                <select
-                  value={plotId}
-                  onChange={(e) => setPlotId(e.target.value)}
-                  className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-600 transition-all font-medium cursor-pointer"
-                >
-                  {plots.length > 0 ? (
-                    plots.map((p) => (
+              <div className="grid grid-cols-4 gap-3">
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-600 mb-1">Term End</label>
+                  <input
+                    type="text"
+                    value={termEnd}
+                    onChange={(e) => setTermEnd(e.target.value)}
+                    placeholder="e.g. 2031"
+                    className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-600 transition-all font-medium"
+                  />
+                </div>
+                <div className="col-span-3">
+                  <label className="block text-[11px] font-bold text-slate-600 mb-1">Target Plot (optional)</label>
+                  <select
+                    value={plotId}
+                    onChange={(e) => setPlotId(e.target.value)}
+                    className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-600 transition-all font-medium cursor-pointer"
+                  >
+                    <option value="">No plot link (ledger-only entry)</option>
+                    {plots.map((p) => (
                       <option key={p.id} value={p.id}>
                         Lot #{p.plot_number} (Section {p.section}) — {p.lot_type.replace('_', ' ')}
                       </option>
-                    ))
-                  ) : (
-                    <>
-                      <option value="plot-01">Lot A-01 (Single Lawn)</option>
-                      <option value="plot-02">Lot A-02 (Single Lawn)</option>
-                      <option value="plot-03">Lot B-01 (Family Mausoleum)</option>
-                    </>
-                  )}
-                </select>
+                    ))}
+                  </select>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-600 mb-1">Informant Name</label>
+                  <input
+                    type="text"
+                    value={informantName}
+                    onChange={(e) => setInformantName(e.target.value)}
+                    placeholder="e.g. Elmer Z. Lingayu"
+                    className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-600 transition-all font-medium"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-600 mb-1">Informant Address</label>
+                  <input
+                    type="text"
+                    value={informantAddress}
+                    onChange={(e) => setInformantAddress(e.target.value)}
+                    placeholder="e.g. Curifang, Solano"
+                    className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-600 transition-all font-medium"
+                  />
+                </div>
               </div>
 
               <div>
@@ -708,6 +1107,17 @@ export default function DeceasedRecordsPage() {
                   value={notes}
                   onChange={(e) => setNotes(e.target.value)}
                   placeholder="e.g. Chapel rites standard, priest contact, canopy setup..."
+                  className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-600 transition-all font-medium"
+                />
+              </div>
+
+              <div>
+                <label className="block text-[11px] font-bold text-slate-600 mb-1">Remarks</label>
+                <textarea
+                  rows={2}
+                  value={remarks}
+                  onChange={(e) => setRemarks(e.target.value)}
+                  placeholder="Optional ledger remarks..."
                   className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-600 transition-all font-medium"
                 />
               </div>
@@ -724,7 +1134,7 @@ export default function DeceasedRecordsPage() {
                   type="submit"
                   className="flex-1 bg-emerald-700 hover:bg-emerald-600 text-white font-bold py-2.5 rounded-xl text-xs transition-all cursor-pointer shadow-sm active:scale-95"
                 >
-                  Schedule Service
+                  Save Record
                 </button>
               </div>
             </form>
@@ -734,8 +1144,8 @@ export default function DeceasedRecordsPage() {
 
       {/* --- MODAL 3: EDIT RECORD --- */}
       {editingBurial && (
-        <div className="fixed inset-0 z-50 bg-black/40 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="bg-white border border-slate-200 rounded-3xl max-w-md w-full p-6 space-y-4 text-slate-900 shadow-2xl relative">
+        <div className="fixed inset-0 z-50 bg-black/40 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto">
+          <div className="bg-white border border-slate-200 rounded-3xl max-w-2xl w-full p-6 space-y-4 text-slate-900 shadow-2xl relative my-8">
             <div className="flex items-center justify-between border-b border-slate-100 pb-2">
               <h3 className="text-lg font-heading italic font-bold text-slate-900">Edit Deceased Record</h3>
               <button onClick={() => setEditingBurial(null)} className="p-1 hover:bg-slate-100 rounded-lg">
@@ -760,6 +1170,61 @@ export default function DeceasedRecordsPage() {
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
+                  <label className="block text-[11px] font-bold text-slate-600 mb-1">Ledger No.</label>
+                  <input
+                    type="text"
+                    value={editLedgerNumber}
+                    onChange={(e) => setEditLedgerNumber(e.target.value)}
+                    className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-600 transition-all font-medium"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-600 mb-1">Section</label>
+                  <select
+                    value={editSection}
+                    onChange={(e) => setEditSection(e.target.value)}
+                    className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-600 transition-all font-medium cursor-pointer"
+                  >
+                    <option value="">Select section...</option>
+                    {sections.map((s) => (
+                      <option key={s.id} value={s.code}>{s.label}</option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-3 gap-3">
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-600 mb-1">Tomb/Lot No.</label>
+                  <input
+                    type="text"
+                    value={editTombLotNo}
+                    onChange={(e) => setEditTombLotNo(e.target.value)}
+                    className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-600 transition-all font-medium"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-600 mb-1">Size</label>
+                  <input
+                    type="text"
+                    value={editTombSize}
+                    onChange={(e) => setEditTombSize(e.target.value)}
+                    className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-600 transition-all font-medium"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-600 mb-1">Burial Date</label>
+                  <input
+                    type="datetime-local"
+                    value={editBurialDate}
+                    onChange={(e) => setEditBurialDate(e.target.value)}
+                    className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-600 transition-all font-medium"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
                   <label className="block text-[11px] font-bold text-slate-600 mb-1">Date of Birth</label>
                   <input
                     type="date"
@@ -769,10 +1234,9 @@ export default function DeceasedRecordsPage() {
                   />
                 </div>
                 <div>
-                  <label className="block text-[11px] font-bold text-slate-600 mb-1">Date of Death *</label>
+                  <label className="block text-[11px] font-bold text-slate-600 mb-1">Date of Death</label>
                   <input
                     type="date"
-                    required
                     value={editDateOfDeath}
                     onChange={(e) => setEditDateOfDeath(e.target.value)}
                     className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-600 transition-all font-medium"
@@ -780,22 +1244,62 @@ export default function DeceasedRecordsPage() {
                 </div>
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-4 gap-3">
                 <div>
-                  <label className="block text-[11px] font-bold text-slate-600 mb-1">Burial Ceremony Date *</label>
+                  <label className="block text-[11px] font-bold text-slate-600 mb-1">Date Paid</label>
                   <input
-                    type="datetime-local"
-                    required
-                    value={editBurialDate}
-                    onChange={(e) => setEditBurialDate(e.target.value)}
+                    type="date"
+                    value={editDatePaid}
+                    onChange={(e) => setEditDatePaid(e.target.value)}
                     className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-600 transition-all font-medium"
                   />
                 </div>
                 <div>
-                  <label className="block text-[11px] font-bold text-slate-600 mb-1">Burial Status *</label>
+                  <label className="block text-[11px] font-bold text-slate-600 mb-1">OR / Receipt No.</label>
+                  <input
+                    type="text"
+                    value={editReceiptNumber}
+                    onChange={(e) => setEditReceiptNumber(e.target.value)}
+                    className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-600 transition-all font-medium"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-600 mb-1">Amount Paid</label>
+                  <input
+                    type="number"
+                    min="0"
+                    step="0.01"
+                    value={editAmountPaid}
+                    onChange={(e) => setEditAmountPaid(e.target.value)}
+                    className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-600 transition-all font-medium"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-600 mb-1">Term Begin</label>
+                  <input
+                    type="text"
+                    value={editTermBegin}
+                    onChange={(e) => setEditTermBegin(e.target.value)}
+                    className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-600 transition-all font-medium"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-4 gap-3">
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-600 mb-1">Term End</label>
+                  <input
+                    type="text"
+                    value={editTermEnd}
+                    onChange={(e) => setEditTermEnd(e.target.value)}
+                    className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-600 transition-all font-medium"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-600 mb-1">Burial Status</label>
                   <select
                     value={editBurialStatus}
-                    onChange={(e) => setEditBurialStatus(e.target.value as any)}
+                    onChange={(e) => setEditBurialStatus(e.target.value as 'scheduled' | 'completed' | 'cancelled')}
                     className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-600 transition-all font-medium cursor-pointer"
                   >
                     <option value="scheduled">Scheduled</option>
@@ -803,21 +1307,42 @@ export default function DeceasedRecordsPage() {
                     <option value="cancelled">Cancelled</option>
                   </select>
                 </div>
+                <div className="col-span-2">
+                  <label className="block text-[11px] font-bold text-slate-600 mb-1">Target Plot (optional)</label>
+                  <select
+                    value={editPlotId}
+                    onChange={(e) => setEditPlotId(e.target.value)}
+                    className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-600 transition-all font-medium cursor-pointer"
+                  >
+                    <option value="">No plot link (ledger-only entry)</option>
+                    {plots.map((p) => (
+                      <option key={p.id} value={p.id}>
+                        Lot #{p.plot_number} (Section {p.section}) — {p.lot_type.replace('_', ' ')}
+                      </option>
+                    ))}
+                  </select>
+                </div>
               </div>
 
-              <div>
-                <label className="block text-[11px] font-bold text-slate-600 mb-1">Target Lot Location *</label>
-                <select
-                  value={editPlotId}
-                  onChange={(e) => setEditPlotId(e.target.value)}
-                  className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-600 transition-all font-medium cursor-pointer"
-                >
-                  {plots.map((p) => (
-                    <option key={p.id} value={p.id}>
-                      Lot #{p.plot_number} (Section {p.section}) — {p.lot_type.replace('_', ' ')}
-                    </option>
-                  ))}
-                </select>
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-600 mb-1">Informant Name</label>
+                  <input
+                    type="text"
+                    value={editInformantName}
+                    onChange={(e) => setEditInformantName(e.target.value)}
+                    className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-600 transition-all font-medium"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-600 mb-1">Informant Address</label>
+                  <input
+                    type="text"
+                    value={editInformantAddress}
+                    onChange={(e) => setEditInformantAddress(e.target.value)}
+                    className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-600 transition-all font-medium"
+                  />
+                </div>
               </div>
 
               <div>
@@ -826,6 +1351,16 @@ export default function DeceasedRecordsPage() {
                   rows={2}
                   value={editNotes}
                   onChange={(e) => setEditNotes(e.target.value)}
+                  className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-600 transition-all font-medium"
+                />
+              </div>
+
+              <div>
+                <label className="block text-[11px] font-bold text-slate-600 mb-1">Remarks</label>
+                <textarea
+                  rows={2}
+                  value={editRemarks}
+                  onChange={(e) => setEditRemarks(e.target.value)}
                   className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-600 transition-all font-medium"
                 />
               </div>
@@ -885,8 +1420,8 @@ export default function DeceasedRecordsPage() {
 
       {/* --- MODAL 5: IMPORT EXCEL / CSV --- */}
       {showImportModal && (
-        <div className="fixed inset-0 z-50 bg-black/40 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="bg-white border border-slate-200 rounded-3xl max-w-lg w-full p-6 space-y-4 text-slate-900 shadow-2xl relative">
+        <div className="fixed inset-0 z-50 bg-black/40 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto">
+          <div className="bg-white border border-slate-200 rounded-3xl max-w-lg w-full p-6 space-y-4 text-slate-900 shadow-2xl relative my-8">
             <div className="flex items-center justify-between border-b border-slate-100 pb-2">
               <h3 className="text-lg font-heading italic font-bold text-slate-900">Import Deceased Records</h3>
               <button onClick={() => { setShowImportModal(false); setImportPreview([]); }} className="p-1 hover:bg-slate-100 rounded-lg">
@@ -895,8 +1430,9 @@ export default function DeceasedRecordsPage() {
             </div>
 
             <p className="text-xs text-slate-500 font-medium leading-relaxed">
-              Upload a comma-separated values (.csv) spreadsheet file matching Excel columns: 
-              <span className="font-bold text-slate-800"> Deceased Name, Date of Birth, Date of Death, Burial Date, Notes, Plot Number</span>.
+              Upload a comma-separated values (.csv) spreadsheet file. Use the template columns for the full
+              <span className="font-bold text-slate-800"> lot-rental ledger </span>
+              (Ledger No., Section, Tomb/Lot No., Size, Born/Died, Date Paid, OR No., Amount, Term, Informant, Address, Remarks).
             </p>
 
             {/* Template download & Select */}
@@ -944,17 +1480,19 @@ export default function DeceasedRecordsPage() {
                   <table className="w-full text-left text-[10px] text-slate-500">
                     <thead className="bg-slate-100 text-slate-500 uppercase text-[8px] tracking-wider font-bold">
                       <tr>
+                        <th className="p-2">Ledger</th>
                         <th className="p-2">Name</th>
-                        <th className="p-2">DoD</th>
-                        <th className="p-2">Lot</th>
+                        <th className="p-2">Section</th>
+                        <th className="p-2">Tomb</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-200 font-medium">
                       {importPreview.slice(0, 5).map((row, index) => (
                         <tr key={index}>
+                          <td className="p-2 text-slate-400 font-mono">{row.ledger_number || '—'}</td>
                           <td className="p-2 text-slate-800 font-bold">{row.deceased_name}</td>
-                          <td className="p-2">{row.date_of_death}</td>
-                          <td className="p-2 text-emerald-700 font-semibold">{row.plot_number_display}</td>
+                          <td className="p-2 text-emerald-700 font-semibold">{row.section || '—'}</td>
+                          <td className="p-2 text-slate-600">{row.tomb_lot_no || '—'}</td>
                         </tr>
                       ))}
                     </tbody>

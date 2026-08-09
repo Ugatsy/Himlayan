@@ -78,16 +78,18 @@ The `Engineer/EngineerWorkspacePage.tsx`, `Public/MemorialMapPage.tsx`, `Admin/M
 
 Deployment is Docker-based via Render. See `Dockerfile`, `render.yaml`, and `deploy/`.
 
-- **Dockerfile** is multi-stage: Node 22 builds `public/build` assets, then PHP 8.4-FPM (Alpine) serves via Nginx (port 8080) managed by supervisord.
-- **`deploy/entrypoint.sh`** runs on container start: generates `APP_KEY` if missing, touches the SQLite DB (chown'd to `www-data`), runs `migrate --force`, seeds only on an empty DB, then starts Nginx + PHP-FPM + scheduler (`schedule:work`).
-- **Volume/persistence:** Render mounts a disk at `/var/lib/laravel`; set `DB_DATABASE=/var/lib/laravel/data/database.sqlite`.
+- **Dockerfile** is multi-stage: Node 22 builds `public/build` assets, then PHP 8.4-FPM (Alpine) serves via Nginx (port 8080) managed by supervisord. It compiles **both** `pdo_sqlite` and `pdo_pgsql` extensions so the same image works with either driver.
+- **`deploy/entrypoint.sh`** runs on container start: generates `APP_KEY` if missing, waits for PostgreSQL to become ready (for `DB_CONNECTION=pgsql`) or touches the SQLite file (for `DB_CONNECTION=sqlite`), runs `migrate --force`, seeds only on an empty DB, then starts Nginx + PHP-FPM + scheduler (`schedule:work`).
+- **Primary DB is PostgreSQL** (`render.yaml` provisions a managed Render Postgres named `himlayan-postgres`; `DB_*` env vars are wired from it). SQLite remains a supported zero-config fallback for local runs.
 - **Health check:** `/up` (Laravel's built-in route).
-- Verify locally: `docker build -t himlayan:test . && docker run -p 8080:8080 himlayan:test` then curl `/up`.
 - Deploying requires PHP 8.4 (the Composer lockfile pins packages needing `php >=8.4.1`).
-- Local rebuild smoke test:
+- The enum migrations (`contracts.status`, `plots.lot_type`) are Postgres-aware via `app/Support/Migrations/RebuildsEnumCheck` — do not revert them to raw `->enum()->change()`, which fails on Postgres.
+- Local rebuild smoke test (Postgres):
   ```bash
-  KEY="base64:$(openssl rand -base64 32)"
-  docker run -p 8090:8080 -e APP_KEY="$KEY" -e APP_URL=http://localhost:8090 \
-    -e DB_CONNECTION=sqlite -e DB_DATABASE=/var/lib/laravel/data/database.sqlite \
+  docker run --rm -p 8090:8080 -e APP_KEY="$(openssl rand -base64 32)" \
+    -e APP_URL=http://localhost:8090 -e DB_CONNECTION=pgsql \
+    -e DB_HOST=127.0.0.1 -e DB_PORT=5432 -e DB_DATABASE=himlayan \
+    -e DB_USERNAME=himlayan -e DB_PASSWORD=secret \
     -e SESSION_DRIVER=database -e CACHE_STORE=database -e QUEUE_CONNECTION=database himlayan:test
   ```
+  Or SQLite (no server needed): replace `DB_CONNECTION`/`DB_*` with `-e DB_CONNECTION=sqlite -e DB_DATABASE=/var/lib/laravel/data/database.sqlite`.

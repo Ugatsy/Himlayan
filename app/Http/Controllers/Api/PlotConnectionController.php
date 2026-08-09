@@ -3,7 +3,6 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
-use App\Models\ActivityLog;
 use App\Models\PlotConnection;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -49,8 +48,6 @@ class PlotConnectionController extends Controller
                 'to_plot_id' => $conn['toId'],
             ]);
         }
-
-        ActivityLog::record('SYNC_PLOT_CONNECTIONS', 'Plots', "Synced ".count($created)." connections for cemetery {$cemeteryId}", $request);
 
         return response()->json(['success' => true, 'data' => $created]);
     }

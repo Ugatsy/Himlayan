@@ -39,6 +39,9 @@ class Plot extends Model
         'burial_time',
         'inquirer_name',
         'deceased_name',
+        'lease_started_at',
+        'lease_expires_at',
+        'last_renewed_at',
     ];
 
     protected function casts(): array
@@ -51,6 +54,9 @@ class Plot extends Model
             'capacity' => 'integer',
             'deceased_names' => 'array',
             'burial_date' => 'datetime',
+            'lease_started_at' => 'datetime',
+            'lease_expires_at' => 'datetime',
+            'last_renewed_at' => 'datetime',
         ];
     }
 

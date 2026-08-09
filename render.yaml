@@ -5,6 +5,15 @@
 # The scheduler (reminders:burial, reminders:installment) runs via `php artisan
 # schedule:work` inside the container (see deploy/supervisord.conf), so no
 # separate cron service is needed.
+#
+# The database is a managed Render PostgreSQL service (DB_CONNECTION=pgsql).
+# Add a Render Postgres instance named "himlayan-postgres" first, then deploy.
+databases:
+  - name: himlayan-postgres
+    databaseName: himlayan
+    plan: starter
+    ipAllowList: []
+
 services:
   - type: web
     name: himlayan-cemetery
@@ -26,9 +35,27 @@ services:
       - key: APP_KEY
         generateValue: true
       - key: DB_CONNECTION
-        value: sqlite
+        value: pgsql
+      - key: DB_HOST
+        fromDatabase:
+          name: himlayan-postgres
+          property: host
+      - key: DB_PORT
+        fromDatabase:
+          name: himlayan-postgres
+          property: port
       - key: DB_DATABASE
-        value: /var/lib/laravel/data/database.sqlite
+        fromDatabase:
+          name: himlayan-postgres
+          property: database
+      - key: DB_USERNAME
+        fromDatabase:
+          name: himlayan-postgres
+          property: user
+      - key: DB_PASSWORD
+        fromDatabase:
+          name: himlayan-postgres
+          property: password
       - key: SESSION_DRIVER
         value: database
       - key: CACHE_STORE
@@ -41,7 +68,3 @@ services:
         value: himlayan-cemetery-management.onrender.com
       - key: LOG_CHANNEL
         value: stderr
-    disk:
-      name: laravel-data
-      mountPath: /var/lib/laravel
-      sizeGB: 1

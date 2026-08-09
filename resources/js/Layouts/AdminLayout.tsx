@@ -18,12 +18,9 @@ import {
     Menu,
     X,
     MessageSquare,
-    FileBadge,
-    Package,
-    Layers,
-    Star,
-    BellRing,
     Bell,
+    PanelLeftClose,
+    PanelLeftOpen,
 } from 'lucide-react';
 
 interface AdminLayoutProps {
@@ -34,9 +31,22 @@ export default function AdminLayout({ children }: AdminLayoutProps) {
     const { url, props } = usePage();
     const user = props.auth.user as AuthUser | null;
     const [sidebarOpen, setSidebarOpen] = useState(false);
+    const [collapsed, setCollapsed] = useState(false);
     const [notifications, setNotifications] = useState<UserNotification[]>([]);
     const [unreadCount, setUnreadCount] = useState(0);
     const [bellOpen, setBellOpen] = useState(false);
+
+    const [profileOpen, setProfileOpen] = useState(false);
+    const [profileForm, setProfileForm] = useState({
+        name: '',
+        email: '',
+        phone: '',
+        department: '',
+        address: '',
+    });
+    const [profilePassword, setProfilePassword] = useState({ current_password: '', new_password: '', new_password_confirmation: '' });
+    const [profileSaving, setProfileSaving] = useState(false);
+    const [profileMessage, setProfileMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
 
     const currentPath = url.split('?')[0];
 
@@ -48,7 +58,7 @@ export default function AdminLayout({ children }: AdminLayoutProps) {
                     setNotifications(res.data.data);
                     setUnreadCount(res.data.unread_count);
                 }
-            } catch {}
+            } catch (e) { void e; }
         };
         fetchNotifications();
         const interval = setInterval(fetchNotifications, 60000);
@@ -71,7 +81,7 @@ export default function AdminLayout({ children }: AdminLayoutProps) {
         setUnreadCount((c) => Math.max(0, c - 1));
         try {
             await window.axios.post(`/api/user-notifications/${notification.id}/read`);
-        } catch {}
+        } catch (e) { void e; }
         if (notification.link) {
             router.get(notification.link);
         }
@@ -82,32 +92,87 @@ export default function AdminLayout({ children }: AdminLayoutProps) {
         setUnreadCount(0);
         try {
             await window.axios.post('/api/user-notifications/read-all');
-        } catch {}
+        } catch (e) { void e; }
+    };
+
+    const openProfileModal = () => {
+        setProfileForm({
+            name: user?.full_name || user?.name || '',
+            email: user?.email || '',
+            phone: user?.phone || '',
+            department: user?.department || '',
+            address: user?.address || '',
+        });
+        setProfilePassword({ current_password: '', new_password: '', new_password_confirmation: '' });
+        setProfileMessage(null);
+        setProfileOpen(true);
+    };
+
+    const closeProfileModal = () => {
+        setProfileOpen(false);
+        setProfileMessage(null);
+    };
+
+    const handleProfileChange = (field: string, value: string) => {
+        setProfileForm((prev) => ({ ...prev, [field]: value }));
+    };
+
+    const handleProfileSave = async () => {
+        setProfileSaving(true);
+        setProfileMessage(null);
+        try {
+            const res = await window.axios.put('/api/profile', {
+                name: profileForm.name,
+                email: profileForm.email,
+                phone: profileForm.phone || null,
+                department: profileForm.department || null,
+                address: profileForm.address || null,
+                current_password: profilePassword.current_password || null,
+                new_password: profilePassword.new_password || null,
+                new_password_confirmation: profilePassword.new_password_confirmation || null,
+            });
+            if (res.data?.success) {
+                setProfileMessage({ type: 'success', text: 'Profile updated successfully.' });
+                setProfilePassword({ current_password: '', new_password: '', new_password_confirmation: '' });
+                router.reload({ only: ['auth'] });
+            } else {
+                setProfileMessage({ type: 'error', text: res.data?.message || 'Failed to update profile.' });
+            }
+        } catch (err: any) {
+            setProfileMessage({ type: 'error', text: err.response?.data?.message || err.response?.data?.errors?.email?.[0] || 'Failed to update profile.' });
+        } finally {
+            setProfileSaving(false);
+        }
     };
 
     const navItems = [
-        { name: 'Dashboard', path: '/admin/dashboard', icon: LayoutDashboard },
-        { name: 'Deceased Records', path: '/admin/records', icon: Calendar, roleExclude: 'super_admin' },
-        { name: 'Inquiries', path: '/admin/inquiries', icon: MessageSquare, roleExclude: 'super_admin' },
-        { name: 'Contracts', path: '/admin/contracts', icon: FileText, roleExclude: 'super_admin' },
-        { name: 'Payments', path: '/admin/payments', icon: CreditCard, roleExclude: 'super_admin' },
-        { name: 'Burial Scheduling', path: '/admin/burials', icon: Calendar, roleExclude: 'super_admin' },
-        { name: 'Burial Permits', path: '/admin/permits', icon: FileBadge, roleExclude: 'engineer' },
-        { name: 'Pre-Need Plans', path: '/admin/plans', icon: Package, roleExclude: 'engineer' },
-        { name: 'Columbary Niches', path: '/admin/niches', icon: Layers, roleExclude: 'engineer' },
-        { name: 'Client Feedback', path: '/admin/feedback', icon: Star, roleExclude: 'engineer' },
-        { name: 'Client Notifications', path: '/admin/client-notifications', icon: BellRing, roleExclude: 'engineer' },
-        { name: 'Reports', path: '/admin/reports', icon: BarChart3, roleExclude: 'super_admin' },
-        { name: 'Map Editor', path: '/admin/map-editor', icon: MapPin, roleExclude: ['rcc', 'super_admin'] },
-        { name: 'Plots Inventory', path: '/admin/plots', icon: Grid, roleExclude: ['rcc', 'super_admin'] },
-        { name: 'Pathways Graph', path: '/admin/pathways', icon: GitBranch, roleExclude: ['rcc', 'super_admin'] },
+        { name: 'Dashboard', path: '/admin/dashboard', icon: LayoutDashboard, module: 'dashboard' },
+        { name: 'Audit Logs', path: '/admin/audit', icon: ShieldAlert, roleExclude: 'rcc', module: 'audit' },
         { name: 'User Accounts', path: '/admin/users', icon: Users, roleRequired: 'super_admin' },
-        { name: 'Audit Logs', path: '/admin/audit', icon: ShieldAlert, roleExclude: 'rcc' },
-        { name: 'Settings', path: '/admin/settings', icon: Settings },
+        { name: 'Control Panel', path: '/admin/control-panel', icon: LayoutDashboard, roleRequired: 'super_admin' },
+        { name: 'Settings', path: '/admin/settings', icon: Settings, roleRequired: 'super_admin' },
+        { name: 'Inquiries', path: '/admin/inquiries', icon: MessageSquare, roleExclude: 'super_admin', module: 'inquiries' },
+        { name: 'Deceased Records', path: '/admin/records', icon: Calendar, roleExclude: 'super_admin', module: 'records' },
+        { name: 'Contracts', path: '/admin/contracts', icon: FileText, roleExclude: 'super_admin', module: 'contracts' },
+        { name: 'Payments', path: '/admin/payments', icon: CreditCard, roleExclude: 'super_admin', module: 'payments' },
+        { name: 'Burial Scheduling', path: '/admin/burials', icon: Calendar, roleExclude: 'super_admin', module: 'burials' },
+        { name: 'Reports', path: '/admin/reports', icon: BarChart3, roleExclude: 'super_admin', module: 'reports' },
+        { name: 'Map Editor', path: '/admin/map-editor', icon: MapPin, roleExclude: ['rcc', 'super_admin'], module: 'map_editor' },
+        { name: 'Plots Inventory', path: '/admin/plots', icon: Grid, roleExclude: ['rcc', 'super_admin'], module: 'plots' },
+        { name: 'Pathways Graph', path: '/admin/pathways', icon: GitBranch, roleExclude: ['rcc', 'super_admin'], module: 'pathways' },
     ];
+
+    const moduleEnabled = (item: (typeof navItems)[number]) => {
+        if (!item.module || user?.role === 'super_admin') return true;
+        const role = user?.role === 'engineer' ? 'engineer' : user?.role === 'rcc' ? 'rcc' : null;
+        if (!role) return false;
+        const roles = props.features?.roles?.[role];
+        return roles?.[item.module as keyof typeof roles]?.enabled ?? true;
+    };
 
     const filteredNavItems = navItems.filter(
         (item) =>
+            moduleEnabled(item) &&
             (!item.roleRequired || user?.role === item.roleRequired) &&
             (!item.roleExclude ||
                 (Array.isArray(item.roleExclude)
@@ -129,29 +194,40 @@ export default function AdminLayout({ children }: AdminLayoutProps) {
             )}
 
             <aside
-                className={`fixed lg:static top-0 bottom-0 left-0 z-50 w-64 bg-white border-r border-slate-200 flex flex-col justify-between transition-transform duration-300 ${
+                className={`fixed lg:static top-0 bottom-0 left-0 z-50 bg-white border-r border-slate-200 flex flex-col justify-between transition-all duration-300 ${
                     sidebarOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'
-                }`}
+                } ${collapsed ? 'w-20' : 'w-64'}`}
             >
                 <div>
-                    <div className="p-6 border-b border-slate-200 flex items-center justify-between">
-                        <Link href="/" className="flex items-center gap-3">
-                            <div className="w-9 h-9 rounded-full bg-emerald-700 flex items-center justify-center font-heading font-bold text-white text-lg shadow-md">
+                    <div className={`p-4 border-b border-slate-200 flex items-center gap-2 ${collapsed ? 'flex-col justify-center' : 'justify-between'}`}>
+                        <Link href="/" className={`flex items-center ${collapsed ? 'justify-center' : 'gap-3'}`}>
+                            <div className="w-9 h-9 rounded-full bg-emerald-700 flex items-center justify-center font-heading font-bold text-white text-lg shadow-md shrink-0">
                                 H
                             </div>
-                            <div>
-                                <span className="font-heading italic text-lg font-bold text-slate-900 block">Himlayan</span>
-                                <span className="text-[10px] text-emerald-700 tracking-widest uppercase block -mt-1 font-semibold">
-                                    Admin Portal
-                                </span>
-                            </div>
+                            {!collapsed && (
+                                <div>
+                                    <span className="font-heading italic text-lg font-bold text-slate-900 block">Himlayan</span>
+                                    <span className="text-[10px] text-emerald-700 tracking-widest uppercase block -mt-1 font-semibold">
+                                        Admin Portal
+                                    </span>
+                                </div>
+                            )}
                         </Link>
-                        <button
-                            onClick={() => setSidebarOpen(false)}
-                            className="lg:hidden text-slate-400 hover:text-slate-700"
-                        >
-                            <X className="w-5 h-5" />
-                        </button>
+                        <div className="flex items-center gap-1">
+                            <button
+                                onClick={() => setCollapsed((c) => !c)}
+                                title={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+                                className="hidden lg:flex p-2 rounded-xl text-slate-400 hover:text-slate-800 hover:bg-slate-100 transition-colors cursor-pointer"
+                            >
+                                {collapsed ? <PanelLeftOpen className="w-5 h-5" /> : <PanelLeftClose className="w-5 h-5" />}
+                            </button>
+                            <button
+                                onClick={() => setSidebarOpen(false)}
+                                className="lg:hidden text-slate-400 hover:text-slate-700"
+                            >
+                                <X className="w-5 h-5" />
+                            </button>
+                        </div>
                     </div>
 
                     <nav className="p-4 space-y-1 overflow-y-auto max-h-[calc(100vh-180px)]">
@@ -163,14 +239,17 @@ export default function AdminLayout({ children }: AdminLayoutProps) {
                                     key={item.path}
                                     href={item.path}
                                     onClick={() => setSidebarOpen(false)}
+                                    title={collapsed ? item.name : undefined}
                                     className={`flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-xs font-medium transition-colors ${
+                                        collapsed ? 'justify-center px-2' : ''
+                                    } ${
                                         isActive
                                             ? 'bg-emerald-700 text-white font-bold shadow-sm'
                                             : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
                                     }`}
                                 >
                                     <Icon className="w-4 h-4 shrink-0" />
-                                    <span>{item.name}</span>
+                                    {!collapsed && <span>{item.name}</span>}
                                 </Link>
                             );
                         })}
@@ -178,26 +257,49 @@ export default function AdminLayout({ children }: AdminLayoutProps) {
                 </div>
 
                 <div className="p-4 border-t border-slate-200 bg-slate-50">
-                    <div className="flex items-center justify-between">
-                        <div className="flex items-center gap-2.5 overflow-hidden">
-                            <div className="w-8 h-8 rounded-full bg-slate-200 border border-slate-300 flex items-center justify-center text-emerald-800 shrink-0 font-bold text-xs">
+                    {collapsed ? (
+                        <div className="flex flex-col items-center gap-2">
+                            <button
+                                onClick={openProfileModal}
+                                title="Edit Profile"
+                                className="w-8 h-8 rounded-full bg-slate-200 border border-slate-300 flex items-center justify-center text-emerald-800 shrink-0 font-bold text-xs cursor-pointer hover:bg-slate-300 transition-colors"
+                            >
                                 {user?.full_name?.charAt(0) || 'U'}
-                            </div>
-                            <div className="overflow-hidden">
-                                <span className="font-bold text-xs text-slate-900 block truncate">{user?.full_name}</span>
-                                <span className="text-[10px] text-emerald-700 uppercase font-semibold block truncate">
-                                    Role: {user?.role}
-                                </span>
-                            </div>
+                            </button>
+                            <button
+                                onClick={handleLogout}
+                                title="Logout"
+                                className="p-2 rounded-xl text-slate-500 hover:text-rose-600 hover:bg-slate-200 transition-colors cursor-pointer"
+                            >
+                                <LogOut className="w-4 h-4" />
+                            </button>
                         </div>
-                        <button
-                            onClick={handleLogout}
-                            title="Logout"
-                            className="p-2 rounded-xl text-slate-500 hover:text-rose-600 hover:bg-slate-200 transition-colors cursor-pointer"
-                        >
-                            <LogOut className="w-4 h-4" />
-                        </button>
-                    </div>
+                    ) : (
+                        <div className="flex items-center justify-between">
+                            <div className="flex items-center gap-2.5 overflow-hidden">
+                                <button
+                                    onClick={openProfileModal}
+                                    title="Edit Profile"
+                                    className="w-8 h-8 rounded-full bg-slate-200 border border-slate-300 flex items-center justify-center text-emerald-800 shrink-0 font-bold text-xs cursor-pointer hover:bg-slate-300 transition-colors"
+                                >
+                                    {user?.full_name?.charAt(0) || 'U'}
+                                </button>
+                                <div className="overflow-hidden">
+                                    <span className="font-bold text-xs text-slate-900 block truncate">{user?.full_name}</span>
+                                    <span className="text-[10px] text-emerald-700 uppercase font-semibold block truncate">
+                                        Role: {user?.role}
+                                    </span>
+                                </div>
+                            </div>
+                            <button
+                                onClick={handleLogout}
+                                title="Logout"
+                                className="p-2 rounded-xl text-slate-500 hover:text-rose-600 hover:bg-slate-200 transition-colors cursor-pointer"
+                            >
+                                <LogOut className="w-4 h-4" />
+                            </button>
+                        </div>
+                    )}
                 </div>
             </aside>
 
@@ -270,14 +372,6 @@ export default function AdminLayout({ children }: AdminLayoutProps) {
                                 </>
                             )}
                         </div>
-                        {user?.role !== 'rcc' && (
-                            <Link
-                                href="/"
-                                className="text-xs text-slate-600 hover:text-emerald-700 transition-colors flex items-center gap-1.5 font-medium"
-                            >
-                                <span>Public Website</span>
-                            </Link>
-                        )}
                     </div>
                 </header>
 
@@ -285,6 +379,147 @@ export default function AdminLayout({ children }: AdminLayoutProps) {
                     {children}
                 </main>
             </div>
+
+            {profileOpen && (
+                <div className="fixed inset-0 z-50 flex items-center justify-center">
+                    <div className="absolute inset-0 bg-slate-900/50 backdrop-blur-sm" onClick={closeProfileModal} />
+                    <div className="relative bg-white rounded-2xl shadow-2xl w-full max-w-md mx-4 max-h-[90vh] overflow-y-auto">
+                        <div className="flex items-center justify-between px-5 py-4 border-b border-slate-100">
+                            <div>
+                                <h3 className="font-heading font-bold text-slate-900">Edit Profile</h3>
+                                <p className="text-[10px] text-slate-500 mt-0.5">
+                                    Update your account information below.
+                                </p>
+                            </div>
+                            <button
+                                onClick={closeProfileModal}
+                                className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-colors cursor-pointer"
+                            >
+                                <X className="w-4 h-4" />
+                            </button>
+                        </div>
+
+                        <div className="px-5 py-4 space-y-4">
+                            <div className="flex items-center gap-3">
+                                <div className="w-12 h-12 rounded-full bg-emerald-100 border border-emerald-200 flex items-center justify-center text-emerald-800 font-heading font-bold text-lg">
+                                    {profileForm.name.charAt(0) || 'U'}
+                                </div>
+                                <div>
+                                    <span className="block text-sm font-bold text-slate-900">{profileForm.name}</span>
+                                    <span className="text-[10px] text-emerald-700 uppercase font-semibold">
+                                        Role: {user?.role}
+                                    </span>
+                                </div>
+                            </div>
+
+                            <div>
+                                <label className="block text-[11px] font-bold text-slate-600 mb-1">Full Name</label>
+                                <input
+                                    type="text"
+                                    value={profileForm.name}
+                                    onChange={(e) => handleProfileChange('name', e.target.value)}
+                                    className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-500/50"
+                                />
+                            </div>
+
+                            <div>
+                                <label className="block text-[11px] font-bold text-slate-600 mb-1">Email Address</label>
+                                <input
+                                    type="email"
+                                    value={profileForm.email}
+                                    onChange={(e) => handleProfileChange('email', e.target.value)}
+                                    className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-500/50"
+                                />
+                            </div>
+
+                            <div>
+                                <label className="block text-[11px] font-bold text-slate-600 mb-1">Phone Number</label>
+                                <input
+                                    type="text"
+                                    value={profileForm.phone}
+                                    onChange={(e) => handleProfileChange('phone', e.target.value)}
+                                    className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-500/50"
+                                />
+                            </div>
+
+                            <div>
+                                <label className="block text-[11px] font-bold text-slate-600 mb-1">Department</label>
+                                <input
+                                    type="text"
+                                    value={profileForm.department}
+                                    onChange={(e) => handleProfileChange('department', e.target.value)}
+                                    className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-500/50"
+                                />
+                            </div>
+
+                            <div>
+                                <label className="block text-[11px] font-bold text-slate-600 mb-1">Address</label>
+                                <input
+                                    type="text"
+                                    value={profileForm.address}
+                                    onChange={(e) => handleProfileChange('address', e.target.value)}
+                                    className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-500/50"
+                                />
+                            </div>
+
+                            <div className="border-t border-slate-100 pt-4">
+                                <span className="block text-[11px] font-bold text-slate-600 mb-3">Change Password</span>
+                                <div className="space-y-3">
+                                    <input
+                                        type="password"
+                                        placeholder="Current password"
+                                        value={profilePassword.current_password}
+                                        onChange={(e) => setProfilePassword((prev) => ({ ...prev, current_password: e.target.value }))}
+                                        className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-500/50"
+                                    />
+                                    <input
+                                        type="password"
+                                        placeholder="New password"
+                                        value={profilePassword.new_password}
+                                        onChange={(e) => setProfilePassword((prev) => ({ ...prev, new_password: e.target.value }))}
+                                        className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-500/50"
+                                    />
+                                    <input
+                                        type="password"
+                                        placeholder="Confirm new password"
+                                        value={profilePassword.new_password_confirmation}
+                                        onChange={(e) => setProfilePassword((prev) => ({ ...prev, new_password_confirmation: e.target.value }))}
+                                        className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-500/50"
+                                    />
+                                </div>
+                            </div>
+
+                            {profileMessage && (
+                                <div
+                                    className={`text-xs px-3.5 py-2.5 rounded-xl font-semibold ${
+                                        profileMessage.type === 'success'
+                                            ? 'bg-emerald-50 border border-emerald-200 text-emerald-700'
+                                            : 'bg-rose-50 border border-rose-200 text-rose-700'
+                                    }`}
+                                >
+                                    {profileMessage.text}
+                                </div>
+                            )}
+                        </div>
+
+                        <div className="px-5 py-4 border-t border-slate-100 flex items-center justify-end gap-2">
+                            <button
+                                onClick={closeProfileModal}
+                                className="px-4 py-2.5 rounded-xl text-xs font-bold text-slate-600 hover:bg-slate-100 transition-colors cursor-pointer"
+                            >
+                                Cancel
+                            </button>
+                            <button
+                                onClick={handleProfileSave}
+                                disabled={profileSaving}
+                                className="bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white font-bold px-5 py-2.5 rounded-xl text-xs transition-colors cursor-pointer"
+                            >
+                                {profileSaving ? 'Saving...' : 'Save Changes'}
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            )}
         </div>
     );
 }

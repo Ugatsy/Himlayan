@@ -36,7 +36,7 @@ class AuthenticatedSessionController extends Controller
         $user = $request->user();
 
         if ($user && $user->role === 'engineer') {
-            return redirect()->intended(route('engineer.workspace', absolute: false));
+            return redirect()->intended(route('engineer.home', absolute: false));
         }
 
         return redirect()->intended(route('dashboard', absolute: false));

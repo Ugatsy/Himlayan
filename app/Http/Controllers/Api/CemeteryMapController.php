@@ -30,6 +30,7 @@ class CemeteryMapController extends Controller
         $data = $request->validate([
             'name' => ['nullable', 'string'],
             'description' => ['nullable', 'string'],
+            'image' => ['nullable', 'string'],
             'boundary_data' => ['nullable', 'array'],
             'cemetery_id' => ['nullable', 'string'],
         ]);
@@ -45,10 +46,13 @@ class CemeteryMapController extends Controller
                 ->first()
             : null;
 
+        $isNewCemetery = $map === null;
+
         if ($map) {
             $map->update([
                 'name' => $data['name'] ?? $map->name,
                 'description' => $data['description'] ?? $map->description,
+                'image' => $data['image'] ?? $map->image,
                 'boundary_data' => $data['boundary_data'] ?? $map->boundary_data ?? [],
             ]);
         } else {
@@ -57,6 +61,7 @@ class CemeteryMapController extends Controller
                 'cemetery_id' => $cemeteryId,
                 'name' => $data['name'] ?? $previous?->name ?? 'Himlayan Memorial Park Master Boundary',
                 'description' => $data['description'] ?? $previous?->description,
+                'image' => $data['image'] ?? null,
                 'boundary_data' => $data['boundary_data'] ?? $previous?->boundary_data ?? [],
                 'created_by' => $request->user()?->id,
             ]);
@@ -66,7 +71,9 @@ class CemeteryMapController extends Controller
 
         Cache::forget(self::CACHE_KEY);
 
-        ActivityLog::record('UPDATE_MAP', 'Map', 'Updated cemetery boundary map GeoJSON.', $request);
+        if ($isNewCemetery) {
+            ActivityLog::record('CREATE_MAP', 'Map', "Created cemetery map {$map->name}.", $request);
+        }
 
         return response()->json(['success' => true, 'data' => $map]);
     }
@@ -84,8 +91,6 @@ class CemeteryMapController extends Controller
         \App\Models\PlotConnection::where('cemetery_id', $data['cemetery_id'])->delete();
 
         Cache::forget(self::CACHE_KEY);
-
-        ActivityLog::record('DELETE_MAP', 'Map', 'Deleted cemetery identity '.$data['cemetery_id'].'.', $request);
 
         return response()->json(['success' => true, 'deleted' => $deletedMaps]);
     }

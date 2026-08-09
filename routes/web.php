@@ -2,22 +2,20 @@
 
 use App\Http\Controllers\Api\AuditController;
 use App\Http\Controllers\Api\BurialController;
-use App\Http\Controllers\Api\BurialPermitController;
 use App\Http\Controllers\Api\CemeteryMapController;
+use App\Http\Controllers\Api\CemeterySectionController;
 use App\Http\Controllers\Api\ClientController;
-use App\Http\Controllers\Api\ClientFeedbackController;
-use App\Http\Controllers\Api\ClientNotificationController;
-use App\Http\Controllers\Api\ColumbaryNicheController;
 use App\Http\Controllers\Api\ContractController;
 use App\Http\Controllers\Api\DashboardController;
-use App\Http\Controllers\Api\GeminiController;
+use App\Http\Controllers\Api\FeatureController;
 use App\Http\Controllers\Api\InquiryController;
+use App\Http\Controllers\Api\InviteController;
 use App\Http\Controllers\Api\MapUsageController;
 use App\Http\Controllers\Api\PathfindingController;
 use App\Http\Controllers\Api\PaymentController;
 use App\Http\Controllers\Api\PlotConnectionController;
 use App\Http\Controllers\Api\PlotController;
-use App\Http\Controllers\Api\PreNeedPlanController;
+use App\Http\Controllers\Api\ProfileController as ApiProfileController;
 use App\Http\Controllers\Api\ReserveController;
 use App\Http\Controllers\Api\SettingsController;
 use App\Http\Controllers\Api\UserController;
@@ -32,43 +30,43 @@ Route::get('/', function () {
 
 Route::get('/lots', function () {
     return Inertia::render('Public/MemorialLotsPage');
-})->name('lots');
+})->middleware('feature:lots')->name('lots');
 
 Route::get('/lots/{plot}', function (string $plot) {
     return Inertia::render('Public/LotDetailPage', [
         'plotId' => $plot,
     ]);
-})->where('plot', '[^/]+')->name('lots.show');
+})->middleware('feature:lots')->where('plot', '[^/]+')->name('lots.show');
 
 Route::get('/map', function () {
     return Inertia::render('Public/MemorialMapPage');
-})->name('map');
+})->middleware('feature:map')->name('map');
 
 Route::get('/inquiry', function () {
     return Inertia::render('Public/InquiryPage');
-})->name('inquiry');
+})->middleware('feature:inquiry')->name('inquiry');
 
 Route::get('/plans', function () {
     return Inertia::render('Public/PlansPage');
-})->name('plans');
+})->middleware('feature:plans')->name('plans');
 
 Route::get('/plans/{slug}', function (string $slug) {
     return Inertia::render('Public/PlanDetailPage', [
         'slug' => $slug,
     ]);
-})->where('slug', '[^/]+')->name('plans.show');
+})->middleware('feature:plans')->where('slug', '[^/]+')->name('plans.show');
 
 Route::get('/columbarium', function () {
     return Inertia::render('Public/ColumbariumPage');
-})->name('columbarium');
+})->middleware('feature:columbarium')->name('columbarium');
 
 Route::get('/reserve', function () {
     return Inertia::render('Public/ReservePage');
-})->name('reserve');
+})->middleware('feature:reserve')->name('reserve');
 
 Route::get('/reserve/confirmation', function () {
     return Inertia::render('Public/ReserveConfirmationPage');
-})->name('reserve.confirmation');
+})->middleware('feature:reserve')->name('reserve.confirmation');
 
 Route::get('/dashboard', function () {
     return redirect()->route('admin.dashboard');
@@ -77,30 +75,38 @@ Route::get('/dashboard', function () {
 Route::prefix('admin')->middleware(['auth', 'verified'])->group(function () {
     Route::get('/', fn () => redirect()->route('admin.dashboard'))->name('admin');
     Route::get('/dashboard', fn () => Inertia::render('Admin/DashboardPage'))->name('admin.dashboard');
-    Route::get('/records', fn () => Inertia::render('Admin/DeceasedRecordsPage'))->name('admin.records');
-    Route::get('/inquiries', fn () => Inertia::render('Admin/InquiriesPage'))->name('admin.inquiries');
-    Route::get('/contracts', fn () => Inertia::render('Admin/ContractsPage'))->name('admin.contracts');
-    Route::get('/payments', fn () => Inertia::render('Admin/PaymentsPage'))->name('admin.payments');
-    Route::get('/burials', fn () => Inertia::render('Admin/BurialSchedulingPage'))->name('admin.burials');
-    Route::get('/permits', fn () => Inertia::render('Admin/BurialPermitsPage'))->name('admin.permits');
-    Route::get('/plans', fn () => Inertia::render('Admin/PreNeedPlansPage'))->name('admin.plans');
-    Route::get('/niches', fn () => Inertia::render('Admin/ColumbaryNichesPage'))->name('admin.niches');
-    Route::get('/feedback', fn () => Inertia::render('Admin/ClientFeedbackPage'))->name('admin.feedback');
-    Route::get('/client-notifications', fn () => Inertia::render('Admin/ClientNotificationsPage'))->name('admin.client-notifications');
-    Route::get('/reports', fn () => Inertia::render('Admin/ReportsPage'))->name('admin.reports');
-    Route::get('/map-editor', fn () => Inertia::render('Admin/MapEditorPage'))->name('admin.map-editor');
-    Route::get('/plots', fn () => Inertia::render('Admin/PlotsPage'))->name('admin.plots');
-    Route::get('/pathways', fn () => Inertia::render('Admin/PathwaysPage'))->name('admin.pathways');
+    Route::get('/records', fn () => Inertia::render('Admin/DeceasedRecordsPage'))->middleware('feature_for_role:records')->name('admin.records');
+    Route::get('/inquiries', fn () => Inertia::render('Admin/InquiriesPage'))->middleware('feature_for_role:inquiries')->name('admin.inquiries');
+    Route::get('/contracts', fn () => Inertia::render('Admin/ContractsPage'))->middleware('feature_for_role:contracts')->name('admin.contracts');
+    Route::get('/payments', fn () => Inertia::render('Admin/PaymentsPage'))->middleware('feature_for_role:payments')->name('admin.payments');
+    Route::get('/burials', fn () => Inertia::render('Admin/BurialSchedulingPage'))->middleware('feature_for_role:burials')->name('admin.burials');
+    Route::get('/reports', fn () => Inertia::render('Admin/ReportsPage'))->middleware('feature_for_role:reports')->name('admin.reports');
+    Route::get('/map-editor', fn () => Inertia::render('Admin/MapEditorPage'))->middleware('feature_for_role:map_editor')->name('admin.map-editor');
+    Route::get('/plots', fn () => Inertia::render('Admin/PlotsPage'))->middleware('feature_for_role:plots')->name('admin.plots');
+    Route::get('/pathways', fn () => Inertia::render('Admin/PathwaysPage'))->middleware('feature_for_role:pathways')->name('admin.pathways');
     Route::get('/users', fn () => Inertia::render('Admin/UsersPage'))
         ->middleware('role:super_admin')
         ->name('admin.users');
     Route::get('/audit', fn () => Inertia::render('Admin/AuditPage'))->name('admin.audit');
-    Route::get('/settings', fn () => Inertia::render('Admin/SettingsPage'))->name('admin.settings');
+    Route::get('/settings', fn () => Inertia::render('Admin/SettingsPage'))
+        ->middleware('role:super_admin')
+        ->name('admin.settings');
+    Route::get('/control-panel', fn () => Inertia::render('Admin/ControlPanelPage'))
+        ->middleware('role:super_admin')
+        ->name('admin.control-panel');
 });
+
+Route::get('/engineer', fn () => Inertia::render('Engineer/EngineerHomeScreen'))
+    ->middleware(['auth', 'verified', 'role:engineer,super_admin'])
+    ->name('engineer.home');
 
 Route::get('/engineer/workspace', fn () => Inertia::render('Engineer/EngineerWorkspacePage'))
     ->middleware(['auth', 'verified', 'role:engineer,super_admin'])
     ->name('engineer.workspace');
+
+Route::get('/invite/{token}', fn (string $token) => Inertia::render('Engineer/InviteAcceptPage', [
+    'inviteToken' => $token,
+]))->name('invite.accept');
 
 /*
 |--------------------------------------------------------------------------
@@ -111,28 +117,28 @@ Route::get('/engineer/workspace', fn () => Inertia::render('Engineer/EngineerWor
 */
 Route::prefix('api')->middleware('web')->group(function () {
     // Public data endpoints
-    Route::get('plots', [PlotController::class, 'index']);
-    Route::get('plots/{plot}', [PlotController::class, 'show'])->where('plot', '[^/]+');
-    Route::get('burials', [BurialController::class, 'index']);
-    Route::get('pathfinding/nodes', [PathfindingController::class, 'nodes']);
-    Route::get('pathfinding/edges', [PathfindingController::class, 'edges']);
-    Route::get('pathfinding/find-path', [PathfindingController::class, 'findPath']);
-    Route::get('plot-connections', [PlotConnectionController::class, 'index']);
-    Route::get('cemetery-map', [CemeteryMapController::class, 'show']);
-    Route::get('stats/map-usage', [MapUsageController::class, 'show']);
-    Route::post('stats/map-usage/increment', [MapUsageController::class, 'increment']);
-    Route::post('inquiries', [InquiryController::class, 'store']);
-    Route::get('reserve/plans', [ReserveController::class, 'plans']);
-    Route::get('reserve/columbarium', [ReserveController::class, 'columbarium']);
-    Route::get('reserve/lots', [ReserveController::class, 'lots']);
-    Route::post('reserve', [ReserveController::class, 'store']);
-    Route::post('gemini/chat', [GeminiController::class, 'chat']);
-    Route::post('gemini/analyze-image', [GeminiController::class, 'analyzeImage']);
+    Route::get('plots', [PlotController::class, 'index'])->middleware('feature:lots');
+    Route::get('plots/{plot}', [PlotController::class, 'show'])->middleware('feature:lots')->where('plot', '[^/]+');
+    Route::get('burials', [BurialController::class, 'index'])->middleware('feature:lots');
+    Route::get('pathfinding/nodes', [PathfindingController::class, 'nodes'])->middleware('feature:map');
+    Route::get('pathfinding/edges', [PathfindingController::class, 'edges'])->middleware('feature:map');
+    Route::get('pathfinding/find-path', [PathfindingController::class, 'findPath'])->middleware('feature:map');
+    Route::get('plot-connections', [PlotConnectionController::class, 'index'])->middleware('feature:map');
+    Route::get('cemetery-map', [CemeteryMapController::class, 'show'])->middleware('feature:map');
+    Route::get('stats/map-usage', [MapUsageController::class, 'show'])->middleware('feature:map');
+    Route::post('stats/map-usage/increment', [MapUsageController::class, 'increment'])->middleware('feature:map');
+    Route::post('inquiries', [InquiryController::class, 'store'])->middleware('feature:inquiry');
+    Route::get('reserve/plans', [ReserveController::class, 'plans'])->middleware('feature:reserve');
+    Route::get('reserve/columbarium', [ReserveController::class, 'columbarium'])->middleware('feature:reserve');
+    Route::get('reserve/lots', [ReserveController::class, 'lots'])->middleware('feature:reserve');
+    Route::post('reserve', [ReserveController::class, 'store'])->middleware('feature:reserve');
+    Route::get('invites/{token}/preview', [InviteController::class, 'preview'])->where('token', '[^/]+');
 
     // Authenticated endpoints
     Route::middleware('auth')->group(function () {
-        Route::get('dashboard', [DashboardController::class, 'show']);
-        Route::get('audit', [AuditController::class, 'index']);
+        Route::get('dashboard', [DashboardController::class, 'show'])->middleware('feature_for_role:dashboard');
+        Route::get('audit', [AuditController::class, 'index'])->middleware('feature_for_role:audit');
+        Route::get('cemetery-sections', [CemeterySectionController::class, 'index'])->middleware('feature_for_role:records');
 
         Route::get('users', [UserController::class, 'index'])->middleware('role:super_admin');
         Route::post('users', [UserController::class, 'store'])->middleware('role:super_admin');
@@ -143,70 +149,59 @@ Route::prefix('api')->middleware('web')->group(function () {
         Route::get('settings', [SettingsController::class, 'index'])->middleware('role:super_admin');
         Route::put('settings', [SettingsController::class, 'update'])->middleware('role:super_admin');
 
-        Route::get('clients', [ClientController::class, 'index']);
-        Route::post('clients', [ClientController::class, 'store']);
+        Route::get('features', [FeatureController::class, 'index'])->middleware('role:super_admin');
+        Route::put('features', [FeatureController::class, 'update'])->middleware('role:super_admin');
 
-        Route::get('contracts', [ContractController::class, 'index']);
-        Route::post('contracts', [ContractController::class, 'store']);
-        Route::put('contracts/{contract}', [ContractController::class, 'update'])->where('contract', '[^/]+');
-        Route::delete('contracts/{contract}', [ContractController::class, 'destroy'])->where('contract', '[^/]+');
-        Route::post('contracts/{contract}/approve-treasurer', [ContractController::class, 'approveTreasurer'])->where('contract', '[^/]+');
-        Route::post('contracts/{contract}/approve-mayor', [ContractController::class, 'approveMayor'])->where('contract', '[^/]+');
-        Route::post('contracts/{contract}/generate', [ContractController::class, 'generate'])->where('contract', '[^/]+');
-        Route::post('contracts/{contract}/release', [ContractController::class, 'release'])->where('contract', '[^/]+');
+        Route::get('clients', [ClientController::class, 'index'])->middleware('feature_for_role:contracts');
+        Route::post('clients', [ClientController::class, 'store'])->middleware('feature_for_role:contracts');
 
-        Route::get('payments', [PaymentController::class, 'index']);
-        Route::post('payments', [PaymentController::class, 'store']);
-        Route::put('payments/{payment}', [PaymentController::class, 'update'])->where('payment', '[^/]+');
-        Route::delete('payments/{payment}', [PaymentController::class, 'destroy'])->where('payment', '[^/]+');
+        Route::get('contracts', [ContractController::class, 'index'])->middleware('feature_for_role:contracts');
+        Route::post('contracts', [ContractController::class, 'store'])->middleware('feature_for_role:contracts');
+        Route::put('contracts/{contract}', [ContractController::class, 'update'])->middleware('feature_for_role:contracts')->where('contract', '[^/]+');
+        Route::delete('contracts/{contract}', [ContractController::class, 'destroy'])->middleware('feature_for_role:contracts')->where('contract', '[^/]+');
+        Route::post('contracts/{contract}/approve-treasurer', [ContractController::class, 'approveTreasurer'])->middleware('feature_for_role:contracts')->where('contract', '[^/]+');
+        Route::post('contracts/{contract}/approve-mayor', [ContractController::class, 'approveMayor'])->middleware('feature_for_role:contracts')->where('contract', '[^/]+');
+        Route::post('contracts/{contract}/generate', [ContractController::class, 'generate'])->middleware('feature_for_role:contracts')->where('contract', '[^/]+');
+        Route::post('contracts/{contract}/release', [ContractController::class, 'release'])->middleware('feature_for_role:contracts')->where('contract', '[^/]+');
 
-        Route::post('burials', [BurialController::class, 'store']);
-        Route::put('burials/{burial}', [BurialController::class, 'update'])->where('burial', '[^/]+');
-        Route::delete('burials/{burial}', [BurialController::class, 'destroy'])->where('burial', '[^/]+');
-        Route::post('burials/{burial}/approve', [BurialController::class, 'approve'])->where('burial', '[^/]+');
+        Route::get('payments', [PaymentController::class, 'index'])->middleware('feature_for_role:payments');
+        Route::post('payments', [PaymentController::class, 'store'])->middleware('feature_for_role:payments');
+        Route::put('payments/{payment}', [PaymentController::class, 'update'])->middleware('feature_for_role:payments')->where('payment', '[^/]+');
+        Route::delete('payments/{payment}', [PaymentController::class, 'destroy'])->middleware('feature_for_role:payments')->where('payment', '[^/]+');
 
-        Route::get('burial-permits', [BurialPermitController::class, 'index']);
-        Route::post('burial-permits', [BurialPermitController::class, 'store']);
-        Route::put('burial-permits/{burialPermit}', [BurialPermitController::class, 'update'])->where('burialPermit', '[^/]+');
-        Route::delete('burial-permits/{burialPermit}', [BurialPermitController::class, 'destroy'])->where('burialPermit', '[^/]+');
-        Route::post('burial-permits/compute-rental', [BurialPermitController::class, 'computeRental']);
-
-        Route::get('pre-need-plans', [PreNeedPlanController::class, 'index']);
-        Route::post('pre-need-plans', [PreNeedPlanController::class, 'store']);
-        Route::put('pre-need-plans/{preNeedPlan}', [PreNeedPlanController::class, 'update'])->where('preNeedPlan', '[^/]+');
-        Route::delete('pre-need-plans/{preNeedPlan}', [PreNeedPlanController::class, 'destroy'])->where('preNeedPlan', '[^/]+');
-
-        Route::get('columbary-niches', [ColumbaryNicheController::class, 'index']);
-        Route::post('columbary-niches', [ColumbaryNicheController::class, 'store']);
-        Route::put('columbary-niches/{columbaryNiche}', [ColumbaryNicheController::class, 'update'])->where('columbaryNiche', '[^/]+');
-        Route::patch('columbary-niches/{columbaryNiche}/position', [ColumbaryNicheController::class, 'updatePosition'])->where('columbaryNiche', '[^/]+');
-        Route::delete('columbary-niches/{columbaryNiche}', [ColumbaryNicheController::class, 'destroy'])->where('columbaryNiche', '[^/]+');
-
-        Route::get('client-feedback', [ClientFeedbackController::class, 'index']);
-        Route::post('client-feedback', [ClientFeedbackController::class, 'store']);
-        Route::delete('client-feedback/{clientFeedback}', [ClientFeedbackController::class, 'destroy'])->where('clientFeedback', '[^/]+');
-
-        Route::get('client-notifications', [ClientNotificationController::class, 'index']);
-        Route::post('client-notifications', [ClientNotificationController::class, 'store']);
+        Route::post('burials', [BurialController::class, 'store'])->middleware('feature_for_role:burials');
+        Route::put('burials/{burial}', [BurialController::class, 'update'])->middleware('feature_for_role:burials')->where('burial', '[^/]+');
+        Route::delete('burials/{burial}', [BurialController::class, 'destroy'])->middleware('feature_for_role:burials')->where('burial', '[^/]+');
+        Route::post('burials/{burial}/approve', [BurialController::class, 'approve'])->middleware('feature_for_role:burials')->where('burial', '[^/]+');
 
         Route::get('user-notifications', [UserNotificationController::class, 'index']);
         Route::post('user-notifications/{userNotification}/read', [UserNotificationController::class, 'markRead'])->where('userNotification', '[^/]+');
         Route::post('user-notifications/read-all', [UserNotificationController::class, 'markAllRead']);
 
-        Route::get('inquiries', [InquiryController::class, 'index']);
-        Route::put('inquiries/{inquiry}', [InquiryController::class, 'update'])->where('inquiry', '[^/]+');
-        Route::patch('inquiries/{inquiry}', [InquiryController::class, 'update'])->where('inquiry', '[^/]+');
-        Route::delete('inquiries/{inquiry}', [InquiryController::class, 'destroy'])->where('inquiry', '[^/]+');
+        Route::get('profile', [ApiProfileController::class, 'show']);
+        Route::put('profile', [ApiProfileController::class, 'update']);
+
+        Route::get('inquiries', [InquiryController::class, 'index'])->middleware('feature_for_role:inquiries');
+        Route::put('inquiries/{inquiry}', [InquiryController::class, 'update'])->middleware('feature_for_role:inquiries')->where('inquiry', '[^/]+');
+        Route::patch('inquiries/{inquiry}', [InquiryController::class, 'update'])->middleware('feature_for_role:inquiries')->where('inquiry', '[^/]+');
+        Route::delete('inquiries/{inquiry}', [InquiryController::class, 'destroy'])->middleware('feature_for_role:inquiries')->where('inquiry', '[^/]+');
 
         // Map editor mutations
-        Route::post('plots', [PlotController::class, 'store']);
-        Route::put('plots/{plot}', [PlotController::class, 'update'])->where('plot', '[^/]+');
-        Route::delete('plots/{plot}', [PlotController::class, 'destroy'])->where('plot', '[^/]+');
+        Route::post('plots', [PlotController::class, 'store'])->middleware('feature_for_role:map_editor');
+        Route::put('plots/{plot}', [PlotController::class, 'update'])->middleware('feature_for_role:map_editor')->where('plot', '[^/]+');
+        Route::delete('plots/{plot}', [PlotController::class, 'destroy'])->middleware('feature_for_role:map_editor')->where('plot', '[^/]+');
 
-        Route::post('plot-connections/sync', [PlotConnectionController::class, 'sync']);
+        Route::post('plot-connections/sync', [PlotConnectionController::class, 'sync'])->middleware('feature_for_role:map_editor');
 
-        Route::post('cemetery-map', [CemeteryMapController::class, 'store']);
-        Route::delete('cemetery-map', [CemeteryMapController::class, 'destroy']);
+        Route::post('cemetery-map', [CemeteryMapController::class, 'store'])->middleware('feature_for_role:map_editor');
+        Route::delete('cemetery-map', [CemeteryMapController::class, 'destroy'])->middleware('feature_for_role:map_editor');
+
+        // Cemetery collaboration invites
+        Route::get('invites', [InviteController::class, 'index']);
+        Route::post('invites', [InviteController::class, 'store']);
+        Route::delete('invites/{invite}', [InviteController::class, 'destroy'])->where('invite', '[^/]+');
+        Route::post('invites/{token}/accept', [InviteController::class, 'accept'])->where('token', '[^/]+');
+        Route::post('invites/presence', [InviteController::class, 'heartbeat']);
     });
 });
 

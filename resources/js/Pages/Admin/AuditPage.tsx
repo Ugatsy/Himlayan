@@ -21,6 +21,8 @@ export default function AuditPage() {
     const [search, setSearch] = useState('');
     const [selectedAccount, setSelectedAccount] = useState<string>('ALL');
     const [actionFilter, setActionFilter] = useState<string>('ALL');
+    const [page, setPage] = useState(1);
+    const pageSize = 10;
 
     const fetchLogs = async () => {
         setLoading(true);
@@ -87,6 +89,15 @@ export default function AuditPage() {
             return true;
         });
     }, [logs, selectedAccount, actionFilter, search]);
+
+    // Reset to first page whenever filters change
+    useEffect(() => {
+        setPage(1);
+    }, [selectedAccount, actionFilter, search]);
+
+    const totalPages = Math.max(1, Math.ceil(filteredLogs.length / pageSize));
+    const currentPage = Math.min(page, totalPages);
+    const paginatedLogs = filteredLogs.slice((currentPage - 1) * pageSize, currentPage * pageSize);
 
     const getRoleBadge = (email?: string) => {
         if (!email) return <span className="text-slate-400 font-medium">System</span>;
@@ -261,38 +272,65 @@ export default function AuditPage() {
                         No audit logs found matching the selected criteria.
                     </div>
                 ) : (
-                    <div className="overflow-x-auto">
-                        <table className="w-full text-left text-xs text-slate-600">
-                            <thead className="bg-slate-50 text-slate-500 uppercase text-[10px] tracking-wider border-b border-slate-200">
-                                <tr>
-                                    <th className="p-4">Timestamp</th>
-                                    <th className="p-4">Module</th>
-                                    <th className="p-4">Action</th>
-                                    <th className="p-4">User Account</th>
-                                    <th className="p-4">Description</th>
-                                </tr>
-                            </thead>
-                            <tbody className="divide-y divide-slate-100">
-                                {filteredLogs.map((l) => (
-                                    <tr key={l.id} className="hover:bg-slate-50/80 transition-colors">
-                                        <td className="p-4 font-mono text-slate-500 whitespace-nowrap">
-                                            {l.created_at
-                                                ? new Date(l.created_at).toLocaleString()
-                                                : l.createdAt
-                                                  ? new Date(l.createdAt).toLocaleString()
-                                                  : 'N/A'}
-                                        </td>
-                                        <td className="p-4 font-bold text-emerald-800">{l.module}</td>
-                                        <td className="p-4">{getActionBadge(l.action)}</td>
-                                        <td className="p-4 whitespace-nowrap">{getRoleBadge(l.user_email)}</td>
-                                        <td className="p-4 text-slate-700 font-medium leading-relaxed">
-                                            {l.description}
-                                        </td>
+                    <>
+                        <div className="overflow-x-auto">
+                            <table className="w-full text-left text-xs text-slate-600">
+                                <thead className="bg-slate-50 text-slate-500 uppercase text-[10px] tracking-wider border-b border-slate-200">
+                                    <tr>
+                                        <th className="p-4">Timestamp</th>
+                                        <th className="p-4">Module</th>
+                                        <th className="p-4">Action</th>
+                                        <th className="p-4">User Account</th>
+                                        <th className="p-4">Description</th>
                                     </tr>
-                                ))}
-                            </tbody>
-                        </table>
-                    </div>
+                                </thead>
+                                <tbody className="divide-y divide-slate-100">
+                                    {paginatedLogs.map((l) => (
+                                        <tr key={l.id} className="hover:bg-slate-50/80 transition-colors">
+                                            <td className="p-4 font-mono text-slate-500 whitespace-nowrap">
+                                                {l.created_at
+                                                    ? new Date(l.created_at).toLocaleString()
+                                                    : l.createdAt
+                                                      ? new Date(l.createdAt).toLocaleString()
+                                                      : 'N/A'}
+                                            </td>
+                                            <td className="p-4 font-bold text-emerald-800">{l.module}</td>
+                                            <td className="p-4">{getActionBadge(l.action)}</td>
+                                            <td className="p-4 whitespace-nowrap">{getRoleBadge(l.user_email)}</td>
+                                            <td className="p-4 text-slate-700 font-medium leading-relaxed">
+                                                {l.description}
+                                            </td>
+                                        </tr>
+                                    ))}
+                                </tbody>
+                            </table>
+                        </div>
+                        <div className="px-4 py-3 border-t border-slate-100 flex items-center justify-between gap-4">
+                            <span className="text-[11px] text-slate-500 font-medium">
+                                Showing {filteredLogs.length === 0 ? 0 : (currentPage - 1) * pageSize + 1}–
+                                {Math.min(currentPage * pageSize, filteredLogs.length)} of {filteredLogs.length} entries
+                            </span>
+                            <div className="flex items-center gap-1.5">
+                                <button
+                                    onClick={() => setPage((p) => Math.max(1, p - 1))}
+                                    disabled={currentPage <= 1}
+                                    className="px-3 py-1.5 rounded-lg text-[11px] font-semibold border border-slate-200 text-slate-600 hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed transition-colors cursor-pointer"
+                                >
+                                    Prev
+                                </button>
+                                <span className="px-3 py-1.5 rounded-lg text-[11px] font-bold bg-slate-900 text-white">
+                                    {currentPage} / {totalPages}
+                                </span>
+                                <button
+                                    onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+                                    disabled={currentPage >= totalPages}
+                                    className="px-3 py-1.5 rounded-lg text-[11px] font-semibold border border-slate-200 text-slate-600 hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed transition-colors cursor-pointer"
+                                >
+                                    Next
+                                </button>
+                            </div>
+                        </div>
+                    </>
                 )}
             </div>
         </div>

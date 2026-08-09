@@ -20,9 +20,13 @@ const navLinks = [
 
 export const Navbar: React.FC = () => {
     const [scrolled, setScrolled] = useState(false);
-    const { url } = usePage();
-    const { auth } = usePage().props;
+    const { url, props } = usePage();
+    const { auth } = props;
     const user = (auth?.user as AuthUser | null) ?? null;
+    const features = props.features;
+
+    const lotsEnabled = features?.tools?.lots?.enabled ?? true;
+    const mapEnabled = features?.tools?.map?.enabled ?? true;
 
     useEffect(() => {
         const handleScroll = () => {
@@ -33,6 +37,10 @@ export const Navbar: React.FC = () => {
     }, []);
 
     const currentPath = url.split('?')[0];
+
+    const visibleNavLinks = navLinks.filter(
+        (link) => !(link.path === '/map' && !mapEnabled)
+    );
 
     return (
         <motion.header
@@ -67,7 +75,7 @@ export const Navbar: React.FC = () => {
 
                 {/* Center Pill Nav - Perfectly Centered */}
                 <div className="hidden md:flex items-center absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 bg-slate-100/90 rounded-full p-1 border border-slate-200 gap-1 shadow-inner">
-                    {navLinks.map((link) => {
+                    {visibleNavLinks.map((link) => {
                         const Icon = link.icon;
                         const isActive = currentPath === link.path;
                         return (
@@ -87,17 +95,19 @@ export const Navbar: React.FC = () => {
                     })}
 
                     {/* Combined Memorial Inquiry Button */}
-                    <Link
-                        href="/lots"
-                        className={`flex items-center gap-1.5 px-4 py-2 rounded-full text-xs font-body font-semibold transition-all ${
-                            currentPath === '/lots'
-                                ? 'bg-emerald-700 text-white shadow-sm'
-                                : 'text-slate-600 hover:text-slate-900 hover:bg-slate-200/60'
-                        }`}
-                    >
-                        <FileSearch className="w-3.5 h-3.5" />
-                        Memorial Inquiry
-                    </Link>
+                    {lotsEnabled && (
+                        <Link
+                            href="/lots"
+                            className={`flex items-center gap-1.5 px-4 py-2 rounded-full text-xs font-body font-semibold transition-all ${
+                                currentPath === '/lots'
+                                    ? 'bg-emerald-700 text-white shadow-sm'
+                                    : 'text-slate-600 hover:text-slate-900 hover:bg-slate-200/60'
+                            }`}
+                        >
+                            <FileSearch className="w-3.5 h-3.5" />
+                            Memorial Inquiry
+                        </Link>
+                    )}
                 </div>
 
                 {/* Right CTA */}

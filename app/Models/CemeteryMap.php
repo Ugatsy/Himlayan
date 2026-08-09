@@ -18,6 +18,7 @@ class CemeteryMap extends Model
         'cemetery_id',
         'name',
         'description',
+        'image',
         'boundary_data',
         'created_by',
     ];

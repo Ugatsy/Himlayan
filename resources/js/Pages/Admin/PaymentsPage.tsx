@@ -329,6 +329,7 @@ export default function PaymentsPage() {
     <div className="space-y-6">
       {/* Header Panel */}
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 bg-white p-6 border border-slate-200/80 rounded-3xl shadow-xs">
+        {/* Header */}
         <div>
           <span className="text-xs font-bold uppercase tracking-widest text-emerald-700">Financial Ledger</span>
           <h1 className="text-2xl font-heading italic font-bold text-slate-900 mt-0.5">Official Payments & Receipts</h1>
@@ -336,8 +337,39 @@ export default function PaymentsPage() {
             Audit payment receipts, update installments, and print official receipts for lot purchases.
           </p>
         </div>
+      </div>
 
-        <div className="flex items-center gap-2.5 flex-wrap">
+      {/* Filter and Search toolbar */}
+      <div className="bg-white border border-slate-200/80 rounded-3xl p-5 shadow-xs flex flex-col lg:flex-row items-center justify-between gap-4">
+        <div className="flex flex-col md:flex-row md:items-center gap-3 w-full">
+          <div className="relative w-full md:max-w-md">
+            <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-3.5" />
+            <input
+              type="text"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Search OR #, Contract #, or Owner name..."
+              className="w-full bg-slate-50 border border-slate-200 rounded-xl pl-10 pr-4 py-2.5 text-xs text-slate-900 placeholder-slate-400 focus:outline-none focus:border-emerald-600 focus:ring-2 focus:ring-emerald-500/10 transition-all font-medium"
+            />
+          </div>
+
+          <div className="flex items-center gap-2 bg-slate-50 px-3 py-1.5 rounded-xl border border-slate-200 shrink-0">
+            <Filter className="w-3.5 h-3.5 text-slate-400" />
+            <select
+              value={methodFilter}
+              onChange={(e) => setMethodFilter(e.target.value)}
+              className="bg-transparent border-none text-xs font-bold text-slate-700 focus:outline-none cursor-pointer"
+            >
+              <option value="all">All Methods</option>
+              <option value="cash">Cash</option>
+              <option value="check">Check</option>
+              <option value="bank_transfer">Bank / GCash</option>
+              <option value="installment">Installment</option>
+            </select>
+          </div>
+        </div>
+
+        <div className="flex items-center gap-2.5 flex-wrap shrink-0 justify-end">
           <button
             onClick={() => setShowImportModal(true)}
             className="border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-bold px-3.5 py-2 rounded-xl text-xs flex items-center gap-2 transition-all cursor-pointer shadow-sm active:scale-95"
@@ -361,37 +393,6 @@ export default function PaymentsPage() {
             <Plus className="w-4 h-4" />
             <span>Log Official Receipt</span>
           </button>
-        </div>
-      </div>
-
-      {/* Filter and Search toolbar */}
-      <div className="bg-white border border-slate-200/80 rounded-3xl p-5 shadow-xs flex flex-col md:flex-row items-center justify-between gap-4">
-        <div className="relative w-full md:max-w-md">
-          <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-3.5" />
-          <input
-            type="text"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search OR #, Contract #, or Owner name..."
-            className="w-full bg-slate-50 border border-slate-200 rounded-xl pl-10 pr-4 py-2.5 text-xs text-slate-900 placeholder-slate-400 focus:outline-none focus:border-emerald-600 focus:ring-2 focus:ring-emerald-500/10 transition-all font-medium"
-          />
-        </div>
-
-        <div className="flex items-center gap-3 w-full md:w-auto shrink-0 justify-end">
-          <div className="flex items-center gap-2 bg-slate-50 px-3 py-1.5 rounded-xl border border-slate-200">
-            <Filter className="w-3.5 h-3.5 text-slate-400" />
-            <select
-              value={methodFilter}
-              onChange={(e) => setMethodFilter(e.target.value)}
-              className="bg-transparent border-none text-xs font-bold text-slate-700 focus:outline-none cursor-pointer"
-            >
-              <option value="all">All Methods</option>
-              <option value="cash">Cash</option>
-              <option value="check">Check</option>
-              <option value="bank_transfer">Bank / GCash</option>
-              <option value="installment">Installment</option>
-            </select>
-          </div>
         </div>
       </div>
 

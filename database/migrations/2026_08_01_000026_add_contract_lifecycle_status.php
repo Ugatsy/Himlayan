@@ -1,28 +1,27 @@
 <?php
 
+use App\Support\Migrations\RebuildsEnumCheck;
 use Illuminate\Database\Migrations\Migration;
-use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Schema;
 
 return new class extends Migration
 {
+    use RebuildsEnumCheck;
+
     public function up(): void
     {
-        Schema::table('contracts', function (Blueprint $table) {
-            $table->enum('status', [
-                'draft',
-                'permit_issued',
-                'rental_computed',
-                'paid',
-                'pending_approval',
-                'approved',
-                'released',
-                'active',
-                'completed',
-                'cancelled',
-            ])->default('draft')->change();
-        });
+        $this->replaceEnumValues('contracts', 'status', [
+            'draft',
+            'permit_issued',
+            'rental_computed',
+            'paid',
+            'pending_approval',
+            'approved',
+            'released',
+            'active',
+            'completed',
+            'cancelled',
+        ], 'draft');
 
         $this->backfillStatuses();
     }
@@ -95,8 +94,6 @@ return new class extends Migration
 
     public function down(): void
     {
-        Schema::table('contracts', function (Blueprint $table) {
-            $table->enum('status', ['active', 'completed', 'cancelled'])->default('active')->change();
-        });
+        $this->replaceEnumValues('contracts', 'status', ['active', 'completed', 'cancelled'], 'active');
     }
 };

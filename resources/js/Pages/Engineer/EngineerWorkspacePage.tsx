@@ -5,8 +5,11 @@ import { MapContainer, TileLayer, Polygon, Polyline, Marker, Popup, useMap, Zoom
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import { Navbar } from '@/Components/Engineer/Navbar';
+import CadLayoutImportButton, { type CadImportResult } from '@/Components/Engineer/CadLayoutImportButton';
+import { defaultProjectContext, projectCadLayout } from '@/lib/parseCadLayout';
 import { Plot } from '@/types';
 import type { AuthUser } from '@/types/inertia';
+import type { EngineerToolKey, FeaturesConfig } from '@/types';
 import {
   DEFAULT_CEMETERY_ID,
   DEFAULT_MAP_CENTER,
@@ -25,6 +28,7 @@ import {
   Wrench,
   Save,
   ArrowRight,
+  ArrowLeft,
   Layers,
   Compass,
   CheckCircle2,
@@ -52,6 +56,7 @@ import {
   DoorOpen,
   Share2,
   Unlink,
+  Upload,
 } from 'lucide-react';
 
 // Fix Leaflet icon URLs
@@ -192,8 +197,8 @@ const calcPlotDimensions = (plot: Plot, zoomLevel: number) => {
   const { lot_type: lotType, width, height } = plot;
   const scale = Math.pow(1.22, Math.max(0, zoomLevel - 16));
 
-  const baseW = width || (lotType === 'single' ? 14 : lotType === 'path' || lotType === 'border' || lotType === 'entrance' ? 12 : 18);
-  const baseH = height || (lotType === 'single' ? 18 : lotType === 'path' || lotType === 'border' || lotType === 'entrance' ? 12 : 24);
+  const baseW = width || (lotType === 'single' ? 14 : lotType === 'path' || lotType === 'border' || lotType === 'entrance' ? 12 : lotType === 'block' ? 140 : 18);
+  const baseH = height || (lotType === 'single' ? 18 : lotType === 'path' || lotType === 'border' || lotType === 'entrance' ? 12 : lotType === 'block' ? 100 : 24);
 
   let w = baseW * scale;
   let h = baseH * scale;
@@ -205,6 +210,41 @@ const calcPlotDimensions = (plot: Plot, zoomLevel: number) => {
   }
 
   return { w, h, scale, baseW, baseH };
+};
+
+// Block Border Colors sequence (Yellow, Blue, Green, Purple, Orange, Pink, Cyan, Red)
+const BLOCK_COLORS = [
+  '#facc15', // 1. Yellow
+  '#3b82f6', // 2. Blue
+  '#22c55e', // 3. Green
+  '#a855f7', // 4. Purple
+  '#f97316', // 5. Orange
+  '#ec4899', // 6. Pink
+  '#06b6d4', // 7. Cyan
+  '#ef4444', // 8. Red
+];
+
+// Helper: check if a (lat, lng) point falls inside a block box plot
+const isPointInBlockBox = (lat: number, lng: number, blockPlot: Plot, mapInstance?: L.Map | null, zoomLevel: number = 16): boolean => {
+  if (!blockPlot.lat || !blockPlot.lng) return false;
+  if (mapInstance) {
+    try {
+      const pt = mapInstance.latLngToContainerPoint([lat, lng]);
+      const blockPt = mapInstance.latLngToContainerPoint([blockPlot.lat, blockPlot.lng]);
+      const scale = Math.pow(1.22, Math.max(0, zoomLevel - 16));
+      const wPx = (blockPlot.width || 140) * scale;
+      const hPx = (blockPlot.height || 100) * scale;
+      return Math.abs(pt.x - blockPt.x) <= wPx / 2 && Math.abs(pt.y - blockPt.y) <= hPx / 2;
+    } catch {
+      // fallback to lat/lng math
+    }
+  }
+  const scale = Math.pow(1.22, Math.max(0, zoomLevel - 16));
+  const w = (blockPlot.width || 140) * scale;
+  const h = (blockPlot.height || 100) * scale;
+  const halfLat = (h / 2) * 0.0000035;
+  const halfLng = (w / 2) * 0.0000035;
+  return Math.abs(lat - blockPlot.lat) <= halfLat && Math.abs(lng - blockPlot.lng) <= halfLng;
 };
 
 const PlotEditorOverlay: React.FC<{ 
@@ -809,6 +849,17 @@ const createPlotIcon = (
       iconSize: [w, h],
       iconAnchor: [w / 2, h / 2],
     });
+  } else if (lotType === 'block') {
+    const blockColor = customColor || '#facc15';
+    const fontSize = Math.max(12, Math.min(Math.floor(w / 4), 26));
+    icon = L.divIcon({
+      className: 'custom-engineer-plot-marker custom-block-marker',
+      html: `<div style="background-color: ${blockColor}24; border: 2.5px dashed ${blockColor}; border-radius: 6px; display: flex; align-items: center; justify-content: center; font-weight: 900; font-size: ${fontSize}px; color: #9ca3af; letter-spacing: 0.08em; text-transform: uppercase; user-select: none; pointer-events: auto; cursor: pointer; ${styleStr}" title="${escapeHtml(plot.plot_number || 'Block')}">
+        <span style="opacity: 0.75; font-family: sans-serif;">${plot.plot_number || 'A-1'}</span>
+      </div>`,
+      iconSize: [w, h],
+      iconAnchor: [w / 2, h / 2],
+    });
   } else if (lotType === 'border') {
     icon = L.divIcon({
       className: 'custom-engineer-plot-marker',
@@ -876,13 +927,14 @@ const TILE_URLS: Record<TileProvider, { url: string; attribution: string; name: 
 const MapEventsCapture: React.FC<{
   setMapInstance: (map: L.Map) => void;
   onMapClick: (latlng: L.LatLng) => void;
-  onDropTool: (tool: 'standard' | 'apartment' | 'ground' | 'entrance' | 'point' | 'border', latlng: L.LatLng) => void;
+  onDropTool: (tool: 'standard' | 'apartment' | 'ground' | 'block' | 'entrance' | 'point' | 'border', latlng: L.LatLng) => void;
+  onAddPlot?: (tool: 'standard' | 'apartment' | 'ground' | 'block' | 'entrance' | 'point' | 'border', latlng: L.LatLng, customW?: number, customH?: number) => void;
   activeGisTool: string;
-  setActiveGisTool?: (tool: 'standard' | 'apartment' | 'ground' | 'entrance' | 'point' | 'border' | 'select' | 'pan' | 'fill') => void;
+  setActiveGisTool?: (tool: 'standard' | 'apartment' | 'ground' | 'block' | 'entrance' | 'point' | 'border' | 'select' | 'pan' | 'fill') => void;
   plots: Plot[];
   onPlotsSelected: (selected: Plot[], isAppend?: boolean) => void;
   ignoreMapClickRef: React.MutableRefObject<boolean>;
-}> = ({ setMapInstance, onMapClick, onDropTool, activeGisTool, setActiveGisTool, plots, onPlotsSelected, ignoreMapClickRef }) => {
+}> = ({ setMapInstance, onMapClick, onDropTool, onAddPlot, activeGisTool, setActiveGisTool, plots, onPlotsSelected, ignoreMapClickRef }) => {
   const map = useMap();
   
   useEffect(() => {
@@ -937,7 +989,7 @@ const MapEventsCapture: React.FC<{
     const handleDomDrop = (e: DragEvent) => {
       e.preventDefault();
       const tool = e.dataTransfer?.getData('text/plain') || '';
-      if (!['standard', 'apartment', 'ground', 'entrance', 'point', 'border'].includes(tool)) return;
+      if (!['standard', 'apartment', 'ground', 'block', 'entrance', 'point', 'border'].includes(tool)) return;
 
       const rect = container.getBoundingClientRect();
       const x = e.clientX - rect.left;
@@ -1001,7 +1053,7 @@ const MapEventsCapture: React.FC<{
     };
 
     const handleMouseDown = (e: MouseEvent) => {
-      if (activeGisTool !== 'select' && !e.shiftKey) return;
+      if (activeGisTool !== 'select' && activeGisTool !== 'block' && !e.shiftKey) return;
 
       // Ensure the click started inside the map container
       const rect = container.getBoundingClientRect();
@@ -1053,8 +1105,15 @@ const MapEventsCapture: React.FC<{
       // Create a selection marquee element
       marquee = document.createElement('div');
       marquee.style.position = 'fixed';
-      marquee.style.border = '2px dashed #3b82f6';
-      marquee.style.backgroundColor = 'rgba(59, 130, 246, 0.18)';
+      if (activeGisTool === 'block') {
+        const existingBlockCount = plots.filter((p) => p.lot_type === 'block').length;
+        const currentColor = BLOCK_COLORS[existingBlockCount % BLOCK_COLORS.length];
+        marquee.style.border = `2.5px dashed ${currentColor}`;
+        marquee.style.backgroundColor = `${currentColor}30`;
+      } else {
+        marquee.style.border = '2px dashed #3b82f6';
+        marquee.style.backgroundColor = 'rgba(59, 130, 246, 0.18)';
+      }
       marquee.style.pointerEvents = 'none';
       marquee.style.zIndex = '99999';
       marquee.style.left = `${startX}px`;
@@ -1122,6 +1181,14 @@ const MapEventsCapture: React.FC<{
       const minY = Math.min(relativeStartY, relativeEndY);
       const maxY = Math.max(relativeStartY, relativeEndY);
 
+      if (activeGisTool === 'block' && onAddPlot) {
+        const centerPoint = map.containerPointToLatLng([(minX + maxX) / 2, (minY + maxY) / 2]);
+        const widthPx = Math.max(80, maxX - minX);
+        const heightPx = Math.max(60, maxY - minY);
+        onAddPlot('block', centerPoint, widthPx, heightPx);
+        return;
+      }
+
       // Select all plots and nodes inside boundary box
       const selected = plots.filter(plot => {
         const lat = plot.lat || FALLBACK_PLOT_LAT;
@@ -1157,13 +1224,17 @@ const MapEventsCapture: React.FC<{
       window.removeEventListener('mouseup', handleMouseUp, true);
       container.removeEventListener('click', handleCaptureClick, true);
     };
-  }, [map, plots, onPlotsSelected, activeGisTool, ignoreMapClickRef]);
+  }, [map, plots, onPlotsSelected, activeGisTool, ignoreMapClickRef, onAddPlot]);
 
   return null;
 };
 
 export default function EngineerWorkspacePage() {
   const user = usePage().props.auth.user as AuthUser | null;
+  const features = usePage().props.features as FeaturesConfig | undefined;
+
+  const isToolEnabled = (tool: EngineerToolKey): boolean =>
+    features?.engineer_tools?.[tool]?.enabled ?? true;
 
   const [map, setMap] = useState<L.Map | null>(null);
   const zoomLevel = useMapZoom(map);
@@ -1172,10 +1243,13 @@ export default function EngineerWorkspacePage() {
   const [activeTile, setActiveTile] = useState<TileProvider>('osm');
   const [showDrawer, setShowDrawer] = useState(false);
   const [isLegendOpen, setIsLegendOpen] = useState(true);
-  const [activeGisTool, setActiveGisTool] = useState<'standard' | 'apartment' | 'ground' | 'entrance' | 'point' | 'border' | 'select' | 'pan' | 'fill'>('pan');
+  const [activeGisTool, setActiveGisTool] = useState<'standard' | 'apartment' | 'ground' | 'block' | 'entrance' | 'point' | 'border' | 'select' | 'pan' | 'fill'>('pan');
   const [plots, setPlots] = useState<Plot[]>([]);
   const [selectedPlot, setSelectedPlot] = useState<Plot | null>(null);
   const [selectedPlots, setSelectedPlots] = useState<Plot[]>([]);
+  const [cadImportResult, setCadImportResult] = useState<CadImportResult | null>(null);
+  const [isCadImporting, setIsCadImporting] = useState(false);
+  const [cadImportError, setCadImportError] = useState<string | null>(null);
   const [plotContextMenu, setPlotContextMenu] = useState<{ x: number; y: number; plotId: string } | null>(null);
   const contextMenuCardRef = useRef<HTMLDivElement | null>(null);
   const [contextMenuCardSize, setContextMenuCardSize] = useState<{ w: number; h: number } | null>(null);
@@ -1427,21 +1501,23 @@ export default function EngineerWorkspacePage() {
       if (isTyping) return;
 
       // Tool equipment shortcut commands (1-8)
-      if (e.key === '1') {
+      if (e.key === '1' && isToolEnabled('standard')) {
         setActiveGisTool('standard');
-      } else if (e.key === '2') {
+      } else if (e.key === '2' && isToolEnabled('apartment')) {
         setActiveGisTool('apartment');
-      } else if (e.key === '3') {
+      } else if (e.key === '3' && isToolEnabled('ground')) {
         setActiveGisTool('ground');
-      } else if (e.key === '4') {
+      } else if (e.key === '4' && isToolEnabled('block')) {
+        setActiveGisTool('block');
+      } else if (e.key === '5' && isToolEnabled('entrance')) {
         setActiveGisTool('entrance');
-      } else if (e.key === '5') {
+      } else if (e.key === '6' && isToolEnabled('point')) {
         setActiveGisTool('point');
-      } else if (e.key === '6') {
+      } else if (e.key === '7' && isToolEnabled('border')) {
         setActiveGisTool('border');
-      } else if (e.key === '7') {
+      } else if (e.key === '8' && isToolEnabled('select')) {
         setActiveGisTool('select');
-      } else if (e.key === '8' || e.key.toLowerCase() === 'v' || e.key.toLowerCase() === 'h') {
+      } else if ((e.key === '9' || e.key.toLowerCase() === 'v' || e.key.toLowerCase() === 'h') && isToolEnabled('pan')) {
         setActiveGisTool('pan');
       }
 
@@ -1471,7 +1547,7 @@ export default function EngineerWorkspacePage() {
       window.removeEventListener('keyup', handleKeyUp, true);
       window.removeEventListener('blur', handleBlur);
     };
-  }, [selectedPlots, selectedPlot, plots, undoStack, redoStack]);
+  }, [selectedPlots, selectedPlot, plots, undoStack, redoStack, features]);
 
   // Right-click and Details States
   const [contextMenu, setContextMenu] = useState<{
@@ -1753,6 +1829,28 @@ export default function EngineerWorkspacePage() {
     }
   };
 
+  const renameBlock = (blockId: string, newName: string) => {
+    if (!newName.trim()) return;
+    const targetBlock = plots.find((p) => p.id === blockId);
+    if (!targetBlock) return;
+    const oldName = targetBlock.plot_number;
+
+    saveToUndoStack();
+    setPlots((prev) =>
+      prev.map((p) => {
+        if (p.id === blockId) {
+          return { ...p, plot_number: newName, section: newName };
+        }
+        if (p.lot_type !== 'block' && (p.section === oldName || isPointInBlockBox(p.lat || 0, p.lng || 0, targetBlock, map, zoomLevel))) {
+          const numSuffix = p.plot_number.includes('-') ? p.plot_number.split('-').pop() : p.plot_number;
+          return { ...p, section: newName, plot_number: `${newName}-${numSuffix}` };
+        }
+        return p;
+      })
+    );
+    updatePlotField(blockId, { plot_number: newName, section: newName });
+  };
+
   // Build and persist the deceased-names update payload for an apartment lot (shared by add/rename/remove stack).
   const applyDeceasedNamesUpdate = async (
     targetPlot: Plot,
@@ -1782,7 +1880,7 @@ export default function EngineerWorkspacePage() {
     }
   };
 
-  const addPlotAtLocation = async (tool: 'standard' | 'apartment' | 'ground' | 'entrance' | 'point' | 'border', latlng: L.LatLng) => {
+  const addPlotAtLocation = async (tool: 'standard' | 'apartment' | 'ground' | 'block' | 'entrance' | 'point' | 'border', latlng: L.LatLng, customW?: number, customH?: number) => {
     // Check if plot is placed within boundary perimeter when perimeter nodes exist
     let activePolygonCheck: [number, number][] = [];
     const activeBordersForPlacementCheck = plots.filter((p) => p.lot_type === 'border' && (p.cemetery_id || DEFAULT_CEMETERY_ID) === activeCemeteryId);
@@ -1803,12 +1901,26 @@ export default function EngineerWorkspacePage() {
 
     saveToUndoStack();
     const totalCount = plots.length;
+
+    // Existing blocks calculation
+    const existingBlocks = plots.filter((p) => p.lot_type === 'block' && (p.cemetery_id || DEFAULT_CEMETERY_ID) === activeCemeteryId);
+    const blockCount = existingBlocks.length;
+    const assignedColor = BLOCK_COLORS[blockCount % BLOCK_COLORS.length];
+    const letterCode = String.fromCharCode(65 + (Math.floor(blockCount / 9) % 26));
+    const numberCode = (blockCount % 9) + 1;
+    const defaultBlockName = `${letterCode}-${numberCode}`;
+
     let sec = 'A';
     let lotType: Plot['lot_type'] = 'single';
     let capacity = 1;
     let price = 85000;
     
-    if (tool === 'apartment') {
+    if (tool === 'block') {
+      sec = defaultBlockName;
+      lotType = 'block';
+      capacity = 100;
+      price = 0;
+    } else if (tool === 'apartment') {
       sec = 'C';
       lotType = 'apartment';
       capacity = 8;
@@ -1834,14 +1946,28 @@ export default function EngineerWorkspacePage() {
       capacity = 1;
       price = 20000;
     }
-    
-    const plotNumber = tool === 'border' ? `E-${nextBorderNumber(plots, activeCemeteryId)}` : `${sec}-${totalCount + PLOT_NUMBER_BASE}`;
+
+    let finalSec = sec;
+    let finalPlotNumber = tool === 'border' ? `E-${nextBorderNumber(plots, activeCemeteryId)}` : `${sec}-${totalCount + PLOT_NUMBER_BASE}`;
+
+    if (tool === 'block') {
+      finalSec = defaultBlockName;
+      finalPlotNumber = defaultBlockName;
+    } else if (tool !== 'border' && tool !== 'point' && tool !== 'entrance') {
+      const containingBlock = existingBlocks.find((b) => isPointInBlockBox(latlng.lat, latlng.lng, b, map, zoomLevel));
+      if (containingBlock) {
+        finalSec = containingBlock.plot_number;
+        const plotsInBlockCount = plots.filter((p) => p.section === containingBlock.plot_number && p.lot_type !== 'block').length;
+        finalPlotNumber = `${containingBlock.plot_number}-${plotsInBlockCount + 1}`;
+      }
+    }
+
     const tempId = `plot-new-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`;
     const optimisticPlot: Plot = {
       id: tempId,
-      plot_number: plotNumber,
+      plot_number: finalPlotNumber,
       name: lotType === 'entrance' ? 'Main Entrance' : undefined,
-      section: sec,
+      section: finalSec,
       lot_type: lotType,
       capacity,
       current_occupants: 0,
@@ -1849,8 +1975,11 @@ export default function EngineerWorkspacePage() {
       price,
       lat: latlng.lat,
       lng: latlng.lng,
+      width: customW || (tool === 'block' ? 140 : undefined),
+      height: customH || (tool === 'block' ? 100 : undefined),
+      color: tool === 'block' ? assignedColor : undefined,
       cemetery_id: activeCemeteryId,
-      notes: `Created via GIS ${tool} tool.`
+      notes: tool === 'block' ? `Block Border Box ${defaultBlockName}` : `Created via GIS ${tool} tool.`
     };
 
     // Optimistically update UI state immediately
@@ -1954,17 +2083,20 @@ export default function EngineerWorkspacePage() {
 
     // Sync with server in background
     window.axios.post('/api/plots', {
-      plot_number: plotNumber,
+      plot_number: finalPlotNumber,
       name: lotType === 'entrance' ? 'Main Entrance' : undefined,
-      section: sec,
+      section: finalSec,
       lot_type: lotType,
       capacity,
       price,
       status: 'available',
       lat: latlng.lat,
       lng: latlng.lng,
+      width: customW || (tool === 'block' ? 140 : undefined),
+      height: customH || (tool === 'block' ? 100 : undefined),
+      color: tool === 'block' ? assignedColor : undefined,
       cemetery_id: activeCemeteryId,
-      notes: `Created via GIS ${tool} tool.`
+      notes: tool === 'block' ? `Block Border Box ${defaultBlockName}` : `Created via GIS ${tool} tool.`
     }).then((res) => {
       if (res.data?.success && res.data.data) {
         const savedPlot = res.data.data;
@@ -1990,7 +2122,78 @@ export default function EngineerWorkspacePage() {
     });
   };
 
-  const handleDragStart = (e: React.DragEvent<HTMLButtonElement>, tool: 'standard' | 'apartment' | 'ground' | 'entrance' | 'point' | 'border' | 'select' | 'pan' | 'fill') => {
+  const handleCadImport = async (result: CadImportResult) => {
+    if (!map) return;
+    if (isCadImporting) return;
+    setCadImportError(null);
+    setIsCadImporting(true);
+    setCadImportResult(result);
+    try {
+      const boxCount = result.boxes.length;
+      if (boxCount === 0) {
+        setCadImportError(`No closed plot shapes found in "${result.fileName}".`);
+        return;
+      }
+      const center = map.getCenter();
+      const ctx = defaultProjectContext(center.lat, center.lng, 1);
+      const projected = projectCadLayout(result.boxes, ctx);
+      if (projected.length === 0) {
+        setCadImportError('Could not project any shapes from the CAD file.');
+        return;
+      }
+      const added: Plot[] = [];
+      for (let i = 0; i < projected.length; i++) {
+        const p = projected[i];
+        const tempId = `plot-new-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`;
+        const plotNumber = `${i + 1}-${plots.length + PLOT_NUMBER_BASE + i}`;
+        const optimisticPlot: Plot = {
+          id: tempId,
+          plot_number: plotNumber,
+          section: 'IMPORT',
+          lot_type: 'single',
+          capacity: 1,
+          current_occupants: 0,
+          status: 'available',
+          price: 85000,
+          lat: p.lat,
+          lng: p.lng,
+          width: Math.round(p.width),
+          height: Math.round(p.height),
+          rotation: Math.round(p.rotation),
+          cemetery_id: activeCemeteryId,
+          notes: `Imported from CAD layout (${result.fileName})`,
+        };
+        added.push(optimisticPlot);
+        window.axios.post('/api/plots', {
+          plot_number: plotNumber,
+          section: 'IMPORT',
+          lot_type: 'single',
+          capacity: 1,
+          status: 'available',
+          lat: p.lat,
+          lng: p.lng,
+          width: Math.round(p.width),
+          height: Math.round(p.height),
+          rotation: Math.round(p.rotation),
+          cemetery_id: activeCemeteryId,
+          notes: `Imported from CAD layout (${result.fileName})`,
+        }).then((res) => {
+          if (res.data?.success && res.data.data) {
+            const savedPlot = res.data.data;
+            setPlots((prev) => prev.map((pl) => pl.id === tempId ? savedPlot : pl));
+            setSelectedPlot((prev) => prev && prev.id === tempId ? savedPlot : prev);
+          }
+        }).catch((err) => {
+          console.error('Error persisting imported CAD plot:', err);
+        });
+      }
+      setPlots((prev) => [...added, ...prev]);
+    } finally {
+      setIsCadImporting(false);
+    }
+  };
+
+  const handleDragStart = (e: React.DragEvent<HTMLButtonElement>, tool: 'standard' | 'apartment' | 'ground' | 'block' | 'entrance' | 'point' | 'border' | 'select' | 'pan' | 'fill') => {
     setActiveGisTool(tool);
     e.dataTransfer.setData('text/plain', tool);
     e.dataTransfer.effectAllowed = 'copy';
@@ -2000,7 +2203,7 @@ export default function EngineerWorkspacePage() {
     e.preventDefault();
     if (!map) return;
     const tool = e.dataTransfer.getData('text/plain');
-    if (!['standard', 'apartment', 'ground', 'entrance', 'point', 'border'].includes(tool)) return;
+    if (!['standard', 'apartment', 'ground', 'block', 'entrance', 'point', 'border'].includes(tool)) return;
 
     const mapContainer = map.getContainer();
     const rect = mapContainer.getBoundingClientRect();
@@ -2017,7 +2220,7 @@ export default function EngineerWorkspacePage() {
       return;
     }
     setPlotContextMenu(null);
-    if (['standard', 'apartment', 'ground', 'entrance', 'point', 'border'].includes(activeGisTool)) {
+    if (['standard', 'apartment', 'ground', 'block', 'entrance', 'point', 'border'].includes(activeGisTool)) {
       await addPlotAtLocation(activeGisTool as any, latlng);
     } else {
       setSelectedPlot(null);
@@ -2294,13 +2497,19 @@ export default function EngineerWorkspacePage() {
           const hasData = (id: string) =>
             plotsList.some((p) => (p.cemetery_id || DEFAULT_CEMETERY_ID) === id);
 
+          const urlCemeteryId = new URLSearchParams(window.location.search).get('cemeteryId');
+
           const target =
+            (urlCemeteryId && orderedByCreated.find((c) => c.id === urlCemeteryId)) ||
             orderedByCreated.find((c) => hasData(c.id) || c.polygonCoords.length > 0) ||
             orderedByCreated[0] ||
             built[0];
 
           setCemeteries(orderedByCreated);
           setActiveCemeteryId((prev) => {
+            if (urlCemeteryId && built.some((c) => c.id === urlCemeteryId)) {
+              return urlCemeteryId;
+            }
             const prevHasData = built.some((c) => c.id === prev && hasData(c.id));
             return prevHasData ? prev : target.id;
           });
@@ -2376,6 +2585,54 @@ export default function EngineerWorkspacePage() {
       window.removeEventListener('storage', handleRemoteUpdate);
     };
   }, []);
+
+  // Live collaboration sync: periodically pull server plots/connections so a
+  // co-engineer's changes appear without a manual refresh. Skipped while the
+  // local user is actively dragging or placing something.
+  useEffect(() => {
+    if (!activeCemeteryId) return;
+    const sync = async () => {
+      if (isDraggingRef.current) return;
+      try {
+        const [plotsRes, connRes] = await Promise.all([
+          window.axios.get('/api/plots', { params: { limit: 10000 } }),
+          window.axios.get('/api/plot-connections').catch(() => ({ data: { success: false, data: [] } })),
+        ]);
+        if (plotsRes.data?.success) {
+          const incoming = (plotsRes.data.data || []) as Plot[];
+          const incomingForCemetery = incoming.filter(
+            (p) => (p.cemetery_id || DEFAULT_CEMETERY_ID) === activeCemeteryId
+          );
+          setPlots((prev) => {
+            const prevActive = prev.filter(
+              (p) => (p.cemetery_id || DEFAULT_CEMETERY_ID) === activeCemeteryId
+            );
+            const prevOthers = prev.filter(
+              (p) => (p.cemetery_id || DEFAULT_CEMETERY_ID) !== activeCemeteryId
+            );
+            if (prevActive.length === 0 && incomingForCemetery.length === 0) return prev;
+            return [...prevOthers, ...incomingForCemetery];
+          });
+        }
+        if (connRes.data?.success && Array.isArray(connRes.data.data)) {
+          setConnections((prev) => {
+            const server = new Set((connRes.data.data as any[]).map((c) => c.id));
+            return [...prev.filter((c) => !server.has(c.id)), ...connRes.data.data.map((c: any) => ({
+              id: c.id,
+              fromId: c.from_plot_id,
+              toId: c.to_plot_id,
+              cemetery_id: c.cemetery_id || undefined,
+            }))];
+          });
+        }
+      } catch {
+        // Silent: a transient network error should not interrupt the session.
+      }
+    };
+    sync();
+    const timer = setInterval(sync, 8000);
+    return () => clearInterval(timer);
+  }, [activeCemeteryId]);
 
   // Fly to the active cemetery whenever the map becomes available or the selection changes
   useEffect(() => {
@@ -2765,6 +3022,7 @@ export default function EngineerWorkspacePage() {
         canRedo={redoStack.length > 0}
         onLogout={handlePromptLogout}
         onSaveAssets={handleSaveAllAssets}
+        cemeteryId={activeCemeteryId}
       />
 
       {/* Main Full View OpenStreetMap Container */}
@@ -2798,16 +3056,32 @@ export default function EngineerWorkspacePage() {
           onClick={(e) => e.stopPropagation()}
           className="absolute top-4 right-4 sm:right-8 z-30 flex flex-col items-end gap-2"
         >
-          {/* Green Save Button (outside header) */}
-          <button
-            onClick={handleSaveAllAssets}
-            disabled={saving}
-            className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs py-2.5 px-4 rounded-xl shadow-xl flex items-center gap-2 border border-emerald-500/50 transition-all cursor-pointer active:scale-95 disabled:opacity-50"
-            title="Save placed assets for currently equipped cemetery tab"
-          >
-            <CheckCircle2 className="w-4 h-4 text-emerald-100" />
-            <span>{saving ? 'Saving...' : 'Save Placed Assets'}</span>
-          </button>
+          <div className="flex items-center gap-2">
+            {/* Import CAD Layout Button (left of Save) */}
+            <CadLayoutImportButton
+              onImport={handleCadImport}
+              onError={setCadImportError}
+              title="Import cemetery layout from a CAD/DXF drawing"
+              className="bg-slate-900/90 backdrop-blur-md hover:bg-slate-800 text-emerald-300 font-bold text-xs py-2.5 px-4 rounded-xl shadow-xl flex items-center gap-2 border border-slate-700/80 transition-all cursor-pointer active:scale-95"
+              label={
+                <>
+                  <Upload className="w-4 h-4 text-emerald-400" />
+                  <span>{isCadImporting ? 'Importing…' : 'Import CAD Layout'}</span>
+                </>
+              }
+            />
+
+            {/* Green Save Button (outside header) */}
+            <button
+              onClick={handleSaveAllAssets}
+              disabled={saving}
+              className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs py-2.5 px-4 rounded-xl shadow-xl flex items-center gap-2 border border-emerald-500/50 transition-all cursor-pointer active:scale-95 disabled:opacity-50"
+              title="Save placed assets for currently equipped cemetery tab"
+            >
+              <CheckCircle2 className="w-4 h-4 text-emerald-100" />
+              <span>{saving ? 'Saving...' : 'Save Placed Assets'}</span>
+            </button>
+          </div>
 
           {savedSuccess && (
             <div className="bg-emerald-500 text-white text-[11px] font-bold px-3 py-1.5 rounded-lg shadow-md flex items-center gap-1.5 animate-in fade-in zoom-in-95">
@@ -2824,6 +3098,20 @@ export default function EngineerWorkspacePage() {
           className="absolute top-4 left-4 sm:left-8 z-30 max-w-xs w-full"
         >
           <div className="bg-slate-900/90 backdrop-blur-md border border-slate-700/80 rounded-2xl p-3 shadow-2xl space-y-2 text-white">
+            {/* Top Back Link */}
+            <div className="flex items-center justify-between pb-2 border-b border-slate-800/80 px-1">
+              <button
+                onClick={() => router.visit('/engineer/home')}
+                className="text-xs font-bold text-emerald-400 hover:text-emerald-300 flex items-center gap-1.5 transition-colors group/back cursor-pointer"
+              >
+                <ArrowLeft className="w-3.5 h-3.5 group-hover/back:-translate-x-1 transition-transform" />
+                <span>All Cemeteries</span>
+              </button>
+              <span className="text-[10px] text-slate-400 font-mono">
+                {cemeteries.length} Total
+              </span>
+            </div>
+
             {/* Render all cemetery tabs */}
             <div className="space-y-1.5 max-h-60 overflow-y-auto pr-0.5">
               {cemeteries.map((cem) => {
@@ -2906,7 +3194,7 @@ export default function EngineerWorkspacePage() {
           dragging={true}
           boxZoom={false}
           zoomControl={false}
-          className={`h-full w-full z-10 ${isShiftPressed || activeGisTool === 'select' ? 'cursor-crosshair' : ''}`}
+          className={`h-full w-full z-10 ${isShiftPressed || activeGisTool === 'select' || activeGisTool === 'block' ? 'cursor-crosshair' : ''}`}
           style={{ height: '100%', width: '100%' }}
         >
           <ZoomControl position="bottomright" />
@@ -2915,6 +3203,7 @@ export default function EngineerWorkspacePage() {
               setMapInstance={setMap}
               onMapClick={handleMapClick}
               onDropTool={addPlotAtLocation}
+              onAddPlot={addPlotAtLocation}
               activeGisTool={activeGisTool}
               setActiveGisTool={setActiveGisTool}
               plots={useMemo(
@@ -3572,170 +3861,229 @@ export default function EngineerWorkspacePage() {
         >
           {/* Draggable Helper Text */}
           <div className="absolute -top-8 left-1/2 -translate-x-1/2 bg-slate-900/95 text-[10px] text-white px-2.5 py-1 rounded-full opacity-0 group-hover/toolbar:opacity-100 transition-opacity duration-200 pointer-events-none whitespace-nowrap shadow-md font-semibold">
-            💡 Drag & drop or press key shortcuts [1-8] to equip tools
+            💡 Drag & drop or press key shortcuts [1-9] to equip tools
           </div>
 
           {/* Tool 1: Standard Plot (Rectangle Outline) */}
-          <button
-            onClick={() => setActiveGisTool('standard')}
-            onDragStart={(e) => handleDragStart(e, 'standard')}
-            draggable={true}
-            title="Standard Plot Tool (Shortcut: Key [1])"
-            className={`p-2 rounded-xl transition-all duration-200 flex items-center justify-center cursor-grab active:cursor-grabbing relative ${
-              activeGisTool === 'standard'
-                ? 'bg-slate-100/90 shadow-sm scale-105'
-                : 'hover:bg-slate-50/60 opacity-80 hover:opacity-100'
-            }`}
-          >
-            <div className="w-[18px] h-[30px] border-[1.5px] border-slate-800 rounded-[1.5px] bg-transparent pointer-events-none" />
-            <span className="absolute -bottom-1 -right-1 bg-slate-800 text-white font-mono text-[9px] font-extrabold px-1 rounded shadow-2xs border border-slate-700 pointer-events-none">
-              1
-            </span>
-          </button>
+          {isToolEnabled('standard') && (
+            <button
+              onClick={() => setActiveGisTool('standard')}
+              onDragStart={(e) => handleDragStart(e, 'standard')}
+              draggable={true}
+              title="Standard Plot Tool (Shortcut: Key [1])"
+              className={`p-2 rounded-xl transition-all duration-200 flex items-center justify-center cursor-grab active:cursor-grabbing relative ${
+                activeGisTool === 'standard'
+                  ? 'bg-slate-100/90 shadow-sm scale-105'
+                  : 'hover:bg-slate-50/60 opacity-80 hover:opacity-100'
+              }`}
+            >
+              <div className="w-[18px] h-[30px] border-[1.5px] border-slate-800 rounded-[1.5px] bg-transparent pointer-events-none" />
+              <span className="absolute -bottom-1 -right-1 bg-slate-800 text-white font-mono text-[9px] font-extrabold px-1 rounded shadow-2xs border border-slate-700 pointer-events-none">
+                1
+              </span>
+            </button>
+          )}
 
           {/* Tool 2: Apartment Type Plot (Double Box with 2) */}
-          <button
-            onClick={() => setActiveGisTool('apartment')}
-            onDragStart={(e) => handleDragStart(e, 'apartment')}
-            draggable={true}
-            title="Apartment Type Plot Tool (Shortcut: Key [2])"
-            className={`p-2 rounded-xl transition-all duration-200 flex items-center justify-center cursor-grab active:cursor-grabbing relative ${
-              activeGisTool === 'apartment'
-                ? 'bg-slate-100/90 shadow-sm scale-105'
-                : 'hover:bg-slate-50/60 opacity-80 hover:opacity-100'
-            }`}
-          >
-            <div className="w-[18px] h-[30px] border-[1.5px] border-slate-800 rounded-[1.5px] bg-transparent p-[1.5px] flex items-center justify-center pointer-events-none">
-              <div className="w-full h-full border border-slate-800 rounded-[1px] flex items-center justify-center">
-                <span className="font-sans font-extrabold text-[11px] text-slate-800 leading-none">2</span>
+          {isToolEnabled('apartment') && (
+            <button
+              onClick={() => setActiveGisTool('apartment')}
+              onDragStart={(e) => handleDragStart(e, 'apartment')}
+              draggable={true}
+              title="Apartment Type Plot Tool (Shortcut: Key [2])"
+              className={`p-2 rounded-xl transition-all duration-200 flex items-center justify-center cursor-grab active:cursor-grabbing relative ${
+                activeGisTool === 'apartment'
+                  ? 'bg-slate-100/90 shadow-sm scale-105'
+                  : 'hover:bg-slate-50/60 opacity-80 hover:opacity-100'
+              }`}
+            >
+              <div className="w-[18px] h-[30px] border-[1.5px] border-slate-800 rounded-[1.5px] bg-transparent p-[1.5px] flex items-center justify-center pointer-events-none">
+                <div className="w-full h-full border border-slate-800 rounded-[1px] flex items-center justify-center">
+                  <span className="font-sans font-extrabold text-[11px] text-slate-800 leading-none">2</span>
+                </div>
               </div>
-            </div>
-            <span className="absolute -bottom-1 -right-1 bg-slate-800 text-white font-mono text-[9px] font-extrabold px-1 rounded shadow-2xs border border-slate-700 pointer-events-none">
-              2
-            </span>
-          </button>
+              <span className="absolute -bottom-1 -right-1 bg-slate-800 text-white font-mono text-[9px] font-extrabold px-1 rounded shadow-2xs border border-slate-700 pointer-events-none">
+                2
+              </span>
+            </button>
+          )}
 
           {/* Tool 3: Ground Type Plot (Box with Diamond) */}
-          <button
-            onClick={() => setActiveGisTool('ground')}
-            onDragStart={(e) => handleDragStart(e, 'ground')}
-            draggable={true}
-            title="Ground Type Plot Tool (Shortcut: Key [3])"
-            className={`p-2 rounded-xl transition-all duration-200 flex items-center justify-center cursor-grab active:cursor-grabbing relative ${
-              activeGisTool === 'ground'
-                ? 'bg-slate-100/90 shadow-sm scale-105'
-                : 'hover:bg-slate-50/60 opacity-80 hover:opacity-100'
-            }`}
-          >
-            <div className="w-[18px] h-[30px] border-[1.5px] border-slate-800 rounded-[1.5px] bg-transparent flex items-center justify-center pointer-events-none">
-              <div className="w-2.5 h-2.5 border-[1.5px] border-slate-800 rotate-45 bg-transparent" />
-            </div>
-            <span className="absolute -bottom-1 -right-1 bg-slate-800 text-white font-mono text-[9px] font-extrabold px-1 rounded shadow-2xs border border-slate-700 pointer-events-none">
-              3
-            </span>
-          </button>
-
-          {/* Tool 4: Entrance Node Circle */}
-          <button
-            onClick={() => setActiveGisTool('entrance')}
-            onDragStart={(e) => handleDragStart(e, 'entrance')}
-            draggable={true}
-            title="Entrance Node Tool (Shortcut: Key [4])"
-            className={`p-2 rounded-xl transition-all duration-200 flex items-center justify-center cursor-grab active:cursor-grabbing relative ${
-              activeGisTool === 'entrance'
-                ? 'bg-slate-100/90 shadow-sm scale-105'
-                : 'hover:bg-slate-50/60 opacity-80 hover:opacity-100'
-            }`}
-          >
-            <div className="w-6 h-6 border-2 border-[#0d9488] rounded-full bg-transparent flex items-center justify-center pointer-events-none shadow-[0_0_6px_rgba(13,148,136,0.6)]">
-              <div className="w-3.5 h-3.5 rounded-full bg-[#0d9488] flex items-center justify-center">
-                <DoorOpen className="w-2.5 h-2.5 text-white pointer-events-none" />
+          {isToolEnabled('ground') && (
+            <button
+              onClick={() => setActiveGisTool('ground')}
+              onDragStart={(e) => handleDragStart(e, 'ground')}
+              draggable={true}
+              title="Ground Type Plot Tool (Shortcut: Key [3])"
+              className={`p-2 rounded-xl transition-all duration-200 flex items-center justify-center cursor-grab active:cursor-grabbing relative ${
+                activeGisTool === 'ground'
+                  ? 'bg-slate-100/90 shadow-sm scale-105'
+                  : 'hover:bg-slate-50/60 opacity-80 hover:opacity-100'
+              }`}
+            >
+              <div className="w-[18px] h-[30px] border-[1.5px] border-slate-800 rounded-[1.5px] bg-transparent flex items-center justify-center pointer-events-none">
+                <div className="w-2.5 h-2.5 border-[1.5px] border-slate-800 rotate-45 bg-transparent" />
               </div>
-            </div>
-            <span className="absolute -bottom-1 -right-1 bg-slate-800 text-white font-mono text-[9px] font-extrabold px-1 rounded shadow-2xs border border-slate-700 pointer-events-none">
-              4
-            </span>
-          </button>
+              <span className="absolute -bottom-1 -right-1 bg-slate-800 text-white font-mono text-[9px] font-extrabold px-1 rounded shadow-2xs border border-slate-700 pointer-events-none">
+                3
+              </span>
+            </button>
+          )}
 
-          {/* Tool 5: Path / Point Circle */}
-          <button
-            onClick={() => setActiveGisTool('point')}
-            onDragStart={(e) => handleDragStart(e, 'point')}
-            draggable={true}
-            title="Path Tool (Shortcut: Key [5])"
-            className={`p-2 rounded-xl transition-all duration-200 flex items-center justify-center cursor-grab active:cursor-grabbing relative ${
-              activeGisTool === 'point'
-                ? 'bg-slate-100/90 shadow-sm scale-105'
-                : 'hover:bg-slate-50/60 opacity-80 hover:opacity-100'
-            }`}
-          >
-            <div className="w-6 h-6 border-[1.5px] border-slate-800 rounded-full bg-transparent flex items-center justify-center pointer-events-none">
-              <div className="w-3.5 h-3.5 rounded-full bg-[#009bb4]" />
-            </div>
-            <span className="absolute -bottom-1 -right-1 bg-slate-800 text-white font-mono text-[9px] font-extrabold px-1 rounded shadow-2xs border border-slate-700 pointer-events-none">
-              5
-            </span>
-          </button>
+          {/* Tool 4: Block Border Tool */}
+          {isToolEnabled('block') && (
+            <button
+              onClick={() => setActiveGisTool('block')}
+              onDragStart={(e) => handleDragStart(e, 'block')}
+              draggable={true}
+              title="Block Border Tool (Click & drag or click map to create Block Box) (Shortcut: Key [4])"
+              className={`p-2 rounded-xl transition-all duration-200 flex items-center justify-center cursor-grab active:cursor-grabbing relative ${
+                activeGisTool === 'block'
+                  ? 'bg-amber-100/90 ring-2 ring-amber-500 shadow-sm scale-105'
+                  : 'hover:bg-slate-50/60 opacity-80 hover:opacity-100'
+              }`}
+            >
+              <div className="w-[28px] h-[22px] border-2 border-dashed border-amber-500 rounded-[3px] bg-amber-500/20 flex items-center justify-center font-mono font-black text-[9px] text-amber-700 pointer-events-none">
+                A-1
+              </div>
+              <span className="absolute -bottom-1 -right-1 bg-slate-800 text-white font-mono text-[9px] font-extrabold px-1 rounded shadow-2xs border border-slate-700 pointer-events-none">
+                4
+              </span>
+            </button>
+          )}
 
-          {/* Tool 6: Border Point Tool */}
-          <button
-            onClick={() => setActiveGisTool('border')}
-            onDragStart={(e) => handleDragStart(e, 'border')}
-            draggable={true}
-            title="Border Tool (Shortcut: Key [6])"
-            className={`p-2 rounded-xl transition-all duration-200 flex items-center justify-center cursor-grab active:cursor-grabbing relative ${
-              activeGisTool === 'border'
-                ? 'bg-slate-100/90 shadow-sm scale-105'
-                : 'hover:bg-slate-50/60 opacity-80 hover:opacity-100'
-            }`}
-          >
-            <div className="w-6 h-6 border-[1.5px] border-slate-800 rounded-full bg-transparent flex items-center justify-center pointer-events-none">
-              <div className="w-3.5 h-3.5 rounded-full bg-[#10b981]" />
-            </div>
-            <span className="absolute -bottom-1 -right-1 bg-slate-800 text-white font-mono text-[9px] font-extrabold px-1 rounded shadow-2xs border border-slate-700 pointer-events-none">
-              6
-            </span>
-          </button>
+          {/* Tool 5: Entrance Node Circle */}
+          {isToolEnabled('entrance') && (
+            <button
+              onClick={() => setActiveGisTool('entrance')}
+              onDragStart={(e) => handleDragStart(e, 'entrance')}
+              draggable={true}
+              title="Entrance Node Tool (Shortcut: Key [5])"
+              className={`p-2 rounded-xl transition-all duration-200 flex items-center justify-center cursor-grab active:cursor-grabbing relative ${
+                activeGisTool === 'entrance'
+                  ? 'bg-slate-100/90 shadow-sm scale-105'
+                  : 'hover:bg-slate-50/60 opacity-80 hover:opacity-100'
+              }`}
+            >
+              <div className="w-6 h-6 border-2 border-[#0d9488] rounded-full bg-transparent flex items-center justify-center pointer-events-none shadow-[0_0_6px_rgba(13,148,136,0.6)]">
+                <div className="w-3.5 h-3.5 rounded-full bg-[#0d9488] flex items-center justify-center">
+                  <DoorOpen className="w-2.5 h-2.5 text-white pointer-events-none" />
+                </div>
+              </div>
+              <span className="absolute -bottom-1 -right-1 bg-slate-800 text-white font-mono text-[9px] font-extrabold px-1 rounded shadow-2xs border border-slate-700 pointer-events-none">
+                5
+              </span>
+            </button>
+          )}
+
+          {/* Tool 6: Path / Point Circle */}
+          {isToolEnabled('point') && (
+            <button
+              onClick={() => setActiveGisTool('point')}
+              onDragStart={(e) => handleDragStart(e, 'point')}
+              draggable={true}
+              title="Path Tool (Shortcut: Key [6])"
+              className={`p-2 rounded-xl transition-all duration-200 flex items-center justify-center cursor-grab active:cursor-grabbing relative ${
+                activeGisTool === 'point'
+                  ? 'bg-slate-100/90 shadow-sm scale-105'
+                  : 'hover:bg-slate-50/60 opacity-80 hover:opacity-100'
+              }`}
+            >
+              <div className="w-6 h-6 border-[1.5px] border-slate-800 rounded-full bg-transparent flex items-center justify-center pointer-events-none">
+                <div className="w-3.5 h-3.5 rounded-full bg-[#009bb4]" />
+              </div>
+              <span className="absolute -bottom-1 -right-1 bg-slate-800 text-white font-mono text-[9px] font-extrabold px-1 rounded shadow-2xs border border-slate-700 pointer-events-none">
+                6
+              </span>
+            </button>
+          )}
+
+          {/* Tool 7: Border Point Tool */}
+          {isToolEnabled('border') && (
+            <button
+              onClick={() => setActiveGisTool('border')}
+              onDragStart={(e) => handleDragStart(e, 'border')}
+              draggable={true}
+              title="Border Tool (Shortcut: Key [7])"
+              className={`p-2 rounded-xl transition-all duration-200 flex items-center justify-center cursor-grab active:cursor-grabbing relative ${
+                activeGisTool === 'border'
+                  ? 'bg-slate-100/90 shadow-sm scale-105'
+                  : 'hover:bg-slate-50/60 opacity-80 hover:opacity-100'
+              }`}
+            >
+              <div className="w-6 h-6 border-[1.5px] border-slate-800 rounded-full bg-transparent flex items-center justify-center pointer-events-none">
+                <div className="w-3.5 h-3.5 rounded-full bg-[#10b981]" />
+              </div>
+              <span className="absolute -bottom-1 -right-1 bg-slate-800 text-white font-mono text-[9px] font-extrabold px-1 rounded shadow-2xs border border-slate-700 pointer-events-none">
+                7
+              </span>
+            </button>
+          )}
 
           {/* Vertical Divider */}
           <div className="w-[1px] h-7 bg-slate-200/90 mx-1" />
 
-          {/* Tool 7: Select Tool */}
-          <button
-            onClick={() => setActiveGisTool('select')}
-            onDragStart={(e) => handleDragStart(e, 'select')}
-            draggable={true}
-            title="Select Tool (Shortcut: Key [7])"
-            className={`p-2 rounded-xl transition-all duration-200 flex items-center justify-center cursor-pointer relative ${
-              activeGisTool === 'select'
-                ? 'bg-slate-100/90 shadow-sm scale-105'
-                : 'hover:bg-slate-50/60 opacity-80 hover:opacity-100'
-            }`}
-          >
-            <Plus className="w-6 h-6 text-slate-800 stroke-[1.5] pointer-events-none" />
-            <span className="absolute -bottom-1 -right-1 bg-slate-800 text-white font-mono text-[9px] font-extrabold px-1 rounded shadow-2xs border border-slate-700 pointer-events-none">
-              7
-            </span>
-          </button>
+          {/* Tool 8: Select Tool */}
+          {isToolEnabled('select') && (
+            <button
+              onClick={() => setActiveGisTool('select')}
+              onDragStart={(e) => handleDragStart(e, 'select')}
+              draggable={true}
+              title="Select Tool (Shortcut: Key [8])"
+              className={`p-2 rounded-xl transition-all duration-200 flex items-center justify-center cursor-pointer relative ${
+                activeGisTool === 'select'
+                  ? 'bg-slate-100/90 shadow-sm scale-105'
+                  : 'hover:bg-slate-50/60 opacity-80 hover:opacity-100'
+              }`}
+            >
+              <Plus className="w-6 h-6 text-slate-800 stroke-[1.5] pointer-events-none" />
+              <span className="absolute -bottom-1 -right-1 bg-slate-800 text-white font-mono text-[9px] font-extrabold px-1 rounded shadow-2xs border border-slate-700 pointer-events-none">
+                8
+              </span>
+            </button>
+          )}
 
-          {/* Tool 8: Pan / Hand Tool */}
-          <button
-            onClick={() => setActiveGisTool('pan')}
-            onDragStart={(e) => handleDragStart(e, 'pan')}
-            draggable={true}
-            title="Pan Tool (Shortcut: Key [8] or V)"
-            className={`p-2 rounded-xl transition-all duration-200 flex items-center justify-center cursor-pointer relative ${
-              activeGisTool === 'pan'
-                ? 'bg-slate-100/90 shadow-sm scale-105'
-                : 'hover:bg-slate-50/60 opacity-80 hover:opacity-100'
-            }`}
-          >
-            <Hand className="w-6 h-6 text-slate-800 stroke-[1.5] pointer-events-none" />
-            <span className="absolute -bottom-1 -right-1 bg-slate-800 text-white font-mono text-[9px] font-extrabold px-1 rounded shadow-2xs border border-slate-700 pointer-events-none">
-              8
-            </span>
-          </button>
+          {/* Tool 9: Pan / Hand Tool */}
+          {isToolEnabled('pan') && (
+            <button
+              onClick={() => setActiveGisTool('pan')}
+              onDragStart={(e) => handleDragStart(e, 'pan')}
+              draggable={true}
+              title="Pan Tool (Shortcut: Key [9] or V)"
+              className={`p-2 rounded-xl transition-all duration-200 flex items-center justify-center cursor-pointer relative ${
+                activeGisTool === 'pan'
+                  ? 'bg-slate-100/90 shadow-sm scale-105'
+                  : 'hover:bg-slate-50/60 opacity-80 hover:opacity-100'
+              }`}
+            >
+              <Hand className="w-6 h-6 text-slate-800 stroke-[1.5] pointer-events-none" />
+              <span className="absolute -bottom-1 -right-1 bg-slate-800 text-white font-mono text-[9px] font-extrabold px-1 rounded shadow-2xs border border-slate-700 pointer-events-none">
+                9
+              </span>
+</button>
+          )}
+
+          {/* Vertical Divider */}
+          <div className="w-[1px] h-7 bg-slate-200/90 mx-1" />
         </div>
+        {cadImportError && (
+          <div
+            onMouseDown={(e) => e.stopPropagation()}
+            onMouseUp={(e) => e.stopPropagation()}
+            onClick={(e) => e.stopPropagation()}
+            className="absolute top-20 left-1/2 -translate-x-1/2 z-40 bg-red-600 text-white text-xs font-bold px-4 py-2 rounded-2xl shadow-2xl border border-red-400/60 animate-in fade-in slide-in-from-top-2 duration-200"
+          >
+            {cadImportError}
+            <button
+              type="button"
+              onClick={() => setCadImportError(null)}
+              className="ml-2 text-white hover:text-red-100 cursor-pointer"
+              title="Dismiss"
+            >
+              ×
+            </button>
+          </div>
+        )}
 
         {/* Right-Click Plot Details Inspector Box (positions beside right-clicked plot) */}
         {plotContextMenu && (() => {
@@ -3749,6 +4097,106 @@ export default function EngineerWorkspacePage() {
           const measuredHeight = contextMenuCardSize?.h ?? fallbackHeight;
           const leftPos = Math.max(10, Math.min(plotContextMenu.x + 12, window.innerWidth - measuredWidth - 16));
           const topPos = Math.max(10, Math.min(plotContextMenu.y - 20, window.innerHeight - measuredHeight - 16));
+
+          if (activePlot.lot_type === 'block') {
+            const plotsInside = plots.filter((p) => p.lot_type !== 'block' && isPointInBlockBox(p.lat || 0, p.lng || 0, activePlot, map, zoomLevel));
+            const cardWidth = 288;
+            const blockLeftPos = Math.max(10, Math.min(plotContextMenu.x + 12, window.innerWidth - cardWidth - 16));
+            const blockTopPos = Math.max(10, Math.min(plotContextMenu.y - 20, window.innerHeight - 420 - 16));
+            return (
+              <div
+                onMouseDown={(e) => e.stopPropagation()}
+                onMouseUp={(e) => e.stopPropagation()}
+                onClick={(e) => e.stopPropagation()}
+                onDoubleClick={(e) => e.stopPropagation()}
+                onContextMenu={(e) => e.preventDefault()}
+                className="fixed z-[9999] w-72 bg-white/95 backdrop-blur-md border border-slate-200/90 rounded-2xl shadow-2xl p-4 flex flex-col space-y-3.5 text-slate-900 transition-all animate-in fade-in zoom-in-95 duration-150"
+                style={{
+                  top: `${blockTopPos}px`,
+                  left: `${blockLeftPos}px`,
+                }}
+              >
+                <div className="flex items-center justify-between border-b border-slate-100 pb-2">
+                  <div className="flex items-center gap-2">
+                    <div
+                      className="w-3.5 h-3.5 rounded-sm border-2 border-dashed"
+                      style={{ borderColor: activePlot.color || '#facc15', backgroundColor: `${activePlot.color || '#facc15'}40` }}
+                    />
+                    <h3 className="font-heading font-bold text-sm text-slate-900">
+                      Block Settings ({activePlot.plot_number})
+                    </h3>
+                  </div>
+                  <button
+                    onClick={() => setPlotContextMenu(null)}
+                    className="p-1 rounded-lg hover:bg-slate-100 text-slate-400 hover:text-slate-700 cursor-pointer"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
+
+                <div className="space-y-1">
+                  <label className="text-[11px] font-bold text-slate-600 uppercase tracking-wider">Block Number / Name</label>
+                  <input
+                    type="text"
+                    value={activePlot.plot_number}
+                    onChange={(e) => renameBlock(activePlot.id, e.target.value)}
+                    placeholder="e.g. A-1, B-2"
+                    className="w-full px-3 py-1.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold text-slate-900 focus:outline-none focus:ring-2 focus:ring-amber-500/50"
+                  />
+                  <p className="text-[10px] text-slate-400 font-medium">Plots inside will adopt this block text.</p>
+                </div>
+
+                <div className="space-y-1.5">
+                  <label className="text-[11px] font-bold text-slate-600 uppercase tracking-wider">Block Color Accent</label>
+                  <div className="flex items-center gap-1.5 flex-wrap">
+                    {BLOCK_COLORS.map((c) => (
+                      <button
+                        key={c}
+                        type="button"
+                        onClick={() => updatePlotField(activePlot.id, { color: c })}
+                        className={`w-6 h-6 rounded-full cursor-pointer transition-transform border-2 ${
+                          (activePlot.color || '#facc15') === c ? 'scale-110 border-slate-900 shadow-xs' : 'border-white hover:scale-105'
+                        }`}
+                        style={{ backgroundColor: c }}
+                        title={`Select Color ${c}`}
+                      />
+                    ))}
+                  </div>
+                </div>
+
+                <div className="bg-amber-50/80 border border-amber-200 rounded-xl p-2.5 text-xs flex justify-between items-center text-amber-950 font-semibold">
+                  <span>Plots in Block:</span>
+                  <span className="font-extrabold text-amber-900 px-2 py-0.5 bg-amber-200/80 rounded-full text-[11px]">
+                    {plotsInside.length} Plots
+                  </span>
+                </div>
+
+                <div className="flex gap-2 pt-1">
+                  <button
+                    onClick={() => {
+                      duplicatePlot(activePlot);
+                      setPlotContextMenu(null);
+                    }}
+                    className="flex-1 bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold py-2 rounded-xl text-xs transition-colors cursor-pointer flex items-center justify-center gap-1"
+                  >
+                    <Copy className="w-3.5 h-3.5" />
+                    <span>Duplicate</span>
+                  </button>
+                  <button
+                    onClick={() => {
+                      ignoreMapClickRef.current = true;
+                      removePlot(activePlot);
+                      setPlotContextMenu(null);
+                    }}
+                    className="flex-1 bg-rose-600 hover:bg-rose-700 text-white font-bold py-2 rounded-xl text-xs transition-colors cursor-pointer flex items-center justify-center gap-1 shadow-xs"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                    <span>Delete</span>
+                  </button>
+                </div>
+              </div>
+            );
+          }
 
           if (isNode) {
             return (
@@ -4045,6 +4493,38 @@ export default function EngineerWorkspacePage() {
                   >
                     <span className="w-2 h-2 rounded-full bg-[#ff1744]" />
                     <span>Occupied</span>
+                  </button>
+                </div>
+              </div>
+
+              {/* Quick Lot Type Control */}
+              <div className="pt-1 border-t border-slate-100">
+                <div className="text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1">
+                  Type
+                </div>
+                <div className="grid grid-cols-2 gap-1.5">
+                  <button
+                    onClick={() => updatePlotField(activePlot.id, { lot_type: 'single' })}
+                    className={`py-1 rounded-lg border text-[10px] font-semibold flex items-center justify-center gap-1 transition-all cursor-pointer ${
+                      activePlot.lot_type === 'single'
+                        ? 'border-slate-900 bg-slate-100 text-slate-900 font-bold'
+                        : 'border-slate-200 hover:bg-slate-50 text-slate-600'
+                    }`}
+                  >
+                    <span className="w-2 h-2 rounded-sm bg-[#00c853]" />
+                    <span>Single</span>
+                  </button>
+
+                  <button
+                    onClick={() => updatePlotField(activePlot.id, { lot_type: 'family' })}
+                    className={`py-1 rounded-lg border text-[10px] font-semibold flex items-center justify-center gap-1 transition-all cursor-pointer ${
+                      activePlot.lot_type === 'family'
+                        ? 'border-slate-900 bg-slate-100 text-slate-900 font-bold'
+                        : 'border-slate-200 hover:bg-slate-50 text-slate-600'
+                    }`}
+                  >
+                    <span className="w-2 h-2 rounded-sm bg-[#00c853]" />
+                    <span>Family</span>
                   </button>
                 </div>
               </div>

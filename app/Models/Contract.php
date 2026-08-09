@@ -29,8 +29,6 @@ class Contract extends Model
         'contract_number',
         'client_id',
         'plot_id',
-        'pre_need_plan_id',
-        'columbary_niche_id',
         'contract_date',
         'contract_type',
         'commencement_date',
@@ -93,21 +91,6 @@ class Contract extends Model
     public function installmentSchedules(): HasMany
     {
         return $this->hasMany(InstallmentSchedule::class);
-    }
-
-    public function burialPermits(): HasMany
-    {
-        return $this->hasMany(BurialPermit::class);
-    }
-
-    public function preNeedPlan(): BelongsTo
-    {
-        return $this->belongsTo(PreNeedPlan::class);
-    }
-
-    public function columbaryNiche(): BelongsTo
-    {
-        return $this->belongsTo(ColumbaryNiche::class);
     }
 
     /**

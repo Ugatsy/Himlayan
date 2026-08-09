@@ -21,10 +21,12 @@ RUN apk add --no-cache \
         libzip-dev \
         oniguruma-dev \
         sqlite-dev \
+        postgresql-dev \
         curl \
     && docker-php-ext-configure gd --with-freetype --with-jpeg \
     && docker-php-ext-install -j"$(nproc)" \
         pdo_sqlite \
+        pdo_pgsql \
         bcmath \
         gd \
         exif \
@@ -34,14 +36,16 @@ RUN apk add --no-cache \
         pcntl \
         zip \
     && docker-php-ext-enable opcache \
-    && apk del --no-cache icu-dev libpng-dev libjpeg-turbo-dev freetype-dev libzip-dev sqlite-dev \
+    && apk del --no-cache icu-dev libpng-dev libjpeg-turbo-dev freetype-dev libzip-dev sqlite-dev postgresql-dev \
     && apk add --no-cache \
         icu-libs \
         libpng \
         libjpeg-turbo \
         freetype \
         libzip \
-        sqlite-libs
+        sqlite-libs \
+        postgresql-libs \
+        postgresql-client
 
 # Install composer
 COPY --from=composer:2 /usr/bin/composer /usr/bin/composer

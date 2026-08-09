@@ -26,6 +26,18 @@ class Burial extends Model
         'scheduled_by',
         'approved_at',
         'notes',
+        'ledger_number',
+        'tomb_lot_no',
+        'tomb_size',
+        'date_paid',
+        'receipt_number',
+        'amount_paid',
+        'term_begin',
+        'term_end',
+        'informant_name',
+        'informant_address',
+        'remarks',
+        'section',
     ];
 
     protected function casts(): array
@@ -35,6 +47,8 @@ class Burial extends Model
             'date_of_death' => 'date',
             'burial_date' => 'datetime',
             'approved_at' => 'datetime',
+            'date_paid' => 'date',
+            'amount_paid' => 'decimal:2',
         ];
     }
 

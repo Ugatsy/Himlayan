@@ -24,7 +24,7 @@ import {
   BadgeCheck
 } from 'lucide-react';
 import type { ReactNode } from 'react';
-import { Contract, Client, Plot, PreNeedPlan, ColumbaryNiche } from '@/types';
+import { Contract, Client, Plot } from '@/types';
 import AdminLayout from '@/Layouts/AdminLayout';
 
 const CONTRACT_STATUS_BADGE: Record<string, { label: string; className: string }> = {
@@ -119,14 +119,10 @@ export default function ContractsPage() {
   const [importError, setImportError] = useState<string | null>(null);
   const [importLoading, setImportLoading] = useState(false);
 
-  const [preNeedPlans, setPreNeedPlans] = useState<PreNeedPlan[]>([]);
-  const [columbaryNiches, setColumbaryNiches] = useState<ColumbaryNiche[]>([]);
   const [toast, setToast] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
   const toastTimer = useRef<number | null>(null);
   const [showRccDetails, setShowRccDetails] = useState(false);
 
-  const [preNeedPlanId, setPreNeedPlanId] = useState('');
-  const [columbaryNicheId, setColumbaryNicheId] = useState('');
   const [ordinancePeriod, setOrdinancePeriod] = useState('');
   const [lotType, setLotType] = useState('');
   const [lotArea, setLotArea] = useState('');
@@ -135,8 +131,6 @@ export default function ContractsPage() {
   const [af51Date, setAf51Date] = useState('');
   const [installments, setInstallments] = useState(12);
 
-  const [editPreNeedPlanId, setEditPreNeedPlanId] = useState('');
-  const [editColumbaryNicheId, setEditColumbaryNicheId] = useState('');
   const [editOrdinancePeriod, setEditOrdinancePeriod] = useState('');
   const [editLotType, setEditLotType] = useState('');
   const [editLotArea, setEditLotArea] = useState('');
@@ -185,20 +179,6 @@ export default function ContractsPage() {
     }
   };
 
-  const fetchRccOptions = async () => {
-    try {
-      const [plansRes, nichesRes] = await Promise.all([
-        window.axios.get('/api/pre-need-plans'),
-        window.axios.get('/api/columbary-niches'),
-      ]);
-
-      if (plansRes.data?.success) setPreNeedPlans(plansRes.data.data);
-      if (nichesRes.data?.success) setColumbaryNiches(nichesRes.data.data);
-    } catch (err) {
-      console.error('Error fetching RCC options:', err);
-    }
-  };
-
   const showToast = (type: 'success' | 'error', message: string) => {
     setToast({ type, message });
     if (toastTimer.current) window.clearTimeout(toastTimer.current);
@@ -208,7 +188,6 @@ export default function ContractsPage() {
   useEffect(() => {
     fetchContracts();
     fetchClientsAndPlots();
-    fetchRccOptions();
     return () => {
       if (toastTimer.current) window.clearTimeout(toastTimer.current);
     };
@@ -257,8 +236,6 @@ export default function ContractsPage() {
       const res = await window.axios.post('/api/contracts', {
         client_id: clientId,
         plot_id: plotId,
-        pre_need_plan_id: preNeedPlanId || null,
-        columbary_niche_id: columbaryNicheId || null,
         contract_type: contractType,
         ordinance_period: ordinancePeriod || null,
         lot_type: lotType || null,
@@ -296,8 +273,6 @@ export default function ContractsPage() {
         setTotalAmount('15000');
         setAmountPaid('0');
         setDeathCertificateNumber('');
-        setPreNeedPlanId('');
-        setColumbaryNicheId('');
         setOrdinancePeriod('');
         setLotType('');
         setLotArea('');
@@ -321,8 +296,6 @@ export default function ContractsPage() {
     setEditPaymentType(ctr.payment_type || 'cash');
     setEditStatus(ctr.status as any);
     setEditDeathCertificateNumber(ctr.death_certificate_number || '');
-    setEditPreNeedPlanId(ctr.pre_need_plan_id || '');
-    setEditColumbaryNicheId(ctr.columbary_niche_id || '');
     setEditOrdinancePeriod(ctr.ordinance_period || '');
     setEditLotType(ctr.lot_type || '');
     setEditLotArea(ctr.lot_area != null ? String(ctr.lot_area) : '');
@@ -340,8 +313,6 @@ export default function ContractsPage() {
     try {
       const remaining = parseFloat(editTotalAmount) - parseFloat(editAmountPaid);
       const res = await window.axios.put(`/api/contracts/${editingContract.id}`, {
-        pre_need_plan_id: editPreNeedPlanId || null,
-        columbary_niche_id: editColumbaryNicheId || null,
         contract_type: editContractType,
         ordinance_period: editOrdinancePeriod || null,
         lot_type: editLotType || null,
@@ -618,8 +589,38 @@ export default function ContractsPage() {
             Register deed of sales, assign owners to reserved plots, track billing balances, and print luxury paper deeds.
           </p>
         </div>
+      </div>
 
-        <div className="flex items-center gap-2.5 flex-wrap">
+      {/* Filter and Search Bar */}
+      <div className="bg-white border border-slate-200/80 rounded-3xl p-5 shadow-xs flex flex-col lg:flex-row items-center justify-between gap-4">
+        <div className="flex flex-col md:flex-row md:items-center gap-3 w-full">
+          <div className="relative w-full md:max-w-md">
+            <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-3.5" />
+            <input
+              type="text"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Search contract #, owner, phone, or plot..."
+              className="w-full bg-slate-50 border border-slate-200 rounded-xl pl-10 pr-4 py-2.5 text-xs text-slate-900 placeholder-slate-400 focus:outline-none focus:border-emerald-600 focus:ring-2 focus:ring-emerald-500/10 transition-all font-medium"
+            />
+          </div>
+
+          <div className="flex items-center gap-2 bg-slate-50 px-3 py-1.5 rounded-xl border border-slate-200 shrink-0">
+            <Filter className="w-3.5 h-3.5 text-slate-400" />
+            <select
+              value={statusFilter}
+              onChange={(e) => setStatusFilter(e.target.value)}
+              className="bg-transparent border-none text-xs font-bold text-slate-700 focus:outline-none cursor-pointer"
+            >
+              <option value="all">All Statuses</option>
+              {CONTRACT_STATUS_FILTERS.map((opt) => (
+                <option key={opt.value} value={opt.value}>{opt.label}</option>
+              ))}
+            </select>
+          </div>
+        </div>
+
+        <div className="flex items-center gap-2.5 flex-wrap shrink-0 justify-end">
           <button
             onClick={() => setShowImportModal(true)}
             className="border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-bold px-3.5 py-2 rounded-xl text-xs flex items-center gap-2 transition-all cursor-pointer shadow-sm active:scale-95"
@@ -646,36 +647,6 @@ export default function ContractsPage() {
         </div>
       </div>
 
-      {/* Filter and Search Bar */}
-      <div className="bg-white border border-slate-200/80 rounded-3xl p-5 shadow-xs flex flex-col md:flex-row items-center justify-between gap-4">
-        <div className="relative w-full md:max-w-md">
-          <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-3.5" />
-          <input
-            type="text"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search contract #, owner, phone, or plot..."
-            className="w-full bg-slate-50 border border-slate-200 rounded-xl pl-10 pr-4 py-2.5 text-xs text-slate-900 placeholder-slate-400 focus:outline-none focus:border-emerald-600 focus:ring-2 focus:ring-emerald-500/10 transition-all font-medium"
-          />
-        </div>
-
-        <div className="flex items-center gap-3 w-full md:w-auto shrink-0 justify-end">
-          <div className="flex items-center gap-2 bg-slate-50 px-3 py-1.5 rounded-xl border border-slate-200">
-            <Filter className="w-3.5 h-3.5 text-slate-400" />
-            <select
-              value={statusFilter}
-              onChange={(e) => setStatusFilter(e.target.value)}
-              className="bg-transparent border-none text-xs font-bold text-slate-700 focus:outline-none cursor-pointer"
-            >
-              <option value="all">All Statuses</option>
-              {CONTRACT_STATUS_FILTERS.map((opt) => (
-                <option key={opt.value} value={opt.value}>{opt.label}</option>
-              ))}
-            </select>
-          </div>
-        </div>
-      </div>
-
       {/* Main Table section */}
       <div className="bg-white border border-slate-200/80 rounded-3xl shadow-xs overflow-hidden">
         {loading ? (
@@ -696,8 +667,6 @@ export default function ContractsPage() {
                   <th className="p-4 pl-6">Contract #</th>
                   <th className="p-4">Client / Owner</th>
                   <th className="p-4">Assigned Plot</th>
-                  <th className="p-4">Plan</th>
-                  <th className="p-4">Niche</th>
                   <th className="p-4">Contract type</th>
                   <th className="p-4">Pricing Specs</th>
                   <th className="p-4">Deed Status</th>
@@ -729,26 +698,6 @@ export default function ContractsPage() {
                         <MapPin className="w-3.5 h-3.5" />
                         <span>Lot #{c.plot?.plot_number} (Sec {c.plot?.section})</span>
                       </div>
-                    </td>
-
-                    <td className="p-4">
-                      {c.pre_need_plan?.name ? (
-                        <span className="px-2 py-0.5 rounded bg-violet-50 text-violet-700 text-[10px] font-bold border border-violet-200">
-                          {c.pre_need_plan.name}
-                        </span>
-                      ) : (
-                        <span className="text-slate-300 text-[10px]">—</span>
-                      )}
-                    </td>
-
-                    <td className="p-4">
-                      {c.columbary_niche?.niche_number ? (
-                        <span className="px-2 py-0.5 rounded bg-sky-50 text-sky-700 text-[10px] font-bold border border-sky-200">
-                          Niche #{c.columbary_niche.niche_number}
-                        </span>
-                      ) : (
-                        <span className="text-slate-300 text-[10px]">—</span>
-                      )}
                     </td>
 
                     <td className="p-4 capitalize text-slate-600 font-bold">
@@ -994,38 +943,6 @@ export default function ContractsPage() {
 
                 {showRccDetails && (
                   <div className="space-y-3 p-3.5">
-                    <div>
-                      <label className="block text-[11px] font-bold text-slate-600 mb-1">Pre-Need Plan</label>
-                      <select
-                        value={preNeedPlanId}
-                        onChange={(e) => setPreNeedPlanId(e.target.value)}
-                        className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 text-slate-900 cursor-pointer focus:outline-none"
-                      >
-                        <option value="">No Pre-Need Plan</option>
-                        {preNeedPlans.map((p) => (
-                          <option key={p.id} value={p.id}>
-                            {p.name} — ₱{p.price.toLocaleString()}
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-
-                    <div>
-                      <label className="block text-[11px] font-bold text-slate-600 mb-1">Columbary Niche</label>
-                      <select
-                        value={columbaryNicheId}
-                        onChange={(e) => setColumbaryNicheId(e.target.value)}
-                        className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 text-slate-900 cursor-pointer focus:outline-none"
-                      >
-                        <option value="">No Columbary Niche</option>
-                        {columbaryNiches.map((n) => (
-                          <option key={n.id} value={n.id}>
-                            Niche #{n.niche_number} (Sec {n.section || 'N/A'})
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-
                     <div className="grid grid-cols-2 gap-3">
                       <div>
                         <label className="block text-[11px] font-bold text-slate-600 mb-1">Ordinance Period</label>
@@ -1244,38 +1161,6 @@ export default function ContractsPage() {
 
                 {showRccDetails && (
                   <div className="space-y-3 p-3.5">
-                    <div>
-                      <label className="block text-[11px] font-bold text-slate-600 mb-1">Pre-Need Plan</label>
-                      <select
-                        value={editPreNeedPlanId}
-                        onChange={(e) => setEditPreNeedPlanId(e.target.value)}
-                        className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 text-slate-900 cursor-pointer focus:outline-none"
-                      >
-                        <option value="">No Pre-Need Plan</option>
-                        {preNeedPlans.map((p) => (
-                          <option key={p.id} value={p.id}>
-                            {p.name} — ₱{p.price.toLocaleString()}
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-
-                    <div>
-                      <label className="block text-[11px] font-bold text-slate-600 mb-1">Columbary Niche</label>
-                      <select
-                        value={editColumbaryNicheId}
-                        onChange={(e) => setEditColumbaryNicheId(e.target.value)}
-                        className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 text-slate-900 cursor-pointer focus:outline-none"
-                      >
-                        <option value="">No Columbary Niche</option>
-                        {columbaryNiches.map((n) => (
-                          <option key={n.id} value={n.id}>
-                            Niche #{n.niche_number} (Sec {n.section || 'N/A'})
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-
                     <div className="grid grid-cols-2 gap-3">
                       <div>
                         <label className="block text-[11px] font-bold text-slate-600 mb-1">Ordinance Period</label>
@@ -1484,8 +1369,6 @@ export default function ContractsPage() {
               <div className="bg-slate-50 p-4 rounded-xl border border-slate-200 space-y-2">
                 <span className="text-slate-500 font-bold block uppercase text-[10px]">RCC Details</span>
                 <div className="grid grid-cols-2 gap-2 text-slate-700">
-                  <div>Pre-Need Plan: <span className="font-bold text-slate-900">{selectedContract.pre_need_plan?.name || 'N/A'}</span></div>
-                  <div>Columbary Niche: <span className="font-bold text-slate-900">#{selectedContract.columbary_niche?.niche_number || 'N/A'}</span></div>
                   <div>Ordinance Period: <span className="font-bold text-slate-900 capitalize">{selectedContract.ordinance_period?.replace('_', ' ') || 'N/A'}</span></div>
                   <div>Lot Type: <span className="font-bold text-slate-900 capitalize">{selectedContract.lot_type || 'N/A'}</span></div>
                   <div>Lot Area: <span className="font-bold text-slate-900">{selectedContract.lot_area ? `${selectedContract.lot_area} sqm` : 'N/A'}</span></div>

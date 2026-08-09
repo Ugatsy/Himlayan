@@ -4,10 +4,8 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Models\ActivityLog;
-use App\Models\ColumbaryNiche;
 use App\Models\Contract;
 use App\Models\Plot;
-use App\Models\PreNeedPlan;
 use App\Notifications\ContractApproved;
 use App\Notifications\ContractReleased;
 use Illuminate\Http\JsonResponse;
@@ -18,7 +16,7 @@ class ContractController extends Controller
 {
     public function index(): JsonResponse
     {
-        $contracts = Contract::with(['client', 'plot', 'preNeedPlan', 'columbaryNiche'])
+        $contracts = Contract::with(['client', 'plot'])
             ->orderByDesc('created_at')
             ->get()
             ->each(function (Contract $contract, int $idx) {
@@ -36,8 +34,6 @@ class ContractController extends Controller
         $data = $request->validate([
             'client_id' => ['required', 'string', 'exists:clients,id'],
             'plot_id' => ['nullable', 'string', 'exists:plots,id'],
-            'pre_need_plan_id' => ['nullable', 'string', 'exists:pre_need_plans,id'],
-            'columbary_niche_id' => ['nullable', 'string', 'exists:columbary_niches,id'],
             'contract_date' => ['nullable', 'date'],
             'contract_type' => ['required', 'string', 'in:new,renewal'],
             'ordinance_period' => ['nullable', 'string', 'in:pre_2002,2002_2013,2013_present'],
@@ -57,8 +53,6 @@ class ContractController extends Controller
             'contract_number' => 'HMC-2026-'.random_int(1000, 9999),
             'client_id' => $data['client_id'],
             'plot_id' => $data['plot_id'] ?? null,
-            'pre_need_plan_id' => $data['pre_need_plan_id'] ?? null,
-            'columbary_niche_id' => $data['columbary_niche_id'] ?? null,
             'contract_date' => $data['contract_date'] ?? now()->toDateString(),
             'contract_type' => $data['contract_type'],
             'ordinance_period' => $data['ordinance_period'] ?? null,
@@ -99,13 +93,10 @@ class ContractController extends Controller
         if ($contract->plot_id) {
             Plot::where('id', $contract->plot_id)->update(['status' => 'reserved']);
         }
-        if ($contract->columbary_niche_id) {
-            ColumbaryNiche::where('id', $contract->columbary_niche_id)->update(['status' => 'reserved']);
-        }
 
         ActivityLog::record('CREATE_CONTRACT', 'Contracts', "Created contract {$contract->id} for plot {$contract->plot?->plot_number}", $request);
 
-        return response()->json(['success' => true, 'data' => $contract->load(['client', 'plot', 'preNeedPlan', 'columbaryNiche', 'installmentSchedules'])]);
+        return response()->json(['success' => true, 'data' => $contract->load(['client', 'plot', 'installmentSchedules'])]);
     }
 
     public function update(Request $request, string $id): JsonResponse
@@ -118,8 +109,6 @@ class ContractController extends Controller
 
         $data = $request->validate([
             'plot_id' => ['nullable', 'string', 'exists:plots,id'],
-            'pre_need_plan_id' => ['nullable', 'string', 'exists:pre_need_plans,id'],
-            'columbary_niche_id' => ['nullable', 'string', 'exists:columbary_niches,id'],
             'contract_type' => ['nullable', 'string', 'in:new,renewal'],
             'ordinance_period' => ['nullable', 'string', 'in:pre_2002,2002_2013,2013_present'],
             'lot_type' => ['nullable', 'string', 'in:individual,family'],
@@ -261,7 +250,7 @@ class ContractController extends Controller
 
         ActivityLog::record('GENERATE_CONTRACT', 'Contracts', "Generated printable contract {$contract->contract_number} from OR {$payment->receipt_number}", $request);
 
-        return response()->json(['success' => true, 'data' => $contract->load(['client', 'plot', 'preNeedPlan', 'columbaryNiche', 'payments', 'installmentSchedules'])]);
+        return response()->json(['success' => true, 'data' => $contract->load(['client', 'plot', 'payments', 'installmentSchedules'])]);
     }
 
     /**

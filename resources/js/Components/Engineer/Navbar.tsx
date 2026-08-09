@@ -1,12 +1,24 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { Link, router, usePage } from '@inertiajs/react';
 import { motion, AnimatePresence } from 'motion/react';
-import { ArrowRight, MapPin, Grid, LogIn, LogOut, Wrench, Home, Shield, User, Mail, Pencil, Camera, Check, X, Lock, RotateCcw, RotateCw, Bell, Trash2, Calendar, CheckCircle2 } from 'lucide-react';
+import { ArrowRight, MapPin, Grid, LogIn, LogOut, Wrench, Home, Shield, User, Mail, Pencil, Camera, Check, X, Lock, RotateCcw, RotateCw, Bell, Trash2, Calendar, CheckCircle2, Plus, UserPlus, Copy, Sparkles, Link as LinkIcon } from 'lucide-react';
 import type { AuthUser } from '@/types/inertia';
 
 import solanoLguSealImg from '@/assets/images/solano_lgu_seal_1784964597638.jpg';
 import himlayanLogoOfficialImg from '@/assets/images/himlayan_ng_bayan_logo_2026.png';
 import engineerAvatarImg from '@/assets/images/untitled_design_1784969951289.jpg';
+
+interface Collaborator {
+  id: string;
+  cemetery_id: string;
+  token: string;
+  email: string | null;
+  role: 'editor' | 'viewer';
+  status: 'pending' | 'accepted' | 'revoked';
+  is_online: boolean;
+  user: { id: string; name: string; email: string; avatar?: string } | null;
+  inviter: { id: string; name: string; email: string } | null;
+}
 
 interface NavbarProps {
   onUndo?: () => void;
@@ -15,6 +27,7 @@ interface NavbarProps {
   canRedo?: boolean;
   onLogout?: () => void;
   onSaveAssets?: () => void;
+  cemeteryId?: string;
 }
 
 export const Navbar: React.FC<NavbarProps> = ({
@@ -24,11 +37,23 @@ export const Navbar: React.FC<NavbarProps> = ({
   canRedo = false,
   onLogout,
   onSaveAssets,
+  cemeteryId,
 }) => {
   const [scrolled, setScrolled] = useState(false);
   const [showProfileModal, setShowProfileModal] = useState(false);
   const profileModalRef = useRef<HTMLDivElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+
+  // Invite Co-Engineer & Live Collaboration State
+  const [showInviteModal, setShowInviteModal] = useState(false);
+  const inviteModalRef = useRef<HTMLDivElement>(null);
+  const [inviteCopied, setInviteCopied] = useState(false);
+  const [inviteEmailInput, setInviteEmailInput] = useState('');
+  const [inviteRoleSelect, setInviteRoleSelect] = useState<'editor' | 'viewer'>('editor');
+  const [inviteSuccessMsg, setInviteSuccessMsg] = useState('');
+  const [inviteErrorMsg, setInviteErrorMsg] = useState('');
+  const [inviteLink, setInviteLink] = useState('');
+  const [collaborators, setCollaborators] = useState<Collaborator[]>([]);
 
   const [showNotifications, setShowNotifications] = useState(false);
   const notificationsRef = useRef<HTMLDivElement>(null);
@@ -114,6 +139,9 @@ export const Navbar: React.FC<NavbarProps> = ({
       if (notificationsRef.current && !notificationsRef.current.contains(event.target as Node)) {
         setShowNotifications(false);
       }
+      if (inviteModalRef.current && !inviteModalRef.current.contains(event.target as Node)) {
+        setShowInviteModal(false);
+      }
     };
     window.addEventListener('scroll', handleScroll);
     document.addEventListener('mousedown', handleClickOutside);
@@ -122,6 +150,84 @@ export const Navbar: React.FC<NavbarProps> = ({
       document.removeEventListener('mousedown', handleClickOutside);
     };
   }, []);
+
+  const fetchCollaborators = useCallback(async () => {
+    if (!cemeteryId) return;
+    try {
+      const res = await window.axios.get('/api/invites', { params: { cemetery_id: cemeteryId } });
+      const rows = (res.data as { data?: Collaborator[] }).data || [];
+      setCollaborators(rows);
+      if (!inviteLink) {
+        const firstEditor = rows.find((r) => r.status === 'pending' && r.email === null);
+        if (firstEditor) setInviteLink(`${window.location.origin}/invite/${firstEditor.token}`);
+      }
+    } catch {
+      // Ignore fetch errors; collaborators list stays as-is.
+    }
+  }, [cemeteryId, inviteLink]);
+
+  useEffect(() => {
+    fetchCollaborators();
+  }, [cemeteryId, fetchCollaborators]);
+
+  const copyInviteLink = async () => {
+    if (!cemeteryId) return;
+    try {
+      if (!inviteLink) {
+        const res = await window.axios.post('/api/invites', {
+          cemetery_id: cemeteryId,
+          role: inviteRoleSelect,
+        });
+        const link = (res.data as { link?: string }).link || '';
+        setInviteLink(link);
+        await fetchCollaborators();
+        if (link) await navigator.clipboard.writeText(link);
+      } else {
+        await navigator.clipboard.writeText(inviteLink);
+      }
+      setInviteCopied(true);
+      setInviteErrorMsg('');
+      setTimeout(() => setInviteCopied(false), 2500);
+    } catch {
+      setInviteErrorMsg('Could not create invite link.');
+    }
+  };
+
+  const sendEmailInvite = async () => {
+    if (!cemeteryId || !inviteEmailInput.trim()) return;
+    try {
+      await window.axios.post('/api/invites', {
+        cemetery_id: cemeteryId,
+        email: inviteEmailInput.trim(),
+        role: inviteRoleSelect,
+      });
+      setInviteEmailInput('');
+      setInviteSuccessMsg(`Invite sent to ${inviteEmailInput.trim()}!`);
+      setInviteErrorMsg('');
+      await fetchCollaborators();
+      setTimeout(() => setInviteSuccessMsg(''), 3000);
+    } catch {
+      setInviteErrorMsg('Could not send invite. Check the email and try again.');
+    }
+  };
+
+  const removeCollaborator = async (id: string) => {
+    try {
+      await window.axios.delete(`/api/invites/${id}`);
+      setCollaborators((prev) => prev.filter((c) => c.id !== id));
+    } catch {
+      setInviteErrorMsg('Could not remove collaborator.');
+    }
+  };
+
+  useEffect(() => {
+    if (!cemeteryId || !isAuthenticated || !user) return;
+    const heartbeat = setInterval(() => {
+      window.axios.post('/api/invites/presence', { cemetery_id: cemeteryId }).catch(() => {});
+      fetchCollaborators();
+    }, 45000);
+    return () => clearInterval(heartbeat);
+  }, [cemeteryId, isAuthenticated, user, fetchCollaborators]);
 
   const handleAvatarChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -348,22 +454,233 @@ export const Navbar: React.FC<NavbarProps> = ({
                   </div>
                 </div>
 
-                {/* Circular Profile Picture Frame */}
-                <button
-                  onClick={() => setShowProfileModal(!showProfileModal)}
-                  className="relative w-10 h-10 rounded-full overflow-hidden border-2 border-emerald-500 shadow-md hover:scale-105 transition-transform cursor-pointer focus:outline-none focus:ring-2 focus:ring-emerald-400 group shrink-0"
-                  title="Click to view account info"
-                >
-                  <img
-                    src={currentAvatar}
-                    alt={user?.full_name || 'Engineer'}
-                    className="w-full h-full object-cover"
-                  />
-                  <div className="absolute inset-0 bg-black/30 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center">
-                    <Camera className="w-4 h-4 text-white" />
+                {/* Compact Canva-Style Avatar Stack & Green Plus Button */}
+                <div className="flex items-center -space-x-3.5">
+                  {/* 1st Picture: Owner / Inviter / Current User */}
+                  <button
+                    onClick={() => setShowProfileModal(!showProfileModal)}
+                    className="relative w-10 h-10 rounded-full p-[2.5px] bg-gradient-to-tr from-purple-500 via-pink-500 to-indigo-500 shadow-md hover:scale-110 hover:z-30 transition-all cursor-pointer focus:outline-none group shrink-0 z-20"
+                    title={`Owner: ${user?.full_name || 'Engineer'} (Click for account info)`}
+                  >
+                    <div className="w-full h-full rounded-full overflow-hidden bg-slate-900 border border-slate-900">
+                      <img
+                        src={currentAvatar}
+                        alt={user?.full_name || 'Engineer'}
+                        className="w-full h-full object-cover"
+                      />
+                    </div>
+                    <span className="absolute bottom-0 right-0 w-3 h-3 bg-emerald-500 border-2 border-slate-900 rounded-full animate-pulse"></span>
+                  </button>
+
+                  {/* Active Co-Editor / Invited Avatars */}
+                  {collaborators.filter((c) => c.status === 'accepted' && c.is_online).slice(0, 3).map((collab) => (
+                    <div
+                      key={collab.id}
+                      className="relative w-10 h-10 rounded-full p-[2px] bg-purple-500 shadow-md hover:scale-110 hover:z-30 transition-all cursor-pointer group shrink-0 z-10"
+                      title={`${collab.user?.name || collab.email} (${collab.role === 'editor' ? 'Co-Editor' : 'Viewer'}) - Active Now`}
+                    >
+                      <div className="w-full h-full rounded-full overflow-hidden bg-slate-900 border border-slate-900">
+                        {collab.user?.avatar ? (
+                          <img src={collab.user.avatar} alt={collab.user.name} className="w-full h-full object-cover" />
+                        ) : (
+                          <div className="w-full h-full bg-purple-600 flex items-center justify-center text-white text-sm font-bold">
+                            {(collab.user?.name || collab.email || '?').charAt(0).toUpperCase()}
+                          </div>
+                        )}
+                      </div>
+                      <span className="absolute bottom-0 right-0 w-2.5 h-2.5 bg-emerald-500 border border-slate-900 rounded-full"></span>
+                    </div>
+                  ))}
+
+                  {/* Plus (+) Invite Collaborator Button - Styled Green */}
+                  <div className="relative z-0" ref={inviteModalRef}>
+                    <button
+                      onClick={() => {
+                        copyInviteLink();
+                        setShowInviteModal(!showInviteModal);
+                      }}
+                      className="relative w-10 h-10 rounded-full border-2 border-emerald-400 bg-emerald-600 hover:bg-emerald-500 text-white flex items-center justify-center shadow-lg hover:scale-110 hover:z-30 active:scale-95 transition-all cursor-pointer group shrink-0"
+                      title="Add Engineer / Copy Invite Link"
+                    >
+                      <Plus className="w-5 h-5 text-white stroke-[3] group-hover:rotate-90 transition-transform duration-300" />
+                      {inviteCopied && (
+                        <span className="absolute -top-9 left-1/2 -translate-x-1/2 bg-slate-900 text-emerald-400 font-bold text-[10px] px-2.5 py-1 rounded-lg shadow-2xl border border-emerald-500/50 whitespace-nowrap animate-in fade-in zoom-in-95 z-50">
+                          Copied Invite Link!
+                        </span>
+                      )}
+                    </button>
+
+                  {/* Invite Popover / Modal */}
+                  <AnimatePresence>
+                    {showInviteModal && (
+                      <motion.div
+                        initial={{ opacity: 0, y: 10, scale: 0.95 }}
+                        animate={{ opacity: 1, y: 0, scale: 1 }}
+                        exit={{ opacity: 0, y: 10, scale: 0.95 }}
+                        transition={{ duration: 0.2 }}
+                        className="absolute right-0 top-14 w-88 sm:w-[410px] bg-white rounded-2xl shadow-2xl border border-purple-100 p-5 text-slate-900 z-50 font-body"
+                      >
+                        <div className="flex items-center justify-between pb-3.5 border-b border-slate-100">
+                          <div className="flex items-center gap-2.5">
+                            <div className="w-9 h-9 rounded-xl bg-purple-100 text-purple-700 flex items-center justify-center font-bold shrink-0 shadow-2xs">
+                              <UserPlus className="w-5 h-5 text-purple-600" />
+                            </div>
+                            <div>
+                              <h3 className="font-heading font-bold text-slate-900 text-sm flex items-center gap-1.5">
+                                <span>Invite Engineer Co-Editor</span>
+                                <span className="bg-purple-100 text-purple-700 text-[10px] px-2 py-0.5 rounded-full font-bold">Live Sync</span>
+                              </h3>
+                              <p className="text-[11px] text-slate-500 font-medium">Both of you can edit this cemetery map simultaneously</p>
+                            </div>
+                          </div>
+                          <button
+                            onClick={() => setShowInviteModal(false)}
+                            className="p-1 rounded-lg hover:bg-slate-100 text-slate-400 hover:text-slate-700 cursor-pointer transition-colors"
+                          >
+                            <X className="w-4 h-4" />
+                          </button>
+                        </div>
+
+                        {/* Section 1: Copy Link Box */}
+                        <div className="mt-4 space-y-2">
+                          <label className="text-[11px] font-bold text-slate-700 uppercase tracking-wider flex items-center justify-between">
+                            <span className="flex items-center gap-1 text-slate-600">
+                              <LinkIcon className="w-3.5 h-3.5 text-purple-600" />
+                              Shared Workspace Invite Link
+                            </span>
+                            {inviteCopied && <span className="text-emerald-600 text-[10px] lowercase font-bold">✓ Copied to clipboard</span>}
+                          </label>
+                          <div className="flex items-center gap-2">
+                            <input
+                              type="text"
+                              readOnly
+                              value={inviteLink || `${window.location.origin}/engineer/workspace?cemetery=${cemeteryId || 'default'}`}
+                              className="flex-1 bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs font-mono text-slate-700 focus:outline-none select-all truncate"
+                            />
+                            <button
+                              onClick={copyInviteLink}
+                              className="bg-purple-600 hover:bg-purple-700 text-white font-bold text-xs py-2 px-3.5 rounded-xl shadow-sm flex items-center gap-1.5 transition-all cursor-pointer shrink-0 active:scale-95"
+                            >
+                              {inviteCopied ? <Check className="w-4 h-4 text-emerald-200" /> : <Copy className="w-4 h-4" />}
+                              <span>{inviteCopied ? 'Copied!' : 'Copy Link'}</span>
+                            </button>
+                          </div>
+                        </div>
+
+                        {/* Section 2: Direct Email Invite */}
+                        <div className="mt-4 space-y-2 bg-purple-50/50 p-3 rounded-xl border border-purple-100">
+                          <label className="text-[11px] font-bold text-purple-950 uppercase tracking-wider flex items-center gap-1">
+                            <Mail className="w-3.5 h-3.5 text-purple-600" />
+                            Send Direct Email Invite
+                          </label>
+                          <div className="flex items-center gap-2">
+                            <input
+                              type="email"
+                              placeholder="e.g. engr.santos@solano.gov.ph"
+                              value={inviteEmailInput}
+                              onChange={(e) => setInviteEmailInput(e.target.value)}
+                              className="flex-1 bg-white border border-purple-200 rounded-xl px-3 py-1.5 text-xs text-slate-800 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-purple-400"
+                            />
+                            <select
+                              value={inviteRoleSelect}
+                              onChange={(e) => setInviteRoleSelect(e.target.value as 'editor' | 'viewer')}
+                              className="bg-white border border-purple-200 text-xs font-bold text-slate-800 rounded-xl px-2 py-1.5 focus:outline-none"
+                            >
+                              <option value="editor">Can Edit</option>
+                              <option value="viewer">Can View</option>
+                            </select>
+                            <button
+                              onClick={sendEmailInvite}
+                              className="bg-slate-900 hover:bg-black text-white font-bold text-xs py-1.5 px-3 rounded-xl shadow-xs transition-colors cursor-pointer shrink-0"
+                            >
+                              Send
+                            </button>
+                          </div>
+                          {inviteSuccessMsg && (
+                            <p className="text-[10px] text-emerald-700 font-bold flex items-center gap-1">
+                              <CheckCircle2 className="w-3 h-3 text-emerald-600" />
+                              <span>{inviteSuccessMsg}</span>
+                            </p>
+                          )}
+                          {inviteErrorMsg && (
+                            <p className="text-[10px] text-rose-600 font-bold flex items-center gap-1">
+                              <X className="w-3 h-3 text-rose-500" />
+                              <span>{inviteErrorMsg}</span>
+                            </p>
+                          )}
+                        </div>
+
+                        {/* Section 3: Active Collaborators List */}
+                        <div className="mt-4 space-y-2">
+                          <div className="flex items-center justify-between text-[11px] font-bold text-slate-600 uppercase tracking-wider">
+                            <span>Current Workspace Members</span>
+                            <span className="text-purple-700 font-mono text-[10px]">{collaborators.length + 1} Active</span>
+                          </div>
+                          <div className="max-h-48 overflow-y-auto space-y-2 pr-0.5">
+                            {/* Primary Engineer (You) */}
+                            <div className="flex items-center justify-between p-2 rounded-xl bg-slate-50 border border-slate-100 text-xs">
+                              <div className="flex items-center gap-2.5">
+                                <div className="relative w-8 h-8 rounded-full overflow-hidden border border-emerald-500 shrink-0">
+                                  <img src={currentAvatar} alt="You" className="w-full h-full object-cover" />
+                                  <span className="absolute bottom-0 right-0 w-2 h-2 bg-emerald-500 rounded-full border border-white"></span>
+                                </div>
+                                <div>
+                                  <div className="font-bold text-slate-900 flex items-center gap-1">
+                                    <span>{user?.full_name || 'Cemetery Engineer'}</span>
+                                    <span className="text-[10px] text-emerald-700 bg-emerald-100 font-bold px-1.5 py-0.2 rounded-md">You</span>
+                                  </div>
+                                  <div className="text-[10px] text-slate-500 truncate">{user?.email || 'engineer@solano.gov.ph'}</div>
+                                </div>
+                              </div>
+                              <span className="text-[10px] font-bold text-slate-500 bg-slate-200/70 px-2 py-0.5 rounded-full">Lead Owner</span>
+                            </div>
+
+                            {/* Invited / Active Co-Engineers */}
+                            {collaborators.map((c) => (
+                              <div key={c.id} className="flex items-center justify-between p-2 rounded-xl bg-white border border-slate-100 hover:border-purple-200 transition-colors text-xs">
+                                <div className="flex items-center gap-2.5">
+                                  <div className="relative w-8 h-8 rounded-full overflow-hidden border border-purple-400 shrink-0">
+                                    {c.user?.avatar ? (
+                                      <img src={c.user.avatar} alt={c.user.name} className="w-full h-full object-cover" />
+                                    ) : (
+                                      <div className="w-full h-full bg-purple-600 flex items-center justify-center text-white text-xs font-bold">
+                                        {(c.user?.name || c.email || '?').charAt(0).toUpperCase()}
+                                      </div>
+                                    )}
+                                    <span className={`absolute bottom-0 right-0 w-2 h-2 rounded-full border border-white ${c.status === 'accepted' && c.is_online ? 'bg-emerald-500' : 'bg-amber-400'}`}></span>
+                                  </div>
+                                  <div>
+                                    <div className="font-bold text-slate-900 capitalize">{c.user?.name || c.email || 'Pending invite'}</div>
+                                    <div className="text-[10px] text-slate-500 truncate">{c.email || 'No email - shared link'}</div>
+                                  </div>
+                                </div>
+                                <div className="flex items-center gap-1.5">
+                                  <span className="text-[10px] font-bold text-purple-700 bg-purple-100 px-2 py-0.5 rounded-full">
+                                    {c.status === 'pending' ? 'Invited' : c.role === 'editor' ? 'Co-Editor' : 'Viewer'}
+                                  </span>
+                                  <button
+                                    onClick={() => removeCollaborator(c.id)}
+                                    className="p-1 text-slate-300 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition-colors cursor-pointer"
+                                    title="Remove access"
+                                  >
+                                    <Trash2 className="w-3.5 h-3.5" />
+                                  </button>
+                                </div>
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+
+                        {/* Footer Note */}
+                        <div className="mt-4 pt-3 border-t border-slate-100 flex items-center gap-2 text-[11px] text-slate-500 font-medium bg-slate-50/80 p-2.5 rounded-xl">
+                          <Sparkles className="w-4 h-4 text-purple-600 shrink-0" />
+                          <span>Co-engineers opening your invite link can view and edit plots in real time.</span>
+                        </div>
+                      </motion.div>
+                    )}
+                  </AnimatePresence>
                   </div>
-                  <span className="absolute bottom-0 right-0 w-3 h-3 bg-emerald-500 border-2 border-slate-900 rounded-full animate-pulse"></span>
-                </button>
+                </div>
 
                 {/* Account Info White Box Dropdown (Appears on click) */}
                 <AnimatePresence>

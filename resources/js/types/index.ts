@@ -1,8 +1,55 @@
 export type UserRole = 'super_admin' | 'rcc' | 'engineer';
 
+export type AdminModuleKey =
+  | 'dashboard'
+  | 'records'
+  | 'inquiries'
+  | 'contracts'
+  | 'payments'
+  | 'burials'
+  | 'reports'
+  | 'map_editor'
+  | 'plots'
+  | 'pathways'
+  | 'audit';
+
+export type PublicToolKey = 'map' | 'lots' | 'plans' | 'columbarium' | 'reserve' | 'inquiry';
+
+export type EngineerToolKey =
+  | 'standard'
+  | 'apartment'
+  | 'ground'
+  | 'block'
+  | 'entrance'
+  | 'point'
+  | 'border'
+  | 'select'
+  | 'pan';
+
+export type MapVisibilityKey = 'prices' | 'deceased_names' | 'dates' | 'status' | 'burial_schedule';
+
+export interface FeatureFlagEntry {
+    label: string;
+    description: string;
+    enabled: boolean;
+}
+
+export interface RoleModuleEntry {
+    label: string;
+    enabled: boolean;
+}
+
+export interface FeaturesConfig {
+    tools: Record<PublicToolKey, FeatureFlagEntry>;
+    map_visibility: Record<MapVisibilityKey, FeatureFlagEntry>;
+    roles: Partial<Record<Exclude<UserRole, 'super_admin'>, Record<AdminModuleKey, RoleModuleEntry>>>;
+    engineer_tools: Record<EngineerToolKey, FeatureFlagEntry>;
+    admin_modules: Array<FeatureFlagEntry & { key: AdminModuleKey }>;
+}
+
 export type PlotStatus = 'available' | 'reserved' | 'occupied' | 'full';
 
-export type LotType = 'single' | 'family' | 'apartment' | 'path' | 'border' | 'entrance';
+export type LotType = 'single' | 'family' | 'apartment' | 'path' | 'border' | 'entrance' | 'block';
 
 export type ContractType = 'new' | 'renewal';
 
@@ -31,8 +78,6 @@ export type NotificationType = 'renewal' | 'approval' | 'rejection';
 export type OrdinancePeriod = 'pre_2002' | '2002_2013' | '2013_present';
 
 export type InstallmentStatus = 'unpaid' | 'partial' | 'paid' | 'overdue';
-
-export type PermitStatus = 'issued' | 'used' | 'cancelled';
 
 export type PlanType = 'burial' | 'funeral' | 'memorial';
 
@@ -159,7 +204,6 @@ export interface Contract {
     installment_schedules?: InstallmentSchedule[];
     payments?: Payment[];
     burials?: Burial[];
-    burial_permits?: BurialPermit[];
     createdAt: string;
     created_at?: string;
 }
@@ -186,20 +230,41 @@ export interface Inquiry {
 
 export interface Burial {
     id: string;
-    plot_id: string;
+    plot_id?: string;
     plot?: Plot;
     contract_id: string;
     contract?: Contract;
     deceased_name: string;
     date_of_birth?: string;
-    date_of_death: string;
+    date_of_death?: string;
     burial_date: string;
     burial_status: BurialStatus;
     scheduled_by?: string;
     approved_at?: string;
     notes?: string;
+    ledger_number?: string;
+    tomb_lot_no?: string;
+    tomb_size?: string;
+    date_paid?: string;
+    receipt_number?: string;
+    amount_paid?: number | string;
+    term_begin?: string;
+    term_end?: string;
+    informant_name?: string;
+    informant_address?: string;
+    remarks?: string;
+    section?: string;
     createdAt: string;
     created_at?: string;
+}
+
+export interface CemeterySection {
+    id: string;
+    code: string;
+    label: string;
+    name?: string;
+    layout_type: string;
+    sort_order: number;
 }
 
 export interface Payment {
@@ -230,25 +295,6 @@ export interface InstallmentSchedule {
     created_at?: string;
 }
 
-export interface BurialPermit {
-    id: string;
-    contract_id: string;
-    contract?: Contract;
-    permit_number?: string;
-    deceased_name: string;
-    date_of_birth?: string;
-    date_of_death: string;
-    death_certificate_number?: string;
-    burial_permit_fee: number;
-    status: PermitStatus;
-    issued_by?: string | User;
-    issued_by_user?: User;
-    issued_at?: string;
-    notes?: string;
-    createdAt: string;
-    created_at?: string;
-}
-
 export interface PreNeedPlan {
     id: string;
     name: string;
@@ -274,20 +320,6 @@ export interface ColumbaryNiche {
     map_x?: number;
     map_y?: number;
     notes?: string;
-    createdAt: string;
-    created_at?: string;
-}
-
-export interface ClientFeedback {
-    id: string;
-    client_id: string;
-    client?: Client;
-    contract_id?: string;
-    contract?: Contract;
-    rating: number;
-    comments?: string;
-    status: 'pending' | 'submitted';
-    submitted_at?: string;
     createdAt: string;
     created_at?: string;
 }
