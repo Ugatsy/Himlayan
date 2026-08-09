@@ -6,14 +6,9 @@
 # schedule:work` inside the container (see deploy/supervisord.conf), so no
 # separate cron service is needed.
 #
-# The database is a managed Render PostgreSQL service (DB_CONNECTION=pgsql).
-# Add a Render Postgres instance named "himlayan-postgres" first, then deploy.
-databases:
-  - name: himlayan-postgres
-    databaseName: himlayan
-    plan: starter
-    ipAllowList: []
-
+# Database: SQLite on a persistent disk. This is the config that has been
+# verified to deploy on Render. (A managed Postgres can be added later by
+# wiring DB_* env vars from a Render Postgres instance.)
 services:
   - type: web
     name: himlayan-cemetery
@@ -35,27 +30,9 @@ services:
       - key: APP_KEY
         generateValue: true
       - key: DB_CONNECTION
-        value: pgsql
-      - key: DB_HOST
-        fromDatabase:
-          name: himlayan-postgres
-          property: host
-      - key: DB_PORT
-        fromDatabase:
-          name: himlayan-postgres
-          property: port
+        value: sqlite
       - key: DB_DATABASE
-        fromDatabase:
-          name: himlayan-postgres
-          property: database
-      - key: DB_USERNAME
-        fromDatabase:
-          name: himlayan-postgres
-          property: user
-      - key: DB_PASSWORD
-        fromDatabase:
-          name: himlayan-postgres
-          property: password
+        value: /var/lib/laravel/data/database.sqlite
       - key: SESSION_DRIVER
         value: database
       - key: CACHE_STORE
@@ -68,3 +45,7 @@ services:
         value: himlayan-cemetery-management.onrender.com
       - key: LOG_CHANNEL
         value: stderr
+    disk:
+      name: laravel-data
+      mountPath: /var/lib/laravel
+      sizeGB: 1

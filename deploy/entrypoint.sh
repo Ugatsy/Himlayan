@@ -6,7 +6,7 @@ if [ -z "$APP_KEY" ] || [ "$APP_KEY" = "base64:" ]; then
     php /var/www/html/artisan key:generate --force --quiet
 fi
 
-DB_CONNECTION="${DB_CONNECTION:-pgsql}"
+DB_CONNECTION="${DB_CONNECTION:-sqlite}"
 
 # PostgreSQL: wait for the server to accept connections before migrating.
 if [ "$DB_CONNECTION" = "pgsql" ]; then
