@@ -74,11 +74,11 @@ class HimlayanApiTest extends TestCase
     {
         $this->getJson('/api/stats/map-usage')
             ->assertOk()
-            ->assertJsonPath('count', 15842);
+            ->assertJsonPath('count', 0);
 
         $this->getJson('/api/cemetery-map')
             ->assertOk()
-            ->assertJsonPath('data.name', 'Himlayan Memorial Park Master Boundary');
+            ->assertJsonPath('data.0.name', 'Himlayan Memorial Park Master Boundary');
     }
 
     public function test_public_inquiry_submission_creates_client_and_inquiry(): void

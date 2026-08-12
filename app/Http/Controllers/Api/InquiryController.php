@@ -100,7 +100,7 @@ class InquiryController extends Controller
             User::ROLE_RCC,
             'inquiry',
             'New Memorial Lots Inquiry',
-            "{$client->full_name} submitted a Memorial Lots inquiry".($data['deceased_name'] ? " for {$data['deceased_name']}" : '').'.',
+            "{$client->full_name} submitted a Memorial Lots inquiry".($data['deceased_name'] ?? null ? " for {$data['deceased_name']}" : '').'.',
             '/admin/inquiries'
         );
 

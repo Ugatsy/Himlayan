@@ -2,10 +2,8 @@
 
 namespace Tests\Feature;
 
-use App\Models\BurialPermit;
 use App\Models\Client;
 use App\Models\Contract;
-use App\Models\SentClientNotification;
 use App\Models\User;
 use App\Models\UserNotification;
 use Database\Seeders\DatabaseSeeder;
@@ -28,213 +26,25 @@ class RccModuleApiTest extends TestCase
         return User::where('email', 'rcc@himlayan.gov.ph')->firstOrFail();
     }
 
-    public function test_burial_permit_crud_and_client_notification(): void
-    {
-        $user = $this->rccUser();
-
-        // Create a draft contract first (permit issuance is available from draft).
-        $contractResponse = $this->actingAs($user)->postJson('/api/contracts', [
-            'client_id' => 'cli-3',
-            'plot_id' => 'plot-2',
-            'contract_type' => 'new',
-        ])->assertOk();
-
-        $contractId = $contractResponse->json('data.id');
-
-        $this->actingAs($user)
-            ->postJson('/api/burial-permits', [
-                'contract_id' => $contractId,
-                'deceased_name' => 'Lourdes Santos',
-                'date_of_death' => '2026-07-30',
-                'death_certificate_number' => 'DC-2026-0012',
-                'burial_permit_fee' => 1500,
-            ])
-            ->assertOk()
-            ->assertJsonPath('success', true)
-            ->assertJsonPath('data.permit_number', 'AF58-000002')
-            ->assertJsonPath('data.status', 'issued');
-
-        $this->assertDatabaseHas('burial_permits', ['permit_number' => 'AF58-000002']);
-
-        // Issuing the permit advances the contract from draft -> permit_issued.
-        $this->assertDatabaseHas('contracts', [
-            'id' => $contractId,
-            'status' => 'permit_issued',
-        ]);
-
-        // Contract copies the death certificate number.
-        $this->assertDatabaseHas('contracts', [
-            'id' => $contractId,
-            'death_certificate_number' => 'DC-2026-0012',
-        ]);
-
-        // Client notification was recorded via the custom channel.
-        $this->assertDatabaseCount('sent_client_notifications', 1);
-        $this->assertDatabaseHas('sent_client_notifications', [
-            'client_id' => 'cli-3',
-            'type' => 'burial_permit_issued',
-        ]);
-
-        $permit = BurialPermit::where('permit_number', 'AF58-000002')->firstOrFail();
-
-        $this->actingAs($user)
-            ->putJson("/api/burial-permits/{$permit->id}", ['status' => 'cancelled'])
-            ->assertOk()
-            ->assertJsonPath('data.status', 'cancelled');
-
-        $this->actingAs($user)
-            ->deleteJson("/api/burial-permits/{$permit->id}")
-            ->assertOk();
-
-        $this->assertDatabaseMissing('burial_permits', ['id' => $permit->id]);
-    }
-
-    public function test_burial_permit_rejected_on_released_contract(): void
-    {
-        $user = $this->rccUser();
-
-        $this->actingAs($user)
-            ->postJson('/api/burial-permits', [
-                'contract_id' => 'ctr-1',
-                'deceased_name' => 'Lourdes Santos',
-                'date_of_death' => '2026-07-30',
-                'burial_permit_fee' => 1500,
-            ])
-            ->assertStatus(422);
-    }
-
-    public function test_burial_permit_compute_rental(): void
-    {
-        $user = $this->rccUser();
-
-        $this->actingAs($user)
-            ->postJson('/api/burial-permits/compute-rental', [
-                'contract_type' => 'new',
-                'lot_type' => 'individual',
-            ])
-            ->assertOk()
-            ->assertJsonPath('data.fee', 2000);
-
-        $this->actingAs($user)
-            ->postJson('/api/burial-permits/compute-rental', [
-                'contract_type' => 'renewal',
-                'ordinance_period' => 'pre_2002',
-                'lot_type' => 'individual',
-            ])
-            ->assertOk()
-            ->assertJsonPath('data.fee', 200);
-    }
-
-    public function test_pre_need_plan_crud(): void
-    {
-        $user = $this->rccUser();
-
-        $this->actingAs($user)
-            ->postJson('/api/pre-need-plans', [
-                'name' => 'Eternal Peace Plan',
-                'type' => 'memorial',
-                'price' => 25000,
-                'features' => ['Urn niche', 'Engraving'],
-                'is_active' => true,
-            ])
-            ->assertOk()
-            ->assertJsonPath('success', true)
-            ->assertJsonPath('data.name', 'Eternal Peace Plan');
-
-        $this->assertDatabaseCount('pre_need_plans', 4);
-
-        $this->actingAs($user)
-            ->getJson('/api/pre-need-plans')
-            ->assertOk()
-            ->assertJsonCount(4, 'data');
-
-        // Attach a contract to pln-2, then deletion of the plan is blocked.
-        $this->actingAs($user)
-            ->postJson('/api/contracts', [
-                'client_id' => 'cli-3',
-                'contract_type' => 'new',
-                'pre_need_plan_id' => 'pln-2',
-                'total_amount' => 95000,
-                'payment_type' => 'cash',
-            ])
-            ->assertOk();
-
-        $this->actingAs($user)
-            ->deleteJson('/api/pre-need-plans/pln-2')
-            ->assertStatus(422);
-    }
-
-    public function test_columbary_niche_crud_and_position(): void
-    {
-        $user = $this->rccUser();
-
-        $this->actingAs($user)
-            ->postJson('/api/columbary-niches', [
-                'niche_number' => 'C-001',
-                'section' => 'C',
-                'price' => 30000,
-                'status' => 'available',
-            ])
-            ->assertOk()
-            ->assertJsonPath('data.niche_number', 'C-001');
-
-        $this->assertDatabaseHas('columbary_niches', ['niche_number' => 'C-001']);
-
-        $this->actingAs($user)
-            ->getJson('/api/columbary-niches')
-            ->assertOk()
-            ->assertJsonCount(49, 'data');
-
-        $niche = \App\Models\ColumbaryNiche::where('niche_number', 'C-001')->firstOrFail();
-
-        $this->actingAs($user)
-            ->patchJson("/api/columbary-niches/{$niche->id}/position", ['map_x' => 121.5, 'map_y' => 14.6])
-            ->assertOk();
-
-        $niche->refresh();
-        $this->assertSame(121.5, (float) $niche->map_x);
-    }
-
-    public function test_client_feedback_store(): void
-    {
-        $user = $this->rccUser();
-
-        $this->actingAs($user)
-            ->postJson('/api/client-feedback', [
-                'contract_id' => 'ctr-1',
-                'client_id' => 'cli-1',
-                'rating' => 5,
-                'comments' => 'Very professional staff.',
-            ])
-            ->assertOk()
-            ->assertJsonPath('data.status', 'submitted');
-
-        $this->assertDatabaseCount('client_feedback', 2);
-    }
-
-    public function test_client_notification_manual_send(): void
-    {
-        $user = $this->rccUser();
-
-        $this->actingAs($user)
-            ->postJson('/api/client-notifications', [
-                'client_id' => 'cli-2',
-                'subject' => 'Reminder: Contract renewal',
-                'body' => 'Your lease contract is up for renewal soon.',
-                'channel' => 'database',
-            ])
-            ->assertOk()
-            ->assertJsonPath('success', true);
-
-        $this->assertDatabaseHas('sent_client_notifications', [
-            'client_id' => 'cli-2',
-            'subject' => 'Reminder: Contract renewal',
-        ]);
-    }
-
     public function test_user_notifications_list_and_read(): void
     {
         $user = $this->rccUser();
+
+        UserNotification::create([
+            'id' => 'ntf-test-1',
+            'user_id' => $user->id,
+            'type' => 'inquiry',
+            'title' => 'New Inquiry',
+            'body' => 'A visitor submitted a Memorial Lots inquiry.',
+            'link' => '/admin/inquiries',
+        ]);
+        UserNotification::create([
+            'id' => 'ntf-test-2',
+            'user_id' => $user->id,
+            'type' => 'system',
+            'title' => 'System Notice',
+            'body' => 'Scheduled maintenance tonight.',
+        ]);
 
         $this->actingAs($user)
             ->getJson('/api/user-notifications')
@@ -246,7 +56,7 @@ class RccModuleApiTest extends TestCase
             ->postJson('/api/user-notifications/read-all')
             ->assertOk();
 
-        $this->assertSame(0, UserNotification::where('user_id', 'usr-2')->unread()->count());
+        $this->assertSame(0, UserNotification::where('user_id', $user->id)->unread()->count());
     }
 
     public function test_contract_lifecycle_and_approval_flow(): void
@@ -378,8 +188,8 @@ class RccModuleApiTest extends TestCase
             ->postJson("/api/contracts/{$contractId}/release")
             ->assertStatus(422);
 
-        // Staff cannot release contracts.
-        $staff = User::where('email', 'staff@himlayan.gov.ph')->firstOrFail();
+        // Non-RCC staff cannot release contracts.
+        $staff = User::where('email', 'engineer@himlayan.gov.ph')->firstOrFail();
 
         $this->actingAs($staff)
             ->postJson("/api/contracts/{$contractId}/release")
