@@ -458,7 +458,12 @@ export default function InquiriesPage() {
 
                     {/* Requested Plot / Deceased */}
                     <td className="p-4 space-y-1 text-slate-600">
-                      {inq.plot_id ? (
+                      {inq.cemetery_name ? (
+                        <div className="flex items-center gap-1 text-emerald-700 font-bold">
+                          <MapPin className="w-3.5 h-3.5" />
+                          <span>{inq.cemetery_name}</span>
+                        </div>
+                      ) : inq.plot_id ? (
                         <div className="flex items-center gap-1 text-emerald-700 font-bold">
                           <MapPin className="w-3.5 h-3.5" />
                           <span>Lot #{inq.plot?.plot_number || inq.plot_id}</span>
@@ -471,6 +476,18 @@ export default function InquiriesPage() {
                         <div className="text-[10px] text-slate-500 font-medium">
                           Deceased: <span className="font-bold text-slate-700">{inq.deceased_name}</span>
                         </div>
+                      )}
+
+                      {inq.certificate_of_death && (
+                        <a
+                          href={`/storage/${inq.certificate_of_death}`}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="inline-flex items-center gap-1 text-[10px] font-bold text-emerald-700 hover:text-emerald-900 underline"
+                        >
+                          <FileText className="w-3 h-3" />
+                          View Certificate of Death
+                        </a>
                       )}
                     </td>
 
@@ -574,24 +591,74 @@ export default function InquiriesPage() {
                 <span className="text-slate-400 text-[10px] uppercase tracking-wider block">Prospect Client</span>
                 <div className="text-sm font-extrabold text-slate-900">{selectedInquiry.full_name || ''}</div>
                 <div className="text-slate-500 text-[11px] font-mono mt-1">📞 {selectedInquiry.contact_number || ''}</div>
+                {Array.isArray(selectedInquiry.additional_contact_numbers) &&
+                  selectedInquiry.additional_contact_numbers.length > 0 &&
+                  selectedInquiry.additional_contact_numbers.map((num, i) => (
+                    <div key={`p-${i}`} className="text-slate-500 text-[11px] font-mono">📞 {num}</div>
+                  ))}
                 {selectedInquiry.email && <div className="text-slate-500 text-[11px] font-mono">✉️ {selectedInquiry.email}</div>}
+                {Array.isArray(selectedInquiry.additional_emails) &&
+                  selectedInquiry.additional_emails.length > 0 &&
+                  selectedInquiry.additional_emails.map((em, i) => (
+                    <div key={`e-${i}`} className="text-slate-500 text-[11px] font-mono">✉️ {em}</div>
+                  ))}
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
-                <div className="bg-slate-50 p-3 rounded-2xl border border-slate-150">
-                  <span className="text-slate-400 text-[10px] uppercase tracking-wider block">Assigned Plot</span>
-                  <span className="font-bold text-emerald-700 block mt-1">
-                    {selectedInquiry.plot_id ? `Lot #${selectedInquiry.plot?.plot_number || selectedInquiry.plot_id}` : 'Unassigned'}
-                  </span>
+                <div className="grid grid-cols-2 gap-3">
+                  <div className="bg-slate-50 p-3 rounded-2xl border border-slate-150">
+                    <span className="text-slate-400 text-[10px] uppercase tracking-wider block">Assigned Plot</span>
+                    <span className="font-bold text-emerald-700 block mt-1">
+                      {selectedInquiry.cemetery_name
+                        ? selectedInquiry.cemetery_name
+                        : selectedInquiry.plot_id
+                          ? `Lot #${selectedInquiry.plot?.plot_number || selectedInquiry.plot_id}`
+                          : 'Unassigned'}
+                    </span>
+                  </div>
+
+                  <div className="bg-slate-50 p-3 rounded-2xl border border-slate-150">
+                    <span className="text-slate-400 text-[10px] uppercase tracking-wider block">Inquiry Status</span>
+                    <span className="font-extrabold text-amber-800 block uppercase mt-1 text-[10px]">
+                      {selectedInquiry.status}
+                    </span>
+                  </div>
                 </div>
 
-                <div className="bg-slate-50 p-3 rounded-2xl border border-slate-150">
-                  <span className="text-slate-400 text-[10px] uppercase tracking-wider block">Inquiry Status</span>
-                  <span className="font-extrabold text-amber-800 block uppercase mt-1 text-[10px]">
-                    {selectedInquiry.status}
-                  </span>
-                </div>
-              </div>
+                {selectedInquiry.contract && (
+                  <div className="bg-emerald-50 p-3 rounded-2xl border border-emerald-200 flex items-center justify-between">
+                    <div>
+                      <span className="text-emerald-700 text-[10px] uppercase tracking-wider block font-bold">
+                        Linked Contract
+                      </span>
+                      <span className="font-bold text-emerald-900 block mt-1">
+                        {selectedInquiry.contract.contract_number || selectedInquiry.contract.id}
+                      </span>
+                    </div>
+                    <button
+                      onClick={() => router.visit('/admin/contracts')}
+                      className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[10px] font-bold transition-colors cursor-pointer"
+                    >
+                      Open Contracts
+                    </button>
+                  </div>
+                )}
+
+                {selectedInquiry.certificate_of_death && (
+                  <div className="bg-slate-50 p-3 rounded-2xl border border-slate-150">
+                    <span className="text-slate-400 text-[10px] uppercase tracking-wider block">
+                      Certificate of Death
+                    </span>
+                    <a
+                      href={`/storage/${selectedInquiry.certificate_of_death}`}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="font-bold text-emerald-700 inline-flex items-center gap-1.5 mt-1 hover:text-emerald-900 underline"
+                    >
+                      <FileText className="w-3.5 h-3.5" />
+                      View / Download Document
+                    </a>
+                  </div>
+                )}
 
               {selectedInquiry.deceased_name && (
                 <div className="bg-slate-50 p-3 rounded-2xl border border-slate-150">

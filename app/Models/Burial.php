@@ -19,8 +19,10 @@ class Burial extends Model
         'plot_id',
         'contract_id',
         'deceased_name',
+        'deceased_name_new',
         'date_of_birth',
         'date_of_death',
+        'date_of_death_new',
         'burial_date',
         'burial_status',
         'scheduled_by',
@@ -28,6 +30,7 @@ class Burial extends Model
         'notes',
         'ledger_number',
         'tomb_lot_no',
+        'tomb_lot_letter',
         'tomb_size',
         'date_paid',
         'receipt_number',
@@ -36,8 +39,15 @@ class Burial extends Model
         'term_end',
         'informant_name',
         'informant_address',
+        'informant_address_no',
+        'informant_address_street',
+        'informant_address_brgy',
+        'informant_address_town',
         'remarks',
         'section',
+        'death_certificate_number',
+        'af_number',
+        'af_date',
     ];
 
     protected function casts(): array
@@ -45,9 +55,11 @@ class Burial extends Model
         return [
             'date_of_birth' => 'date',
             'date_of_death' => 'date',
+            'date_of_death_new' => 'date',
             'burial_date' => 'datetime',
             'approved_at' => 'datetime',
             'date_paid' => 'date',
+            'af_date' => 'date',
             'amount_paid' => 'decimal:2',
         ];
     }

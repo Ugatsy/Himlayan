@@ -102,6 +102,39 @@ class PlotController extends Controller
         return response()->json(['success' => true, 'data' => $plot]);
     }
 
+    /**
+     * Suggest the next available lot to assign for a new deceased. Ordered by
+     * section then the numeric suffix of the plot number so it walks the
+     * cemetery in the same sequence the RCC ledger uses.
+     */
+    public function nextAvailable(Request $request): JsonResponse
+    {
+        Plot::syncReservedToOccupied();
+
+        $query = Plot::query()
+            ->where('status', 'available')
+            ->whereIn('lot_type', ['single', 'family', 'apartment', 'ground']);
+
+        if ($section = $request->query('section')) {
+            $query->where('section', strtoupper((string) $section));
+        }
+
+        $plots = $query->get(['id', 'plot_number', 'section', 'lot_type', 'status']);
+
+        $sorted = $plots->sortBy(function (Plot $plot) {
+            $num = (int) Str::afterLast((string) $plot->plot_number, '-');
+            return [strtoupper((string) $plot->section), $num, (string) $plot->plot_number];
+        });
+
+        $next = $sorted->first();
+
+        return response()->json([
+            'success' => true,
+            'data' => $next,
+            'suggestions' => $sorted->take(5)->values(),
+        ]);
+    }
+
     public function store(Request $request): JsonResponse
     {
         $data = $request->validate([

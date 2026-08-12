@@ -4,9 +4,13 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Models\ActivityLog;
+use App\Models\CemeteryMap;
 use App\Models\Client;
+use App\Models\Contract;
 use App\Models\Plot;
 use App\Models\Inquiry;
+use App\Models\User;
+use App\Services\UserNotifier;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
@@ -16,6 +20,9 @@ class InquiryController extends Controller
     /** Whitelist of fields the update endpoint is allowed to change. */
     private const UPDATABLE_FIELDS = [
         'plot_id',
+        'cemetery_id',
+        'cemetery_name',
+        'certificate_of_death',
         'full_name',
         'contact_number',
         'email',
@@ -29,7 +36,7 @@ class InquiryController extends Controller
     {
         Plot::syncReservedToOccupied();
 
-        $inquiries = Inquiry::with(['client', 'plot'])
+        $inquiries = Inquiry::with(['client', 'plot', 'contract'])
             ->orderByDesc('created_at')
             ->get()
             ->map(function (Inquiry $inquiry) {
@@ -89,7 +96,112 @@ class InquiryController extends Controller
 
         ActivityLog::record('SUBMIT_INQUIRY', 'Inquiries', "Public inquiry submitted by {$client->full_name}");
 
+        UserNotifier::notifyRole(
+            User::ROLE_RCC,
+            'inquiry',
+            'New Memorial Lots Inquiry',
+            "{$client->full_name} submitted a Memorial Lots inquiry".($data['deceased_name'] ? " for {$data['deceased_name']}" : '').'.',
+            '/admin/inquiries'
+        );
+
         return response()->json(['success' => true, 'data' => $inquiry]);
+    }
+
+    /**
+     * Public inquirer form submission. Accepts the certificate of death as a
+     * multipart upload plus the engineer-created cemetery the inquirer picked.
+     */
+    public function storeInquirer(Request $request): JsonResponse
+    {
+        $data = $request->validate([
+            'full_name' => ['required', 'string', 'max:255'],
+            'contact_number' => ['required', 'string', 'regex:/^\d{11}$/'],
+            'email' => ['nullable', 'email', 'max:255'],
+            'cemetery_id' => ['required', 'string', 'max:255'],
+            'cemetery_name' => ['nullable', 'string', 'max:255'],
+            'deceased_name' => ['required', 'string', 'max:255'],
+            'additional_contact_numbers' => ['nullable', 'array', 'max:2'],
+            'additional_contact_numbers.*' => ['string', 'regex:/^\d{11}$/'],
+            'additional_emails' => ['nullable', 'array', 'max:2'],
+            'additional_emails.*' => ['email', 'max:255'],
+            'message' => ['nullable', 'string', 'max:2000'],
+            'certificate_of_death' => ['required', 'file', 'mimes:pdf,jpg,jpeg,png,webp', 'max:10240'],
+        ]);
+
+        $certificatePath = null;
+        if ($request->hasFile('certificate_of_death')) {
+            $certificatePath = $request
+                ->file('certificate_of_death')
+                ->store('inquiries/certificates', 'public');
+        }
+
+        $clientQuery = Client::where('contact_number', $data['contact_number']);
+
+        if (! empty($data['email'])) {
+            $clientQuery->orWhere('email', $data['email']);
+        }
+
+        $client = $clientQuery->first();
+
+        if (! $client) {
+            $client = Client::create([
+                'id' => 'cli-'.Str::uuid(),
+                'full_name' => $data['full_name'],
+                'contact_number' => $data['contact_number'],
+                'email' => $data['email'] ?? null,
+            ]);
+        }
+
+        $inquiry = Inquiry::create([
+            'id' => 'inq-'.Str::uuid(),
+            'client_id' => $client->id,
+            'cemetery_id' => $data['cemetery_id'],
+            'cemetery_name' => $data['cemetery_name'] ?? null,
+            'certificate_of_death' => $certificatePath,
+            'full_name' => $data['full_name'],
+            'contact_number' => $data['contact_number'],
+            'email' => $data['email'] ?? null,
+            'additional_contact_numbers' => $data['additional_contact_numbers'] ?? null,
+            'additional_emails' => $data['additional_emails'] ?? null,
+            'inquiry_date' => now()->toDateString(),
+            'deceased_name' => $data['deceased_name'],
+            'message' => $data['message'] ?? null,
+            'status' => 'pending',
+        ]);
+
+        $activityCemetery = $data['cemetery_name'] ?? $data['cemetery_id'];
+
+        ActivityLog::record('SUBMIT_INQUIRY', 'Inquiries', "Inquirer form submission from {$client->full_name} for cemetery {$activityCemetery}");
+
+        UserNotifier::notifyRole(
+            User::ROLE_RCC,
+            'inquiry',
+            'New Inquirer Form Submission',
+            "{$client->full_name} submitted the Inquirer Form for cemetery {$activityCemetery}".($data['deceased_name'] ? " ({$data['deceased_name']})" : '').'.',
+            '/admin/inquiries'
+        );
+
+        return response()->json(['success' => true, 'data' => $inquiry]);
+    }
+
+    /**
+     * Public list of engineer-created cemeteries for the inquirer form
+     * search/dropdown filter.
+     */
+    public function publicCemeteries(): JsonResponse
+    {
+        $cemeteries = CemeteryMap::query()
+            ->orderBy('name')
+            ->orderByDesc('created_at')
+            ->get()
+            ->map(fn (CemeteryMap $map) => [
+                'id' => $map->cemetery_id ?? $map->id,
+                'name' => $map->name,
+            ])
+            ->unique('id')
+            ->values();
+
+        return response()->json(['success' => true, 'data' => $cemeteries]);
     }
 
     public function update(Request $request, string $id): JsonResponse
@@ -118,6 +230,7 @@ class InquiryController extends Controller
 
         if ($inquiry->status === 'approved') {
             $this->reservePlotForInquiry($inquiry);
+            $this->createContractForInquiry($inquiry, $request);
         }
 
         Plot::syncReservedToOccupied();
@@ -171,5 +284,43 @@ class InquiryController extends Controller
             $plot->deceased_name = $inquiry->deceased_name;
         }
         $plot->save();
+    }
+
+    /**
+     * Auto-create a draft Contract linked to the inquiry once the RCC approves it.
+     * Idempotent: skips when a contract already exists for this inquiry.
+     */
+    private function createContractForInquiry(Inquiry $inquiry, Request $request): void
+    {
+        if (! $inquiry->client_id || $inquiry->contract()->exists()) {
+            return;
+        }
+
+        $plot = $inquiry->plot_id ? Plot::find($inquiry->plot_id) : null;
+
+        $contract = Contract::create([
+            'id' => 'ctr-'.Str::uuid(),
+            'contract_number' => 'HMC-2026-'.random_int(1000, 9999),
+            'client_id' => $inquiry->client_id,
+            'plot_id' => $inquiry->plot_id,
+            'inquiry_id' => $inquiry->id,
+            'contract_date' => now()->toDateString(),
+            'contract_type' => 'new',
+            'commencement_date' => now()->toDateString(),
+            'expiration_date' => now()->addYears(30)->toDateString(),
+            'total_amount' => $plot?->price ?? 0,
+            'payment_type' => 'installment',
+            'status' => Contract::STATUS_DRAFT,
+            'prepared_by' => $request->user()?->id,
+            'amount_paid' => 0,
+            'balance_remaining' => $plot?->price ?? 0,
+        ]);
+
+        if ($plot) {
+            $plot->status = 'reserved';
+            $plot->save();
+        }
+
+        ActivityLog::record('CREATE_CONTRACT', 'Contracts', "Auto-created contract {$contract->id} from approved inquiry {$inquiry->id}", $request);
     }
 }

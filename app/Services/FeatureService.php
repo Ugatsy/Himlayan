@@ -26,6 +26,7 @@ class FeatureService
         'columbarium' => ['label' => 'Columbarium', 'description' => 'The /columbarium page.'],
         'reserve'     => ['label' => 'Reservation', 'description' => 'The /reserve flow (lot, columbary, plan reservation).'],
         'inquiry'     => ['label' => 'Inquiry Form', 'description' => 'The /inquiry contact form and its API.'],
+        'inquirer_form' => ['label' => 'Inquirer Form', 'description' => 'The /inquirer-form screen where inquirers submit their details, choose a cemetery and attach the certificate of death.'],
     ];
 
     /** Which plot details to show on the public map. */
@@ -33,8 +34,10 @@ class FeatureService
         'prices'             => ['label' => 'Prices', 'description' => 'Show lot prices on available plots and in popups.'],
         'deceased_names'     => ['label' => 'Deceased Names', 'description' => 'Show deceased names on occupied/reserved markers.'],
         'dates'              => ['label' => 'Born / Died Dates', 'description' => 'Show birth/death dates in popups and the navigator.'],
-        'status'             => ['label' => 'Plot Status', 'description' => 'Show available/reserved/occupied status coloring.'],
         'burial_schedule'    => ['label' => 'Burial Schedule Dates', 'description' => 'Show scheduled burial date/time for reserved plots.'],
+        'available'          => ['label' => 'Available Plots (Green)', 'description' => 'Color available plots green. Turn off to render them neutral gray.'],
+        'reserved'           => ['label' => 'Reserved Plots (Yellow)', 'description' => 'Color reserved plots amber. Turn off to render reserved plots like available ones.'],
+        'occupied'           => ['label' => 'Occupied Plots (Red)', 'description' => 'Color occupied plots red. Turn off to render occupied plots like available ones.'],
     ];
 
     /** Admin modules that can be gated per-role. */
@@ -50,6 +53,7 @@ class FeatureService
         'plots'               => ['label' => 'Plots Inventory'],
         'pathways'            => ['label' => 'Pathways Graph'],
         'audit'               => ['label' => 'Audit Logs'],
+        'ordinance'           => ['label' => 'Ordinance'],
     ];
 
     /** GIS toolkit tools in the Engineer workspace that can be gated per-role. */

@@ -195,10 +195,17 @@ const getPlotUserNotes = (notes: string | undefined): string => {
 // Helper: compute zoom-clamped screen dimensions so plots and nodes never get oversized when zooming in
 const calcPlotDimensions = (plot: Plot, zoomLevel: number) => {
   const { lot_type: lotType, width, height } = plot;
-  const scale = Math.pow(1.22, Math.max(0, zoomLevel - 16));
 
-  const baseW = width || (lotType === 'single' ? 14 : lotType === 'path' || lotType === 'border' || lotType === 'entrance' ? 12 : lotType === 'block' ? 140 : 18);
-  const baseH = height || (lotType === 'single' ? 18 : lotType === 'path' || lotType === 'border' || lotType === 'entrance' ? 12 : lotType === 'block' ? 100 : 24);
+  // Blocks are real large rectangular assets, so they must track the map's
+  // geographic scale (2x per zoom level) to keep their footprint consistent
+  // when zooming in/out. Smaller plot markers use a gentler 1.22x clamp so
+  // they never blow up at high zoom while still being readable.
+  const scale = lotType === 'block'
+    ? Math.pow(2, zoomLevel - 16)
+    : Math.pow(1.22, Math.max(0, zoomLevel - 16));
+
+  const baseW = width || (lotType === 'single' ? 14 : lotType === 'path' || lotType === 'border' || lotType === 'entrance' ? 12 : lotType === 'block' ? 80 : 18);
+  const baseH = height || (lotType === 'single' ? 18 : lotType === 'path' || lotType === 'border' || lotType === 'entrance' ? 12 : lotType === 'block' ? 56 : 24);
 
   let w = baseW * scale;
   let h = baseH * scale;
@@ -227,21 +234,21 @@ const BLOCK_COLORS = [
 // Helper: check if a (lat, lng) point falls inside a block box plot
 const isPointInBlockBox = (lat: number, lng: number, blockPlot: Plot, mapInstance?: L.Map | null, zoomLevel: number = 16): boolean => {
   if (!blockPlot.lat || !blockPlot.lng) return false;
+  // Blocks track the map's geographic scale (2x per zoom level), mirroring calcPlotDimensions.
+  const blockScale = Math.pow(2, zoomLevel - 16);
   if (mapInstance) {
     try {
       const pt = mapInstance.latLngToContainerPoint([lat, lng]);
       const blockPt = mapInstance.latLngToContainerPoint([blockPlot.lat, blockPlot.lng]);
-      const scale = Math.pow(1.22, Math.max(0, zoomLevel - 16));
-      const wPx = (blockPlot.width || 140) * scale;
-      const hPx = (blockPlot.height || 100) * scale;
+      const wPx = (blockPlot.width || 80) * blockScale;
+      const hPx = (blockPlot.height || 56) * blockScale;
       return Math.abs(pt.x - blockPt.x) <= wPx / 2 && Math.abs(pt.y - blockPt.y) <= hPx / 2;
     } catch {
       // fallback to lat/lng math
     }
   }
-  const scale = Math.pow(1.22, Math.max(0, zoomLevel - 16));
-  const w = (blockPlot.width || 140) * scale;
-  const h = (blockPlot.height || 100) * scale;
+  const w = (blockPlot.width || 80) * blockScale;
+  const h = (blockPlot.height || 56) * blockScale;
   const halfLat = (h / 2) * 0.0000035;
   const halfLng = (w / 2) * 0.0000035;
   return Math.abs(lat - blockPlot.lat) <= halfLat && Math.abs(lng - blockPlot.lng) <= halfLng;
@@ -801,10 +808,13 @@ const createPlotIcon = (
   plot: Plot,
   isSelected?: boolean,
   zoomLevel: number = 16,
-  isEntrance?: boolean
+  isEntrance?: boolean,
+  showAvailable: boolean = true,
+  showReserved: boolean = true,
+  showOccupied: boolean = true
 ) => {
   const { id, status, lot_type: lotType, rotation, color: customColor, capacity } = plot;
-  const key = `${id}_${status}_${lotType}_${plot.width}_${plot.height}_${rotation}_${customColor || ''}_${isSelected ? 1 : 0}_${zoomLevel}_${capacity}_${isEntrance ? 1 : 0}`;
+  const key = `${id}_${status}_${lotType}_${plot.width}_${plot.height}_${rotation}_${customColor || ''}_${isSelected ? 1 : 0}_${zoomLevel}_${capacity}_${isEntrance ? 1 : 0}_${showAvailable ? 1 : 0}_${showReserved ? 1 : 0}_${showOccupied ? 1 : 0}`;
   if (iconCache.has(key)) {
     return iconCache.get(key)!;
   }
@@ -812,9 +822,9 @@ const createPlotIcon = (
     iconCache.clear();
   }
 
-  let color = customColor || '#00c853'; // available (green)
-  if (status === 'reserved') color = '#f59e0b'; // reserved (amber)
-  if (status === 'occupied' || status === 'full') color = '#ff1744'; // occupied (red)
+  let color = customColor || (showAvailable ? '#00c853' : '#94a3b8'); // available (green) or neutral gray
+  if (status === 'reserved' && showReserved) color = '#f59e0b'; // reserved (amber)
+  if ((status === 'occupied' || status === 'full') && showOccupied) color = '#ff1744'; // occupied (red)
 
   const activeStyle = isSelected
     ? 'outline: 2px solid #3b82f6; z-index: 1000;'
@@ -1182,9 +1192,13 @@ const MapEventsCapture: React.FC<{
       const maxY = Math.max(relativeStartY, relativeEndY);
 
       if (activeGisTool === 'block' && onAddPlot) {
+        const currentZoom = map.getZoom();
+        // Normalize the captured on-screen pixels back to the zoom-16 baseline
+        // so the 2x/zoom rendering scale does not double-apply.
+        const normFactor = Math.pow(2, Math.max(0, currentZoom - 16));
         const centerPoint = map.containerPointToLatLng([(minX + maxX) / 2, (minY + maxY) / 2]);
-        const widthPx = Math.max(80, maxX - minX);
-        const heightPx = Math.max(60, maxY - minY);
+        const widthPx = Math.max(54, maxX - minX) / normFactor;
+        const heightPx = Math.max(38, maxY - minY) / normFactor;
         onAddPlot('block', centerPoint, widthPx, heightPx);
         return;
       }
@@ -1232,6 +1246,10 @@ const MapEventsCapture: React.FC<{
 export default function EngineerWorkspacePage() {
   const user = usePage().props.auth.user as AuthUser | null;
   const features = usePage().props.features as FeaturesConfig | undefined;
+  const mapVisibility = usePage().props.mapVisibility as { available?: { enabled?: boolean }; reserved?: { enabled?: boolean }; occupied?: { enabled?: boolean } } | undefined;
+  const showAvailable = mapVisibility?.available?.enabled ?? true;
+  const showReserved = mapVisibility?.reserved?.enabled ?? true;
+  const showOccupied = mapVisibility?.occupied?.enabled ?? true;
 
   const isToolEnabled = (tool: EngineerToolKey): boolean =>
     features?.engineer_tools?.[tool]?.enabled ?? true;
@@ -1975,8 +1993,8 @@ export default function EngineerWorkspacePage() {
       price,
       lat: latlng.lat,
       lng: latlng.lng,
-      width: customW || (tool === 'block' ? 140 : undefined),
-      height: customH || (tool === 'block' ? 100 : undefined),
+      width: customW || (tool === 'block' ? 80 : undefined),
+      height: customH || (tool === 'block' ? 56 : undefined),
       color: tool === 'block' ? assignedColor : undefined,
       cemetery_id: activeCemeteryId,
       notes: tool === 'block' ? `Block Border Box ${defaultBlockName}` : `Created via GIS ${tool} tool.`
@@ -2092,8 +2110,8 @@ export default function EngineerWorkspacePage() {
       status: 'available',
       lat: latlng.lat,
       lng: latlng.lng,
-      width: customW || (tool === 'block' ? 140 : undefined),
-      height: customH || (tool === 'block' ? 100 : undefined),
+      width: customW || (tool === 'block' ? 80 : undefined),
+      height: customH || (tool === 'block' ? 56 : undefined),
       color: tool === 'block' ? assignedColor : undefined,
       cemetery_id: activeCemeteryId,
       notes: tool === 'block' ? `Block Border Box ${defaultBlockName}` : `Created via GIS ${tool} tool.`
@@ -2309,6 +2327,8 @@ export default function EngineerWorkspacePage() {
 
   // Delete Cemetery Confirmation Modal State
   const [showDeleteCemeteryPrompt, setShowDeleteCemeteryPrompt] = useState(false);
+  const [deleteCemeteryConfirmWord, setDeleteCemeteryConfirmWord] = useState('');
+  const [editCemeteryConfirmWord, setEditCemeteryConfirmWord] = useState('');
   const [cemeteryToDelete, setCemeteryToDelete] = useState<{
     id: string;
     name: string;
@@ -3149,6 +3169,7 @@ export default function EngineerWorkspacePage() {
                           setGeojsonText(cem.geojsonText);
                           setEditCemeteryNameInput(cem.name);
                           setEditCemeteryLocationInput(cem.location);
+                          setEditCemeteryConfirmWord('');
                           setShowEditCemeteryModal(true);
                         }}
                         className="p-1 text-slate-400 hover:text-emerald-700 hover:bg-emerald-50 rounded-full transition-colors cursor-pointer"
@@ -3160,6 +3181,7 @@ export default function EngineerWorkspacePage() {
                         onClick={(e) => {
                           e.stopPropagation();
                           setCemeteryToDelete(cem);
+                          setDeleteCemeteryConfirmWord('');
                           setShowDeleteCemeteryPrompt(true);
                         }}
                         className="p-1 text-slate-400 hover:text-red-600 hover:bg-red-50 rounded-full transition-colors cursor-pointer"
@@ -3428,7 +3450,10 @@ export default function EngineerWorkspacePage() {
                   plot,
                   selectedPlots.some((p) => p.id === plot.id),
                   zoomLevel,
-                  firstPathPlotId === plot.id
+                  firstPathPlotId === plot.id,
+                  showAvailable,
+                  showReserved,
+                  showOccupied
                 )}
                 draggable={!isShiftPressed || selectedPlots.some((p) => p.id === plot.id)}
               eventHandlers={{
@@ -3741,31 +3766,37 @@ export default function EngineerWorkspacePage() {
             {isLegendOpen && (
               <div className="divide-y divide-slate-100 text-xs sm:text-sm font-body">
                 {/* Available */}
-                <div className="px-4 py-2.5 flex items-center justify-between">
-                  <div className="flex items-center gap-2">
-                    <span className="text-slate-900 font-bold">•</span>
-                    <span className="text-slate-800 font-medium">Available</span>
+                {showAvailable && (
+                  <div className="px-4 py-2.5 flex items-center justify-between">
+                    <div className="flex items-center gap-2">
+                      <span className="text-slate-900 font-bold">•</span>
+                      <span className="text-slate-800 font-medium">Available</span>
+                    </div>
+                    <div className="w-4 h-5 bg-[#00c853] rounded-[2px] shadow-2xs" />
                   </div>
-                  <div className="w-4 h-5 bg-[#00c853] rounded-[2px] shadow-2xs" />
-                </div>
+                )}
 
                 {/* Reserved */}
-                <div className="px-4 py-2.5 flex items-center justify-between">
-                  <div className="flex items-center gap-2">
-                    <span className="text-slate-900 font-bold">•</span>
-                    <span className="text-slate-800 font-medium">Reserved</span>
+                {showReserved && (
+                  <div className="px-4 py-2.5 flex items-center justify-between">
+                    <div className="flex items-center gap-2">
+                      <span className="text-slate-900 font-bold">•</span>
+                      <span className="text-slate-800 font-medium">Reserved</span>
+                    </div>
+                    <div className="w-4 h-5 bg-[#f59e0b] rounded-[2px] shadow-2xs" />
                   </div>
-                  <div className="w-4 h-5 bg-[#f59e0b] rounded-[2px] shadow-2xs" />
-                </div>
+                )}
 
                 {/* Occupied */}
-                <div className="px-4 py-2.5 flex items-center justify-between">
-                  <div className="flex items-center gap-2">
-                    <span className="text-slate-900 font-bold">•</span>
-                    <span className="text-slate-800 font-medium">Occupied</span>
+                {showOccupied && (
+                  <div className="px-4 py-2.5 flex items-center justify-between">
+                    <div className="flex items-center gap-2">
+                      <span className="text-slate-900 font-bold">•</span>
+                      <span className="text-slate-800 font-medium">Occupied</span>
+                    </div>
+                    <div className="w-4 h-5 bg-[#ff1744] rounded-[2px] shadow-2xs" />
                   </div>
-                  <div className="w-4 h-5 bg-[#ff1744] rounded-[2px] shadow-2xs" />
-                </div>
+                )}
 
                 {/* Apartment Type */}
                 <div className="px-4 py-2.5 flex items-center justify-between">
@@ -4305,7 +4336,7 @@ export default function EngineerWorkspacePage() {
             >
               <div className="flex items-center justify-between border-b border-slate-100 pb-2.5">
                 <div className="flex items-center gap-2">
-                  <div className={`w-2.5 h-2.5 rounded-full ${activePlot.status === 'reserved' ? 'bg-amber-500 animate-pulse' : activePlot.status === 'occupied' ? 'bg-rose-500' : 'bg-emerald-500 animate-pulse'}`} />
+                  <div className={`w-2.5 h-2.5 rounded-full ${activePlot.status === 'reserved' && showReserved ? 'bg-amber-500 animate-pulse' : activePlot.status === 'occupied' && showOccupied ? 'bg-rose-500' : 'bg-emerald-500 animate-pulse'}`} />
                   <h3 className="font-heading font-bold text-sm text-slate-900">
                     Selected Lot #{activePlot.plot_number}
                   </h3>
@@ -4458,7 +4489,7 @@ export default function EngineerWorkspacePage() {
                 <div className="text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1">
                   Status
                 </div>
-                <div className="grid grid-cols-3 gap-1.5">
+                <div className={`grid gap-1.5 ${showAvailable && showReserved && showOccupied ? 'grid-cols-3' : 'grid-cols-2'}`}>
                   <button
                     onClick={() => updatePlotField(activePlot.id, { status: 'available' })}
                     className={`py-1 rounded-lg border text-[10px] font-semibold flex items-center justify-center gap-1 transition-all cursor-pointer ${
@@ -4471,17 +4502,19 @@ export default function EngineerWorkspacePage() {
                     <span>Available</span>
                   </button>
 
-                  <button
-                    onClick={() => updatePlotField(activePlot.id, { status: 'reserved' })}
-                    className={`py-1 rounded-lg border text-[10px] font-semibold flex items-center justify-center gap-1 transition-all cursor-pointer ${
-                      activePlot.status === 'reserved'
-                        ? 'border-amber-500 bg-amber-50 text-amber-800 font-bold'
-                        : 'border-slate-200 hover:bg-slate-50 text-slate-600'
-                    }`}
-                  >
-                    <span className="w-2 h-2 rounded-full bg-[#f59e0b]" />
-                    <span>Reserved</span>
-                  </button>
+                  {showReserved && (
+                    <button
+                      onClick={() => updatePlotField(activePlot.id, { status: 'reserved' })}
+                      className={`py-1 rounded-lg border text-[10px] font-semibold flex items-center justify-center gap-1 transition-all cursor-pointer ${
+                        activePlot.status === 'reserved'
+                          ? 'border-amber-500 bg-amber-50 text-amber-800 font-bold'
+                          : 'border-slate-200 hover:bg-slate-50 text-slate-600'
+                      }`}
+                    >
+                      <span className="w-2 h-2 rounded-full bg-[#f59e0b]" />
+                      <span>Reserved</span>
+                    </button>
+                  )}
 
                   <button
                     onClick={() => updatePlotField(activePlot.id, { status: 'occupied' })}
@@ -4812,10 +4845,23 @@ export default function EngineerWorkspacePage() {
                 All plots, boundaries, and data tied to this cemetery map will be permanently removed.
               </p>
 
+              <label className="block text-[11px] font-semibold text-slate-600 mb-1.5">
+                Type <span className="font-mono font-bold text-rose-600 select-none">DELETE</span> to confirm
+              </label>
+              <input
+                type="text"
+                value={deleteCemeteryConfirmWord}
+                onChange={(e) => setDeleteCemeteryConfirmWord(e.target.value)}
+                placeholder="Type DELETE"
+                autoComplete="off"
+                className="w-full bg-slate-50 border border-slate-300 rounded-xl px-3.5 py-2.5 text-xs text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-rose-500 focus:bg-white transition-all mb-4"
+              />
+
               <div className="flex items-center justify-end gap-2 pt-3 border-t border-slate-100">
                 <button
                   onClick={() => {
                     setShowDeleteCemeteryPrompt(false);
+                    setDeleteCemeteryConfirmWord('');
                     setCemeteryToDelete(null);
                   }}
                   className="px-4 py-2.5 rounded-full text-xs font-semibold text-slate-600 hover:bg-slate-100 transition-colors cursor-pointer"
@@ -4824,7 +4870,8 @@ export default function EngineerWorkspacePage() {
                 </button>
                 <button
                   onClick={handleConfirmDeleteCemetery}
-                  className="px-5 py-2.5 rounded-full text-xs font-bold text-white bg-rose-600 hover:bg-rose-700 shadow-sm transition-all cursor-pointer flex items-center gap-1.5"
+                  disabled={deleteCemeteryConfirmWord.trim().toUpperCase() !== 'DELETE'}
+                  className="px-5 py-2.5 rounded-full text-xs font-bold text-white bg-rose-600 hover:bg-rose-700 shadow-sm transition-all cursor-pointer flex items-center gap-1.5 disabled:opacity-40 disabled:cursor-not-allowed"
                 >
                   <Trash2 className="w-4 h-4" />
                   <span>Delete Permanently</span>
@@ -4883,19 +4930,35 @@ export default function EngineerWorkspacePage() {
                     className="w-full bg-slate-50 border border-slate-300 rounded-xl px-3.5 py-2.5 text-slate-900 focus:outline-none focus:border-emerald-600 focus:bg-white transition-all text-xs"
                   />
                 </div>
+              <div className="pt-2">
+                <label className="block text-[11px] font-semibold text-slate-600 mb-1.5">
+                  Type <span className="font-mono font-bold text-emerald-700 select-none">UPDATE</span> to confirm
+                </label>
+                <input
+                  type="text"
+                  value={editCemeteryConfirmWord}
+                  onChange={(e) => setEditCemeteryConfirmWord(e.target.value)}
+                  placeholder="Type UPDATE"
+                  autoComplete="off"
+                  className="w-full bg-slate-50 border border-slate-300 rounded-xl px-3.5 py-2.5 text-xs text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-emerald-600 focus:bg-white transition-all"
+                />
               </div>
+            </div>
 
               <div className="flex items-center justify-end gap-2 pt-3 border-t border-slate-100">
                 <button
-                  onClick={() => setShowEditCemeteryModal(false)}
+                  onClick={() => {
+                    setShowEditCemeteryModal(false);
+                    setEditCemeteryConfirmWord('');
+                  }}
                   className="px-4 py-2.5 rounded-full text-xs font-semibold text-slate-600 hover:bg-slate-100 transition-colors cursor-pointer"
                 >
                   Cancel
                 </button>
                 <button
                   onClick={handleUpdateCemeteryName}
-                  disabled={!editCemeteryNameInput.trim()}
-                  className="px-5 py-2.5 rounded-full text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-700 shadow-sm transition-all cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-1.5"
+                  disabled={!editCemeteryNameInput.trim() || editCemeteryConfirmWord.trim().toUpperCase() !== 'UPDATE'}
+                  className="px-5 py-2.5 rounded-full text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-700 shadow-sm transition-all cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed flex items-center gap-1.5"
                 >
                   <CheckCircle2 className="w-4 h-4" />
                   <span>Save Changes</span>
@@ -5075,7 +5138,7 @@ export default function EngineerWorkspacePage() {
                     className="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-slate-900 focus:outline-none focus:border-emerald-600 focus:bg-white transition-all"
                   >
                     <option value="available">Available</option>
-                    <option value="reserved">Reserved</option>
+                    {showReserved && <option value="reserved">Reserved</option>}
                     <option value="occupied">Occupied</option>
                     <option value="full">Full</option>
                   </select>

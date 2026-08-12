@@ -11,9 +11,10 @@ export type AdminModuleKey =
   | 'map_editor'
   | 'plots'
   | 'pathways'
-  | 'audit';
+  | 'audit'
+  | 'ordinance';
 
-export type PublicToolKey = 'map' | 'lots' | 'plans' | 'columbarium' | 'reserve' | 'inquiry';
+export type PublicToolKey = 'map' | 'lots' | 'plans' | 'columbarium' | 'reserve' | 'inquiry' | 'inquirer_form';
 
 export type EngineerToolKey =
   | 'standard'
@@ -26,7 +27,7 @@ export type EngineerToolKey =
   | 'select'
   | 'pan';
 
-export type MapVisibilityKey = 'prices' | 'deceased_names' | 'dates' | 'status' | 'burial_schedule';
+export type MapVisibilityKey = 'prices' | 'deceased_names' | 'dates' | 'burial_schedule' | 'available' | 'reserved' | 'occupied';
 
 export interface FeatureFlagEntry {
     label: string;
@@ -83,7 +84,7 @@ export type PlanType = 'burial' | 'funeral' | 'memorial';
 
 export type NicheStatus = 'available' | 'reserved' | 'occupied';
 
-export type UserNotificationType = 'burial_reminder' | 'installment_due' | 'overdue' | 'system';
+export type UserNotificationType = 'burial_reminder' | 'installment_due' | 'overdue' | 'system' | 'inquiry' | 'occupation';
 
 export interface User {
     id: string;
@@ -214,9 +215,15 @@ export interface Inquiry {
     client?: Client;
     full_name?: string;
     contact_number?: string;
+    additional_contact_numbers?: string[];
     email?: string;
+    additional_emails?: string[];
     plot_id?: string;
     plot?: Plot;
+    contract?: Contract;
+    cemetery_id?: string;
+    cemetery_name?: string;
+    certificate_of_death?: string;
     inquiry_date: string;
     requested_burial_date?: string;
     deceased_name?: string;
@@ -235,8 +242,10 @@ export interface Burial {
     contract_id: string;
     contract?: Contract;
     deceased_name: string;
+    deceased_name_new?: string;
     date_of_birth?: string;
     date_of_death?: string;
+    date_of_death_new?: string;
     burial_date: string;
     burial_status: BurialStatus;
     scheduled_by?: string;
@@ -244,6 +253,7 @@ export interface Burial {
     notes?: string;
     ledger_number?: string;
     tomb_lot_no?: string;
+    tomb_lot_letter?: string;
     tomb_size?: string;
     date_paid?: string;
     receipt_number?: string;
@@ -252,8 +262,15 @@ export interface Burial {
     term_end?: string;
     informant_name?: string;
     informant_address?: string;
+    informant_address_no?: string;
+    informant_address_street?: string;
+    informant_address_brgy?: string;
+    informant_address_town?: string;
     remarks?: string;
     section?: string;
+    death_certificate_number?: string;
+    af_number?: string;
+    af_date?: string;
     createdAt: string;
     created_at?: string;
 }

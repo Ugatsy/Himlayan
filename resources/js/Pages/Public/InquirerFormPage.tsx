@@ -1,0 +1,514 @@
+import React, { useState, useEffect, useRef } from 'react';
+import { router } from '@inertiajs/react';
+import { motion } from 'motion/react';
+import {
+    User,
+    Phone,
+    Mail,
+    Send,
+    CheckCircle2,
+    Search,
+    MapPin,
+    FileText,
+    Upload,
+    X,
+    ClipboardList,
+    Info,
+} from 'lucide-react';
+import { Navbar } from '@/Components/Public/Navbar';
+
+interface CemeteryOption {
+    id: string;
+    name: string;
+}
+
+export const InquirerFormPage: React.FC = () => {
+    const [fullName, setFullName] = useState('');
+    const [contactNumbers, setContactNumbers] = useState<string[]>(['']);
+    const [emails, setEmails] = useState<string[]>(['']);
+    const [deceasedName, setDeceasedName] = useState('');
+    const [message, setMessage] = useState('');
+
+    const [cemeteries, setCemeteries] = useState<CemeteryOption[]>([]);
+    const [cemeterySearch, setCemeterySearch] = useState('');
+    const [selectedCemetery, setSelectedCemetery] = useState<CemeteryOption | null>(null);
+    const [dropdownOpen, setDropdownOpen] = useState(false);
+    const [cemeteryLoading, setCemeteryLoading] = useState(true);
+
+    const [certificateFile, setCertificateFile] = useState<File | null>(null);
+
+    const [submitting, setSubmitting] = useState(false);
+    const [error, setError] = useState<string | null>(null);
+    const [submittedInquiryId, setSubmittedInquiryId] = useState<string | null>(null);
+
+    const dropdownRef = useRef<HTMLDivElement>(null);
+
+    useEffect(() => {
+        const fetchCemeteries = async () => {
+            try {
+                const res = await window.axios.get('/api/inquirer/cemeteries');
+                if (res.data?.success && Array.isArray(res.data.data)) {
+                    setCemeteries(res.data.data);
+                }
+            } catch (err) {
+                console.error('Error fetching cemeteries:', err);
+            } finally {
+                setCemeteryLoading(false);
+            }
+        };
+        fetchCemeteries();
+    }, []);
+
+    useEffect(() => {
+        const handleClickOutside = (e: MouseEvent) => {
+            if (dropdownRef.current && !dropdownRef.current.contains(e.target as Node)) {
+                setDropdownOpen(false);
+            }
+        };
+        document.addEventListener('mousedown', handleClickOutside);
+        return () => document.removeEventListener('mousedown', handleClickOutside);
+    }, []);
+
+    const filteredCemeteries = cemeteries.filter((c) =>
+        c.name.toLowerCase().includes(cemeterySearch.trim().toLowerCase()),
+    );
+
+    const handleSelectCemetery = (cemetery: CemeteryOption) => {
+        setSelectedCemetery(cemetery);
+        setCemeterySearch(cemetery.name);
+        setDropdownOpen(false);
+    };
+
+    const handleClearCemetery = () => {
+        setSelectedCemetery(null);
+        setCemeterySearch('');
+        setDropdownOpen(true);
+    };
+
+    const handleCertificateChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+        const file = e.target.files?.[0] ?? null;
+        if (!file) return;
+        if (!['application/pdf', 'image/jpeg', 'image/png', 'image/webp'].includes(file.type)) {
+            setError('Certificate of Death must be a PDF, JPG, PNG or WebP file.');
+            e.target.value = '';
+            return;
+        }
+        if (file.size > 10 * 1024 * 1024) {
+            setError('Certificate of Death must be 10MB or smaller.');
+            e.target.value = '';
+            return;
+        }
+        setError(null);
+        setCertificateFile(file);
+    };
+
+    const updateContactNumber = (index: number, value: string) => {
+        const digits = value.replace(/\D/g, '').slice(0, 11);
+        setContactNumbers((prev) => prev.map((p, i) => (i === index ? digits : p)));
+    };
+
+    const addContactNumber = () => {
+        if (contactNumbers.length >= 3) return;
+        setContactNumbers((prev) => [...prev, '']);
+    };
+
+    const removeContactNumber = (index: number) => {
+        setContactNumbers((prev) => prev.filter((_, i) => i !== index));
+    };
+
+    const updateEmail = (index: number, value: string) => {
+        setEmails((prev) => prev.map((e, i) => (i === index ? value : e)));
+    };
+
+    const addEmail = () => {
+        if (emails.length >= 3) return;
+        setEmails((prev) => [...prev, '']);
+    };
+
+    const removeEmail = (index: number) => {
+        setEmails((prev) => prev.filter((_, i) => i !== index));
+    };
+
+    const handleSubmit = async (e: React.FormEvent) => {
+        e.preventDefault();
+        const primaryContact = contactNumbers[0]?.trim() ?? '';
+        const primaryEmail = emails[0]?.trim() ?? '';
+        if (!fullName || !primaryContact || !selectedCemetery || !certificateFile || !deceasedName) return;
+        setError(null);
+        setSubmitting(true);
+
+        const additionalContactNumbers = contactNumbers.slice(1).map((p) => p.trim()).filter((p) => p.length > 0);
+        const additionalEmails = emails.slice(1).map((em) => em.trim()).filter((em) => em.length > 0);
+
+        const formData = new FormData();
+        formData.append('full_name', fullName);
+        formData.append('contact_number', primaryContact);
+        if (primaryEmail) formData.append('email', primaryEmail);
+        additionalContactNumbers.forEach((num) => formData.append('additional_contact_numbers[]', num));
+        additionalEmails.forEach((em) => formData.append('additional_emails[]', em));
+        formData.append('cemetery_id', selectedCemetery.id);
+        formData.append('cemetery_name', selectedCemetery.name);
+        formData.append('deceased_name', deceasedName);
+        if (message) formData.append('message', message);
+        formData.append('certificate_of_death', certificateFile);
+
+        try {
+            const res = await window.axios.post('/api/inquirer-inquiries', formData);
+            if (res.data?.success) {
+                setSubmittedInquiryId(res.data.data.id);
+            } else {
+                setError('Something went wrong while submitting. Please try again.');
+            }
+        } catch (err: any) {
+            const validationErrors = err?.response?.data?.errors;
+            if (validationErrors) {
+                const firstKey = Object.keys(validationErrors)[0];
+                setError(validationErrors[firstKey]?.[0] ?? 'Please review your submission.');
+            } else {
+                setError('Unable to submit your form. Please check your connection and try again.');
+            }
+        } finally {
+            setSubmitting(false);
+        }
+    };
+
+    return (
+        <div className="min-h-screen bg-slate-50 text-slate-900 font-body pt-24 pb-16">
+            <Navbar />
+
+            <div className="max-w-4xl mx-auto px-4 sm:px-6">
+                <div className="text-center mb-8">
+                    <span className="text-xs font-bold uppercase tracking-widest text-emerald-700">
+                        Himlayan Public Service
+                    </span>
+                    <h1 className="text-3xl sm:text-4xl font-heading italic font-bold text-slate-900 mt-1">
+                        Inquirer Information Form
+                    </h1>
+                    <p className="text-slate-600 text-xs sm:text-sm mt-2 max-w-2xl mx-auto">
+                        For families requesting memorial services, fill in your details, choose the
+                        cemetery where the deceased will be interred, and attach the Certificate of
+                        Death. Our RCC Memorial Clerk will review your submission.
+                    </p>
+                </div>
+
+                {submittedInquiryId ? (
+                    <motion.div
+                        initial={{ opacity: 0, y: 12 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        className="bg-white border border-emerald-200 rounded-2xl p-8 text-center space-y-4 shadow-sm"
+                    >
+                        <div className="w-16 h-16 bg-emerald-100 border border-emerald-300 text-emerald-800 rounded-full flex items-center justify-center mx-auto">
+                            <CheckCircle2 className="w-8 h-8" />
+                        </div>
+                        <h2 className="text-2xl font-heading italic font-bold text-slate-900">
+                            Submission Received
+                        </h2>
+                        <p className="text-xs text-slate-600 max-w-md mx-auto leading-relaxed">
+                            Thank you, <span className="font-bold text-slate-900">{fullName}</span>.
+                            Your inquirer reference ID is{' '}
+                            <span className="font-mono font-bold text-emerald-700">
+                                {submittedInquiryId}
+                            </span>
+                            . We received your submission for{' '}
+                            <span className="font-bold text-slate-900">
+                                {selectedCemetery?.name}
+                            </span>
+                            {deceasedName && (
+                                <>
+                                    {' '}
+                                    regarding{' '}
+                                    <span className="font-bold text-slate-900">{deceasedName}</span>
+                                </>
+                            )}
+                            . Our RCC Memorial Clerk will contact you via {contactNumbers[0]?.trim() || ''}.
+                        </p>
+                        <div className="pt-4 flex justify-center gap-3">
+                            <button
+                                onClick={() => router.visit('/inquirer-form')}
+                                className="bg-slate-200 hover:bg-slate-300 text-slate-800 text-xs px-5 py-2.5 rounded-full font-semibold transition-colors cursor-pointer"
+                            >
+                                Submit Another Form
+                            </button>
+                            <button
+                                onClick={() => router.visit('/lots')}
+                                className="bg-emerald-700 hover:bg-emerald-800 text-white text-xs px-5 py-2.5 rounded-full font-semibold transition-colors cursor-pointer"
+                            >
+                                Browse Memorial Lots
+                            </button>
+                        </div>
+                    </motion.div>
+                ) : (
+                    <motion.form
+                        initial={{ opacity: 0, y: 12 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        onSubmit={handleSubmit}
+                        className="bg-white border border-slate-200 rounded-2xl p-6 sm:p-8 shadow-sm space-y-6"
+                    >
+                        {error && (
+                            <div className="bg-rose-50 border border-rose-200 text-rose-700 rounded-xl px-4 py-3 text-xs font-semibold flex items-center gap-2">
+                                <Info className="w-4 h-4 shrink-0" />
+                                <span>{error}</span>
+                            </div>
+                        )}
+
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                            <div>
+                                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                                    Full Name *
+                                </label>
+                                <div className="relative">
+                                    <User className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
+                                    <input
+                                        type="text"
+                                        required
+                                        value={fullName}
+                                        onChange={(e) => setFullName(e.target.value)}
+                                        placeholder="e.g. Juanita Reyes"
+                                        className="w-full bg-slate-50 border border-slate-300 rounded-xl pl-9 pr-3 py-2 text-xs text-slate-900 focus:outline-none focus:border-emerald-600"
+                                    />
+                                </div>
+                            </div>
+
+                            <div>
+                                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                                    Contact Phone Number *
+                                </label>
+                                <div className="space-y-2">
+                                    {contactNumbers.map((num, index) => (
+                                        <div className="relative" key={index}>
+                                            <Phone className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
+                                            <input
+                                                type="tel"
+                                                inputMode="numeric"
+                                                maxLength={11}
+                                                pattern="[0-9]{11}"
+                                                required={index === 0}
+                                                value={num}
+                                                onChange={(e) => updateContactNumber(index, e.target.value)}
+                                                placeholder={index === 0 ? '09171234567' : 'Additional 11-digit number...'}
+                                                className="w-full bg-slate-50 border border-slate-300 rounded-xl pl-9 pr-16 py-2 text-xs text-slate-900 focus:outline-none focus:border-emerald-600"
+                                            />
+                                            {index !== contactNumbers.length - 1 || contactNumbers.length >= 3 ? (
+                                                <button
+                                                    type="button"
+                                                    onClick={() => removeContactNumber(index)}
+                                                    title="Remove this phone number"
+                                                    className="absolute right-2 top-1.5 w-6 h-6 flex items-center justify-center rounded-full bg-rose-500 hover:bg-rose-600 text-white text-xs font-bold cursor-pointer"
+                                                >
+                                                    ×
+                                                </button>
+                                            ) : (
+                                                <button
+                                                    type="button"
+                                                    onClick={addContactNumber}
+                                                    title="Add another phone number"
+                                                    className="absolute right-2 top-1.5 w-6 h-6 flex items-center justify-center rounded-full bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-bold cursor-pointer"
+                                                >
+                                                    +
+                                                </button>
+                                            )}
+                                        </div>
+                                    ))}
+                                </div>
+                            </div>
+                        </div>
+
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                            <div>
+                                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                                    Email Address (Optional)
+                                </label>
+                                <div className="space-y-2">
+                                    {emails.map((em, index) => (
+                                        <div className="relative" key={index}>
+                                            <Mail className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
+                                            <input
+                                                type="email"
+                                                value={em}
+                                                onChange={(e) => updateEmail(index, e.target.value)}
+                                                placeholder={index === 0 ? 'you@example.com' : 'Additional email...'}
+                                                className="w-full bg-slate-50 border border-slate-300 rounded-xl pl-9 pr-16 py-2 text-xs text-slate-900 focus:outline-none focus:border-emerald-600"
+                                            />
+                                            {index !== emails.length - 1 || emails.length >= 3 ? (
+                                                <button
+                                                    type="button"
+                                                    onClick={() => removeEmail(index)}
+                                                    title="Remove this email address"
+                                                    className="absolute right-2 top-1.5 w-6 h-6 flex items-center justify-center rounded-full bg-rose-500 hover:bg-rose-600 text-white text-xs font-bold cursor-pointer"
+                                                >
+                                                    ×
+                                                </button>
+                                            ) : (
+                                                <button
+                                                    type="button"
+                                                    onClick={addEmail}
+                                                    title="Add another email address"
+                                                    className="absolute right-2 top-1.5 w-6 h-6 flex items-center justify-center rounded-full bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-bold cursor-pointer"
+                                                >
+                                                    +
+                                                </button>
+                                            )}
+                                        </div>
+                                    ))}
+                                </div>
+                            </div>
+
+                            <div>
+                                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                                    Deceased Name *
+                                </label>
+                                <div className="relative">
+                                    <ClipboardList className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
+                                    <input
+                                        type="text"
+                                        required
+                                        value={deceasedName}
+                                        onChange={(e) => setDeceasedName(e.target.value)}
+                                        placeholder="Name of the deceased person..."
+                                        className="w-full bg-slate-50 border border-slate-300 rounded-xl pl-9 pr-3 py-2 text-xs text-slate-900 focus:outline-none focus:border-emerald-600"
+                                    />
+                                </div>
+                            </div>
+                        </div>
+
+                        {/* Cemetery search dropdown */}
+                        <div ref={dropdownRef} className="relative">
+                            <label className="block text-xs font-semibold text-slate-700 mb-1">
+                                Select Cemetery *
+                            </label>
+                            <div className="relative">
+                                <Search className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
+                                <input
+                                    type="text"
+                                    value={cemeterySearch}
+                                    onChange={(e) => {
+                                        setCemeterySearch(e.target.value);
+                                        if (selectedCemetery && e.target.value !== selectedCemetery.name) {
+                                            setSelectedCemetery(null);
+                                        }
+                                        setDropdownOpen(true);
+                                    }}
+                                    onFocus={() => setDropdownOpen(true)}
+                                    placeholder={
+                                        cemeteryLoading
+                                            ? 'Loading available cemeteries...'
+                                            : 'Search for a cemetery...'
+                                    }
+                                    disabled={cemeteryLoading}
+                                    className="w-full bg-slate-50 border border-slate-300 rounded-xl pl-9 pr-9 py-2 text-xs text-slate-900 focus:outline-none focus:border-emerald-600 disabled:opacity-60"
+                                />
+                                {selectedCemetery && (
+                                    <button
+                                        type="button"
+                                        onClick={handleClearCemetery}
+                                        className="absolute right-2.5 top-1.5 text-slate-400 hover:text-slate-700 p-0.5 cursor-pointer"
+                                        title="Clear selection"
+                                    >
+                                        <X className="w-4 h-4" />
+                                    </button>
+                                )}
+                            </div>
+
+                            {dropdownOpen && !cemeteryLoading && (
+                                <div className="absolute z-20 mt-1.5 w-full bg-white border border-slate-200 rounded-xl shadow-lg max-h-56 overflow-y-auto">
+                                    {filteredCemeteries.length === 0 ? (
+                                        <div className="px-4 py-3 text-xs text-slate-500 italic flex items-center gap-2">
+                                            <MapPin className="w-3.5 h-3.5" />
+                                            No cemeteries match "{cemeterySearch}".
+                                        </div>
+                                    ) : (
+                                        filteredCemeteries.map((c) => (
+                                            <button
+                                                type="button"
+                                                key={c.id}
+                                                onClick={() => handleSelectCemetery(c)}
+                                                className={`w-full text-left px-4 py-2.5 text-xs font-semibold flex items-center gap-2 transition-colors cursor-pointer ${
+                                                    selectedCemetery?.id === c.id
+                                                        ? 'bg-emerald-50 text-emerald-800'
+                                                        : 'text-slate-700 hover:bg-slate-50'
+                                                }`}
+                                            >
+                                                <MapPin className="w-3.5 h-3.5 text-emerald-700 shrink-0" />
+                                                {c.name}
+                                            </button>
+                                        ))
+                                    )}
+                                </div>
+                            )}
+                        </div>
+
+                        {/* Certificate of Death upload */}
+                        <div>
+                            <label className="block text-xs font-semibold text-slate-700 mb-1">
+                                Certificate of Death *
+                            </label>
+                            <label
+                                className={`flex flex-col items-center justify-center border-2 border-dashed rounded-2xl px-4 py-6 cursor-pointer transition-colors ${
+                                    certificateFile
+                                        ? 'border-emerald-300 bg-emerald-50/60'
+                                        : 'border-slate-300 bg-slate-50 hover:border-emerald-400 hover:bg-emerald-50/40'
+                                }`}
+                            >
+                                <input
+                                    type="file"
+                                    accept=".pdf,.jpg,.jpeg,.png,.webp,application/pdf,image/jpeg,image/png,image/webp"
+                                    onChange={handleCertificateChange}
+                                    className="hidden"
+                                />
+                                {certificateFile ? (
+                                    <div className="flex items-center gap-3 w-full justify-center">
+                                        <FileText className="w-8 h-8 text-emerald-700" />
+                                        <div className="text-left">
+                                            <span className="text-xs font-bold text-emerald-800 block max-w-[220px] truncate">
+                                                {certificateFile.name}
+                                            </span>
+                                            <span className="text-[10px] text-emerald-700 font-semibold">
+                                                {(certificateFile.size / 1024).toFixed(0)} KB · attached
+                                            </span>
+                                        </div>
+                                    </div>
+                                ) : (
+                                    <div className="flex flex-col items-center gap-1.5 text-center">
+                                        <Upload className="w-8 h-8 text-slate-400" />
+                                        <span className="text-xs font-bold text-slate-600">
+                                            Click to upload the Certificate of Death
+                                        </span>
+                                        <span className="text-[10px] text-slate-400 font-semibold">
+                                            PDF, JPG, PNG or WebP · max 10MB
+                                        </span>
+                                    </div>
+                                )}
+                            </label>
+                        </div>
+
+                        <div>
+                            <label className="block text-xs font-semibold text-slate-700 mb-1">
+                                Additional Message (Optional)
+                            </label>
+                            <textarea
+                                rows={4}
+                                value={message}
+                                onChange={(e) => setMessage(e.target.value)}
+                                placeholder="Any additional details for the RCC Memorial Clerk..."
+                                className="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-xs text-slate-900 focus:outline-none focus:border-emerald-600"
+                            />
+                        </div>
+
+                        <button
+                            type="submit"
+                            disabled={submitting}
+                            className="w-full bg-emerald-700 hover:bg-emerald-800 text-white font-bold py-3.5 rounded-xl text-xs flex items-center justify-center gap-2 shadow-sm transition-all cursor-pointer disabled:opacity-50"
+                        >
+                            <Send className="w-4 h-4" />
+                            <span>
+                                {submitting ? 'Submitting Form...' : 'Submit Inquirer Form'}
+                            </span>
+                        </button>
+                    </motion.form>
+                )}
+            </div>
+        </div>
+    );
+};
+
+export default InquirerFormPage;

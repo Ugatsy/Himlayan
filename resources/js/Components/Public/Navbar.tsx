@@ -7,6 +7,7 @@ import {
     LayoutDashboard,
     Home,
     FileSearch,
+    ClipboardList,
 } from 'lucide-react';
 import type { AuthUser } from '../../types/inertia';
 
@@ -27,6 +28,7 @@ export const Navbar: React.FC = () => {
 
     const lotsEnabled = features?.tools?.lots?.enabled ?? true;
     const mapEnabled = features?.tools?.map?.enabled ?? true;
+    const inquirerFormEnabled = features?.tools?.inquirer_form?.enabled ?? true;
 
     useEffect(() => {
         const handleScroll = () => {
@@ -94,7 +96,7 @@ export const Navbar: React.FC = () => {
                         );
                     })}
 
-                    {/* Combined Memorial Inquiry Button */}
+                    {/* Combined Memorial Lots Button */}
                     {lotsEnabled && (
                         <Link
                             href="/lots"
@@ -105,7 +107,22 @@ export const Navbar: React.FC = () => {
                             }`}
                         >
                             <FileSearch className="w-3.5 h-3.5" />
-                            Memorial Inquiry
+                            Memorial Lots
+                        </Link>
+                    )}
+
+                    {/* Inquirer Form Button */}
+                    {inquirerFormEnabled && (
+                        <Link
+                            href="/inquirer-form"
+                            className={`flex items-center gap-1.5 px-4 py-2 rounded-full text-xs font-body font-semibold transition-all ${
+                                currentPath === '/inquirer-form'
+                                    ? 'bg-emerald-700 text-white shadow-sm'
+                                    : 'text-slate-600 hover:text-slate-900 hover:bg-slate-200/60'
+                            }`}
+                        >
+                            <ClipboardList className="w-3.5 h-3.5" />
+                            Inquirer Form
                         </Link>
                     )}
                 </div>

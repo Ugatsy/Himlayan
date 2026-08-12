@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Settings, Save } from 'lucide-react';
+import { Save } from 'lucide-react';
 import type { ReactNode } from 'react';
 import AdminLayout from '@/Layouts/AdminLayout';
 
@@ -55,6 +55,8 @@ export default function SettingsPage() {
     }
   };
 
+  const inputClass = "w-full bg-slate-50 border border-slate-200 rounded-xl p-2.5 text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-500/20";
+
   return (
     <div className="space-y-6 max-w-3xl">
       <div>
@@ -73,7 +75,7 @@ export default function SettingsPage() {
                 type="text"
                 value={cemeteryName}
                 onChange={(e) => setCemeteryName(e.target.value)}
-                className="w-full bg-slate-50 border border-slate-200 rounded-xl p-2.5 text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-500/20"
+                className={inputClass}
               />
             </div>
 
@@ -83,7 +85,7 @@ export default function SettingsPage() {
                 type="text"
                 value={officeContact}
                 onChange={(e) => setOfficeContact(e.target.value)}
-                className="w-full bg-slate-50 border border-slate-200 rounded-xl p-2.5 text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-500/20"
+                className={inputClass}
               />
             </div>
 
@@ -93,23 +95,23 @@ export default function SettingsPage() {
                 type="text"
                 value={visitingHours}
                 onChange={(e) => setVisitingHours(e.target.value)}
-                className="w-full bg-slate-50 border border-slate-200 rounded-xl p-2.5 text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-500/20"
+                className={inputClass}
               />
             </div>
 
             <div>
               <label className="block text-slate-600 font-semibold mb-1">
-                Default Department
+                Institution
                 <span className="text-[10px] text-slate-400 font-normal ml-1">
-                  (auto-fills the Department box when adding a staff account)
+                  (auto-fills the Institution box when adding a staff account)
                 </span>
               </label>
               <input
                 type="text"
                 value={defaultDepartment}
                 onChange={(e) => setDefaultDepartment(e.target.value)}
-                placeholder="e.g. Himlayan Admin"
-                className="w-full bg-slate-50 border border-slate-200 rounded-xl p-2.5 text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-500/20"
+                placeholder="e.g. LGU Solano"
+                className={inputClass}
               />
             </div>
 

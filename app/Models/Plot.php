@@ -6,6 +6,8 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use App\Models\User;
+use App\Services\UserNotifier;
 
 class Plot extends Model
 {
@@ -100,6 +102,14 @@ class Plot extends Model
             $plot->status = 'occupied';
             $plot->current_occupants = max(1, (int) $plot->current_occupants);
             $plot->save();
+
+            UserNotifier::notifyRole(
+                User::ROLE_ENGINEER,
+                'occupation',
+                'Lot Fully Occupied',
+                "Plot {$plot->plot_number} in Section {$plot->section} has been fully occupied and is no longer available for reservation.",
+                '/engineer/workspace'
+            );
         });
     }
 }

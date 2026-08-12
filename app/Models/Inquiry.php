@@ -5,6 +5,7 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 
 class Inquiry extends Model
 {
@@ -18,9 +19,14 @@ class Inquiry extends Model
         'id',
         'client_id',
         'plot_id',
+        'cemetery_id',
+        'cemetery_name',
+        'certificate_of_death',
         'full_name',
         'contact_number',
+        'additional_contact_numbers',
         'email',
+        'additional_emails',
         'inquiry_date',
         'requested_burial_date',
         'deceased_name',
@@ -36,6 +42,8 @@ class Inquiry extends Model
             'inquiry_date' => 'date',
             'requested_burial_date' => 'datetime',
             'processed_at' => 'datetime',
+            'additional_contact_numbers' => 'array',
+            'additional_emails' => 'array',
         ];
     }
 
@@ -47,5 +55,10 @@ class Inquiry extends Model
     public function plot(): BelongsTo
     {
         return $this->belongsTo(Plot::class);
+    }
+
+    public function contract(): HasOne
+    {
+        return $this->hasOne(Contract::class, 'inquiry_id', 'id');
     }
 }

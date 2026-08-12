@@ -3,6 +3,7 @@ import { Link, router, usePage } from '@inertiajs/react';
 import { motion, AnimatePresence } from 'motion/react';
 import { ArrowRight, MapPin, Grid, LogIn, LogOut, Wrench, Home, Shield, User, Mail, Pencil, Camera, Check, X, Lock, RotateCcw, RotateCw, Bell, Trash2, Calendar, CheckCircle2, Plus, UserPlus, Copy, Sparkles, Link as LinkIcon } from 'lucide-react';
 import type { AuthUser } from '@/types/inertia';
+import type { UserNotification } from '@/types';
 
 import solanoLguSealImg from '@/assets/images/solano_lgu_seal_1784964597638.jpg';
 import himlayanLogoOfficialImg from '@/assets/images/himlayan_ng_bayan_logo_2026.png';
@@ -58,42 +59,62 @@ export const Navbar: React.FC<NavbarProps> = ({
   const [showNotifications, setShowNotifications] = useState(false);
   const notificationsRef = useRef<HTMLDivElement>(null);
 
-  const [notifications, setNotifications] = useState([
-    {
-      id: 'notif-1',
-      title: 'Lot Acquired',
-      message: 'Inquirer Maria Santos successfully acquired Lot #C-12 in Section C.',
-      time: '10 mins ago',
-      type: 'success',
-      read: false,
-    },
-    {
-      id: 'notif-2',
-      title: 'Burial Scheduled',
-      message: 'Upcoming burial ceremony scheduled for Juan Dela Cruz at Lot #A-05 on July 29, 2026, 10:00 AM.',
-      time: '1 hr ago',
-      type: 'schedule',
-      read: false,
-    },
-    {
-      id: 'notif-3',
-      title: 'Pending Reservation',
-      message: 'New inquiry reservation submitted for Lot #B-08 in Solano Public Cemetery.',
-      time: '3 hrs ago',
-      type: 'info',
-      read: false,
-    },
-    {
-      id: 'notif-4',
-      title: 'Perimeter Updated',
-      message: 'Autosaved cemetery master perimeter polygon boundary with border nodes.',
-      time: '5 hrs ago',
-      type: 'system',
-      read: true,
-    },
-  ]);
+  const [notifications, setNotifications] = useState<UserNotification[]>([]);
 
-  const unreadCount = notifications.filter((n) => !n.read).length;
+  const unreadCount = notifications.filter((n) => !n.is_read).length;
+
+  useEffect(() => {
+    const fetchNotifications = async () => {
+      try {
+        const res = await window.axios.get('/api/user-notifications', { params: { unread_only: true } });
+        if (res.data?.success) {
+          setNotifications(res.data.data as UserNotification[]);
+        }
+      } catch {
+        // Ignore fetch errors; the notification list stays as-is.
+      }
+    };
+    fetchNotifications();
+    const interval = setInterval(fetchNotifications, 60000);
+    return () => clearInterval(interval);
+  }, []);
+
+  const timeAgo = (dateStr?: string) => {
+    if (!dateStr) return '';
+    const seconds = Math.floor((Date.now() - new Date(dateStr).getTime()) / 1000);
+    if (seconds < 60) return `${Math.max(0, seconds)}s ago`;
+    const minutes = Math.floor(seconds / 60);
+    if (minutes < 60) return `${minutes}m ago`;
+    const hours = Math.floor(minutes / 60);
+    if (hours < 24) return `${hours}h ago`;
+    const days = Math.floor(hours / 24);
+    return `${days}d ago`;
+  };
+
+  const notificationStyle = (type: string): 'success' | 'schedule' | 'info' | 'system' => {
+    if (type === 'occupation') return 'success';
+    if (type === 'inquiry') return 'info';
+    if (type === 'burial_reminder') return 'schedule';
+    return 'system';
+  };
+
+  const handleMarkAllRead = async () => {
+    setNotifications((prev) => prev.map((n) => ({ ...n, is_read: true })));
+    try {
+      await window.axios.post('/api/user-notifications/read-all');
+    } catch {
+      // Ignore errors; local state is already updated.
+    }
+  };
+
+  const handleClearAll = async () => {
+    setNotifications([]);
+    try {
+      await window.axios.post('/api/user-notifications/read-all');
+    } catch {
+      // Ignore errors; local state is already cleared.
+    }
+  };
 
   const [isEditingName, setIsEditingName] = useState(false);
   const [nameValue, setNameValue] = useState('');
@@ -281,7 +302,7 @@ export const Navbar: React.FC<NavbarProps> = ({
           {user?.role === 'engineer' && currentPath === '/engineer/workspace' && (
             <>
               <span className="text-slate-300 font-light text-lg sm:text-xl select-none px-1">|</span>
-              <span className="font-heading font-bold tracking-wide text-slate-900 text-xs sm:text-sm hidden md:inline-flex items-center">
+              <span className="text-emerald-700 font-semibold tracking-widest uppercase text-[10px] sm:text-[11px] hidden md:inline-flex items-center whitespace-nowrap">
                 Engineer Editing Workspace
               </span>
             </>
@@ -393,7 +414,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                             </div>
                             {unreadCount > 0 && (
                               <button
-                                onClick={() => setNotifications((prev) => prev.map((n) => ({ ...n, read: true })))}
+                                onClick={handleMarkAllRead}
                                 className="text-[11px] font-bold text-emerald-700 hover:text-emerald-800 hover:underline cursor-pointer"
                               >
                                 Mark all read
@@ -412,26 +433,29 @@ export const Navbar: React.FC<NavbarProps> = ({
                                   key={notif.id}
                                   onClick={() => {
                                     setNotifications((prev) =>
-                                      prev.map((n) => (n.id === notif.id ? { ...n, read: true } : n))
+                                      prev.map((n) => (n.id === notif.id ? { ...n, is_read: true } : n))
                                     );
+                                    if (!notif.is_read) {
+                                      void window.axios.post(`/api/user-notifications/${notif.id}/read`).catch(() => undefined);
+                                    }
                                   }}
                                   className={`p-3 rounded-xl border text-xs transition-all cursor-pointer relative ${
-                                    notif.read
+                                    notif.is_read
                                       ? 'bg-slate-50/70 border-slate-100 text-slate-600'
                                       : 'bg-emerald-50/60 border-emerald-200/80 text-slate-800 font-medium shadow-2xs'
                                   }`}
                                 >
                                   <div className="flex items-start justify-between gap-2">
                                     <div className="flex items-center gap-1.5 font-bold text-slate-900 text-xs">
-                                      {notif.type === 'success' && <span className="w-2 h-2 rounded-full bg-emerald-500 shrink-0" />}
-                                      {notif.type === 'schedule' && <span className="w-2 h-2 rounded-full bg-amber-500 shrink-0" />}
-                                      {notif.type === 'info' && <span className="w-2 h-2 rounded-full bg-blue-500 shrink-0" />}
-                                      {notif.type === 'system' && <span className="w-2 h-2 rounded-full bg-slate-400 shrink-0" />}
+                                      {notificationStyle(notif.type) === 'success' && <span className="w-2 h-2 rounded-full bg-emerald-500 shrink-0" />}
+                                      {notificationStyle(notif.type) === 'schedule' && <span className="w-2 h-2 rounded-full bg-amber-500 shrink-0" />}
+                                      {notificationStyle(notif.type) === 'info' && <span className="w-2 h-2 rounded-full bg-blue-500 shrink-0" />}
+                                      {notificationStyle(notif.type) === 'system' && <span className="w-2 h-2 rounded-full bg-slate-400 shrink-0" />}
                                       <span>{notif.title}</span>
                                     </div>
-                                    <span className="text-[10px] text-slate-400 font-mono shrink-0">{notif.time}</span>
+                                    <span className="text-[10px] text-slate-400 font-mono shrink-0">{timeAgo(notif.created_at || notif.createdAt)}</span>
                                   </div>
-                                  <p className="mt-1 text-[11px] leading-relaxed text-slate-600">{notif.message}</p>
+                                  <p className="mt-1 text-[11px] leading-relaxed text-slate-600">{notif.body}</p>
                                 </div>
                               ))
                             )}

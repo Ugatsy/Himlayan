@@ -41,13 +41,11 @@ const MapFlyToController = ({ center, zoom }: { center: [number, number] | null;
 };
 
 // Custom Colored Markers / DivIcons for plots matching legend box
-const createPlotIcon = (plot: Plot, zoomLevel: number = 16, showStatus: boolean = true) => {
+const createPlotIcon = (plot: Plot, zoomLevel: number = 16, showAvailable: boolean = true, showReserved: boolean = true, showOccupied: boolean = true) => {
     const { status, lot_type: lotType, width, height, rotation, capacity } = plot;
-    let color = '#00c853'; // Green (available)
-    if (showStatus) {
-        if (status === 'reserved') color = '#f59e0b'; // Amber
-        if (status === 'occupied' || status === 'full') color = '#ff1744'; // Red
-    }
+    let color = showAvailable ? '#00c853' : '#94a3b8'; // Green (available) or neutral gray
+    if (status === 'reserved' && showReserved) color = '#f59e0b'; // Amber
+    if ((status === 'occupied' || status === 'full') && showOccupied) color = '#ff1744'; // Red
 
     const scale = Math.pow(1.22, Math.max(0, zoomLevel - 16));
 
@@ -407,8 +405,10 @@ export const MemorialMapPage: React.FC = () => {
     const showPrices = mapVisibility?.prices?.enabled ?? true;
     const showDeceasedNames = mapVisibility?.deceased_names?.enabled ?? true;
     const showDates = mapVisibility?.dates?.enabled ?? true;
-    const showStatus = mapVisibility?.status?.enabled ?? true;
+    const showAvailable = mapVisibility?.available?.enabled ?? true;
     const showBurialSchedule = mapVisibility?.burial_schedule?.enabled ?? true;
+    const showReserved = mapVisibility?.reserved?.enabled ?? true;
+    const showOccupied = mapVisibility?.occupied?.enabled ?? true;
 
     const [plots, setPlots] = useState<Plot[]>([]);
     const [burials, setBurials] = useState<Burial[]>([]);
@@ -645,7 +645,11 @@ export const MemorialMapPage: React.FC = () => {
         const targetNumberJson = escJs(`Lot #${selectedPlot.plot_number}`);
         const sectionJson = escJs(`Section ${selectedPlot.section}`);
         const targetColor =
-            selectedPlot.status === 'available' ? '#00c853' : selectedPlot.status === 'reserved' ? '#f59e0b' : '#ff1744';
+            selectedPlot.status === 'available'
+                ? showAvailable ? '#00c853' : '#94a3b8'
+                : selectedPlot.status === 'reserved'
+                    ? showReserved ? '#f59e0b' : (showAvailable ? '#00c853' : '#94a3b8')
+                    : showOccupied ? '#ff1744' : (showAvailable ? '#00c853' : '#94a3b8');
         const colorJson = escJs(targetColor);
 
         const htmlContent = `<!DOCTYPE html>
@@ -1193,7 +1197,7 @@ export const MemorialMapPage: React.FC = () => {
                                     <Marker
                                         key={plot.id}
                                         position={[pLat, pLng]}
-                                        icon={createPlotIcon(plot, zoomLevel, showStatus)}
+                                        icon={createPlotIcon(plot, zoomLevel, showAvailable, showReserved, showOccupied)}
                                         eventHandlers={{
                                             click: () => {
                                                 setSelectedPlot(plot);
@@ -1243,7 +1247,7 @@ export const MemorialMapPage: React.FC = () => {
                                                 )}
 
                                                 {/* 1. OCCUPIED / RED BOX: Date of Birth and Death (NO Price) */}
-                                                {isOccupied && showDates && (
+                                                {isOccupied && showOccupied && showDates && (
                                                     <div className="bg-rose-50/90 border border-rose-200 rounded p-1.5 text-[11px] text-rose-950 font-medium space-y-0.5 mt-1">
                                                         <div className="flex items-center gap-1 font-bold text-rose-900">
                                                             <Calendar className="w-3.5 h-3.5 text-rose-600 shrink-0" />
@@ -1261,7 +1265,7 @@ export const MemorialMapPage: React.FC = () => {
                                                 )}
 
                                                 {/* 2. RESERVED / YELLOW BOX: Scheduled Burial Date (NO Price) */}
-                                                {isReserved && showBurialSchedule && (
+                                                {isReserved && showReserved && showBurialSchedule && (
                                                     <div className="bg-amber-50 border border-amber-300 rounded p-1.5 text-[11px] text-amber-950 font-medium space-y-0.5 mt-1">
                                                         <div className="flex items-center gap-1 font-bold text-amber-900">
                                                             <Calendar className="w-3.5 h-3.5 text-amber-600 shrink-0" />
@@ -1373,7 +1377,7 @@ export const MemorialMapPage: React.FC = () => {
                                                     </div>
 
                                                     {/* 1. OCCUPIED / FULL (RED): Date of Birth & Death */}
-                                                    {isSelOccupied && showDates && (
+                                                    {isSelOccupied && showOccupied && showDates && (
                                                         <div className="bg-rose-50 border border-rose-200 text-rose-950 p-1.5 rounded text-[11px] mt-1 space-y-0.5">
                                                             <div>
                                                                 <strong className="text-rose-900">Born:</strong>{' '}
@@ -1387,7 +1391,7 @@ export const MemorialMapPage: React.FC = () => {
                                                     )}
 
                                                     {/* 2. RESERVED (YELLOW): Burial Date */}
-                                                    {isSelReserved && showBurialSchedule && (
+                                                    {isSelReserved && showReserved && showBurialSchedule && (
                                                         <div className="bg-amber-50 border border-amber-300 text-amber-950 p-1.5 rounded text-[11px] mt-1 space-y-0.5">
                                                             <strong className="text-amber-900 block font-bold">
                                                                 📅 Scheduled Burial:
@@ -1471,11 +1475,11 @@ export const MemorialMapPage: React.FC = () => {
                                             <span className="text-slate-900 font-bold">•</span>
                                             <span className="text-slate-800 font-medium">Available</span>
                                         </div>
-                                        <div className="w-4 h-5 bg-[#00c853] rounded-[2px] shadow-2xs" />
+                                        <div className={`w-4 h-5 rounded-[2px] shadow-2xs ${showAvailable ? 'bg-[#00c853]' : 'bg-[#94a3b8]'}`} />
                                     </div>
 
                                     {/* Reserved */}
-                                    {showStatus && (
+                                    {showReserved && (
                                         <div className="px-4 py-2.5 flex items-center justify-between">
                                             <div className="flex items-center gap-2">
                                                 <span className="text-slate-900 font-bold">•</span>
@@ -1486,7 +1490,7 @@ export const MemorialMapPage: React.FC = () => {
                                     )}
 
                                     {/* Occupied */}
-                                    {showStatus && (
+                                    {showOccupied && (
                                         <div className="px-4 py-2.5 flex items-center justify-between">
                                             <div className="flex items-center gap-2">
                                                 <span className="text-slate-900 font-bold">•</span>

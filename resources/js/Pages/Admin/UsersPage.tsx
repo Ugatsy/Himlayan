@@ -217,7 +217,7 @@ export default function UsersPage() {
                   <th className="p-4">Phone Number</th>
                   <th className="p-4">Location Address</th>
                   <th className="p-4">Role</th>
-                  <th className="p-4">Department</th>
+                  <th className="p-4">Institution</th>
                   <th className="p-4 text-right">Actions</th>
                 </tr>
               </thead>
@@ -392,14 +392,14 @@ export default function UsersPage() {
                   </div>
 
                   <div className="space-y-1.5">
-                    <label className="block font-bold text-slate-700">Department</label>
+                    <label className="block font-bold text-slate-700">Institution</label>
                     <input
                       type="text"
-                      required
                       value={department}
-                      onChange={(e) => setDepartment(e.target.value)}
-                      placeholder="e.g. Himlayan Admin"
-                      className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-slate-900 placeholder:text-slate-400 focus:outline-hidden focus:ring-2 focus:ring-emerald-700/25 focus:border-emerald-700 transition-all font-medium text-xs"
+                      readOnly
+                      disabled
+                      title={`Set in Settings → ${department}`}
+                      className="w-full px-3.5 py-2.5 bg-slate-100 border border-slate-200 rounded-xl text-slate-400 italic font-medium text-xs cursor-not-allowed"
                     />
                   </div>
                 </div>
@@ -485,7 +485,7 @@ export default function UsersPage() {
                   </span>
                 </div>
                 <div className="flex items-center justify-between border-b border-slate-100 pb-2">
-                  <span className="text-slate-500">Department</span>
+                  <span className="text-slate-500">Institution</span>
                   <span className="font-semibold text-slate-900">{selectedUser.department || 'Himlayan Admin'}</span>
                 </div>
                 <div className="flex items-center justify-between border-b border-slate-100 pb-2">
@@ -609,7 +609,7 @@ export default function UsersPage() {
                   </div>
 
                   <div className="space-y-1.5">
-                    <label className="block font-bold text-slate-700">Department</label>
+                    <label className="block font-bold text-slate-700">Institution</label>
                     <input
                       type="text"
                       value={department}

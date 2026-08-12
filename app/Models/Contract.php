@@ -29,6 +29,7 @@ class Contract extends Model
         'contract_number',
         'client_id',
         'plot_id',
+        'inquiry_id',
         'contract_date',
         'contract_type',
         'commencement_date',

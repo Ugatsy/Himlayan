@@ -1,17 +1,18 @@
 import React, { useEffect, useState } from 'react';
 import { MapContainer, TileLayer, Marker, Popup } from 'react-leaflet';
 import L from 'leaflet';
+import { usePage } from '@inertiajs/react';
 import type { ReactNode } from 'react';
 import { Plot } from '@/types';
 import AdminLayout from '@/Layouts/AdminLayout';
 import { MapPin, Save, RefreshCw } from 'lucide-react';
 import { DEFAULT_MAP_CENTER, DEFAULT_MAP_ZOOM, FALLBACK_PLOT_LAT, FALLBACK_PLOT_LNG } from '@/constants/geo';
 
-const createPlotIcon = (plot: Plot, zoomLevel: number = 16) => {
+const createPlotIcon = (plot: Plot, zoomLevel: number = 16, showAvailable: boolean = true, showReserved: boolean = true, showOccupied: boolean = true) => {
   const { status, lot_type: lotType, width, height, rotation } = plot;
-  let color = '#00c853';
-  if (status === 'reserved') color = '#f59e0b';
-  if (status === 'occupied' || status === 'full') color = '#ff1744';
+  let color = showAvailable ? '#00c853' : '#94a3b8';
+  if (status === 'reserved' && showReserved) color = '#f59e0b';
+  if ((status === 'occupied' || status === 'full') && showOccupied) color = '#ff1744';
 
   const scale = Math.pow(2, zoomLevel - 16);
 
@@ -70,6 +71,11 @@ const createPlotIcon = (plot: Plot, zoomLevel: number = 16) => {
 };
 
 export default function MapEditorPage() {
+  const { props } = usePage();
+  const mapVisibility = props.mapVisibility as { available?: { enabled?: boolean }; reserved?: { enabled?: boolean }; occupied?: { enabled?: boolean } } | undefined;
+  const showAvailable = mapVisibility?.available?.enabled ?? true;
+  const showReserved = mapVisibility?.reserved?.enabled ?? true;
+  const showOccupied = mapVisibility?.occupied?.enabled ?? true;
   const [plots, setPlots] = useState<Plot[]>([]);
   const [selectedPlot, setSelectedPlot] = useState<Plot | null>(null);
   const [saving, setSaving] = useState(false);
@@ -127,7 +133,7 @@ export default function MapEditorPage() {
               <Marker
                 key={plot.id}
                 position={[plot.lat || FALLBACK_PLOT_LAT, plot.lng || FALLBACK_PLOT_LNG]}
-                icon={createPlotIcon(plot)}
+                icon={createPlotIcon(plot, 16, showAvailable, showReserved, showOccupied)}
                 eventHandlers={{
                   click: () => setSelectedPlot(plot),
                 }}

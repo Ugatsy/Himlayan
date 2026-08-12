@@ -14,6 +14,7 @@ import {
     GitBranch,
     ShieldAlert,
     Settings,
+    Scale,
     LogOut,
     Menu,
     X,
@@ -22,6 +23,9 @@ import {
     PanelLeftClose,
     PanelLeftOpen,
 } from 'lucide-react';
+
+import solanoLguSealImg from '@/assets/images/solano_lgu_seal_1784964597638.jpg';
+import himlayanLogoImg from '@/assets/images/himlayan_ng_bayan_logo_2026.png';
 
 interface AdminLayoutProps {
     children: React.ReactNode;
@@ -151,11 +155,12 @@ export default function AdminLayout({ children }: AdminLayoutProps) {
         { name: 'User Accounts', path: '/admin/users', icon: Users, roleRequired: 'super_admin' },
         { name: 'Control Panel', path: '/admin/control-panel', icon: LayoutDashboard, roleRequired: 'super_admin' },
         { name: 'Settings', path: '/admin/settings', icon: Settings, roleRequired: 'super_admin' },
-        { name: 'Inquiries', path: '/admin/inquiries', icon: MessageSquare, roleExclude: 'super_admin', module: 'inquiries' },
         { name: 'Deceased Records', path: '/admin/records', icon: Calendar, roleExclude: 'super_admin', module: 'records' },
+        { name: 'Inquiries', path: '/admin/inquiries', icon: MessageSquare, roleExclude: 'super_admin', module: 'inquiries' },
         { name: 'Contracts', path: '/admin/contracts', icon: FileText, roleExclude: 'super_admin', module: 'contracts' },
         { name: 'Payments', path: '/admin/payments', icon: CreditCard, roleExclude: 'super_admin', module: 'payments' },
         { name: 'Burial Scheduling', path: '/admin/burials', icon: Calendar, roleExclude: 'super_admin', module: 'burials' },
+        { name: 'Ordinance', path: '/admin/ordinance', icon: Scale, roleExclude: 'super_admin', module: 'ordinance' },
         { name: 'Reports', path: '/admin/reports', icon: BarChart3, roleExclude: 'super_admin', module: 'reports' },
         { name: 'Map Editor', path: '/admin/map-editor', icon: MapPin, roleExclude: ['rcc', 'super_admin'], module: 'map_editor' },
         { name: 'Plots Inventory', path: '/admin/plots', icon: Grid, roleExclude: ['rcc', 'super_admin'], module: 'plots' },
@@ -200,17 +205,23 @@ export default function AdminLayout({ children }: AdminLayoutProps) {
             >
                 <div>
                     <div className={`p-4 border-b border-slate-200 flex items-center gap-2 ${collapsed ? 'flex-col justify-center' : 'justify-between'}`}>
-                        <Link href="/" className={`flex items-center ${collapsed ? 'justify-center' : 'gap-3'}`}>
-                            <div className="w-9 h-9 rounded-full bg-emerald-700 flex items-center justify-center font-heading font-bold text-white text-lg shadow-md shrink-0">
-                                H
-                            </div>
+                        <Link href="/" className={`flex items-center ${collapsed ? 'justify-center' : 'gap-2 sm:gap-2.5'} group`}>
+                            <img
+                                src={solanoLguSealImg}
+                                alt="LGU Solano Seal"
+                                className="w-10 h-10 sm:w-11 sm:h-11 rounded-full object-cover shadow-sm border border-slate-200 group-hover:scale-105 transition-transform shrink-0"
+                            />
                             {!collapsed && (
-                                <div>
-                                    <span className="font-heading italic text-lg font-bold text-slate-900 block">Himlayan</span>
-                                    <span className="text-[10px] text-emerald-700 tracking-widest uppercase block -mt-1 font-semibold">
-                                        Admin Portal
-                                    </span>
-                                </div>
+                                <>
+                                    <span className="text-slate-300 font-light text-lg sm:text-xl select-none px-0.5">|</span>
+                                    <div className="flex flex-col min-w-0">
+                                        <img
+                                            src={himlayanLogoImg}
+                                            alt="Himlayan ng Bayan Logo"
+                                            className="h-9 sm:h-10 max-w-[180px] sm:max-w-[220px] object-contain group-hover:opacity-90 transition-opacity"
+                                        />
+                                    </div>
+                                </>
                             )}
                         </Link>
                         <div className="flex items-center gap-1">
@@ -313,7 +324,19 @@ export default function AdminLayout({ children }: AdminLayoutProps) {
                             <Menu className="w-5 h-5" />
                         </button>
                         <span className="text-xs text-slate-600 font-medium">
-                            Himlayan Memorial Park Administration
+                            {user?.role === 'rcc' ? (
+                                <span className="text-emerald-700 font-semibold tracking-widest uppercase">
+                                    RCC Admin Portal
+                                </span>
+                            ) : user?.role === 'engineer' ? (
+                                <span className="text-emerald-700 font-semibold tracking-widest uppercase">
+                                    Engineer Workspace & Cemetery Mapping
+                                </span>
+                            ) : (
+                                <span className="text-emerald-700 font-semibold tracking-widest uppercase">
+                                    Super-Admin Portal
+                                </span>
+                            )}
                         </span>
                     </div>
 

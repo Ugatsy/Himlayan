@@ -11,6 +11,7 @@ use App\Http\Controllers\Api\FeatureController;
 use App\Http\Controllers\Api\InquiryController;
 use App\Http\Controllers\Api\InviteController;
 use App\Http\Controllers\Api\MapUsageController;
+use App\Http\Controllers\Api\OrdinanceController;
 use App\Http\Controllers\Api\PathfindingController;
 use App\Http\Controllers\Api\PaymentController;
 use App\Http\Controllers\Api\PlotConnectionController;
@@ -45,6 +46,10 @@ Route::get('/map', function () {
 Route::get('/inquiry', function () {
     return Inertia::render('Public/InquiryPage');
 })->middleware('feature:inquiry')->name('inquiry');
+
+Route::get('/inquirer-form', function () {
+    return Inertia::render('Public/InquirerFormPage');
+})->middleware('feature:inquirer_form')->name('inquirer-form');
 
 Route::get('/plans', function () {
     return Inertia::render('Public/PlansPage');
@@ -91,6 +96,9 @@ Route::prefix('admin')->middleware(['auth', 'verified'])->group(function () {
     Route::get('/settings', fn () => Inertia::render('Admin/SettingsPage'))
         ->middleware('role:super_admin')
         ->name('admin.settings');
+    Route::get('/ordinance', fn () => Inertia::render('Admin/OrdinancePage'))
+        ->middleware('feature_for_role:ordinance')
+        ->name('admin.ordinance');
     Route::get('/control-panel', fn () => Inertia::render('Admin/ControlPanelPage'))
         ->middleware('role:super_admin')
         ->name('admin.control-panel');
@@ -118,9 +126,9 @@ Route::get('/invite/{token}', fn (string $token) => Inertia::render('Engineer/In
 Route::prefix('api')->middleware('web')->group(function () {
     // Public data endpoints
     Route::get('plots', [PlotController::class, 'index'])->middleware('feature:lots');
+    Route::get('plots/next-available', [PlotController::class, 'nextAvailable'])->middleware('feature:lots');
     Route::get('plots/{plot}', [PlotController::class, 'show'])->middleware('feature:lots')->where('plot', '[^/]+');
-    Route::get('burials', [BurialController::class, 'index'])->middleware('feature:lots');
-    Route::get('pathfinding/nodes', [PathfindingController::class, 'nodes'])->middleware('feature:map');
+    Route::get('burials', [BurialController::class, 'index'])->middleware('feature:lots');    Route::get('pathfinding/nodes', [PathfindingController::class, 'nodes'])->middleware('feature:map');
     Route::get('pathfinding/edges', [PathfindingController::class, 'edges'])->middleware('feature:map');
     Route::get('pathfinding/find-path', [PathfindingController::class, 'findPath'])->middleware('feature:map');
     Route::get('plot-connections', [PlotConnectionController::class, 'index'])->middleware('feature:map');
@@ -128,6 +136,8 @@ Route::prefix('api')->middleware('web')->group(function () {
     Route::get('stats/map-usage', [MapUsageController::class, 'show'])->middleware('feature:map');
     Route::post('stats/map-usage/increment', [MapUsageController::class, 'increment'])->middleware('feature:map');
     Route::post('inquiries', [InquiryController::class, 'store'])->middleware('feature:inquiry');
+    Route::post('inquirer-inquiries', [InquiryController::class, 'storeInquirer'])->middleware('feature:inquirer_form');
+    Route::get('inquirer/cemeteries', [InquiryController::class, 'publicCemeteries'])->middleware('feature:inquirer_form');
     Route::get('reserve/plans', [ReserveController::class, 'plans'])->middleware('feature:reserve');
     Route::get('reserve/columbarium', [ReserveController::class, 'columbarium'])->middleware('feature:reserve');
     Route::get('reserve/lots', [ReserveController::class, 'lots'])->middleware('feature:reserve');
@@ -148,6 +158,9 @@ Route::prefix('api')->middleware('web')->group(function () {
 
         Route::get('settings', [SettingsController::class, 'index'])->middleware('role:super_admin');
         Route::put('settings', [SettingsController::class, 'update'])->middleware('role:super_admin');
+
+        Route::get('ordinance', [OrdinanceController::class, 'index'])->middleware('feature_for_role:ordinance');
+        Route::put('ordinance', [OrdinanceController::class, 'update'])->middleware('feature_for_role:ordinance');
 
         Route::get('features', [FeatureController::class, 'index'])->middleware('role:super_admin');
         Route::put('features', [FeatureController::class, 'update'])->middleware('role:super_admin');

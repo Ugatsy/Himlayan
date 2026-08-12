@@ -75,7 +75,7 @@ export const InquiryPage: React.FC = () => {
                         Himlayan Public Service
                     </span>
                     <h1 className="text-3xl sm:text-4xl font-heading italic font-bold text-slate-900 mt-1">
-                        Submit Memorial Inquiry
+                        Submit Memorial Lots Inquiry
                     </h1>
                     <p className="text-slate-600 text-xs sm:text-sm mt-2">
                         Submit your reservation request, plot quotation request, or general inquiry

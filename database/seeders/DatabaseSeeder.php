@@ -17,7 +17,6 @@ use App\Models\Plot;
 use App\Models\PreNeedPlan;
 use App\Models\Setting;
 use App\Models\User;
-use App\Models\UserNotification;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\Hash;
 
@@ -40,7 +39,6 @@ class DatabaseSeeder extends Seeder
         $this->seedPreNeedPlans();
         $this->seedColumbaryNiches();
         $this->seedInstallmentSchedules();
-        $this->seedUserNotifications();
         $this->seedActivityLog();
         $this->seedCemeteryMap();
         $this->seedSettings();
@@ -435,29 +433,6 @@ class DatabaseSeeder extends Seeder
                 'paid_at' => $status === 'paid' ? now()->subDays(3) : null,
             ]);
         }
-    }
-
-    private function seedUserNotifications(): void
-    {
-        UserNotification::create([
-            'id' => 'ntf-1',
-            'user_id' => 'usr-2',
-            'type' => 'installment_due',
-            'title' => 'Installment due soon',
-            'body' => 'Contract HMC-2026-1002 has an installment due on '.date('M d, Y').'.',
-            'link' => '/admin/contracts',
-            'is_read' => false,
-        ]);
-
-        UserNotification::create([
-            'id' => 'ntf-2',
-            'user_id' => 'usr-2',
-            'type' => 'burial_reminder',
-            'title' => 'Burial scheduled',
-            'body' => 'A burial is scheduled in the next 3 days. Please verify arrangements.',
-            'link' => '/admin/burials',
-            'is_read' => false,
-        ]);
     }
 
     private function seedActivityLog(): void

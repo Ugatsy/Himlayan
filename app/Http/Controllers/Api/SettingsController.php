@@ -41,9 +41,9 @@ class SettingsController extends Controller
             'default_department' => ['nullable', 'string'],
         ]);
 
-        foreach ($data as $key => $value) {
+        foreach (['cemetery_name', 'office_contact', 'visiting_hours', 'default_department'] as $key) {
             if ($request->filled($key)) {
-                Setting::set($key, $value);
+                Setting::set($key, $request->input($key));
             }
         }
 

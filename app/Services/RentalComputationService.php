@@ -2,6 +2,8 @@
 
 namespace App\Services;
 
+use App\Models\Setting;
+
 class RentalComputationService
 {
     public const NEW_LOT_FEE = 2000;
@@ -24,19 +26,67 @@ class RentalComputationService
         ['max_year' => null, 'annual' => 80],
     ];
 
+    /**
+     * New-lot fee for the current ordinance. Editable via Settings; falls back
+     * to the hardcoded default when unset.
+     */
+    public static function newLotFee(): float
+    {
+        $value = Setting::get('fees.new_lot_fee');
+
+        return $value !== null && is_numeric($value) ? (float) $value : (float) self::NEW_LOT_FEE;
+    }
+
+    /**
+     * Ordinance rate table for a lot type, resolved from Settings (JSON) with
+     * fallback to the built-in constants.
+     *
+     * @return array<int, array<string, int|null>>
+     */
+    public static function ratesFor(string $lotType): array
+    {
+        $defaults = $lotType === 'family' ? self::FAMILY_RATES : self::INDIVIDUAL_RATES;
+        $key = $lotType === 'family' ? 'fees.family_rates' : 'fees.individual_rates';
+        $raw = Setting::get($key);
+
+        if ($raw === null) {
+            return $defaults;
+        }
+
+        $decoded = json_decode((string) $raw, true);
+
+        return is_array($decoded) && $decoded !== [] ? $decoded : $defaults;
+    }
+
     public static function ordinancePeriods(): array
     {
         return self::ORDINANCE_PERIODS;
     }
 
+    /**
+     * Full current fee configuration (new-lot fee + per-period rate tables),
+     * merged with defaults. Used by the Settings page to render and save.
+     *
+     * @return array{new_lot_fee: float, individual_rates: array<int, array<string, int|null>>, family_rates: array<int, array<string, int|null>>}
+     */
+    public static function fees(): array
+    {
+        return [
+            'new_lot_fee' => self::newLotFee(),
+            'individual_rates' => self::ratesFor('individual'),
+            'family_rates' => self::ratesFor('family'),
+        ];
+    }
+
     public static function rateForPeriod(string $ordinancePeriod, string $lotType): array
     {
         $period = self::ORDINANCE_PERIODS[$ordinancePeriod] ?? self::ORDINANCE_PERIODS['2013_present'];
-        $rates = $lotType === 'family' ? self::FAMILY_RATES : self::INDIVIDUAL_RATES;
+        $rates = self::ratesFor($lotType);
 
         foreach ($rates as $rate) {
-            if (($period['max_year'] === null && $rate['max_year'] === null)
-                || ($period['max_year'] !== null && $rate['max_year'] === $period['max_year'])) {
+            $rateMaxYear = $rate['max_year'] ?? null;
+            if (($period['max_year'] === null && $rateMaxYear === null)
+                || ($period['max_year'] !== null && $rateMaxYear === $period['max_year'])) {
                 return $rate;
             }
         }
@@ -75,18 +125,20 @@ class RentalComputationService
         $currentYear = (int) now()->year;
 
         if ($yearEstablished >= $currentYear) {
+            $fee = self::newLotFee();
+
             return [
                 'type' => 'new',
-                'fee' => self::NEW_LOT_FEE,
+                'fee' => $fee,
                 'years' => 10,
                 'annual_rate' => null,
-                'breakdown' => 'New lot fee: ₱'.number_format(self::NEW_LOT_FEE, 2),
+                'breakdown' => 'New lot fee: ₱'.number_format($fee, 2),
             ];
         }
 
         $isFamily = $lotType === 'family';
         $yearsOccupied = $currentYear - $yearEstablished;
-        $rates = $isFamily ? self::FAMILY_RATES : self::INDIVIDUAL_RATES;
+        $rates = self::ratesFor($lotType);
 
         $total = 0;
         $remainingYears = $yearsOccupied;
@@ -130,7 +182,8 @@ class RentalComputationService
     public function computeForwardRenewal(string $lotType, ?float $area = null, int $termYears = 10): array
     {
         $isFamily = $lotType === 'family';
-        $currentRates = $isFamily ? self::FAMILY_RATES[2] : self::INDIVIDUAL_RATES[2];
+        $rates = self::ratesFor($lotType);
+        $currentRates = end($rates);
 
         if ($isFamily) {
             $annual = round(($area ?? 1) * $currentRates['annual'], 2);
@@ -157,12 +210,14 @@ class RentalComputationService
         $currentYear = (int) now()->year;
 
         if ($yearEstablished >= $currentYear) {
+            $fee = self::newLotFee();
+
             return [
                 'type' => 'new',
-                'fee' => self::NEW_LOT_FEE,
+                'fee' => $fee,
                 'years' => 10,
                 'annual' => null,
-                'breakdown' => 'New lot fee: ₱'.number_format(self::NEW_LOT_FEE, 2),
+                'breakdown' => 'New lot fee: ₱'.number_format($fee, 2),
             ];
         }
 
