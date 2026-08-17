@@ -1394,6 +1394,11 @@ export default function EngineerWorkspacePage() {
   const editorDragRef = useRef(false);
   const ignoreMapClickRef = useRef(false);
   const tempIdSwapRef = useRef<Map<string, string>>(new Map());
+  // Temp ids whose server save is still in flight. The live-collab sync and
+  // remote-update fetch replace/merge with server data; without this set they
+  // would drop the optimistic plot (not yet on the server), and the background
+  // POST callback would then treat it as user-deleted and remove the record.
+  const pendingTempIdsRef = useRef<Set<string>>(new Set());
   const lastFlownCemeteryRef = useRef<string | null>(null);
   const markerRefs = useRef<Map<string, L.Marker>>(new Map());
 
@@ -2091,6 +2096,7 @@ export default function EngineerWorkspacePage() {
     }
 
     const tempId = `plot-new-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`;
+    pendingTempIdsRef.current.add(tempId);
     const optimisticPlot: Plot = {
       id: tempId,
       plot_number: finalPlotNumber,
@@ -2229,6 +2235,7 @@ export default function EngineerWorkspacePage() {
       if (res.data?.success && res.data.data) {
         const savedPlot = res.data.data as Plot;
         tempIdSwapRef.current.set(tempId, savedPlot.id);
+        pendingTempIdsRef.current.delete(tempId);
         setPlots((prev) => {
           if (!prev.some((p) => p.id === tempId)) {
             // Plot was deleted by user before background save finished; delete the orphaned server record
@@ -2310,6 +2317,7 @@ export default function EngineerWorkspacePage() {
       for (let i = 0; i < projected.length; i++) {
         const p = projected[i];
         const tempId = `plot-new-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`;
+        pendingTempIdsRef.current.add(tempId);
         const plotNumber = `${i + 1}-${plots.length + PLOT_NUMBER_BASE + i}`;
         const optimisticPlot: Plot = {
           id: tempId,
@@ -2345,6 +2353,7 @@ export default function EngineerWorkspacePage() {
         }).then((res) => {
           if (res.data?.success && res.data.data) {
             const savedPlot = res.data.data;
+            pendingTempIdsRef.current.delete(tempId);
             setPlots((prev) => prev.map((pl) => pl.id === tempId ? savedPlot : pl));
             setSelectedPlot((prev) => prev && prev.id === tempId ? savedPlot : prev);
           }
@@ -2738,7 +2747,19 @@ export default function EngineerWorkspacePage() {
               return [...prevOthers, ...localActive, ...newRemote];
             });
           } else {
-            setPlots(plotsRes.data.data || []);
+            // Full replace with server data, but keep optimistic plots whose
+            // server save is still in flight so a freshly-placed box does not
+            // vanish (and get deleted by the POST callback) during a remote
+            // update.
+            setPlots((prev) => {
+              const serverPlots = (plotsRes.data.data || []) as Plot[];
+              const serverIds = new Set(serverPlots.map((p) => p.id));
+              const pendingLocals = prev.filter(
+                (p) => pendingTempIdsRef.current.has(p.id) && !serverIds.has(p.id)
+              );
+              if (pendingLocals.length === 0) return serverPlots;
+              return [...serverPlots, ...pendingLocals];
+            });
           }
         }
 
@@ -2814,7 +2835,14 @@ export default function EngineerWorkspacePage() {
                 rotation: local.rotation,
               };
             });
-            return [...prevOthers, ...merged];
+            // Keep optimistic plots whose server save is still in flight: they
+            // are not in the server payload yet, but dropping them now makes the
+            // background POST callback think the user deleted the box.
+            const incomingIds = new Set(incomingForCemetery.map((p) => p.id));
+            const pendingLocals = prevActive.filter(
+              (p) => pendingTempIdsRef.current.has(p.id) && !incomingIds.has(p.id)
+            );
+            return [...prevOthers, ...merged, ...pendingLocals];
           });
         }
         if (connRes.data?.success && Array.isArray(connRes.data.data)) {
