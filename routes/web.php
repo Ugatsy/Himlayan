@@ -125,10 +125,11 @@ Route::get('/invite/{token}', fn (string $token) => Inertia::render('Engineer/In
 */
 Route::prefix('api')->middleware('web')->group(function () {
     // Public data endpoints
-    Route::get('plots', [PlotController::class, 'index'])->middleware('feature:lots');
-    Route::get('plots/next-available', [PlotController::class, 'nextAvailable'])->middleware('feature:lots');
-    Route::get('plots/{plot}', [PlotController::class, 'show'])->middleware('feature:lots')->where('plot', '[^/]+');
-    Route::get('burials', [BurialController::class, 'index'])->middleware('feature:lots');    Route::get('pathfinding/nodes', [PathfindingController::class, 'nodes'])->middleware('feature:map');
+    Route::get('plots', [PlotController::class, 'index']);
+    Route::get('plots/next-available', [PlotController::class, 'nextAvailable']);
+    Route::get('plots/{plot}', [PlotController::class, 'show'])->where('plot', '[^/]+');
+    Route::get('burials', [BurialController::class, 'index']);
+    Route::get('pathfinding/nodes', [PathfindingController::class, 'nodes'])->middleware('feature:map');
     Route::get('pathfinding/edges', [PathfindingController::class, 'edges'])->middleware('feature:map');
     Route::get('pathfinding/find-path', [PathfindingController::class, 'findPath'])->middleware('feature:map');
     Route::get('plot-connections', [PlotConnectionController::class, 'index'])->middleware('feature:map');
@@ -158,6 +159,7 @@ Route::prefix('api')->middleware('web')->group(function () {
 
         Route::get('settings', [SettingsController::class, 'index'])->middleware('role:super_admin');
         Route::put('settings', [SettingsController::class, 'update'])->middleware('role:super_admin');
+        Route::get('settings/geocode', [SettingsController::class, 'geocode'])->middleware('role:super_admin');
 
         Route::get('ordinance', [OrdinanceController::class, 'index'])->middleware('feature_for_role:ordinance');
         Route::put('ordinance', [OrdinanceController::class, 'update'])->middleware('feature_for_role:ordinance');

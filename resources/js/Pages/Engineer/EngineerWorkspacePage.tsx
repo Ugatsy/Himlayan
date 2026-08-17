@@ -1,12 +1,12 @@
 import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import { router, usePage } from '@inertiajs/react';
 import { motion, AnimatePresence } from 'motion/react';
-import { MapContainer, TileLayer, Polygon, Polyline, Marker, Popup, useMap, ZoomControl } from 'react-leaflet';
+import { MapContainer, TileLayer, Polygon, Polyline, Marker, Popup, useMap, useMapEvents, ZoomControl } from 'react-leaflet';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import { Navbar } from '@/Components/Engineer/Navbar';
 import CadLayoutImportButton, { type CadImportResult } from '@/Components/Engineer/CadLayoutImportButton';
-import { defaultProjectContext, projectCadLayout } from '@/lib/parseCadLayout';
+import { defaultProjectContext, projectCadLayout, type CadBox } from '@/lib/parseCadLayout';
 import { Plot } from '@/types';
 import type { AuthUser } from '@/types/inertia';
 import type { EngineerToolKey, FeaturesConfig } from '@/types';
@@ -16,7 +16,6 @@ import {
   DEFAULT_HIMLAYAN_POLYGON,
   FALLBACK_PLOT_LAT,
   FALLBACK_PLOT_LNG,
-  FOCUS_ZOOM_LEVEL,
   FLY_DURATION_SECONDS,
   PLOT_NUMBER_BASE,
   MIN_BORDER_PLOTS,
@@ -57,6 +56,10 @@ import {
   Share2,
   Unlink,
   Upload,
+  Loader2,
+  Camera,
+  Lock,
+  Unlock,
 } from 'lucide-react';
 
 // Fix Leaflet icon URLs
@@ -82,6 +85,81 @@ const MapResizer: React.FC = () => {
   return null;
 };
 
+// Helper component for the add-cemetery mini map interactions
+const MiniMapEventsController: React.FC<{
+  center: [number, number];
+  isLocked: boolean;
+  onCoordsChange: (coords: [number, number]) => void;
+  onZoomChange?: (zoom: number) => void;
+}> = ({ center, isLocked, onCoordsChange, onZoomChange }) => {
+  const map = useMap();
+
+  useEffect(() => {
+    if (center) {
+      map.setView(center, map.getZoom(), { animate: true });
+    }
+  }, [center, map]);
+
+  useMapEvents({
+    dragend: () => {
+      if (!isLocked) {
+        const c = map.getCenter();
+        onCoordsChange([c.lat, c.lng]);
+      }
+    },
+    click: (e) => {
+      if (!isLocked) {
+        onCoordsChange([e.latlng.lat, e.latlng.lng]);
+        map.panTo(e.latlng);
+      }
+    },
+    zoomend: () => {
+      if (onZoomChange) onZoomChange(map.getZoom());
+    },
+  });
+
+  return null;
+};
+
+// Renders the imported CAD boxes as map polygons, centered on the tentative cemetery location.
+const CadPreviewBoxes: React.FC<{
+  boxes: CadBox[];
+  anchorLat: number;
+  anchorLng: number;
+}> = ({ boxes, anchorLat, anchorLng }) => {
+  const projected = projectCadLayout(boxes, defaultProjectContext(anchorLat, anchorLng, 1));
+  return (
+    <>
+      {projected.map((p, idx) => {
+        if (!p.width || !p.height) return null;
+        const dx = (p.width / 2) * 0.0000035;
+        const dy = (p.height / 2) * 0.0000035;
+        const rot = (p.rotation * Math.PI) / 180;
+        const c = Math.cos(rot);
+        const s = Math.sin(rot);
+        const local = [
+          [-dx, -dy],
+          [dx, -dy],
+          [dx, dy],
+          [-dx, dy],
+        ] as const;
+        const corners: [number, number][] = local.map(([lx, ly]) => {
+          const rotatedLat = -ly * c + lx * s;
+          const rotatedLng = lx * c + ly * s;
+          return [p.lat + rotatedLat, p.lng + rotatedLng] as [number, number];
+        });
+        return (
+          <Polygon
+            key={idx}
+            positions={corners}
+            pathOptions={{ color: '#10b981', weight: 1.5, fillColor: '#10b981', fillOpacity: 0.28 }}
+          />
+        );
+      })}
+    </>
+  );
+};
+
 const useMapZoom = (map: L.Map | null) => {
   const [zoom, setZoom] = useState(map ? map.getZoom() : 16);
   useEffect(() => {
@@ -92,6 +170,50 @@ const useMapZoom = (map: L.Map | null) => {
     return () => { map.off('zoom', onZoom); }
   }, [map]);
   return zoom;
+};
+
+// Bottom-right lat/lng readout (black box, green text) shown to the left of the zoom control.
+const MapCoordsReadout: React.FC = () => {
+  const map = useMap();
+  const [coords, setCoords] = useState<[number, number]>([map.getCenter().lat, map.getCenter().lng]);
+  const [zoom, setZoom] = useState(map.getZoom());
+  const hoveringRef = useRef(false);
+
+  useEffect(() => {
+    const syncCenter = () => {
+      if (!hoveringRef.current) {
+        const c = map.getCenter();
+        setCoords([c.lat, c.lng]);
+      }
+    };
+    const onMove = (e: L.LeafletMouseEvent) => {
+      hoveringRef.current = true;
+      setCoords([e.latlng.lat, e.latlng.lng]);
+    };
+    const onOut = () => {
+      hoveringRef.current = false;
+      syncCenter();
+    };
+    const onZoom = () => setZoom(map.getZoom());
+    map.on('mousemove', onMove);
+    map.on('mouseout', onOut);
+    map.on('moveend', syncCenter);
+    map.on('zoomend', onZoom);
+    return () => {
+      map.off('mousemove', onMove);
+      map.off('mouseout', onOut);
+      map.off('moveend', syncCenter);
+      map.off('zoomend', onZoom);
+    };
+  }, [map]);
+
+  return (
+    <div className="absolute z-[1000] bottom-6 right-12 px-3 py-1.5 rounded-full bg-black text-emerald-400 text-[11px] font-mono font-bold border border-emerald-900/60 shadow-lg pointer-events-none select-none whitespace-nowrap">
+      <span className="text-emerald-500/80">Lat:</span> {coords[0].toFixed(5)}
+      <span className="text-emerald-500/80 ml-2">Lng:</span> {coords[1].toFixed(5)}
+      <span className="text-emerald-500/80 ml-2">Zoom:</span> {zoom}
+    </div>
+  );
 };
 
 // Helper: point-in-polygon algorithm for cemetery boundary check
@@ -204,8 +326,8 @@ const calcPlotDimensions = (plot: Plot, zoomLevel: number) => {
     ? Math.pow(2, zoomLevel - 16)
     : Math.pow(1.22, Math.max(0, zoomLevel - 16));
 
-  const baseW = width || (lotType === 'single' ? 14 : lotType === 'path' || lotType === 'border' || lotType === 'entrance' ? 12 : lotType === 'block' ? 80 : 18);
-  const baseH = height || (lotType === 'single' ? 18 : lotType === 'path' || lotType === 'border' || lotType === 'entrance' ? 12 : lotType === 'block' ? 56 : 24);
+  const baseW = width || (lotType === 'single' ? 14 : lotType === 'path' || lotType === 'border' || lotType === 'entrance' ? 12 : lotType === 'block' ? 60 : 18);
+  const baseH = height || (lotType === 'single' ? 18 : lotType === 'path' || lotType === 'border' || lotType === 'entrance' ? 12 : lotType === 'block' ? 40 : 24);
 
   let w = baseW * scale;
   let h = baseH * scale;
@@ -240,15 +362,15 @@ const isPointInBlockBox = (lat: number, lng: number, blockPlot: Plot, mapInstanc
     try {
       const pt = mapInstance.latLngToContainerPoint([lat, lng]);
       const blockPt = mapInstance.latLngToContainerPoint([blockPlot.lat, blockPlot.lng]);
-      const wPx = (blockPlot.width || 80) * blockScale;
-      const hPx = (blockPlot.height || 56) * blockScale;
+      const wPx = (blockPlot.width || 60) * blockScale;
+      const hPx = (blockPlot.height || 40) * blockScale;
       return Math.abs(pt.x - blockPt.x) <= wPx / 2 && Math.abs(pt.y - blockPt.y) <= hPx / 2;
     } catch {
       // fallback to lat/lng math
     }
   }
-  const w = (blockPlot.width || 80) * blockScale;
-  const h = (blockPlot.height || 56) * blockScale;
+  const w = (blockPlot.width || 60) * blockScale;
+  const h = (blockPlot.height || 40) * blockScale;
   const halfLat = (h / 2) * 0.0000035;
   const halfLng = (w / 2) * 0.0000035;
   return Math.abs(lat - blockPlot.lat) <= halfLat && Math.abs(lng - blockPlot.lng) <= halfLng;
@@ -263,9 +385,11 @@ const PlotEditorOverlay: React.FC<{
   ignoreMapClickRef?: React.MutableRefObject<boolean>,
   hideControls?: boolean,
   marker?: L.Marker | null,
-  activeGisTool?: string
-}> = ({ plot, map, onUpdate, zoomLevel, onDelete, ignoreMapClickRef, hideControls = false, marker = null, activeGisTool }) => {
+  activeGisTool?: string,
+  editorDragRef?: React.MutableRefObject<boolean>
+}> = ({ plot, map, onUpdate, zoomLevel, onDelete, ignoreMapClickRef, hideControls = false, marker = null, activeGisTool, editorDragRef }) => {
   const [pos, setPos] = useState({ x: -9999, y: -9999 });
+  const isDragActiveRef = useRef(false);
 
   useEffect(() => {
     if (!map) return;
@@ -338,7 +462,10 @@ const PlotEditorOverlay: React.FC<{
   };
 
   const handleMouseLeave = () => {
-    if (map && map.dragging && activeGisTool === 'pan') {
+    // Do not re-enable map dragging mid-drag: the small resize/rotate handles
+    // trigger mouseleave as soon as the cursor moves off them, which would let
+    // the map pan under a resize and make the box jump off-screen.
+    if (map && map.dragging && !isDragActiveRef.current) {
       map.dragging.enable();
     }
   };
@@ -346,6 +473,11 @@ const PlotEditorOverlay: React.FC<{
   const startDrag = (e: React.MouseEvent, type: 'resize' | 'rotate', corner?: string) => {
     e.stopPropagation();
     e.preventDefault();
+
+    isDragActiveRef.current = true;
+    if (editorDragRef) {
+      editorDragRef.current = true;
+    }
 
     if (map && map.dragging) {
       map.dragging.disable();
@@ -434,7 +566,12 @@ const PlotEditorOverlay: React.FC<{
       window.removeEventListener('mousemove', onMove);
       window.removeEventListener('mouseup', onUp);
 
-      if (map && map.dragging && activeGisTool === 'pan') {
+      isDragActiveRef.current = false;
+      if (editorDragRef) {
+        editorDragRef.current = false;
+      }
+
+      if (map && map.dragging) {
         map.dragging.enable();
       }
 
@@ -594,7 +731,8 @@ const MultiSelectOverlay: React.FC<{
   ignoreMapClickRef?: React.MutableRefObject<boolean>;
   onDelete: () => void;
   onUpdate: (id: string, updates: any) => void;
-}> = ({ plots, map, zoomLevel, ignoreMapClickRef, onDelete, onUpdate }) => {
+  editorDragRef?: React.MutableRefObject<boolean>;
+}> = ({ plots, map, zoomLevel, ignoreMapClickRef, onDelete, onUpdate, editorDragRef }) => {
   const isRotatingRef = useRef(false);
   const rotationRef = useRef(0);
   const baseBoundsRef = useRef<{ x: number; y: number; w: number; h: number } | null>(null);
@@ -650,7 +788,7 @@ const MultiSelectOverlay: React.FC<{
   };
 
   const handleMouseLeave = () => {
-    if (map && map.dragging) map.dragging.enable();
+    if (map && map.dragging && !isRotatingRef.current) map.dragging.enable();
   };
 
   const startRotate = (e: React.MouseEvent) => {
@@ -660,6 +798,9 @@ const MultiSelectOverlay: React.FC<{
     if (map && map.dragging) map.dragging.disable();
 
     isRotatingRef.current = true;
+    if (editorDragRef) {
+      editorDragRef.current = true;
+    }
     rotationRef.current = 0;
     baseBoundsRef.current = cur;
 
@@ -693,6 +834,9 @@ const MultiSelectOverlay: React.FC<{
       window.removeEventListener('pointercancel', onUp);
       if (map && map.dragging) map.dragging.enable();
       isRotatingRef.current = false;
+      if (editorDragRef) {
+        editorDragRef.current = false;
+      }
       rotationRef.current = 0;
       onUpdate(anchorId, { rotation: currentRotation, _isFinal: true });
     };
@@ -951,39 +1095,6 @@ const MapEventsCapture: React.FC<{
     setMapInstance(map);
   }, [map, setMapInstance]);
 
-  // Right-click drag automatically equips hand pan tool
-  useEffect(() => {
-    if (!map) return;
-    const container = map.getContainer();
-
-    let isRightClickPan = false;
-
-    const handleMouseDown = (e: MouseEvent) => {
-      if (e.button === 2) {
-        if (setActiveGisTool) {
-          setActiveGisTool('pan');
-        }
-        map.dragging.enable();
-        isRightClickPan = true;
-      }
-    };
-
-    const handleContextMenu = (e: MouseEvent) => {
-      if (isRightClickPan) {
-        e.preventDefault();
-        isRightClickPan = false;
-      }
-    };
-
-    container.addEventListener('mousedown', handleMouseDown, true);
-    container.addEventListener('contextmenu', handleContextMenu, true);
-
-    return () => {
-      container.removeEventListener('mousedown', handleMouseDown, true);
-      container.removeEventListener('contextmenu', handleContextMenu, true);
-    };
-  }, [map, setActiveGisTool]);
-
   // Drag and drop support directly on Leaflet map container to prevent event absorption
   useEffect(() => {
     if (!map) return;
@@ -1020,11 +1131,7 @@ const MapEventsCapture: React.FC<{
 
   useEffect(() => {
     if (!map) return;
-    if (activeGisTool === 'pan') {
-      map.dragging.enable();
-    } else {
-      map.dragging.disable();
-    }
+    if (map.dragging) map.dragging.enable();
     if (map.scrollWheelZoom) map.scrollWheelZoom.enable();
   }, [map, activeGisTool]);
 
@@ -1158,11 +1265,7 @@ const MapEventsCapture: React.FC<{
       isDrawing = false;
 
       // Re-enable map interactions depending on active tool
-      if (activeGisTool === 'pan') {
-        map.dragging.enable();
-      } else {
-        map.dragging.disable();
-      }
+      if (map.dragging) map.dragging.enable();
       if (map.scrollWheelZoom) map.scrollWheelZoom.enable();
       if (map.boxZoom) map.boxZoom.disable();
 
@@ -1197,8 +1300,8 @@ const MapEventsCapture: React.FC<{
         // so the 2x/zoom rendering scale does not double-apply.
         const normFactor = Math.pow(2, Math.max(0, currentZoom - 16));
         const centerPoint = map.containerPointToLatLng([(minX + maxX) / 2, (minY + maxY) / 2]);
-        const widthPx = Math.max(54, maxX - minX) / normFactor;
-        const heightPx = Math.max(38, maxY - minY) / normFactor;
+        const widthPx = Math.max(30, maxX - minX) / normFactor;
+        const heightPx = Math.max(20, maxY - minY) / normFactor;
         onAddPlot('block', centerPoint, widthPx, heightPx);
         return;
       }
@@ -1259,9 +1362,8 @@ export default function EngineerWorkspacePage() {
 
   // Map Tile & Panel State
   const [activeTile, setActiveTile] = useState<TileProvider>('osm');
-  const [showDrawer, setShowDrawer] = useState(false);
   const [isLegendOpen, setIsLegendOpen] = useState(true);
-  const [activeGisTool, setActiveGisTool] = useState<'standard' | 'apartment' | 'ground' | 'block' | 'entrance' | 'point' | 'border' | 'select' | 'pan' | 'fill'>('pan');
+  const [activeGisTool, setActiveGisTool] = useState<'standard' | 'apartment' | 'ground' | 'block' | 'entrance' | 'point' | 'border' | 'select' | 'pan' | 'fill'>('border');
   const [plots, setPlots] = useState<Plot[]>([]);
   const [selectedPlot, setSelectedPlot] = useState<Plot | null>(null);
   const [selectedPlots, setSelectedPlots] = useState<Plot[]>([]);
@@ -1278,6 +1380,7 @@ export default function EngineerWorkspacePage() {
     plotsToDelete: Plot[];
     message: string;
   } | null>(null);
+  const [deletePlotsConfirmWord, setDeletePlotsConfirmWord] = useState('');
 
   const dragStartLatLngRef = useRef<L.LatLng | null>(null);
   const dragStartPlotsPositionsRef = useRef<Record<string, { lat: number; lng: number }>>({});
@@ -1285,7 +1388,12 @@ export default function EngineerWorkspacePage() {
   const dragStartRotationsRef = useRef<Record<string, number>>({});
   const dragLastGoodPosRef = useRef<{ lat: number; lng: number } | null>(null);
   const isDraggingRef = useRef(false);
+  // True while a resize/rotate handle drag is in progress (PlotEditorOverlay /
+  // MultiSelectOverlay). The live-collab sync and remote-update fetch must NOT
+  // overwrite local geometry mid-drag, or the box snaps back to the server size.
+  const editorDragRef = useRef(false);
   const ignoreMapClickRef = useRef(false);
+  const tempIdSwapRef = useRef<Map<string, string>>(new Map());
   const lastFlownCemeteryRef = useRef<string | null>(null);
   const markerRefs = useRef<Map<string, L.Marker>>(new Map());
 
@@ -1729,12 +1837,14 @@ export default function EngineerWorkspacePage() {
       plotsToDelete: plotsToRemove,
       message: `Would you really like to delete these ${plotsToRemove.length} items?`,
     });
+    setDeletePlotsConfirmWord('');
   };
 
   const executeDeleteConfirmed = async () => {
     if (!deleteConfirmState || deleteConfirmState.plotsToDelete.length === 0) return;
     const plotsToRemove = deleteConfirmState.plotsToDelete;
     setDeleteConfirmState(null);
+    setDeletePlotsConfirmWord('');
     await executeDeletePlotsDirectly(plotsToRemove);
   };
 
@@ -1993,8 +2103,8 @@ export default function EngineerWorkspacePage() {
       price,
       lat: latlng.lat,
       lng: latlng.lng,
-      width: customW || (tool === 'block' ? 80 : undefined),
-      height: customH || (tool === 'block' ? 56 : undefined),
+      width: customW || (tool === 'block' ? 60 : undefined),
+      height: customH || (tool === 'block' ? 40 : undefined),
       color: tool === 'block' ? assignedColor : undefined,
       cemetery_id: activeCemeteryId,
       notes: tool === 'block' ? `Block Border Box ${defaultBlockName}` : `Created via GIS ${tool} tool.`
@@ -2110,23 +2220,60 @@ export default function EngineerWorkspacePage() {
       status: 'available',
       lat: latlng.lat,
       lng: latlng.lng,
-      width: customW || (tool === 'block' ? 80 : undefined),
-      height: customH || (tool === 'block' ? 56 : undefined),
+      width: customW || (tool === 'block' ? 60 : undefined),
+      height: customH || (tool === 'block' ? 40 : undefined),
       color: tool === 'block' ? assignedColor : undefined,
       cemetery_id: activeCemeteryId,
       notes: tool === 'block' ? `Block Border Box ${defaultBlockName}` : `Created via GIS ${tool} tool.`
     }).then((res) => {
       if (res.data?.success && res.data.data) {
-        const savedPlot = res.data.data;
+        const savedPlot = res.data.data as Plot;
+        tempIdSwapRef.current.set(tempId, savedPlot.id);
         setPlots((prev) => {
           if (!prev.some((p) => p.id === tempId)) {
             // Plot was deleted by user before background save finished; delete the orphaned server record
             window.axios.delete('/api/plots/' + savedPlot.id).catch(() => {});
             return prev;
           }
-          return prev.map((p) => p.id === tempId ? savedPlot : p);
+          const local = prev.find((p) => p.id === tempId)!;
+          // Preserve any local geometry edits (resize/move/rotate) made before the
+          // background save finished, so the optimistic block is not replaced with
+          // the original-size box the user just resized away.
+          const merged: Plot = {
+            ...savedPlot,
+            width: local.width != null ? local.width : savedPlot.width,
+            height: local.height != null ? local.height : savedPlot.height,
+            lat: local.lat != null ? local.lat : savedPlot.lat,
+            lng: local.lng != null ? local.lng : savedPlot.lng,
+            rotation: local.rotation != null ? local.rotation : savedPlot.rotation,
+          };
+          if (
+            local.width !== savedPlot.width ||
+            local.height !== savedPlot.height ||
+            local.lat !== savedPlot.lat ||
+            local.lng !== savedPlot.lng ||
+            local.rotation !== savedPlot.rotation
+          ) {
+            const reSync: Partial<Plot> = {};
+            if (local.width != null && local.width !== savedPlot.width) reSync.width = local.width;
+            if (local.height != null && local.height !== savedPlot.height) reSync.height = local.height;
+            if (local.lat != null && local.lat !== savedPlot.lat) reSync.lat = local.lat;
+            if (local.lng != null && local.lng !== savedPlot.lng) reSync.lng = local.lng;
+            if (local.rotation != null && local.rotation !== savedPlot.rotation) reSync.rotation = local.rotation;
+            if (Object.keys(reSync).length > 0) {
+              updatePlotField(savedPlot.id, reSync);
+            }
+          }
+          return prev.map((p) => p.id === tempId ? merged : p);
         });
-        setSelectedPlot((prev) => prev && prev.id === tempId ? savedPlot : prev);
+        setSelectedPlot((prev) => prev && prev.id === tempId ? {
+          ...savedPlot,
+          width: prev.width != null ? prev.width : savedPlot.width,
+          height: prev.height != null ? prev.height : savedPlot.height,
+          lat: prev.lat != null ? prev.lat : savedPlot.lat,
+          lng: prev.lng != null ? prev.lng : savedPlot.lng,
+          rotation: prev.rotation != null ? prev.rotation : savedPlot.rotation,
+        } : prev);
         setConnections((prev) =>
           prev.map((c) => ({
             ...c,
@@ -2238,7 +2385,9 @@ export default function EngineerWorkspacePage() {
       return;
     }
     setPlotContextMenu(null);
-    if (['standard', 'apartment', 'ground', 'block', 'entrance', 'point', 'border'].includes(activeGisTool)) {
+    // Blocks are drag-to-create only (shape drawn with the marquee), so a plain
+    // click with the Block tool equipped should not place a default box.
+    if (['standard', 'apartment', 'ground', 'entrance', 'point', 'border'].includes(activeGisTool)) {
       await addPlotAtLocation(activeGisTool as any, latlng);
     } else {
       setSelectedPlot(null);
@@ -2313,6 +2462,7 @@ export default function EngineerWorkspacePage() {
     polygonCoords: [number, number][];
     geojsonText: string;
     center: [number, number];
+    zoom?: number;
   }>>([
     {
       id: DEFAULT_CEMETERY_ID,
@@ -2329,6 +2479,8 @@ export default function EngineerWorkspacePage() {
   const [showDeleteCemeteryPrompt, setShowDeleteCemeteryPrompt] = useState(false);
   const [deleteCemeteryConfirmWord, setDeleteCemeteryConfirmWord] = useState('');
   const [editCemeteryConfirmWord, setEditCemeteryConfirmWord] = useState('');
+  const [showEditCemeteryConfirm, setShowEditCemeteryConfirm] = useState(false);
+  const [editCemeteryConfirmError, setEditCemeteryConfirmError] = useState('');
   const [cemeteryToDelete, setCemeteryToDelete] = useState<{
     id: string;
     name: string;
@@ -2345,6 +2497,12 @@ export default function EngineerWorkspacePage() {
   const [locationSuggestions, setLocationSuggestions] = useState<any[]>([]);
   const [isSearchingLocation, setIsSearchingLocation] = useState(false);
   const [selectedLocationCoords, setSelectedLocationCoords] = useState<[number, number] | null>(null);
+  const [newCemeteryImage, setNewCemeteryImage] = useState<string | null>(null);
+  const [isLocationLocked, setIsLocationLocked] = useState(false);
+  const [miniMapZoom, setMiniMapZoom] = useState(DEFAULT_MAP_ZOOM);
+  const [addCemeteryCadImport, setAddCemeteryCadImport] = useState<CadImportResult | null>(null);
+  const [addCemeteryCadError, setAddCemeteryCadError] = useState<string | null>(null);
+  const addCemeteryFileInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     if (!newLocationInput || newLocationInput.trim().length < 2) {
@@ -2411,29 +2569,9 @@ export default function EngineerWorkspacePage() {
     setConnectingNodeId(null);
   };
 
-  // Auto-open "Add Cemetery Map" modal only for newly created / fresh engineer accounts
-  useEffect(() => {
-    if (user && user.role === 'engineer') {
-      const storageKey = `has_seen_add_cemetery_map_${user.id}`;
-      const hasSeenAddModal = localStorage.getItem(storageKey);
-
-      if (!hasSeenAddModal) {
-        setShowAddModal(true);
-      }
-    }
-  }, [user]);
-
-  const handleCloseAddModal = () => {
-    if (user?.id) {
-      localStorage.setItem(`has_seen_add_cemetery_map_${user.id}`, 'true');
-    }
-    setShowAddModal(false);
-  };
-
   // Edit Cemetery Name Modal State
   const [showEditCemeteryModal, setShowEditCemeteryModal] = useState(false);
   const [editCemeteryNameInput, setEditCemeteryNameInput] = useState('');
-  const [editCemeteryLocationInput, setEditCemeteryLocationInput] = useState('');
 
   // Polygon Coordinates for Himlayan Cemetery
   const [polygonCoords, setPolygonCoords] = useState<[number, number][]>(DEFAULT_HIMLAYAN_POLYGON);
@@ -2449,6 +2587,7 @@ export default function EngineerWorkspacePage() {
       polygonCoords: [number, number][];
       geojsonText: string;
       center: [number, number];
+      zoom?: number;
     } => {
       const props = m.boundary_data?.features?.[0]?.properties || {};
       const geometry = m.boundary_data?.features?.[0]?.geometry;
@@ -2459,13 +2598,16 @@ export default function EngineerWorkspacePage() {
           .map((c: any) => [parseFloat(c[1]), parseFloat(c[0])] as [number, number]);
       }
       const first = polygonCoords[0] || DEFAULT_CENTER;
+      const mapLat = parseFloat(m.lat);
+      const mapLng = parseFloat(m.lng);
       return {
         id: m.cemetery_id || m.id,
         name: props.name || m.name || 'Himlayan Memorial Park',
-        location: props.location || 'Metro Manila',
+        location: m.location || props.location || 'Metro Manila',
         polygonCoords,
         geojsonText: JSON.stringify(m.boundary_data || { type: 'FeatureCollection', features: [] }, null, 2),
-        center: first,
+        center: !isNaN(mapLat) && !isNaN(mapLng) ? ([mapLat, mapLng] as [number, number]) : first,
+        zoom: m.zoom != null ? Number(m.zoom) : undefined,
       };
     };
 
@@ -2479,7 +2621,7 @@ export default function EngineerWorkspacePage() {
 
         if (mapRes.data?.success && Array.isArray(mapRes.data.data) && mapRes.data.data.length > 0) {
           const maps = mapRes.data.data;
-          const byId = new Map<string, { id: string; name: string; location: string; polygonCoords: [number, number][]; geojsonText: string; center: [number, number] }>();
+          const byId = new Map<string, { id: string; name: string; location: string; polygonCoords: [number, number][]; geojsonText: string; center: [number, number]; zoom?: number }>();
           maps.forEach((m: any) => {
             const item = buildCemeteryItemFromMap(m);
             byId.set(item.id, item);
@@ -2540,7 +2682,7 @@ export default function EngineerWorkspacePage() {
           setPolygonCoords(target.polygonCoords);
           setNeedsBorderNode(target.polygonCoords.length === 0);
           if (map && target.center) {
-            map.flyTo(target.center, FOCUS_ZOOM_LEVEL, { duration: FLY_DURATION_SECONDS });
+            map.flyTo(target.center, target.zoom ?? DEFAULT_MAP_ZOOM, { duration: FLY_DURATION_SECONDS });
           }
         } else {
           // Initialize default GeoJSON
@@ -2572,7 +2714,32 @@ export default function EngineerWorkspacePage() {
         }
 
         if (plotsRes.data?.success) {
-          setPlots(plotsRes.data.data || []);
+          if (isDraggingRef.current || editorDragRef.current) {
+            // A drag is in progress; keep the locally-edited plots untouched.
+            setPlots((prev) => {
+              const activeIds = new Set(
+                prev
+                  .filter((p) => (p.cemetery_id || DEFAULT_CEMETERY_ID) === activeCemeteryId)
+                  .map((p) => p.id)
+              );
+              if (activeIds.size === 0) return prev;
+              const remote = (plotsRes.data.data || []) as Plot[];
+              const remoteActive = remote.filter(
+                (p) => (p.cemetery_id || DEFAULT_CEMETERY_ID) === activeCemeteryId
+              );
+              const localActive = prev.filter(
+                (p) => (p.cemetery_id || DEFAULT_CEMETERY_ID) === activeCemeteryId
+              );
+              const localActiveById = new Map(localActive.map((p) => [p.id, p]));
+              const newRemote = remoteActive.filter((p) => !localActiveById.has(p.id));
+              const prevOthers = prev.filter(
+                (p) => (p.cemetery_id || DEFAULT_CEMETERY_ID) !== activeCemeteryId
+              );
+              return [...prevOthers, ...localActive, ...newRemote];
+            });
+          } else {
+            setPlots(plotsRes.data.data || []);
+          }
         }
 
         if (connRes.data?.success && Array.isArray(connRes.data.data)) {
@@ -2612,7 +2779,7 @@ export default function EngineerWorkspacePage() {
   useEffect(() => {
     if (!activeCemeteryId) return;
     const sync = async () => {
-      if (isDraggingRef.current) return;
+      if (isDraggingRef.current || editorDragRef.current) return;
       try {
         const [plotsRes, connRes] = await Promise.all([
           window.axios.get('/api/plots', { params: { limit: 10000 } }),
@@ -2631,7 +2798,23 @@ export default function EngineerWorkspacePage() {
               (p) => (p.cemetery_id || DEFAULT_CEMETERY_ID) !== activeCemeteryId
             );
             if (prevActive.length === 0 && incomingForCemetery.length === 0) return prev;
-            return [...prevOthers, ...incomingForCemetery];
+            // Preserve local geometry for plots that already exist locally so a
+            // sync that lands mid-resize/rotate cannot snap the box back to the
+            // server's persisted size. New remote plots are still added.
+            const localById = new Map(prevActive.map((p) => [p.id, p]));
+            const merged = incomingForCemetery.map((p) => {
+              const local = localById.get(p.id);
+              if (!local) return p;
+              return {
+                ...p,
+                width: local.width,
+                height: local.height,
+                lat: local.lat,
+                lng: local.lng,
+                rotation: local.rotation,
+              };
+            });
+            return [...prevOthers, ...merged];
           });
         }
         if (connRes.data?.success && Array.isArray(connRes.data.data)) {
@@ -2661,7 +2844,7 @@ export default function EngineerWorkspacePage() {
     const cem = cemeteries.find((c) => c.id === activeCemeteryId);
     if (cem?.center) {
       lastFlownCemeteryRef.current = activeCemeteryId;
-      map.flyTo(cem.center, FOCUS_ZOOM_LEVEL, { duration: FLY_DURATION_SECONDS });
+      map.flyTo(cem.center, cem.zoom ?? DEFAULT_MAP_ZOOM, { duration: FLY_DURATION_SECONDS });
     }
   }, [map, activeCemeteryId, cemeteries]);
 
@@ -2714,7 +2897,7 @@ export default function EngineerWorkspacePage() {
         setGeojsonText(nextCem.geojsonText);
         setNeedsBorderNode(nextCem.polygonCoords.length === 0);
         if (map && nextCem.center) {
-          map.flyTo(nextCem.center, FOCUS_ZOOM_LEVEL, { duration: FLY_DURATION_SECONDS });
+          map.flyTo(nextCem.center, nextCem.zoom ?? DEFAULT_MAP_ZOOM, { duration: FLY_DURATION_SECONDS });
         }
       } else {
         setActiveCemeteryId('');
@@ -2722,7 +2905,6 @@ export default function EngineerWorkspacePage() {
         setLocation('');
         setPolygonCoords([]);
         setGeojsonText('');
-        setShowAddModal(true);
       }
     }
 
@@ -2804,11 +2986,16 @@ export default function EngineerWorkspacePage() {
         }
       }
 
+      const currentCemetery = cemeteries.find((c) => c.id === activeCemeteryId);
       const res = await window.axios.post('/api/cemetery-map', {
         name: cemeteryName,
         description,
         boundary_data: parsedJson,
         cemetery_id: activeCemeteryId,
+        lat: currentCemetery?.center?.[0],
+        lng: currentCemetery?.center?.[1],
+        location: currentCemetery?.location,
+        zoom: currentCemetery?.zoom,
       });
 
       if (res.data?.success) {
@@ -2820,6 +3007,18 @@ export default function EngineerWorkspacePage() {
     } finally {
       setSaving(false);
     }
+  };
+
+  const handleAddCemeteryImageUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result === 'string') {
+        setNewCemeteryImage(reader.result);
+      }
+    };
+    reader.readAsDataURL(file);
   };
 
   const handleAddNewCemetery = async () => {
@@ -2851,7 +3050,7 @@ export default function EngineerWorkspacePage() {
     setActiveGisTool('border');
 
     if (map) {
-      map.flyTo([lat, lon], FOCUS_ZOOM_LEVEL, { duration: FLY_DURATION_SECONDS });
+      map.flyTo([lat, lon], miniMapZoom, { duration: FLY_DURATION_SECONDS });
     }
 
     setCemeteryName(addedName);
@@ -2872,6 +3071,7 @@ export default function EngineerWorkspacePage() {
       polygonCoords: [],
       geojsonText: newGeoStr,
       center: [lat, lon] as [number, number],
+      zoom: miniMapZoom,
     };
 
     setCemeteries((prev) => [...prev, newCemeteryItem]);
@@ -2881,28 +3081,69 @@ export default function EngineerWorkspacePage() {
       await window.axios.post('/api/cemetery-map', {
         name: addedName,
         description: '',
+        image: newCemeteryImage || null,
         boundary_data: newGeoJson,
         cemetery_id: newId,
+        lat,
+        lng: lon,
+        location: addedLocation,
+        zoom: miniMapZoom,
       });
     } catch (err) {
       console.error('Error persisting new cemetery identity:', err);
     }
 
-    if (user?.id) {
-      localStorage.setItem(`has_seen_add_cemetery_map_${user.id}`, 'true');
+    if (addCemeteryCadImport && addCemeteryCadImport.boxes.length > 0) {
+      const ctx = defaultProjectContext(lat, lon, 1);
+      const projected = projectCadLayout(addCemeteryCadImport.boxes, ctx);
+      for (let i = 0; i < projected.length; i++) {
+        const p = projected[i];
+        try {
+          await window.axios.post('/api/plots', {
+            plot_number: `CAD-${newId.slice(-6)}-${i + 1}`,
+            section: 'A',
+            lot_type: 'single',
+            capacity: 1,
+            status: 'available',
+            lat: p.lat,
+            lng: p.lng,
+            width: Math.round(p.width),
+            height: Math.round(p.height),
+            rotation: Math.round(p.rotation),
+            cemetery_id: newId,
+            notes: `Imported from CAD layout (${addCemeteryCadImport.fileName})`,
+          });
+        } catch (err) {
+          console.error('Error persisting imported CAD plot:', err);
+        }
+      }
     }
+
     setShowAddModal(false);
     setNewCemeteryNameInput('');
     setNewLocationInput('');
     setSelectedLocationCoords(null);
     setLocationSuggestions([]);
-    setShowDrawer(true);
+    setNewCemeteryImage(null);
+    setIsLocationLocked(false);
+    setAddCemeteryCadImport(null);
+    setAddCemeteryCadError(null);
   };
 
   const handleUpdateCemeteryName = () => {
     if (!editCemeteryNameInput.trim()) return;
+    setEditCemeteryConfirmWord('');
+    setEditCemeteryConfirmError('');
+    setShowEditCemeteryConfirm(true);
+  };
+
+  const confirmUpdateCemeteryName = () => {
+    if (editCemeteryConfirmWord.trim().toUpperCase() !== 'UPDATE') {
+      setEditCemeteryConfirmError('Please type "UPDATE" to confirm your changes.');
+      return;
+    }
     const updatedName = editCemeteryNameInput.trim();
-    const updatedLoc = editCemeteryLocationInput.trim() || location;
+    const updatedLoc = location;
     setCemeteryName(updatedName);
     setLocation(updatedLoc);
 
@@ -2930,6 +3171,9 @@ export default function EngineerWorkspacePage() {
       )
     );
 
+    setShowEditCemeteryConfirm(false);
+    setEditCemeteryConfirmWord('');
+    setEditCemeteryConfirmError('');
     setShowEditCemeteryModal(false);
   };
 
@@ -2942,7 +3186,11 @@ export default function EngineerWorkspacePage() {
   });
 
   const handleUpdateSelection = (id: string, updates: any) => {
-    const isMulti = selectedPlots.length > 1 && selectedPlots.some((item) => item.id === id);
+    // If the plot is still under a temporary id that has since been swapped to its
+    // real server id (background save completed mid-drag), redirect the update so
+    // the resize/move is applied to the live block instead of being dropped.
+    const targetId = tempIdSwapRef.current.get(id) || id;
+    const isMulti = selectedPlots.length > 1 && selectedPlots.some((item) => item.id === targetId);
     if (isMulti) {
       if (Object.keys(dragStartRotationsRef.current).length === 0) {
         const initialRotations: Record<string, number> = {};
@@ -3021,13 +3269,13 @@ export default function EngineerWorkspacePage() {
         dragStartPlotsPositionsRef.current = {};
       }
     } else {
-      setPlots((prev) => prev.map((item) => (item.id === id ? { ...item, ...updates } : item)));
-      setSelectedPlots((prev) => prev.map((item) => (item.id === id ? { ...item, ...updates } : item)));
-      setSelectedPlot((prev) => (prev && prev.id === id ? { ...prev, ...updates } : prev));
+      setPlots((prev) => prev.map((item) => (item.id === targetId ? { ...item, ...updates } : item)));
+      setSelectedPlots((prev) => prev.map((item) => (item.id === targetId ? { ...item, ...updates } : item)));
+      setSelectedPlot((prev) => (prev && prev.id === targetId ? { ...prev, ...updates } : prev));
 
       if ((updates as any)._isFinal) {
         const { _isFinal, ...cleanUpdates } = updates as any;
-        updatePlotField(id, cleanUpdates);
+        updatePlotField(targetId, cleanUpdates);
       }
     }
   };
@@ -3147,7 +3395,7 @@ export default function EngineerWorkspacePage() {
                       setGeojsonText(cem.geojsonText);
                       setNeedsBorderNode(cem.polygonCoords.length === 0);
                       if (map && cem.center) {
-                        map.flyTo(cem.center, FOCUS_ZOOM_LEVEL, { duration: FLY_DURATION_SECONDS });
+                        map.flyTo(cem.center, cem.zoom ?? DEFAULT_MAP_ZOOM, { duration: FLY_DURATION_SECONDS });
                       }
                     }}
                     className={`w-full text-slate-900 rounded-full px-4 py-2.5 text-xs font-bold font-body flex items-center justify-between shadow-sm border transition-all cursor-pointer ${
@@ -3168,8 +3416,6 @@ export default function EngineerWorkspacePage() {
                           setPolygonCoords(cem.polygonCoords);
                           setGeojsonText(cem.geojsonText);
                           setEditCemeteryNameInput(cem.name);
-                          setEditCemeteryLocationInput(cem.location);
-                          setEditCemeteryConfirmWord('');
                           setShowEditCemeteryModal(true);
                         }}
                         className="p-1 text-slate-400 hover:text-emerald-700 hover:bg-emerald-50 rounded-full transition-colors cursor-pointer"
@@ -3195,13 +3441,20 @@ export default function EngineerWorkspacePage() {
               })}
             </div>
 
-            {/* Button 2: Add another cemetery */}
+            {/* Button 2: Add new cemetery map */}
             <button
-              onClick={() => setShowAddModal(true)}
-              className="w-full bg-white hover:bg-slate-50 text-slate-900 rounded-full px-3.5 py-2.5 text-xs font-bold font-body flex items-center justify-between shadow-sm transition-all border border-slate-200 group cursor-pointer"
+              onClick={() => {
+                setNewCemeteryNameInput('');
+                setNewLocationInput('');
+                setSelectedLocationCoords(null);
+                setLocationSuggestions([]);
+                setMiniMapZoom(DEFAULT_MAP_ZOOM);
+                setShowAddModal(true);
+              }}
+              className="w-full text-slate-900 rounded-full px-4 py-2.5 text-xs font-bold font-body flex items-center justify-between shadow-sm border transition-all cursor-pointer bg-white border-emerald-500 ring-2 ring-emerald-500/30"
             >
-              <span className="text-slate-800 font-semibold pl-1">Add another cemetery</span>
-              <div className="w-6 h-6 rounded-full bg-gradient-to-r from-emerald-500 to-teal-500 text-white flex items-center justify-center shadow-xs shrink-0 group-hover:scale-105 transition-transform">
+              <span className="text-emerald-700 font-bold pl-1">Add new cemetery map</span>
+              <div className="w-6 h-6 rounded-full bg-gradient-to-r from-emerald-500 to-teal-500 text-white flex items-center justify-center shadow-xs shrink-0">
                 <Plus className="w-3.5 h-3.5 stroke-[2.5]" />
               </div>
             </button>
@@ -3214,12 +3467,16 @@ export default function EngineerWorkspacePage() {
           maxZoom={24}
           scrollWheelZoom={true}
           dragging={true}
+          touchZoom={false}
+          doubleClickZoom={false}
+          keyboard={false}
           boxZoom={false}
           zoomControl={false}
           className={`h-full w-full z-10 ${isShiftPressed || activeGisTool === 'select' || activeGisTool === 'block' ? 'cursor-crosshair' : ''}`}
           style={{ height: '100%', width: '100%' }}
         >
           <ZoomControl position="bottomright" />
+          <MapCoordsReadout />
           <MapResizer />
             <MapEventsCapture
               setMapInstance={setMap}
@@ -3256,10 +3513,11 @@ export default function EngineerWorkspacePage() {
                   plots={selectedPlots}
                   map={map}
                   zoomLevel={zoomLevel}
-                  ignoreMapClickRef={ignoreMapClickRef}
-                  onDelete={() => removeMultiplePlots(selectedPlots)}
-                  onUpdate={handleUpdateSelection}
-                />
+ignoreMapClickRef={ignoreMapClickRef}
+                   onDelete={() => removeMultiplePlots(selectedPlots)}
+                   onUpdate={handleUpdateSelection}
+                   editorDragRef={editorDragRef}
+                 />
               );
             }
             const activeOverlays = selectedPlots.length > 0 ? selectedPlots : (selectedPlot ? [selectedPlot] : []);
@@ -3274,6 +3532,7 @@ export default function EngineerWorkspacePage() {
                 ignoreMapClickRef={ignoreMapClickRef}
                 hideControls={selectedPlots.length > 1 && idx !== 0}
                 activeGisTool={activeGisTool}
+                editorDragRef={editorDragRef}
                 onUpdate={handleUpdateSelection}
               />
             ));
@@ -3294,6 +3553,7 @@ export default function EngineerWorkspacePage() {
               if (polygonCoords.length >= 3) {
                 return (
                   <Polygon
+                    interactive={false}
                     positions={polygonCoords}
                     pathOptions={{
                       color: '#059669',
@@ -3379,6 +3639,7 @@ export default function EngineerWorkspacePage() {
                     <React.Fragment key={`cluster-${cIdx}`}>
                       {polyCoords.length >= 3 && (
                         <Polygon
+                          interactive={false}
                           positions={polyCoords}
                           pathOptions={{
                             color: '#059669',
@@ -3390,6 +3651,7 @@ export default function EngineerWorkspacePage() {
                         />
                       )}
                       <Polyline
+                        interactive={false}
                         positions={polyCoords.length >= 3 ? [...polyCoords, polyCoords[0]] : polyCoords}
                         pathOptions={{
                           color: '#10b981',
@@ -3420,6 +3682,7 @@ export default function EngineerWorkspacePage() {
               return (
                 <Polyline
                   key={conn.id}
+                  interactive={false}
                   positions={[[fLat, fLng], [tLat, tLng]]}
                   pathOptions={{
                     color: '#14b8a6',
@@ -3877,7 +4140,7 @@ export default function EngineerWorkspacePage() {
 
         {/* Please add border node instruction box (appears on top of the toolbar) */}
         {needsBorderNode && (
-          <div className="absolute bottom-20 left-1/2 -translate-x-1/2 z-30 bg-slate-900/95 text-white px-4 py-2 rounded-2xl shadow-2xl border border-emerald-500/50 flex items-center gap-2.5 text-xs font-bold animate-in fade-in slide-in-from-bottom-2 duration-200 pointer-events-none">
+          <div className="absolute bottom-28 left-1/2 -translate-x-1/2 z-30 bg-slate-900/95 text-white px-4 py-2 rounded-2xl shadow-2xl border border-emerald-500/50 flex items-center gap-2.5 text-xs font-bold animate-in fade-in slide-in-from-bottom-2 duration-200 pointer-events-none">
             <span className="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-ping shrink-0" />
             <span>Please add border node to a location</span>
           </div>
@@ -4692,16 +4955,32 @@ export default function EngineerWorkspacePage() {
                 ))}
               </div>
 
+              <label className="block text-[11px] font-semibold text-slate-600 mb-1.5">
+                Type <span className="font-mono font-bold text-rose-600 select-none">DELETE</span> to confirm
+              </label>
+              <input
+                type="text"
+                value={deletePlotsConfirmWord}
+                onChange={(e) => setDeletePlotsConfirmWord(e.target.value)}
+                placeholder="Type DELETE"
+                autoComplete="off"
+                className="w-full bg-slate-50 border border-slate-300 rounded-xl px-3.5 py-2.5 text-xs text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-rose-500 focus:bg-white transition-all"
+              />
+
               <div className="flex gap-2.5 pt-1">
                 <button
-                  onClick={() => setDeleteConfirmState(null)}
+                  onClick={() => {
+                    setDeleteConfirmState(null);
+                    setDeletePlotsConfirmWord('');
+                  }}
                   className="flex-1 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold py-2.5 rounded-xl text-xs transition-colors cursor-pointer"
                 >
                   Cancel
                 </button>
                 <button
                   onClick={executeDeleteConfirmed}
-                  className="flex-1 bg-rose-600 hover:bg-rose-700 text-white font-bold py-2.5 rounded-xl text-xs transition-all cursor-pointer shadow-md flex items-center justify-center gap-1.5"
+                  disabled={deletePlotsConfirmWord.trim().toUpperCase() !== 'DELETE'}
+                  className="flex-1 bg-rose-600 hover:bg-rose-700 text-white font-bold py-2.5 rounded-xl text-xs transition-all cursor-pointer shadow-md flex items-center justify-center gap-1.5 disabled:opacity-40 disabled:cursor-not-allowed"
                 >
                   <Trash2 className="w-3.5 h-3.5" />
                   <span>Delete</span>
@@ -4713,62 +4992,118 @@ export default function EngineerWorkspacePage() {
 
         {/* Add Another Cemetery Modal */}
         {showAddModal && (
-          <div className="fixed inset-0 z-50 bg-slate-950/70 backdrop-blur-sm flex items-center justify-center p-4">
-            <div className="bg-white rounded-3xl max-w-md w-full p-6 shadow-2xl border border-slate-200 relative animate-in fade-in zoom-in-95 duration-200">
-              <button
-                onClick={() => setShowAddModal(false)}
-                className="absolute top-4 right-4 p-2 text-slate-400 hover:text-slate-700 rounded-full hover:bg-slate-100 transition-colors"
-              >
-                <X className="w-5 h-5" />
-              </button>
-
-              <div className="flex items-center gap-3 mb-4">
-                <div className="w-10 h-10 rounded-2xl bg-gradient-to-r from-emerald-500 to-teal-500 text-white flex items-center justify-center shadow-md">
-                  <Plus className="w-5 h-5 stroke-[2.5]" />
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-sm animate-in fade-in overflow-y-auto">
+            <motion.div
+              initial={{ opacity: 0, scale: 0.95, y: 10 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={{ opacity: 0, scale: 0.95, y: 10 }}
+              className="bg-white rounded-3xl max-w-xl w-full p-5 sm:p-7 shadow-2xl border border-slate-100 relative font-body my-8"
+            >
+              <div className="flex items-center justify-between pb-3 mb-4 border-b border-slate-100">
+                <div className="flex items-center gap-3">
+                  <div className="w-9 h-9 rounded-2xl bg-gradient-to-br from-emerald-500 to-teal-600 text-white flex items-center justify-center shadow-md">
+                    <Plus className="w-5 h-5 stroke-[2.5]" />
+                  </div>
+                  <div>
+                    <h3 className="text-lg font-heading font-bold text-slate-900">Add a Cemetery</h3>
+                    <p className="text-[11px] text-slate-500">Configure name, cover image, location & fixed GIS pin</p>
+                  </div>
                 </div>
-                <div>
-                  <h3 className="font-heading font-bold text-lg text-slate-900">
-                    Add New Cemetery Map
-                  </h3>
-                  <p className="text-xs text-slate-500">
-                    Register a new cemetery project to survey and map boundaries.
-                  </p>
-                </div>
+                <button
+                  onClick={() => setShowAddModal(false)}
+                  className="p-1.5 text-slate-400 hover:text-slate-600 rounded-full hover:bg-slate-100 transition-colors cursor-pointer"
+                >
+                  <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+                </button>
               </div>
 
-              <div className="space-y-4 text-xs my-4">
-                <div>
-                  <label className="block font-semibold text-slate-700 mb-1">
-                    Cemetery Name *
-                  </label>
-                  <input
-                    type="text"
-                    placeholder="e.g. Solano Municipal Memorial Park"
-                    value={newCemeteryNameInput}
-                    onChange={(e) => setNewCemeteryNameInput(e.target.value)}
-                    className="w-full bg-slate-50 border border-slate-300 rounded-xl px-3.5 py-2.5 text-slate-900 focus:outline-none focus:border-emerald-600 focus:bg-white transition-all text-xs"
-                  />
+              <div className="space-y-4">
+                {/* Top Section: Cemetery Name Input + Picture Box Side-by-Side */}
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 items-start">
+                  {/* Left 2 Cols: Cemetery Name Input */}
+                  <div className="sm:col-span-2 space-y-3">
+                    <div>
+                      <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-700 mb-1.5">
+                        Cemetery Name *
+                      </label>
+                      <div className="relative">
+                        <Building2 className="w-4 h-4 text-slate-400 absolute left-3 top-3" />
+                        <input
+                          type="text"
+                          placeholder="e.g. Solano Memorial Park"
+                          value={newCemeteryNameInput}
+                          onChange={(e) => setNewCemeteryNameInput(e.target.value)}
+                          className="w-full bg-slate-50 border border-slate-200 rounded-xl pl-9 pr-3 py-2.5 text-xs text-slate-900 focus:outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20 font-bold"
+                          autoFocus
+                        />
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Right 1 Col: Picture Upload Box */}
+                  <div className="sm:col-span-1">
+                    <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-700 mb-1.5">
+                      Cemetery Picture
+                    </label>
+                    <input
+                      type="file"
+                      ref={addCemeteryFileInputRef}
+                      accept="image/*"
+                      onChange={handleAddCemeteryImageUpload}
+                      className="hidden"
+                    />
+                    <div
+                      onClick={() => addCemeteryFileInputRef.current?.click()}
+                      className="relative h-20 w-full rounded-xl border-2 border-dashed border-emerald-300 hover:border-emerald-500 bg-emerald-50/50 hover:bg-emerald-50 cursor-pointer overflow-hidden group transition-all flex flex-col items-center justify-center p-1"
+                    >
+                      {newCemeteryImage ? (
+                        <>
+                          <img
+                            src={newCemeteryImage}
+                            alt="Cemetery Preview"
+                            referrerPolicy="no-referrer"
+                            className="w-full h-full object-cover rounded-lg"
+                          />
+                          <div className="absolute inset-0 bg-slate-950/40 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center text-white text-[10px] font-bold gap-1">
+                            <Upload className="w-3.5 h-3.5" />
+                            <span>Change</span>
+                          </div>
+                        </>
+                      ) : (
+                        <div className="text-center p-2 text-slate-500 group-hover:text-emerald-700">
+                          <Camera className="w-5 h-5 mx-auto mb-1 text-emerald-600" />
+                          <span className="text-[10px] font-bold block">Upload Photo</span>
+                        </div>
+                      )}
+                    </div>
+                  </div>
                 </div>
 
-                <div className="relative">
-                  <label className="block font-semibold text-slate-700 mb-1">
-                    Location / Region
+                {/* Location / Address Input */}
+                <div className="relative z-30">
+                  <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-700 mb-1.5">
+                    Location / Address Search
                   </label>
-                  <input
-                    type="text"
-                    placeholder="e.g. Solano, Nueva Vizcaya"
-                    value={newLocationInput}
-                    onChange={(e) => {
-                      setNewLocationInput(e.target.value);
-                      setSelectedLocationCoords(null);
-                    }}
-                    className="w-full bg-slate-50 border border-slate-300 rounded-xl px-3.5 py-2.5 text-slate-900 focus:outline-none focus:border-emerald-600 focus:bg-white transition-all text-xs"
-                  />
-                  {isSearchingLocation && (
-                    <div className="absolute right-3 top-9 text-slate-400 text-[10px]">Searching...</div>
-                  )}
+                  <div className="relative">
+                    <MapPin className="w-4 h-4 text-slate-400 absolute left-3 top-3" />
+                    <input
+                      type="text"
+                      placeholder="Search barangay, municipality or location..."
+                      value={newLocationInput}
+                      onChange={(e) => {
+                        setNewLocationInput(e.target.value);
+                        setSelectedLocationCoords(null);
+                      }}
+                      className="w-full bg-slate-50 border border-slate-200 rounded-xl pl-9 pr-9 py-2.5 text-xs text-slate-900 focus:outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20"
+                    />
+                    {isSearchingLocation && (
+                      <Loader2 className="w-4 h-4 text-emerald-600 animate-spin absolute right-3 top-3" />
+                    )}
+                  </div>
+
+                  {/* Autocomplete Location Suggestions Dropdown */}
                   {locationSuggestions.length > 0 && (
-                    <div className="absolute left-0 right-0 top-full mt-1 bg-white border border-slate-200 rounded-xl shadow-lg z-50 max-h-48 overflow-y-auto">
+                    <div className="absolute left-0 right-0 top-full mt-1 bg-white border border-slate-200 rounded-xl shadow-2xl z-[1000] max-h-48 overflow-y-auto divide-y divide-slate-100">
                       {locationSuggestions.map((item, idx) => (
                         <div
                           key={idx}
@@ -4781,33 +5116,162 @@ export default function EngineerWorkspacePage() {
                             }
                             setLocationSuggestions([]);
                           }}
-                          className="px-3 py-2 text-xs hover:bg-emerald-50 text-slate-700 hover:text-emerald-900 cursor-pointer border-b border-slate-100 last:border-b-0 truncate"
+                          className="p-2.5 text-xs text-slate-700 hover:bg-emerald-50 hover:text-emerald-900 cursor-pointer flex items-start gap-2"
                         >
-                          {item.display_name}
+                          <MapPin className="w-3.5 h-3.5 text-emerald-600 shrink-0 mt-0.5" />
+                          <span className="line-clamp-2 text-[11px]">{item.display_name}</span>
                         </div>
                       ))}
                     </div>
                   )}
                 </div>
+
+                {/* Interactive Mini Map Box below Location Input */}
+                <div className="relative z-10">
+                  <div className="flex items-center justify-between mb-1.5">
+                    <label className="text-[11px] font-bold uppercase tracking-wider text-slate-700 flex items-center gap-1">
+                      <Compass className="w-3.5 h-3.5 text-emerald-600" />
+                      Set Target GIS Location Pin
+                    </label>
+                    <button
+                      type="button"
+                      onClick={() => setIsLocationLocked(!isLocationLocked)}
+                      className={`px-2.5 py-1 rounded-lg text-[10px] font-bold flex items-center gap-1 transition-all cursor-pointer ${
+                        isLocationLocked
+                          ? 'bg-emerald-600 text-white shadow-xs'
+                          : 'bg-amber-100 text-amber-900 border border-amber-300 hover:bg-amber-200'
+                      }`}
+                    >
+                      {isLocationLocked ? (
+                        <>
+                          <Lock className="w-3 h-3" />
+                          <span>Location Fixed (Locked)</span>
+                        </>
+                      ) : (
+                        <>
+                          <Unlock className="w-3 h-3 text-amber-700 animate-bounce" />
+                          <span>Click to Lock Pin</span>
+                        </>
+                      )}
+                    </button>
+                  </div>
+
+                  {/* Mini Map Container */}
+                  <div className="relative h-44 w-full rounded-2xl overflow-hidden border border-slate-200 shadow-inner bg-slate-100">
+                    <MapContainer
+                      center={selectedLocationCoords || DEFAULT_MAP_CENTER}
+                      zoom={16}
+                      zoomControl={false}
+                      dragging={!isLocationLocked}
+                      touchZoom={!isLocationLocked}
+                      doubleClickZoom={!isLocationLocked}
+                      scrollWheelZoom={!isLocationLocked}
+                      attributionControl={false}
+                      className="w-full h-full"
+                    >
+                      <TileLayer url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png" />
+                      <Marker position={selectedLocationCoords || DEFAULT_MAP_CENTER} />
+                      {addCemeteryCadImport && selectedLocationCoords && addCemeteryCadImport.boxes.length > 0 && (
+                        <CadPreviewBoxes
+                          boxes={addCemeteryCadImport.boxes}
+                          anchorLat={selectedLocationCoords[0]}
+                          anchorLng={selectedLocationCoords[1]}
+                        />
+                      )}
+                      <MiniMapEventsController
+                        center={selectedLocationCoords || DEFAULT_MAP_CENTER}
+                        isLocked={isLocationLocked}
+                        onCoordsChange={(coords) => setSelectedLocationCoords(coords)}
+                        onZoomChange={(zoom) => setMiniMapZoom(zoom)}
+                      />
+                    </MapContainer>
+
+                    {/* Status Badge Overlay */}
+                    <div className="absolute top-2 left-2 z-10 pointer-events-none">
+                      {isLocationLocked ? (
+                        <span className="px-2.5 py-1 bg-emerald-950/85 text-emerald-300 border border-emerald-500/40 rounded-full text-[10px] font-bold flex items-center gap-1.5 shadow-md backdrop-blur-md">
+                          <Lock className="w-3 h-3 text-emerald-400" />
+                          <span>Target Location Fixed</span>
+                        </span>
+                      ) : (
+                        <span className="px-2.5 py-1 bg-amber-950/85 text-amber-300 border border-amber-500/40 rounded-full text-[10px] font-bold flex items-center gap-1.5 shadow-md backdrop-blur-md">
+                          <Unlock className="w-3 h-3 text-amber-400" />
+                          <span>Drag or click map to adjust pin</span>
+                        </span>
+                      )}
+                    </div>
+
+                    {/* Coords Footer Overlay */}
+                    <div className="absolute bottom-2 left-2 right-2 z-10 pointer-events-none flex items-center justify-between text-[10px] text-white bg-slate-950/70 backdrop-blur-md px-2.5 py-1 rounded-lg border border-slate-800">
+                      <span className="font-mono">
+                        Lat: {selectedLocationCoords?.[0]?.toFixed(5) ?? DEFAULT_MAP_CENTER[0].toFixed(5)}, Lng: {selectedLocationCoords?.[1]?.toFixed(5) ?? DEFAULT_MAP_CENTER[1].toFixed(5)}
+                      </span>
+                      <span className="font-bold text-emerald-400">
+                        {isLocationLocked ? 'Fixed Location' : 'Draggable'}
+                      </span>
+                    </div>
+
+                    {/* Optional CAD layout import below the coords strip */}
+                    <div className="absolute bottom-11 left-2 right-2 z-10 flex items-center justify-between gap-2">
+                      <CadLayoutImportButton
+                        onImport={(result) => {
+                          setAddCemeteryCadImport(result);
+                          setAddCemeteryCadError(null);
+                        }}
+                        onError={(message) => setAddCemeteryCadError(message)}
+                        label={
+                          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-emerald-600/90 hover:bg-emerald-700 text-white text-[10px] font-bold shadow-md border border-emerald-400/40 transition-colors">
+                            <Upload className="w-3 h-3" />
+                            Import Layout (DXF/CAD)
+                          </span>
+                        }
+                      />
+                      {addCemeteryCadImport && (
+                        <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-emerald-950/80 text-emerald-300 text-[10px] font-bold border border-emerald-500/30 max-w-[55%] truncate">
+                          <Compass className="w-3 h-3 shrink-0" />
+                          <span className="truncate">{addCemeteryCadImport.boxes.length} shapes from {addCemeteryCadImport.fileName}</span>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setAddCemeteryCadImport(null);
+                              setAddCemeteryCadError(null);
+                            }}
+                            className="ml-0.5 text-emerald-200 hover:text-white shrink-0 cursor-pointer"
+                            title="Remove imported layout"
+                          >
+                            ×
+                          </button>
+                        </span>
+                      )}
+                    </div>
+                    {addCemeteryCadError && (
+                      <div className="absolute bottom-11 left-1/2 -translate-x-1/2 z-20 px-2.5 py-1 rounded-lg bg-red-600/95 text-white text-[10px] font-bold shadow-md max-w-[90%] truncate">
+                        {addCemeteryCadError}
+                      </div>
+                    )}
+                  </div>
+                </div>
               </div>
 
-              <div className="flex items-center justify-end gap-2 pt-3 border-t border-slate-100">
+              <div className="flex items-center justify-end gap-3 mt-6 pt-3 border-t border-slate-100">
                 <button
+                  type="button"
                   onClick={() => setShowAddModal(false)}
-                  className="px-4 py-2.5 rounded-full text-xs font-semibold text-slate-600 hover:bg-slate-100 transition-colors cursor-pointer"
+                  className="px-4 py-2 rounded-xl border border-slate-200 text-xs font-bold text-slate-600 hover:bg-slate-50 transition-colors cursor-pointer"
                 >
                   Cancel
                 </button>
                 <button
+                  type="button"
                   onClick={handleAddNewCemetery}
                   disabled={!newCemeteryNameInput.trim()}
-                  className="px-5 py-2.5 rounded-full text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-700 shadow-sm transition-all cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-1.5"
+                  className="px-5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold shadow-md shadow-emerald-600/20 transition-all cursor-pointer disabled:opacity-50 flex items-center gap-2"
                 >
                   <Plus className="w-4 h-4" />
                   <span>Create & Open GIS</span>
                 </button>
               </div>
-            </div>
+            </motion.div>
           </div>
         )}
 
@@ -4901,7 +5365,7 @@ export default function EngineerWorkspacePage() {
                     Edit Cemetery Name
                   </h3>
                   <p className="text-xs text-slate-500">
-                    Update the official name and location of this cemetery map.
+                    Update the official name of this cemetery map.
                   </p>
                 </div>
               </div>
@@ -4918,50 +5382,92 @@ export default function EngineerWorkspacePage() {
                     className="w-full bg-slate-50 border border-slate-300 rounded-xl px-3.5 py-2.5 text-slate-900 focus:outline-none focus:border-emerald-600 focus:bg-white transition-all text-xs"
                   />
                 </div>
-
-                <div>
-                  <label className="block font-semibold text-slate-700 mb-1">
-                    Location / Region
-                  </label>
-                  <input
-                    type="text"
-                    value={editCemeteryLocationInput}
-                    onChange={(e) => setEditCemeteryLocationInput(e.target.value)}
-                    className="w-full bg-slate-50 border border-slate-300 rounded-xl px-3.5 py-2.5 text-slate-900 focus:outline-none focus:border-emerald-600 focus:bg-white transition-all text-xs"
-                  />
-                </div>
-              <div className="pt-2">
-                <label className="block text-[11px] font-semibold text-slate-600 mb-1.5">
-                  Type <span className="font-mono font-bold text-emerald-700 select-none">UPDATE</span> to confirm
-                </label>
-                <input
-                  type="text"
-                  value={editCemeteryConfirmWord}
-                  onChange={(e) => setEditCemeteryConfirmWord(e.target.value)}
-                  placeholder="Type UPDATE"
-                  autoComplete="off"
-                  className="w-full bg-slate-50 border border-slate-300 rounded-xl px-3.5 py-2.5 text-xs text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-emerald-600 focus:bg-white transition-all"
-                />
               </div>
-            </div>
 
               <div className="flex items-center justify-end gap-2 pt-3 border-t border-slate-100">
                 <button
-                  onClick={() => {
-                    setShowEditCemeteryModal(false);
-                    setEditCemeteryConfirmWord('');
-                  }}
+                  onClick={() => setShowEditCemeteryModal(false)}
                   className="px-4 py-2.5 rounded-full text-xs font-semibold text-slate-600 hover:bg-slate-100 transition-colors cursor-pointer"
                 >
                   Cancel
                 </button>
                 <button
                   onClick={handleUpdateCemeteryName}
-                  disabled={!editCemeteryNameInput.trim() || editCemeteryConfirmWord.trim().toUpperCase() !== 'UPDATE'}
+                  disabled={!editCemeteryNameInput.trim()}
                   className="px-5 py-2.5 rounded-full text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-700 shadow-sm transition-all cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed flex items-center gap-1.5"
                 >
                   <CheckCircle2 className="w-4 h-4" />
                   <span>Save Changes</span>
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* Edit Cemetery Name Confirm Popup */}
+        {showEditCemeteryConfirm && (
+          <div className="fixed inset-0 z-[60] bg-slate-950/70 backdrop-blur-sm flex items-center justify-center p-4">
+            <div className="bg-white rounded-3xl max-w-sm w-full p-6 shadow-2xl border border-slate-200 relative animate-in fade-in zoom-in-95 duration-200">
+              <button
+                onClick={() => {
+                  setShowEditCemeteryConfirm(false);
+                  setEditCemeteryConfirmWord('');
+                  setEditCemeteryConfirmError('');
+                }}
+                className="absolute top-4 right-4 p-2 text-slate-400 hover:text-slate-700 rounded-full hover:bg-slate-100 transition-colors cursor-pointer"
+              >
+                <X className="w-5 h-5" />
+              </button>
+
+              <div className="flex items-center gap-3 mb-4">
+                <div className="w-10 h-10 rounded-2xl bg-gradient-to-r from-emerald-500 to-teal-500 text-white flex items-center justify-center shadow-md">
+                  <Pencil className="w-5 h-5" />
+                </div>
+                <div>
+                  <h3 className="font-heading font-bold text-lg text-slate-900">
+                    Confirm Update
+                  </h3>
+                  <p className="text-xs text-slate-500">
+                    Type UPDATE to save your changes.
+                  </p>
+                </div>
+              </div>
+
+              {editCemeteryConfirmError && (
+                <div className="bg-rose-50 border border-rose-200 text-rose-700 text-xs px-3.5 py-2.5 rounded-xl mb-4">
+                  <span className="font-bold">Error:</span> {editCemeteryConfirmError}
+                </div>
+              )}
+
+              <label className="block text-[11px] font-semibold text-slate-600 mb-1.5">
+                Please type <span className="font-mono font-bold text-emerald-700 select-none">UPDATE</span> to confirm
+              </label>
+              <input
+                type="text"
+                value={editCemeteryConfirmWord}
+                onChange={(e) => setEditCemeteryConfirmWord(e.target.value)}
+                placeholder="Type UPDATE"
+                autoComplete="off"
+                className="w-full bg-slate-50 border border-slate-300 rounded-xl px-3.5 py-2.5 text-xs text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-emerald-600 focus:bg-white transition-all mb-4"
+              />
+
+              <div className="flex items-center justify-end gap-2 pt-3 border-t border-slate-100">
+                <button
+                  onClick={() => {
+                    setShowEditCemeteryConfirm(false);
+                    setEditCemeteryConfirmWord('');
+                    setEditCemeteryConfirmError('');
+                  }}
+                  className="px-4 py-2.5 rounded-full text-xs font-semibold text-slate-600 hover:bg-slate-100 transition-colors cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  onClick={confirmUpdateCemeteryName}
+                  className="px-5 py-2.5 rounded-full text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-700 shadow-sm transition-all cursor-pointer flex items-center gap-1.5"
+                >
+                  <CheckCircle2 className="w-4 h-4" />
+                  <span>Confirm Update</span>
                 </button>
               </div>
             </div>

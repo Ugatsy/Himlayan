@@ -7,7 +7,28 @@
 
 Cemetery management platform for Himlayan Memorial Park, Solano, Nueva Vizcaya. Laravel 13 backend (Elastic ORM, Sanctum, Inertia) with a React 19 + TypeScript + Tailwind frontend. Includes GIS memorial map, A* pathfinding, burial permits, pre-need plans, columbary, Gemini AI concierge, and role-based admin.
 
-## Quick Start
+## Local Dev Loop (Docker) — the real workflow
+
+The app runs in Docker Compose (`docker-compose.yml`): Postgres 15, Redis, Mailhog, and a multi-stage `web` image (Node 22 builds `public/build`, PHP 8.4-FPM + Nginx on port 8080, exposed on **`http://localhost:8090`**).
+
+```bash
+# after ANY change (PHP, TSX, TS, Tailwind) rebuild the web image:
+docker compose build web && docker compose up -d web
+sleep 8 && curl -s -o /dev/null -w "%{http_code}" http://localhost:8090/up   # expect 200
+```
+
+- Verify endpoints with `curl http://localhost:8090/api/...`.
+- Inspect Postgres directly: `docker compose exec -T database psql -U himlayan -d himlayan -c "..."`.
+- Use the `database`/`redis` hostnames *inside* the web container; `127.0.0.1:5432` from the host (ports are published).
+- The `feature:`/`feature_for_role:`/`role:` middleware on a route returning **404 (not 403)** means the feature flag is disabled in the `settings` table or the role lacks access.
+
+## PHP binary & tests
+
+- **`php` on PATH is broken** (`/opt/lampp/bin/php` → GLIBC error). Always use **`/usr/bin/php`**.
+- Run the PHP suite on the **host** (tests use SQLite `:memory:` via `phpunit.xml`, so no DB needed): `/usr/bin/php artisan test` — currently 54 tests pass.
+- Do NOT try `artisan test` inside the container (PHPUnit isn't installed there).
+
+## Quick Start (bare-metal, reference only)
 
 ```bash
 composer install
@@ -59,6 +80,21 @@ npm run lint
 ```
 The `Engineer/EngineerWorkspacePage.tsx`, `Public/MemorialMapPage.tsx`, `Admin/MapEditorPage.tsx`, `Public/LotDetailPage.tsx`, and `constants/geo.ts` are runs against `--max-warnings 0` in the lint script.
 
+## Postgres gotchas (the DB is Postgres, not MySQL)
+
+- **No `CAST(x AS unsigned)`** — MySQL-only, hard-500s on Postgres. Use `nullif(col, '')::integer` for numeric-ish text ordering (see `BurialController::index`).
+- Enum column changes must go through `app/Support/Migrations/RebuildsEnumCheck` — never use raw `->enum()->change()`, which fails on Postgres.
+- Feature flags live in the `settings` table under `feature.*` / `tool.*` / `role.*` keys; `FeatureService` caches them for 1h, cleared by `FeatureService::forget()` / `Setting::set()`.
+
+## Feature-flag gotchas (API 404s)
+
+- `feature:*` middleware `abort(404)` when the flag is disabled in Settings. A page loading several `/api/*` calls in one `Promise.all` breaks entirely if any one 404s.
+- `feature:lots` was previously applied to the GET `/api/plots*` and `/api/burials` routes, which broke the Engineer home/workspace and the public map whenever the "Memorial Lots Catalog" toggle was off. Those API routes are **no longer flag-gated** — the flag only gates the public `/lots` pages (`routes/web.php:32-40`). Do not re-add `feature:lots` to those API routes.
+
+## Browser verification (optional, used in this repo)
+
+Playwright core (headless, via Chrome) is at `/usr/local/lib/node_modules/n8n/node_modules/playwright-core`; Chrome is `/usr/bin/google-chrome`; throwaway scripts live in `/tmp/opencode/`. Note Playwright `text=` matching is case-insensitive/substring — assert modal presence via unique inputs (e.g. `input[placeholder="..."]`), not title text.
+
 ## Git Workflow
 - Commit messages: `{type}: {description}` (e.g., `feat: add burial permit PDF export`).
 - `master` = stable. Feature branches for work-in-progress.
@@ -84,12 +120,4 @@ Deployment is Docker-based via Render. See `Dockerfile`, `render.yaml`, and `dep
 - **Health check:** `/up` (Laravel's built-in route).
 - Deploying requires PHP 8.4 (the Composer lockfile pins packages needing `php >=8.4.1`).
 - The enum migrations (`contracts.status`, `plots.lot_type`) are Postgres-aware via `app/Support/Migrations/RebuildsEnumCheck` — do not revert them to raw `->enum()->change()`, which fails on Postgres.
-- Local rebuild smoke test (Postgres):
-  ```bash
-  docker run --rm -p 8090:8080 -e APP_KEY="$(openssl rand -base64 32)" \
-    -e APP_URL=http://localhost:8090 -e DB_CONNECTION=pgsql \
-    -e DB_HOST=127.0.0.1 -e DB_PORT=5432 -e DB_DATABASE=himlayan \
-    -e DB_USERNAME=himlayan -e DB_PASSWORD=secret \
-    -e SESSION_DRIVER=database -e CACHE_STORE=database -e QUEUE_CONNECTION=database himlayan:test
-  ```
-  Or SQLite (no server needed): replace `DB_CONNECTION`/`DB_*` with `-e DB_CONNECTION=sqlite -e DB_DATABASE=/var/lib/laravel/data/database.sqlite`.
+- CI (`.github/workflows/ci.yml`) on push/PR to `master`: PHP 8.4 tests, then Node 22 `npm run lint` → `npm run typecheck` → `npm run build`. Match this locally before pushing.

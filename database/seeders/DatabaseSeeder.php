@@ -48,8 +48,6 @@ class DatabaseSeeder extends Seeder
     {
         $users = [
             ['usr-1', 'Super Admin User', 'admin@himlayan.gov.ph', 'super_admin'],
-            ['usr-2', 'RCC Memorial Clerk', 'rcc@himlayan.gov.ph', 'rcc'],
-            ['usr-3', 'Cemetery Engineer', 'engineer@himlayan.gov.ph', 'engineer'],
         ];
 
         foreach ($users as [$id, $name, $email, $role]) {
@@ -254,7 +252,7 @@ class DatabaseSeeder extends Seeder
             'total_amount' => 15000,
             'payment_type' => 'cash',
             'status' => 'released',
-            'prepared_by' => 'usr-2',
+            'prepared_by' => 'usr-1',
             'approved_by_superadmin_at' => '2026-01-16T10:00:00Z',
             'approved_by_treasurer_at' => '2026-01-16T11:00:00Z',
             'approved_by_mayor_at' => '2026-01-17T08:00:00Z',
@@ -276,7 +274,7 @@ class DatabaseSeeder extends Seeder
             'total_amount' => 35000,
             'payment_type' => 'installment',
             'status' => 'paid',
-            'prepared_by' => 'usr-2',
+            'prepared_by' => 'usr-1',
             'amount_paid' => 10000,
             'balance_remaining' => 25000,
             'created_at' => '2026-03-20T09:30:00Z',
@@ -292,7 +290,7 @@ class DatabaseSeeder extends Seeder
             'inquiry_date' => '2026-07-20',
             'message' => 'Interested in purchasing a Single Lot in Section A near the shade trees.',
             'status' => 'approved',
-            'processed_by' => 'usr-2',
+            'processed_by' => 'usr-1',
             'processed_at' => '2026-07-21T09:00:00Z',
             'created_at' => '2026-07-20T14:22:00Z',
         ]);
@@ -319,7 +317,7 @@ class DatabaseSeeder extends Seeder
             'date_of_death' => '2026-01-10',
             'burial_date' => '2026-01-18T10:00:00',
             'burial_status' => 'completed',
-            'scheduled_by' => 'usr-2',
+            'scheduled_by' => 'usr-1',
             'notes' => 'Funeral service held at Central Chapel. Full military honor detail.',
             'created_at' => '2026-01-15T11:00:00Z',
         ]);
@@ -334,7 +332,7 @@ class DatabaseSeeder extends Seeder
             'payment_date' => '2026-01-15',
             'payment_method' => 'cash',
             'receipt_number' => 'OR-2026-00891',
-            'collected_by' => 'usr-2',
+            'collected_by' => 'usr-1',
             'notes' => 'Full payment for Plot A-04',
             'created_at' => '2026-01-15T09:00:00Z',
         ]);
@@ -346,7 +344,7 @@ class DatabaseSeeder extends Seeder
             'payment_date' => '2026-03-20',
             'payment_method' => 'installment',
             'receipt_number' => 'OR-2026-01102',
-            'collected_by' => 'usr-2',
+            'collected_by' => 'usr-1',
             'notes' => 'Initial downpayment for Plot A-08',
             'created_at' => '2026-03-20T10:15:00Z',
         ]);

@@ -31,7 +31,7 @@ class ImportCemeteryLedger extends Command
         'NMC-MLT' => ['ledger' => 1, 'name' => 2, 'born' => 4, 'died' => 5, 'loc' => 7, 'tomb' => 8, 'size' => 9, 'date_paid' => 11, 'receipt' => 12, 'amount' => 13, 'term_begin' => 14, 'term_end' => 15, 'informant' => 16, 'address' => 18],
         'NMC-LOT' => ['ledger' => 0, 'name' => 1, 'born' => 3, 'died' => 4, 'loc' => 6, 'tomb' => 7, 'size' => 9, 'date_paid' => 10, 'receipt' => 11, 'amount' => 12, 'term_begin' => 13, 'term_end' => 14, 'informant' => 15, 'address' => 17],
         'NMC-EAST' => ['ledger' => 0, 'name' => 1, 'born' => 3, 'died' => 4, 'loc' => 6, 'tomb' => 7, 'size' => 9, 'date_paid' => 10, 'receipt' => 11, 'amount' => 12, 'term_begin' => 13, 'term_end' => 14, 'informant' => 15, 'address' => 17],
-        'CURIFANG' => ['name' => 0, 'born' => 2, 'died' => 3, 'date_paid' => 4, 'receipt' => 5, 'amount' => 6, 'term_begin' => 7, 'term_end' => 8, 'informant' => 9, 'tomb' => 10, 'address' => 12],
+        'CURIFANG' => ['name' => 0, 'born' => 2, 'died' => 3, 'loc' => 5, 'tomb' => 6, 'size' => 8, 'date_paid' => 9, 'receipt' => 10, 'amount' => 11, 'term_begin' => 12, 'term_end' => 13, 'informant' => 14, 'address' => 16],
     ];
 
     private const SKIP_MARKERS = ['VACANT', 'NO NAME', 'NO NAME ', 'N/A', ''];
@@ -470,6 +470,12 @@ class ImportCemeteryLedger extends Command
         $died = $this->parseDate($get('died'));
         $datePaid = $this->parseDate($get('date_paid'));
 
+        // The RCC ledger carries a second ("new") name/death beside the old one.
+        // In every verified sheet layout it sits exactly one column to the right
+        // of the old name / old death date.
+        $nameNew = $get('name', 1);
+        $diedNew = $this->parseDate($get('died', 1));
+
         $section = $this->normalizeSection($get('loc'), $this->columns['label']);
 
         $amount = $this->parseMoney($get('amount'));
@@ -479,8 +485,10 @@ class ImportCemeteryLedger extends Command
         $data = [
             'id' => 'bur-'.Str::uuid(),
             'deceased_name' => $name,
+            'deceased_name_new' => $nameNew !== '' ? $nameNew : null,
             'date_of_birth' => $born,
             'date_of_death' => $died,
+            'date_of_death_new' => $diedNew,
             'burial_date' => $datePaid ? $datePaid.' 10:00:00' : now(),
             'burial_status' => 'completed',
             'ledger_number' => $get('ledger') !== '' ? $get('ledger') : null,
@@ -585,6 +593,12 @@ class ImportCemeteryLedger extends Command
             if (str_starts_with($name, $marker) || $name === $marker) {
                 return true;
             }
+        }
+
+        // Title row like "CURIFANG MUNICIPAL CEMETERY" does not start with the
+        // "MUNICIPAL CEMETERY" marker but is still a header.
+        if (str_contains($name, 'MUNICIPAL CEMETERY')) {
+            return true;
         }
 
         return false;

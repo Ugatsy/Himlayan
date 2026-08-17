@@ -18,6 +18,7 @@ import {
   DollarSign
 } from 'lucide-react';
 import type { ReactNode } from 'react';
+import { router } from '@inertiajs/react';
 import { Payment, Contract } from '@/types';
 import AdminLayout from '@/Layouts/AdminLayout';
 
@@ -476,6 +477,15 @@ export default function PaymentsPage() {
 
                       {/* Actions */}
                       <td className="p-4 text-right pr-6 space-x-1.5 whitespace-nowrap">
+                        {p.contract?.id && (
+                          <button
+                            onClick={() => router.visit(`/admin/contracts?contract=${p.contract?.id}`)}
+                            className="p-1.5 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 rounded-lg transition-colors cursor-pointer inline-flex"
+                            title="View Contract Deed"
+                          >
+                            <FileText className="w-3.5 h-3.5" />
+                          </button>
+                        )}
                         <button
                           onClick={() => setSelectedReceipt(p)}
                           className="p-1.5 bg-slate-50 hover:bg-slate-100 text-slate-600 hover:text-slate-950 rounded-lg transition-colors cursor-pointer inline-flex border border-slate-150"
@@ -813,6 +823,15 @@ export default function PaymentsPage() {
             </div>
 
             <div className="flex gap-3">
+              {selectedReceipt.contract?.id && (
+                <button
+                  onClick={() => router.visit(`/admin/contracts?contract=${selectedReceipt.contract?.id}`)}
+                  className="flex-1 bg-sky-600 hover:bg-sky-500 text-white font-bold py-2.5 rounded-xl text-xs flex items-center justify-center gap-2 transition-colors cursor-pointer shadow-sm"
+                >
+                  <FileText className="w-4 h-4" />
+                  <span>View Contract Deed</span>
+                </button>
+              )}
               <button
                 onClick={() => window.print()}
                 className="flex-1 bg-emerald-600 hover:bg-emerald-500 text-white font-bold py-2.5 rounded-xl text-xs flex items-center justify-center gap-2 transition-colors cursor-pointer shadow-sm"

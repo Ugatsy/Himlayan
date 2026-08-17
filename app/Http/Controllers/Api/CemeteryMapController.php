@@ -33,6 +33,10 @@ class CemeteryMapController extends Controller
             'image' => ['nullable', 'string'],
             'boundary_data' => ['nullable', 'array'],
             'cemetery_id' => ['nullable', 'string'],
+            'lat' => ['nullable', 'numeric'],
+            'lng' => ['nullable', 'numeric'],
+            'location' => ['nullable', 'string'],
+            'zoom' => ['nullable', 'integer', 'min:0', 'max:24'],
         ]);
 
         $cemeteryId = $data['cemetery_id'] ?? null;
@@ -54,6 +58,10 @@ class CemeteryMapController extends Controller
                 'description' => $data['description'] ?? $map->description,
                 'image' => $data['image'] ?? $map->image,
                 'boundary_data' => $data['boundary_data'] ?? $map->boundary_data ?? [],
+                'lat' => $data['lat'] ?? $map->lat,
+                'lng' => $data['lng'] ?? $map->lng,
+                'location' => $data['location'] ?? $map->location,
+                'zoom' => $data['zoom'] ?? $map->zoom,
             ]);
         } else {
             $map = CemeteryMap::create([
@@ -63,6 +71,10 @@ class CemeteryMapController extends Controller
                 'description' => $data['description'] ?? $previous?->description,
                 'image' => $data['image'] ?? null,
                 'boundary_data' => $data['boundary_data'] ?? $previous?->boundary_data ?? [],
+                'lat' => $data['lat'] ?? null,
+                'lng' => $data['lng'] ?? null,
+                'location' => $data['location'] ?? null,
+                'zoom' => $data['zoom'] ?? null,
                 'created_by' => $request->user()?->id,
             ]);
         }

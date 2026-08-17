@@ -43,6 +43,7 @@ interface CemeteryItem {
   polygonCoords: [number, number][];
   geojsonText: string;
   center: [number, number];
+  zoom?: number;
   updatedAt?: string;
   plotCount?: number;
   imageUrl?: string;
@@ -53,7 +54,8 @@ const MiniMapEventsController: React.FC<{
   center: [number, number];
   isLocked: boolean;
   onCoordsChange: (coords: [number, number]) => void;
-}> = ({ center, isLocked, onCoordsChange }) => {
+  onZoomChange?: (zoom: number) => void;
+}> = ({ center, isLocked, onCoordsChange, onZoomChange }) => {
   const map = useMap();
 
   useEffect(() => {
@@ -74,6 +76,9 @@ const MiniMapEventsController: React.FC<{
         onCoordsChange([e.latlng.lat, e.latlng.lng]);
         map.panTo(e.latlng);
       }
+    },
+    zoomend: () => {
+      if (onZoomChange) onZoomChange(map.getZoom());
     },
   });
 
@@ -138,6 +143,7 @@ const EngineerHomeScreenInner: React.FC = () => {
   const [locationSuggestions, setLocationSuggestions] = useState<any[]>([]);
   const [isSearchingLocation, setIsSearchingLocation] = useState(false);
   const [selectedCoords, setSelectedCoords] = useState<[number, number] | null>(DEFAULT_CENTER);
+  const [miniMapZoom, setMiniMapZoom] = useState(16);
 
   // Optional CAD layout import for the new cemetery (parsed from a .dxf/.cad file).
   const [cadImport, setCadImport] = useState<CadImportResult | null>(null);
@@ -157,6 +163,7 @@ const EngineerHomeScreenInner: React.FC = () => {
   // Delete Cemetery Prompt
   const [showDeleteModal, setShowDeleteModal] = useState(false);
   const [cemeteryToDelete, setCemeteryToDelete] = useState<CemeteryItem | null>(null);
+  const [deleteCemeteryConfirmWord, setDeleteCemeteryConfirmWord] = useState('');
 
   // Logout Confirmation Modal
   const [showLogoutModal, setShowLogoutModal] = useState(false);
@@ -184,13 +191,16 @@ const EngineerHomeScreenInner: React.FC = () => {
               .map((c: any) => [parseFloat(c[1]), parseFloat(c[0])] as [number, number]);
           }
           const first = polygonCoords[0] || DEFAULT_CENTER;
+          const mapLat = parseFloat(m.lat);
+          const mapLng = parseFloat(m.lng);
           built.push({
             id: m.cemetery_id || m.id,
             name: props2.name || m.name || 'Himlayan Memorial Park',
-            location: props2.location || 'Solano, Nueva Vizcaya',
+            location: m.location || props2.location || 'Solano, Nueva Vizcaya',
             polygonCoords,
             geojsonText: JSON.stringify(m.boundary_data || { type: 'FeatureCollection', features: [] }, null, 2),
-            center: first,
+            center: !isNaN(mapLat) && !isNaN(mapLng) ? ([mapLat, mapLng] as [number, number]) : first,
+            zoom: m.zoom != null ? Number(m.zoom) : undefined,
             imageUrl: m.image || undefined,
             plotCount: 0,
           });
@@ -324,6 +334,10 @@ const EngineerHomeScreenInner: React.FC = () => {
         image: newCemeteryImage || null,
         boundary_data: newGeoJson,
         cemetery_id: newId,
+        lat,
+        lng: lon,
+        location: addedLocation,
+        zoom: miniMapZoom,
       });
     } catch (err) {
       console.error('Error persisting new cemetery:', err);
@@ -368,6 +382,7 @@ const EngineerHomeScreenInner: React.FC = () => {
       polygonCoords: [],
       geojsonText: newGeoStr,
       center: [lat, lon],
+      zoom: miniMapZoom,
       updatedAt: new Date().toISOString(),
       plotCount: 0,
       imageUrl: newCemeteryImage || cemeteryLawnImg,
@@ -437,6 +452,7 @@ const EngineerHomeScreenInner: React.FC = () => {
     setCemeteries(updatedList);
     setShowDeleteModal(false);
     setCemeteryToDelete(null);
+    setDeleteCemeteryConfirmWord('');
   };
 
   const filteredCemeteries = cemeteries.filter((c) =>
@@ -499,6 +515,7 @@ const EngineerHomeScreenInner: React.FC = () => {
               setNewCemeteryImage(cemeteryLawnImg);
               setIsLocationLocked(false);
               setSelectedCoords(DEFAULT_CENTER);
+              setMiniMapZoom(16);
               setShowAddModal(true);
             }}
             className="group relative bg-slate-50/70 hover:bg-emerald-50/30 border-2 border-dashed border-slate-300 hover:border-emerald-500 rounded-2xl p-4 sm:p-6 flex flex-col items-center justify-center min-h-[220px] sm:min-h-[240px] text-center transition-all cursor-pointer shadow-xs hover:shadow-lg hover:shadow-emerald-500/5 overflow-hidden"
@@ -549,7 +566,7 @@ const EngineerHomeScreenInner: React.FC = () => {
                   ) : (
                     <MapContainer
                       center={center}
-                      zoom={16}
+                      zoom={cem.zoom ?? 16}
                       zoomControl={false}
                       dragging={false}
                       touchZoom={false}
@@ -622,6 +639,7 @@ const EngineerHomeScreenInner: React.FC = () => {
                     <button
                       onClick={() => {
                         setCemeteryToDelete(cem);
+                        setDeleteCemeteryConfirmWord('');
                         setShowDeleteModal(true);
                       }}
                       className="p-1.5 bg-white/90 hover:bg-white text-slate-700 hover:text-rose-600 rounded-full shadow-md backdrop-blur-md transition-all cursor-pointer"
@@ -861,6 +879,7 @@ const EngineerHomeScreenInner: React.FC = () => {
                         center={selectedCoords || DEFAULT_CENTER}
                         isLocked={isLocationLocked}
                         onCoordsChange={(coords) => setSelectedCoords(coords)}
+                        onZoomChange={(zoom) => setMiniMapZoom(zoom)}
                       />
                     </MapContainer>
 
@@ -1061,16 +1080,33 @@ const EngineerHomeScreenInner: React.FC = () => {
               <p className="text-xs text-slate-500 mb-6 leading-relaxed">
                 Are you sure you want to remove this cemetery workspace? All boundary nodes and mapped plot data assigned to this cemetery will be cleared.
               </p>
+              <div className="mb-6 text-left">
+                <label className="block text-[11px] font-semibold text-slate-600 mb-1.5">
+                  Type <span className="font-mono font-bold text-rose-600 select-none">DELETE</span> to confirm
+                </label>
+                <input
+                  type="text"
+                  value={deleteCemeteryConfirmWord}
+                  onChange={(e) => setDeleteCemeteryConfirmWord(e.target.value)}
+                  placeholder="Type DELETE"
+                  autoComplete="off"
+                  className="w-full bg-slate-50 border border-slate-300 rounded-xl px-3.5 py-2.5 text-xs text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-rose-500 focus:bg-white transition-all"
+                />
+              </div>
               <div className="flex items-center justify-center gap-3">
                 <button
-                  onClick={() => setShowDeleteModal(false)}
+                  onClick={() => {
+                    setShowDeleteModal(false);
+                    setDeleteCemeteryConfirmWord('');
+                  }}
                   className="px-5 py-2 rounded-xl border border-slate-200 text-xs font-bold text-slate-600 hover:bg-slate-50"
                 >
                   Cancel
                 </button>
                 <button
                   onClick={handleConfirmDelete}
-                  className="px-5 py-2 bg-rose-600 hover:bg-rose-700 text-white rounded-xl text-xs font-bold shadow-md shadow-rose-600/20"
+                  disabled={deleteCemeteryConfirmWord.trim().toUpperCase() !== 'DELETE'}
+                  className="px-5 py-2 bg-rose-600 hover:bg-rose-700 text-white rounded-xl text-xs font-bold shadow-md shadow-rose-600/20 disabled:opacity-40 disabled:cursor-not-allowed"
                 >
                   Yes, Delete
                 </button>

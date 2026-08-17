@@ -53,7 +53,7 @@ class BurialController extends Controller
     {
         $burials = Burial::with(['plot', 'contract'])
             ->orderByRaw('coalesce(section, \'\') asc')
-            ->orderByRaw('cast(ledger_number as unsigned) asc')
+            ->orderByRaw('nullif(ledger_number, \'\')::integer asc')
             ->orderBy('created_at')
             ->get();
 

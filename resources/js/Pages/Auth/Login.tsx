@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Head, Link, useForm } from '@inertiajs/react';
-import { ArrowLeft, Lock, Mail, Eye, EyeOff, Loader2, Shield, UserCheck, Wrench, CheckCircle } from 'lucide-react';
+import { ArrowLeft, Lock, Mail, Eye, EyeOff, Loader2, CheckCircle } from 'lucide-react';
 import { motion } from 'motion/react';
 
 import untitledDesignImg from '@/assets/images/untitled_design_1784969951289.jpg';
@@ -20,10 +20,6 @@ export default function Login({
         remember: false,
     });
     const [showPassword, setShowPassword] = useState(false);
-
-    const handleDemoSelect = (demoEmail: string) => {
-        setData({ email: demoEmail, password: 'Admin@123', remember: false });
-    };
 
     const handleLogin = (e: React.FormEvent) => {
         e.preventDefault();
@@ -121,51 +117,6 @@ export default function Login({
                             {status && (
                                 <div className="mb-4 text-sm font-medium text-green-600">{status}</div>
                             )}
-
-                            {/* Quick Demo Credentials */}
-                            <div className="bg-slate-50/80 border border-slate-200 rounded-2xl p-5 mb-8">
-                                <span className="text-[10px] font-bold text-slate-500 uppercase tracking-widest block mb-3 text-center">Select Role to Demo</span>
-                                <div className="grid grid-cols-3 gap-3">
-                                    <button
-                                        type="button"
-                                        onClick={() => handleDemoSelect('rcc@himlayan.gov.ph')}
-                                        className={`p-3 rounded-xl font-bold border transition-all flex flex-col items-center gap-2 cursor-pointer ${
-                                            data.email === 'rcc@himlayan.gov.ph'
-                                                ? 'bg-emerald-700 text-white border-emerald-800 shadow-md transform scale-105'
-                                                : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-100 hover:border-slate-300'
-                                        }`}
-                                    >
-                                        <UserCheck className="w-4 h-4" />
-                                        <span className="text-[10px] uppercase tracking-wider">RCC Clerk</span>
-                                    </button>
-
-                                    <button
-                                        type="button"
-                                        onClick={() => handleDemoSelect('engineer@himlayan.gov.ph')}
-                                        className={`p-3 rounded-xl font-bold border transition-all flex flex-col items-center gap-2 cursor-pointer ${
-                                            data.email === 'engineer@himlayan.gov.ph'
-                                                ? 'bg-emerald-700 text-white border-emerald-800 shadow-md transform scale-105'
-                                                : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-100 hover:border-slate-300'
-                                        }`}
-                                    >
-                                        <Wrench className="w-4 h-4" />
-                                        <span className="text-[10px] uppercase tracking-wider">Engineer</span>
-                                    </button>
-
-                                    <button
-                                        type="button"
-                                        onClick={() => handleDemoSelect('admin@himlayan.gov.ph')}
-                                        className={`p-3 rounded-xl font-bold border transition-all flex flex-col items-center gap-2 cursor-pointer ${
-                                            data.email === 'admin@himlayan.gov.ph'
-                                                ? 'bg-emerald-700 text-white border-emerald-800 shadow-md transform scale-105'
-                                                : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-100 hover:border-slate-300'
-                                        }`}
-                                    >
-                                        <Shield className="w-4 h-4" />
-                                        <span className="text-[10px] uppercase tracking-wider">Admin</span>
-                                    </button>
-                                </div>
-                            </div>
 
                             {(errors.email || errors.password) && (
                                 <motion.div initial={{ opacity: 0, y: -10 }} animate={{ opacity: 1, y: 0 }} className="bg-rose-50 border border-rose-200 text-rose-700 text-xs p-4 rounded-xl mb-6 flex items-start gap-3">

@@ -22,6 +22,9 @@ import {
     Bell,
     PanelLeftClose,
     PanelLeftOpen,
+    Camera,
+    Eye,
+    EyeOff,
 } from 'lucide-react';
 
 import solanoLguSealImg from '@/assets/images/solano_lgu_seal_1784964597638.jpg';
@@ -29,6 +32,14 @@ import himlayanLogoImg from '@/assets/images/himlayan_ng_bayan_logo_2026.png';
 
 interface AdminLayoutProps {
     children: React.ReactNode;
+}
+
+function resolveAvatarUrl(avatar: string | null | undefined): string | null {
+    if (!avatar) return null;
+    if (avatar.startsWith('data:') || avatar.startsWith('http') || avatar.startsWith('/storage/')) {
+        return avatar;
+    }
+    return `/storage/${avatar}`;
 }
 
 export default function AdminLayout({ children }: AdminLayoutProps) {
@@ -47,8 +58,11 @@ export default function AdminLayout({ children }: AdminLayoutProps) {
         phone: '',
         department: '',
         address: '',
+        avatar: '',
     });
     const [profilePassword, setProfilePassword] = useState({ current_password: '', new_password: '', new_password_confirmation: '' });
+    const [showCurrentPassword, setShowCurrentPassword] = useState(false);
+    const profileAvatarInputRef = React.useRef<HTMLInputElement>(null);
     const [profileSaving, setProfileSaving] = useState(false);
     const [profileMessage, setProfileMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
 
@@ -106,10 +120,24 @@ export default function AdminLayout({ children }: AdminLayoutProps) {
             phone: user?.phone || '',
             department: user?.department || '',
             address: user?.address || '',
+            avatar: user?.avatar || '',
         });
         setProfilePassword({ current_password: '', new_password: '', new_password_confirmation: '' });
+        setShowCurrentPassword(false);
         setProfileMessage(null);
         setProfileOpen(true);
+        (async () => {
+            try {
+                const res = await window.axios.get('/api/settings');
+                const institution = res.data?.data?.default_department;
+                const managedAddress = res.data?.data?.address;
+                setProfileForm((prev) => ({
+                    ...prev,
+                    department: institution || prev.department,
+                    address: managedAddress || prev.address,
+                }));
+            } catch (e) { void e; }
+        })();
     };
 
     const closeProfileModal = () => {
@@ -119,6 +147,40 @@ export default function AdminLayout({ children }: AdminLayoutProps) {
 
     const handleProfileChange = (field: string, value: string) => {
         setProfileForm((prev) => ({ ...prev, [field]: value }));
+    };
+
+    const handleProfilePhoneChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+        const digits = e.target.value.replace(/\D/g, '').slice(0, 11);
+        handleProfileChange('phone', digits);
+    };
+
+    const handleProfileAvatarChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+        const file = e.target.files?.[0];
+        if (!file) return;
+
+        const reader = new FileReader();
+        reader.onload = () => {
+            const result = reader.result as string;
+            if (!result) return;
+
+            const img = new Image();
+            img.onload = () => {
+                const size = 256;
+                const canvas = document.createElement('canvas');
+                const scale = Math.min(size / img.width, size / img.height, 1);
+                canvas.width = Math.max(1, Math.round(img.width * scale));
+                canvas.height = Math.max(1, Math.round(img.height * scale));
+                const ctx = canvas.getContext('2d');
+                if (!ctx) {
+                    setProfileForm((prev) => ({ ...prev, avatar: result }));
+                    return;
+                }
+                ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+                setProfileForm((prev) => ({ ...prev, avatar: canvas.toDataURL('image/jpeg', 0.85) }));
+            };
+            img.src = result;
+        };
+        reader.readAsDataURL(file);
     };
 
     const handleProfileSave = async () => {
@@ -131,6 +193,7 @@ export default function AdminLayout({ children }: AdminLayoutProps) {
                 phone: profileForm.phone || null,
                 department: profileForm.department || null,
                 address: profileForm.address || null,
+                avatar: profileForm.avatar || null,
                 current_password: profilePassword.current_password || null,
                 new_password: profilePassword.new_password || null,
                 new_password_confirmation: profilePassword.new_password_confirmation || null,
@@ -273,9 +336,17 @@ export default function AdminLayout({ children }: AdminLayoutProps) {
                             <button
                                 onClick={openProfileModal}
                                 title="Edit Profile"
-                                className="w-8 h-8 rounded-full bg-slate-200 border border-slate-300 flex items-center justify-center text-emerald-800 shrink-0 font-bold text-xs cursor-pointer hover:bg-slate-300 transition-colors"
+                                className="w-8 h-8 rounded-full bg-slate-200 border border-slate-300 flex items-center justify-center text-emerald-800 shrink-0 font-bold text-xs cursor-pointer hover:bg-slate-300 transition-colors overflow-hidden"
                             >
-                                {user?.full_name?.charAt(0) || 'U'}
+                                {user?.avatar ? (
+                                    <img
+                                        src={resolveAvatarUrl(user.avatar) ?? undefined}
+                                        alt={user.full_name || user.name}
+                                        className="w-full h-full object-cover"
+                                    />
+                                ) : (
+                                    user?.full_name?.charAt(0) || 'U'
+                                )}
                             </button>
                             <button
                                 onClick={handleLogout}
@@ -291,9 +362,17 @@ export default function AdminLayout({ children }: AdminLayoutProps) {
                                 <button
                                     onClick={openProfileModal}
                                     title="Edit Profile"
-                                    className="w-8 h-8 rounded-full bg-slate-200 border border-slate-300 flex items-center justify-center text-emerald-800 shrink-0 font-bold text-xs cursor-pointer hover:bg-slate-300 transition-colors"
+                                    className="w-8 h-8 rounded-full bg-slate-200 border border-slate-300 flex items-center justify-center text-emerald-800 shrink-0 font-bold text-xs cursor-pointer hover:bg-slate-300 transition-colors overflow-hidden"
                                 >
-                                    {user?.full_name?.charAt(0) || 'U'}
+                                    {user?.avatar ? (
+                                        <img
+                                            src={resolveAvatarUrl(user.avatar) ?? undefined}
+                                            alt={user.full_name || user.name}
+                                            className="w-full h-full object-cover"
+                                        />
+                                    ) : (
+                                        user?.full_name?.charAt(0) || 'U'
+                                    )}
                                 </button>
                                 <div className="overflow-hidden">
                                     <span className="font-bold text-xs text-slate-900 block truncate">{user?.full_name}</span>
@@ -424,14 +503,57 @@ export default function AdminLayout({ children }: AdminLayoutProps) {
 
                         <div className="px-5 py-4 space-y-4">
                             <div className="flex items-center gap-3">
-                                <div className="w-12 h-12 rounded-full bg-emerald-100 border border-emerald-200 flex items-center justify-center text-emerald-800 font-heading font-bold text-lg">
-                                    {profileForm.name.charAt(0) || 'U'}
-                                </div>
-                                <div>
+                                <button
+                                    type="button"
+                                    onClick={() => profileAvatarInputRef.current?.click()}
+                                    title="Click to upload profile photo"
+                                    aria-label="Upload profile photo"
+                                    className="w-12 h-12 rounded-full bg-emerald-100 border border-emerald-200 flex items-center justify-center text-emerald-800 font-heading font-bold text-lg overflow-hidden shrink-0 group cursor-pointer relative"
+                                >
+                                    {profileForm.avatar ? (
+                                        <img
+                                            src={resolveAvatarUrl(profileForm.avatar) ?? undefined}
+                                            alt={profileForm.name}
+                                            className="w-full h-full object-cover"
+                                        />
+                                    ) : (
+                                        profileForm.name.charAt(0) || 'U'
+                                    )}
+                                    <span className="absolute inset-0 flex items-center justify-center bg-emerald-900/50 text-white opacity-0 group-hover:opacity-100 transition-opacity">
+                                        <Camera className="w-5 h-5" />
+                                    </span>
+                                </button>
+                                <div className="flex flex-col gap-1">
                                     <span className="block text-sm font-bold text-slate-900">{profileForm.name}</span>
                                     <span className="text-[10px] text-emerald-700 uppercase font-semibold">
                                         Role: {user?.role}
                                     </span>
+                                    <span className="text-[10px] text-slate-400">
+                                        Click the circle to {profileForm.avatar ? 'change' : 'upload'} photo
+                                    </span>
+                                    <div className="flex items-center gap-2">
+                                        {profileForm.avatar && (
+                                            <button
+                                                type="button"
+                                                onClick={() => {
+                                                    setProfileForm((prev) => ({ ...prev, avatar: '' }));
+                                                    if (profileAvatarInputRef.current) {
+                                                        profileAvatarInputRef.current.value = '';
+                                                    }
+                                                }}
+                                                className="text-[10px] font-bold text-rose-600 hover:underline cursor-pointer"
+                                            >
+                                                Remove
+                                            </button>
+                                        )}
+                                        <input
+                                            ref={profileAvatarInputRef}
+                                            type="file"
+                                            accept="image/*"
+                                            onChange={handleProfileAvatarChange}
+                                            className="hidden"
+                                        />
+                                    </div>
                                 </div>
                             </div>
 
@@ -458,21 +580,29 @@ export default function AdminLayout({ children }: AdminLayoutProps) {
                             <div>
                                 <label className="block text-[11px] font-bold text-slate-600 mb-1">Phone Number</label>
                                 <input
-                                    type="text"
+                                    type="tel"
+                                    inputMode="numeric"
+                                    maxLength={11}
                                     value={profileForm.phone}
-                                    onChange={(e) => handleProfileChange('phone', e.target.value)}
+                                    onChange={handleProfilePhoneChange}
+                                    placeholder="09171234567"
                                     className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-500/50"
                                 />
                             </div>
 
                             <div>
-                                <label className="block text-[11px] font-bold text-slate-600 mb-1">Department</label>
+                                <label className="block text-[11px] font-bold text-slate-600 mb-1">Institution</label>
                                 <input
                                     type="text"
                                     value={profileForm.department}
-                                    onChange={(e) => handleProfileChange('department', e.target.value)}
-                                    className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-500/50"
+                                    readOnly
+                                    disabled
+                                    title="Set in Settings → Institution"
+                                    className="w-full bg-slate-100 border border-slate-200 rounded-xl px-3 py-2.5 text-sm text-slate-400 italic cursor-not-allowed focus:outline-none"
                                 />
+                                <p className="text-[10px] text-slate-400 mt-1">
+                                    Managed by the Super Admin in Settings.
+                                </p>
                             </div>
 
                             <div>
@@ -480,21 +610,37 @@ export default function AdminLayout({ children }: AdminLayoutProps) {
                                 <input
                                     type="text"
                                     value={profileForm.address}
-                                    onChange={(e) => handleProfileChange('address', e.target.value)}
-                                    className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-500/50"
+                                    readOnly
+                                    disabled
+                                    title="Set in Settings → Address"
+                                    className="w-full bg-slate-100 border border-slate-200 rounded-xl px-3 py-2.5 text-sm text-slate-400 italic cursor-not-allowed focus:outline-none"
                                 />
+                                <p className="text-[10px] text-slate-400 mt-1">
+                                    Managed by the Super Admin in Settings.
+                                </p>
                             </div>
 
                             <div className="border-t border-slate-100 pt-4">
                                 <span className="block text-[11px] font-bold text-slate-600 mb-3">Change Password</span>
                                 <div className="space-y-3">
-                                    <input
-                                        type="password"
-                                        placeholder="Current password"
-                                        value={profilePassword.current_password}
-                                        onChange={(e) => setProfilePassword((prev) => ({ ...prev, current_password: e.target.value }))}
-                                        className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-500/50"
-                                    />
+                                    <div className="relative">
+                                        <input
+                                            type={showCurrentPassword ? 'text' : 'password'}
+                                            placeholder="Current password"
+                                            value={profilePassword.current_password}
+                                            onChange={(e) => setProfilePassword((prev) => ({ ...prev, current_password: e.target.value }))}
+                                            className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 pr-10 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-500/50"
+                                        />
+                                        <button
+                                            type="button"
+                                            onClick={() => setShowCurrentPassword((v) => !v)}
+                                            className="absolute inset-y-0 right-0 flex items-center pr-3 text-slate-400 hover:text-slate-600 cursor-pointer"
+                                            title={showCurrentPassword ? 'Hide password' : 'Show password'}
+                                            aria-label={showCurrentPassword ? 'Hide password' : 'Show password'}
+                                        >
+                                            {showCurrentPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                                        </button>
+                                    </div>
                                     <input
                                         type="password"
                                         placeholder="New password"

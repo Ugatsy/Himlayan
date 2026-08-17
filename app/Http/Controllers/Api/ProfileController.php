@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Models\ActivityLog;
+use App\Models\Setting;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
@@ -28,7 +29,7 @@ class ProfileController extends Controller
         $data = $request->validate([
             'name' => ['required', 'string', 'max:255'],
             'email' => ['required', 'email', 'unique:users,email,'.$user->id],
-            'phone' => ['nullable', 'string'],
+            'phone' => ['nullable', 'string', 'regex:/^\d{11}$/'],
             'department' => ['nullable', 'string'],
             'address' => ['nullable', 'string'],
             'avatar' => ['nullable', 'string'],
@@ -46,8 +47,11 @@ class ProfileController extends Controller
         $user->email = $data['email'];
         $user->phone = $data['phone'] ?? $user->phone;
         $user->department = $data['department'] ?? $user->department;
-        $user->address = $data['address'] ?? $user->address;
-        $user->avatar = $data['avatar'] ?? $user->avatar;
+        $user->address = Setting::get('address', '');
+
+        if (array_key_exists('avatar', $data)) {
+            $user->avatar = ($data['avatar'] === null || $data['avatar'] === '') ? null : $data['avatar'];
+        }
 
         if (! empty($data['new_password'])) {
             $user->password = Hash::make($data['new_password']);

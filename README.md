@@ -65,13 +65,11 @@ composer run dev   # server + queue + logs + Vite concurrently
 
 ## Default Accounts
 
-Seeded by `DatabaseSeeder`. Default passwords follow the demo policy; change in production.
+Seeded by `DatabaseSeeder`. Default password follows the demo policy; change in production.
 
 | Email | Role |
 |-------|------|
 | `admin@himlayan.gov.ph` | Super Admin |
-| `rcc@himlayan.gov.ph` | RCC Clerk |
-| `engineer@himlayan.gov.ph` | Engineer |
 
 ## Key Routes
 

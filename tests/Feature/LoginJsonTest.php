@@ -29,7 +29,7 @@ class LoginJsonTest extends TestCase
             ->assertJsonPath('data.totalPlots', 80);
 
         $this->getJson('/api/audit')->assertOk();
-        $this->getJson('/api/users')->assertOk()->assertJsonCount(3, 'data');
+        $this->getJson('/api/users')->assertOk()->assertJsonCount(1, 'data');
     }
 
     public function test_json_login_with_bad_credentials_stays_guest(): void

@@ -24,6 +24,7 @@ import {
   BadgeCheck
 } from 'lucide-react';
 import type { ReactNode } from 'react';
+import { usePage } from '@inertiajs/react';
 import { Contract, Client, Plot } from '@/types';
 import AdminLayout from '@/Layouts/AdminLayout';
 
@@ -199,6 +200,25 @@ export default function ContractsPage() {
       setContractNumber(`HMC-2026-${Math.floor(1000 + Math.random() * 9000)}`);
     }
   }, [showAddModal]);
+
+  // Deep-link support: /admin/contracts?contract=<id> auto-opens that deed preview
+  const { url } = usePage();
+
+  useEffect(() => {
+    const params = new URL(url, window.location.origin).searchParams;
+    const targetId = params.get('contract');
+    if (!targetId) return;
+
+    const search = new URLSearchParams(window.location.search);
+    search.delete('contract');
+    const qs = search.toString();
+    window.history.replaceState({}, '', `${window.location.pathname}${qs ? `?${qs}` : ''}`);
+
+    const target = contracts.find((c) => c.id === targetId);
+    if (target) {
+      setSelectedContract(target);
+    }
+  }, [url, contracts]);
 
   // Handle Quick Client Creation
   const handleQuickClientSubmit = async (e: React.MouseEvent) => {

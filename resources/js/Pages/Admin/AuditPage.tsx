@@ -4,8 +4,6 @@ import {
     Activity,
     RefreshCw,
     Search,
-    UserCheck,
-    Wrench,
     Shield,
     Filter,
     LogIn,
@@ -46,16 +44,12 @@ export default function AuditPage() {
     const stats = useMemo(() => {
         const totalLogs = logs.length;
         const logins = logs.filter((l) => l.action === 'USER_LOGIN');
-        const rccLogins = logins.filter((l) => l.user_email?.includes('rcc@')).length;
-        const engineerLogins = logins.filter((l) => l.user_email?.includes('engineer@')).length;
         const adminLogins = logins.filter((l) => l.user_email?.includes('admin@')).length;
         const failedLogins = logs.filter((l) => l.action === 'FAILED_LOGIN').length;
 
         return {
             totalLogs,
             totalLogins: logins.length,
-            rccLogins,
-            engineerLogins,
             adminLogins,
             failedLogins,
         };
@@ -66,8 +60,6 @@ export default function AuditPage() {
         return logs.filter((l) => {
             // Account filter
             if (selectedAccount !== 'ALL') {
-                if (selectedAccount === 'rcc' && !l.user_email?.includes('rcc@')) return false;
-                if (selectedAccount === 'engineer' && !l.user_email?.includes('engineer@')) return false;
                 if (selectedAccount === 'admin' && !l.user_email?.includes('admin@')) return false;
             }
 
@@ -101,20 +93,6 @@ export default function AuditPage() {
 
     const getRoleBadge = (email?: string) => {
         if (!email) return <span className="text-slate-400 font-medium">System</span>;
-        if (email.includes('rcc@')) {
-            return (
-                <span className="inline-flex items-center gap-1 bg-emerald-50 text-emerald-800 border border-emerald-200 px-2 py-0.5 rounded-full text-[10px] font-bold">
-                    <UserCheck className="w-3 h-3 text-emerald-600" /> RCC Clerk ({email})
-                </span>
-            );
-        }
-        if (email.includes('engineer@')) {
-            return (
-                <span className="inline-flex items-center gap-1 bg-blue-50 text-blue-800 border border-blue-200 px-2 py-0.5 rounded-full text-[10px] font-bold">
-                    <Wrench className="w-3 h-3 text-blue-600" /> Engineer ({email})
-                </span>
-            );
-        }
         if (email.includes('admin@')) {
             return (
                 <span className="inline-flex items-center gap-1 bg-purple-50 text-purple-800 border border-purple-200 px-2 py-0.5 rounded-full text-[10px] font-bold">
@@ -175,29 +153,7 @@ export default function AuditPage() {
             </div>
 
             {/* Login Monitoring Summary Metrics */}
-            <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-                <div className="bg-white border border-slate-200/80 rounded-2xl p-4 shadow-xs">
-                    <div className="flex items-center justify-between">
-                        <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
-                            RCC Clerk Logins
-                        </span>
-                        <UserCheck className="w-4 h-4 text-emerald-600" />
-                    </div>
-                    <div className="text-2xl font-bold text-slate-900 mt-2">{stats.rccLogins}</div>
-                    <span className="text-[11px] text-emerald-700 font-medium">rcc@himlayan.gov.ph</span>
-                </div>
-
-                <div className="bg-white border border-slate-200/80 rounded-2xl p-4 shadow-xs">
-                    <div className="flex items-center justify-between">
-                        <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
-                            Engineer Logins
-                        </span>
-                        <Wrench className="w-4 h-4 text-blue-600" />
-                    </div>
-                    <div className="text-2xl font-bold text-slate-900 mt-2">{stats.engineerLogins}</div>
-                    <span className="text-[11px] text-blue-700 font-medium">engineer@himlayan.gov.ph</span>
-                </div>
-
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                 <div className="bg-white border border-slate-200/80 rounded-2xl p-4 shadow-xs">
                     <div className="flex items-center justify-between">
                         <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
@@ -245,8 +201,6 @@ export default function AuditPage() {
                         className="bg-slate-50 border border-slate-200 rounded-xl px-3 py-1.5 text-xs text-slate-800 focus:outline-none focus:border-emerald-500 cursor-pointer font-medium"
                     >
                         <option value="ALL">All Accounts</option>
-                        <option value="rcc">RCC Clerk (rcc@himlayan.gov.ph)</option>
-                        <option value="engineer">Engineer (engineer@himlayan.gov.ph)</option>
                         <option value="admin">Super Admin (admin@himlayan.gov.ph)</option>
                     </select>
 

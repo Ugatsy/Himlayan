@@ -23,7 +23,26 @@ class RccModuleApiTest extends TestCase
 
     private function rccUser(): User
     {
-        return User::where('email', 'rcc@himlayan.gov.ph')->firstOrFail();
+        return User::create([
+            'id' => 'test-rcc-1',
+            'name' => 'Test RCC Clerk',
+            'email' => 'test-rcc@himlayan.gov.ph',
+            'password' => 'Admin@123',
+            'role' => 'rcc',
+            'is_active' => true,
+        ]);
+    }
+
+    private function engineerUser(): User
+    {
+        return User::create([
+            'id' => 'test-eng-1',
+            'name' => 'Test Engineer',
+            'email' => 'test-engineer@himlayan.gov.ph',
+            'password' => 'Admin@123',
+            'role' => 'engineer',
+            'is_active' => true,
+        ]);
     }
 
     public function test_user_notifications_list_and_read(): void
@@ -189,7 +208,7 @@ class RccModuleApiTest extends TestCase
             ->assertStatus(422);
 
         // Non-RCC staff cannot release contracts.
-        $staff = User::where('email', 'engineer@himlayan.gov.ph')->firstOrFail();
+        $staff = $this->engineerUser();
 
         $this->actingAs($staff)
             ->postJson("/api/contracts/{$contractId}/release")

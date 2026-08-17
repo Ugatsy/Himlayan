@@ -20,6 +20,10 @@ class CemeteryMap extends Model
         'description',
         'image',
         'boundary_data',
+        'lat',
+        'lng',
+        'location',
+        'zoom',
         'created_by',
     ];
 

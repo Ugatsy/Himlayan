@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Models\ActivityLog;
+use App\Models\Setting;
 use App\Models\User;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -30,7 +31,6 @@ class UserController extends Controller
             'password' => ['nullable', 'string', 'min:8'],
             'department' => ['nullable', 'string'],
             'phone' => ['nullable', 'string'],
-            'address' => ['nullable', 'string'],
             'is_active' => ['nullable', 'boolean'],
         ]);
 
@@ -41,7 +41,7 @@ class UserController extends Controller
             'role' => $data['role'],
             'department' => $data['department'] ?? null,
             'phone' => $data['phone'] ?? null,
-            'address' => $data['address'] ?? null,
+            'address' => Setting::get('address', ''),
             'is_active' => $data['is_active'] ?? true,
         ]);
 
@@ -77,7 +77,6 @@ class UserController extends Controller
             'password' => ['nullable', 'string', 'min:8'],
             'department' => ['nullable', 'string'],
             'phone' => ['nullable', 'string'],
-            'address' => ['nullable', 'string'],
             'is_active' => ['nullable', 'boolean'],
         ]);
 
@@ -86,7 +85,7 @@ class UserController extends Controller
         $user->role = $data['role'];
         $user->department = $data['department'] ?? $user->department;
         $user->phone = $data['phone'] ?? $user->phone;
-        $user->address = $data['address'] ?? $user->address;
+        $user->address = Setting::get('address', '');
 
         if (isset($data['is_active'])) {
             $user->is_active = $data['is_active'];

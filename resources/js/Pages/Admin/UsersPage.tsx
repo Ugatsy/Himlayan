@@ -26,6 +26,10 @@ export default function UsersPage() {
   const [submitting, setSubmitting] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [editConfirmWord, setEditConfirmWord] = useState('');
+  const [deleteConfirmWord, setDeleteConfirmWord] = useState('');
+  const [showEditConfirm, setShowEditConfirm] = useState(false);
+  const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
 
   useEffect(() => {
     const fetchUsers = async () => {
@@ -49,6 +53,17 @@ export default function UsersPage() {
       }
     } catch (err) {
       console.error('Error fetching default department:', err);
+    }
+  };
+
+  const loadDefaultAddress = async () => {
+    try {
+      const res = await window.axios.get('/api/settings');
+      if (res.data?.success && res.data.data?.address) {
+        setAddress(res.data.data.address);
+      }
+    } catch (err) {
+      console.error('Error fetching default address:', err);
     }
   };
 
@@ -103,19 +118,35 @@ export default function UsersPage() {
     setRole(u.role);
     setDepartment(u.department || 'Himlayan Admin');
     setPassword('');
+    loadDefaultAddress();
+    setEditConfirmWord('');
+    setShowEditConfirm(false);
     setShowEditModal(true);
   };
 
   const openDelete = (u: User) => {
     setSelectedUser(u);
+    setDeleteConfirmWord('');
+    setShowDeleteConfirm(false);
     setShowDeleteModal(true);
   };
 
-  const handleEditSubmit = async (e: React.FormEvent) => {
+  const handleEditSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!editingId) return;
     if (!fullName.trim() || !email.trim() || !role) {
       setErrorMsg('All fields are required.');
+      return;
+    }
+    setEditConfirmWord('');
+    setErrorMsg(null);
+    setShowEditConfirm(true);
+  };
+
+  const confirmEdit = async () => {
+    if (!editingId) return;
+    if (editConfirmWord.trim().toUpperCase() !== 'UPDATE') {
+      setErrorMsg('Type "UPDATE" to confirm your changes.');
       return;
     }
     setSubmitting(true);
@@ -133,6 +164,7 @@ export default function UsersPage() {
       if (res.data?.success) {
         setUsers((prev) => prev.map((u) => (u.id === editingId ? res.data.data : u)));
         setShowEditModal(false);
+        setShowEditConfirm(false);
         setEditingId(null);
       } else {
         setErrorMsg(res.data?.error || 'Failed to update user account');
@@ -145,8 +177,19 @@ export default function UsersPage() {
     }
   };
 
-  const handleDelete = async () => {
+  const handleDelete = () => {
     if (!selectedUser) return;
+    setDeleteConfirmWord('');
+    setErrorMsg(null);
+    setShowDeleteConfirm(true);
+  };
+
+  const confirmDelete = async () => {
+    if (!selectedUser) return;
+    if (deleteConfirmWord.trim().toUpperCase() !== 'DELETE') {
+      setErrorMsg('Type "DELETE" to confirm deletion.');
+      return;
+    }
     setDeleting(true);
     setErrorMsg(null);
     try {
@@ -154,6 +197,7 @@ export default function UsersPage() {
       if (res.data?.success) {
         setUsers((prev) => prev.filter((u) => u.id !== selectedUser.id));
         setShowDeleteModal(false);
+        setShowDeleteConfirm(false);
         setSelectedUser(null);
       } else {
         setErrorMsg(res.data?.error || 'Failed to delete user account');
@@ -195,6 +239,7 @@ export default function UsersPage() {
             setRole('engineer');
             setDepartment('Himlayan Admin');
             loadDefaultDepartment();
+            loadDefaultAddress();
             setShowAddModal(true);
           }}
           className="inline-flex items-center justify-center gap-2 bg-emerald-700 hover:bg-emerald-800 text-white font-bold text-xs py-2.5 px-4 rounded-xl shadow-md transition-all cursor-pointer active:scale-95"
@@ -222,45 +267,47 @@ export default function UsersPage() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
-                {users.map((u) => (
-                  <tr key={u.id} className="hover:bg-slate-50/80 transition-colors">
-                    <td className="p-4 font-bold text-slate-900">{u.full_name}</td>
-                    <td className="p-4 text-slate-600 font-mono">{u.email}</td>
-                    <td className="p-4 text-slate-600 font-medium">{u.phone || '—'}</td>
-                    <td className="p-4 text-slate-600 font-medium">{u.address || '—'}</td>
-                    <td className="p-4">
-                      <span className={`px-2.5 py-1 rounded-full text-[10px] font-bold uppercase border ${roleBadgeColor(u.role)}`}>
-                        {u.role.replace('_', ' ')}
-                      </span>
-                    </td>
-                    <td className="p-4 text-slate-500">{u.department || 'Himlayan Admin'}</td>
-                    <td className="p-4">
-                      <div className="flex items-center justify-end gap-2">
-                        <button
-                          onClick={() => openView(u)}
-                          title="View"
-                          className="p-2 rounded-lg text-slate-500 hover:text-blue-600 hover:bg-blue-50 transition-colors cursor-pointer"
-                        >
-                          <Eye className="w-4 h-4" />
-                        </button>
-                        <button
-                          onClick={() => openEdit(u)}
-                          title="Edit"
-                          className="p-2 rounded-lg text-slate-500 hover:text-emerald-600 hover:bg-emerald-50 transition-colors cursor-pointer"
-                        >
-                          <Pencil className="w-4 h-4" />
-                        </button>
-                        <button
-                          onClick={() => openDelete(u)}
-                          title="Delete"
-                          className="p-2 rounded-lg text-slate-500 hover:text-rose-600 hover:bg-rose-50 transition-colors cursor-pointer"
-                        >
-                          <Trash2 className="w-4 h-4" />
-                        </button>
-                      </div>
-                    </td>
-                  </tr>
-                ))}
+                {users.map((u) => {
+                  return (
+                    <tr key={u.id} className="hover:bg-slate-50/80 transition-colors">
+                      <td className="p-4 font-bold text-slate-900">{u.full_name}</td>
+                      <td className="p-4 text-slate-600 font-mono">{u.email}</td>
+                      <td className="p-4 text-slate-600 font-medium">{u.phone || '—'}</td>
+                      <td className="p-4 text-slate-600 font-medium">{u.address || '—'}</td>
+                      <td className="p-4">
+                        <span className={`px-2.5 py-1 rounded-full text-[10px] font-bold uppercase border ${roleBadgeColor(u.role)}`}>
+                          {u.role.replace('_', ' ')}
+                        </span>
+                      </td>
+                      <td className="p-4 text-slate-500">{u.department || 'Himlayan Admin'}</td>
+                      <td className="p-4">
+                        <div className="flex items-center justify-end gap-2">
+                          <button
+                            onClick={() => openView(u)}
+                            title="View"
+                            className="p-2 rounded-lg text-slate-500 hover:text-blue-600 hover:bg-blue-50 transition-colors cursor-pointer"
+                          >
+                            <Eye className="w-4 h-4" />
+                          </button>
+                          <button
+                            onClick={() => openEdit(u)}
+                            title="Edit"
+                            className="p-2 rounded-lg text-slate-500 hover:text-emerald-600 hover:bg-emerald-50 transition-colors cursor-pointer"
+                          >
+                            <Pencil className="w-4 h-4" />
+                          </button>
+                          <button
+                            onClick={() => openDelete(u)}
+                            title="Delete"
+                            className="p-2 rounded-lg text-slate-500 hover:text-rose-600 hover:bg-rose-50 transition-colors cursor-pointer"
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>
@@ -368,12 +415,13 @@ export default function UsersPage() {
                   <label className="block font-bold text-slate-700">Location Address</label>
                   <input
                     type="text"
-                    required
+                    readOnly
                     value={address}
-                    onChange={(e) => setAddress(e.target.value)}
                     placeholder="e.g. 123 Main Street, Manila"
-                    className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-slate-900 placeholder:text-slate-400 focus:outline-hidden focus:ring-2 focus:ring-emerald-700/25 focus:border-emerald-700 transition-all font-medium text-xs"
+                    title="Set from Administrative Settings"
+                    className="w-full px-3.5 py-2.5 bg-slate-100 border border-slate-200 rounded-xl text-slate-500 focus:outline-hidden font-medium text-xs cursor-not-allowed"
                   />
+                  <p className="text-[11px] text-slate-400">Managed in Administrative Settings</p>
                 </div>
 
                 {/* Role & Department */}
@@ -588,10 +636,12 @@ export default function UsersPage() {
                   <label className="block font-bold text-slate-700">Location Address</label>
                   <input
                     type="text"
+                    readOnly
                     value={address}
-                    onChange={(e) => setAddress(e.target.value)}
-                    className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-slate-900 focus:outline-hidden focus:ring-2 focus:ring-emerald-700/25 focus:border-emerald-700 transition-all font-medium text-xs"
+                    title="Set from Administrative Settings"
+                    className="w-full px-3.5 py-2.5 bg-slate-100 border border-slate-200 rounded-xl text-slate-500 focus:outline-hidden font-medium text-xs cursor-not-allowed"
                   />
+                  <p className="text-[11px] text-slate-400">Managed in Administrative Settings</p>
                 </div>
 
                 <div className="grid grid-cols-2 gap-3">
@@ -641,7 +691,7 @@ export default function UsersPage() {
                   <button
                     type="submit"
                     disabled={submitting}
-                    className="flex-1 bg-emerald-700 hover:bg-emerald-800 disabled:bg-emerald-600 text-white font-bold py-3 px-4 rounded-xl shadow-md transition-all cursor-pointer active:scale-95 text-center flex items-center justify-center gap-2"
+                    className="flex-1 bg-emerald-700 hover:bg-emerald-800 disabled:bg-emerald-600 disabled:opacity-40 text-white font-bold py-3 px-4 rounded-xl shadow-md transition-all cursor-pointer active:scale-95 text-center flex items-center justify-center gap-2"
                   >
                     {submitting ? 'Saving...' : 'Save Changes'}
                   </button>
@@ -703,10 +753,141 @@ export default function UsersPage() {
                 <button
                   onClick={handleDelete}
                   disabled={deleting}
-                  className="flex-1 bg-rose-600 hover:bg-rose-700 disabled:bg-rose-400 text-white font-bold py-3 px-4 rounded-xl shadow-md transition-all cursor-pointer active:scale-95 text-center flex items-center justify-center gap-2"
+                  className="flex-1 bg-rose-600 hover:bg-rose-700 disabled:bg-rose-400 disabled:opacity-40 text-white font-bold py-3 px-4 rounded-xl shadow-md transition-all cursor-pointer active:scale-95 text-center flex items-center justify-center gap-2"
                 >
                   <Trash2 className="w-4 h-4" />
                   {deleting ? 'Deleting...' : 'Delete'}
+                </button>
+              </div>
+            </motion.div>
+          </div>
+        )}
+      </AnimatePresence>
+
+      {/* EDIT CONFIRM POPUP */}
+      <AnimatePresence>
+        {showEditConfirm && (
+          <div className="fixed inset-0 z-[60] flex items-center justify-center p-4">
+            <motion.div
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              onClick={() => setShowEditConfirm(false)}
+              className="absolute inset-0 bg-slate-900/40 backdrop-blur-xs"
+            />
+            <motion.div
+              initial={{ scale: 0.95, opacity: 0 }}
+              animate={{ scale: 1, opacity: 1 }}
+              exit={{ scale: 0.95, opacity: 0 }}
+              className="bg-white rounded-2xl shadow-2xl border border-slate-200 p-6 max-w-sm w-full relative z-10 font-body space-y-4"
+            >
+              <div className="flex items-center gap-3 border-b border-slate-100 pb-3">
+                <div className="w-10 h-10 rounded-xl bg-emerald-50 text-emerald-700 flex items-center justify-center shadow-inner">
+                  <Pencil className="w-5 h-5 text-emerald-600" />
+                </div>
+                <div>
+                  <h3 className="text-base font-bold text-slate-900">Confirm Update</h3>
+                  <p className="text-[11px] text-slate-500">Type UPDATE to save your changes</p>
+                </div>
+              </div>
+
+              {errorMsg && (
+                <div className="bg-rose-50 border border-rose-200 text-rose-700 text-xs px-3.5 py-2.5 rounded-xl flex items-start gap-2">
+                  <span className="font-bold">Error:</span> {errorMsg}
+                </div>
+              )}
+
+              <div className="space-y-1.5">
+                <label className="block font-bold text-slate-700">Type UPDATE to confirm</label>
+                <input
+                  type="text"
+                  value={editConfirmWord}
+                  onChange={(e) => setEditConfirmWord(e.target.value)}
+                  placeholder="Type UPDATE"
+                  autoComplete="off"
+                  className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-slate-900 placeholder:text-slate-400 focus:outline-hidden focus:ring-2 focus:ring-emerald-700/25 focus:border-emerald-700 transition-all font-medium text-xs"
+                />
+              </div>
+
+              <div className="flex items-center gap-3 pt-3 border-t border-slate-100">
+                <button
+                  onClick={() => setShowEditConfirm(false)}
+                  className="flex-1 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold py-3 px-4 rounded-xl transition-all cursor-pointer active:scale-95 text-center"
+                >
+                  Cancel
+                </button>
+                <button
+                  onClick={confirmEdit}
+                  disabled={submitting}
+                  className="flex-1 bg-emerald-700 hover:bg-emerald-800 disabled:bg-emerald-600 disabled:opacity-40 text-white font-bold py-3 px-4 rounded-xl shadow-md transition-all cursor-pointer active:scale-95 text-center flex items-center justify-center gap-2"
+                >
+                  {submitting ? 'Saving...' : 'Confirm Update'}
+                </button>
+              </div>
+            </motion.div>
+          </div>
+        )}
+      </AnimatePresence>
+
+      {/* DELETE CONFIRM POPUP */}
+      <AnimatePresence>
+        {showDeleteConfirm && selectedUser && (
+          <div className="fixed inset-0 z-[60] flex items-center justify-center p-4">
+            <motion.div
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              onClick={() => setShowDeleteConfirm(false)}
+              className="absolute inset-0 bg-slate-900/40 backdrop-blur-xs"
+            />
+            <motion.div
+              initial={{ scale: 0.95, opacity: 0 }}
+              animate={{ scale: 1, opacity: 1 }}
+              exit={{ scale: 0.95, opacity: 0 }}
+              className="bg-white rounded-2xl shadow-2xl border border-slate-200 p-6 max-w-sm w-full relative z-10 font-body space-y-4"
+            >
+              <div className="flex items-center gap-3 border-b border-slate-100 pb-3">
+                <div className="w-10 h-10 rounded-xl bg-rose-50 text-rose-700 flex items-center justify-center shadow-inner">
+                  <Trash2 className="w-5 h-5 text-rose-600" />
+                </div>
+                <div>
+                  <h3 className="text-base font-bold text-slate-900">Confirm Delete</h3>
+                  <p className="text-[11px] text-slate-500">Type DELETE to permanently remove this account</p>
+                </div>
+              </div>
+
+              {errorMsg && (
+                <div className="bg-rose-50 border border-rose-200 text-rose-700 text-xs px-3.5 py-2.5 rounded-xl flex items-start gap-2">
+                  <span className="font-bold">Error:</span> {errorMsg}
+                </div>
+              )}
+
+              <div className="space-y-1.5">
+                <label className="block font-bold text-slate-700">Type DELETE to confirm</label>
+                <input
+                  type="text"
+                  value={deleteConfirmWord}
+                  onChange={(e) => setDeleteConfirmWord(e.target.value)}
+                  placeholder="Type DELETE"
+                  autoComplete="off"
+                  className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-slate-900 placeholder:text-slate-400 focus:outline-hidden focus:ring-2 focus:ring-rose-600/25 focus:border-rose-600 transition-all font-medium text-xs"
+                />
+              </div>
+
+              <div className="flex items-center gap-3 pt-3 border-t border-slate-100">
+                <button
+                  onClick={() => setShowDeleteConfirm(false)}
+                  className="flex-1 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold py-3 px-4 rounded-xl transition-all cursor-pointer active:scale-95 text-center"
+                >
+                  Cancel
+                </button>
+                <button
+                  onClick={confirmDelete}
+                  disabled={deleting}
+                  className="flex-1 bg-rose-600 hover:bg-rose-700 disabled:bg-rose-400 disabled:opacity-40 text-white font-bold py-3 px-4 rounded-xl shadow-md transition-all cursor-pointer active:scale-95 text-center flex items-center justify-center gap-2"
+                >
+                  <Trash2 className="w-4 h-4" />
+                  {deleting ? 'Deleting...' : 'Confirm Delete'}
                 </button>
               </div>
             </motion.div>

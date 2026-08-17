@@ -6,6 +6,7 @@ use App\Models\Plot;
 use App\Models\User;
 use Database\Seeders\DatabaseSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Http;
 use Tests\TestCase;
 
 class HimlayanApiTest extends TestCase
@@ -17,6 +18,18 @@ class HimlayanApiTest extends TestCase
         parent::setUp();
 
         $this->seed(DatabaseSeeder::class);
+    }
+
+    private function rccUser(): User
+    {
+        return User::create([
+            'id' => 'test-rcc-1',
+            'name' => 'Test RCC Clerk',
+            'email' => 'test-rcc@himlayan.gov.ph',
+            'password' => 'Admin@123',
+            'role' => 'rcc',
+            'is_active' => true,
+        ]);
     }
 
     public function test_plots_index_returns_paginated_seed_data(): void
@@ -139,7 +152,7 @@ class HimlayanApiTest extends TestCase
 
     public function test_authenticated_contract_flow(): void
     {
-        $user = User::where('email', 'rcc@himlayan.gov.ph')->firstOrFail();
+        $user = $this->rccUser();
 
         $this->actingAs($user)
             ->postJson('/api/contracts', [
@@ -163,7 +176,7 @@ class HimlayanApiTest extends TestCase
 
     public function test_inquiry_approval_reserves_plot(): void
     {
-        $user = User::where('email', 'rcc@himlayan.gov.ph')->firstOrFail();
+        $user = $this->rccUser();
 
         $this->actingAs($user)
             ->patchJson('/api/inquiries/inq-2', ['status' => 'approved'])
@@ -185,5 +198,132 @@ class HimlayanApiTest extends TestCase
 
         $this->getJson('/api/audit')->assertUnauthorized();
         $this->getJson('/api/users')->assertUnauthorized();
+    }
+
+    public function test_super_admin_can_save_and_read_cemetery_address_setting(): void
+    {
+        $admin = User::where('email', 'admin@himlayan.gov.ph')->firstOrFail();
+
+        $this->actingAs($admin)
+            ->putJson('/api/settings', [
+                'cemetery_name' => 'Himlayan Memorial Park',
+                'address' => 'Solano, Nueva Vizcaya, Cagayan Valley, 3709, Philippines',
+            ])
+            ->assertOk()
+            ->assertJsonPath('data.address', 'Solano, Nueva Vizcaya, Cagayan Valley, 3709, Philippines');
+
+        $this->actingAs($admin)
+            ->getJson('/api/settings')
+            ->assertOk()
+            ->assertJsonPath('data.address', 'Solano, Nueva Vizcaya, Cagayan Valley, 3709, Philippines');
+    }
+
+    public function test_settings_geocode_returns_philippine_suggestions(): void
+    {
+        $admin = User::where('email', 'admin@himlayan.gov.ph')->firstOrFail();
+
+        Http::fake([
+            'nominatim.openstreetmap.org/*' => Http::response([
+                [
+                    'display_name' => 'Solano, Nueva Vizcaya, Cagayan Valley, 3709, Philippines',
+                    'lat' => '16.5180604',
+                    'lon' => '121.1806163',
+                    'addresstype' => 'town',
+                ],
+            ]),
+        ]);
+
+        $this->actingAs($admin)
+            ->getJson('/api/settings/geocode?q=Solano')
+            ->assertOk()
+            ->assertJsonPath('success', true)
+            ->assertJsonPath('data.0.display_name', 'Solano, Nueva Vizcaya, Cagayan Valley, 3709, Philippines')
+            ->assertJsonPath('data.0.lat', '16.5180604');
+    }
+
+    public function test_settings_geocode_requires_super_admin(): void
+    {
+        $staff = $this->rccUser();
+
+        $this->actingAs($staff)
+            ->getJson('/api/settings/geocode?q=Solano')
+            ->assertForbidden();
+    }
+
+    public function test_created_user_address_is_forced_from_settings(): void
+    {
+        $admin = User::where('email', 'admin@himlayan.gov.ph')->firstOrFail();
+
+        $this->actingAs($admin)
+            ->putJson('/api/settings', [
+                'address' => 'Solano, Nueva Vizcaya, Cagayan Valley, 3709, Philippines',
+            ])
+            ->assertOk();
+
+        $response = $this->actingAs($admin)
+            ->postJson('/api/users', [
+                'name' => 'Address Forced Staff',
+                'email' => 'forced-address@himlayan.gov.ph',
+                'role' => 'engineer',
+                'password' => 'Admin@123',
+                'address' => 'Some Random Street, Manila',
+            ]);
+
+        $response->assertOk()
+            ->assertJsonPath('success', true)
+            ->assertJsonPath('data.address', 'Solano, Nueva Vizcaya, Cagayan Valley, 3709, Philippines');
+
+        $this->assertDatabaseHas('users', [
+            'email' => 'forced-address@himlayan.gov.ph',
+            'address' => 'Solano, Nueva Vizcaya, Cagayan Valley, 3709, Philippines',
+        ]);
+    }
+
+    public function test_updated_user_address_is_forced_from_settings(): void
+    {
+        $admin = User::where('email', 'admin@himlayan.gov.ph')->firstOrFail();
+        $staff = $this->rccUser();
+
+        $this->actingAs($admin)
+            ->putJson('/api/settings', [
+                'address' => 'Bayombong, Nueva Vizcaya, Cagayan Valley, 3700, Philippines',
+            ])
+            ->assertOk();
+
+        $this->actingAs($admin)
+            ->putJson("/api/users/{$staff->id}", [
+                'name' => $staff->name,
+                'email' => $staff->email,
+                'role' => $staff->role,
+                'address' => 'Should Be Ignored',
+            ])
+            ->assertOk()
+            ->assertJsonPath('data.address', 'Bayombong, Nueva Vizcaya, Cagayan Valley, 3700, Philippines');
+
+        $this->assertDatabaseHas('users', [
+            'id' => $staff->id,
+            'address' => 'Bayombong, Nueva Vizcaya, Cagayan Valley, 3700, Philippines',
+        ]);
+    }
+
+    public function test_profile_address_is_forced_from_settings(): void
+    {
+        $admin = User::where('email', 'admin@himlayan.gov.ph')->firstOrFail();
+        $staff = $this->rccUser();
+
+        $this->actingAs($admin)
+            ->putJson('/api/settings', [
+                'address' => 'Solano, Nueva Vizcaya, Cagayan Valley, 3709, Philippines',
+            ])
+            ->assertOk();
+
+        $this->actingAs($staff)
+            ->putJson('/api/profile', [
+                'name' => $staff->name,
+                'email' => $staff->email,
+                'address' => 'Hacker Address, Manila',
+            ])
+            ->assertOk()
+            ->assertJsonPath('data.address', 'Solano, Nueva Vizcaya, Cagayan Valley, 3709, Philippines');
     }
 }
