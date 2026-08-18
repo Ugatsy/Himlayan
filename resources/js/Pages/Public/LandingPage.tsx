@@ -169,6 +169,8 @@ export const LandingPage: React.FC = () => {
     const mapEnabled = features?.tools?.map?.enabled ?? true;
     const inquiryEnabled = features?.tools?.inquiry?.enabled ?? true;
     const reserveEnabled = features?.tools?.reserve?.enabled ?? true;
+    const galleryEnabled = features?.tools?.gallery?.enabled ?? true;
+    const stayUpdatedEnabled = features?.tools?.stay_updated?.enabled ?? true;
     const [searchQuery, setSearchQuery] = useState('');
     const [activeCategory, setActiveCategory] = useState<string>('ALL');
     const [selectedGalleryItem, setSelectedGalleryItem] = useState<GalleryItem | null>(null);
@@ -552,6 +554,7 @@ export const LandingPage: React.FC = () => {
             </section>
 
             {/* GALLERY SECTION */}
+            {galleryEnabled && (
             <section className="py-20 bg-slate-900 text-white relative overflow-hidden">
                 <div className="absolute top-0 left-1/4 w-96 h-96 bg-emerald-900/20 rounded-full blur-3xl pointer-events-none" />
                 <div className="absolute bottom-0 right-1/4 w-96 h-96 bg-slate-800/40 rounded-full blur-3xl pointer-events-none" />
@@ -677,6 +680,7 @@ export const LandingPage: React.FC = () => {
                     </div>
                 </div>
             </section>
+            )}
 
             {/* SECTION 3: FEATURES */}
             <section className="py-20 bg-slate-50 text-slate-900 relative">
@@ -1043,6 +1047,7 @@ export const LandingPage: React.FC = () => {
             </section>
 
             {/* SECTION 6: NEWSLETTER / QUICK INQUIRY */}
+            {stayUpdatedEnabled && (
             <section className="py-20 bg-white border-t border-slate-200">
                 <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8">
                     <div className="bg-slate-900 rounded-3xl p-8 sm:p-12 relative overflow-hidden shadow-2xl">
@@ -1088,6 +1093,7 @@ export const LandingPage: React.FC = () => {
                     </div>
                 </div>
             </section>
+            )}
 
             {/* DETAILED BLACK FOOTER */}
             <footer className="bg-slate-950 text-slate-300 py-16 sm:py-20 border-t border-slate-900 font-body relative overflow-hidden">

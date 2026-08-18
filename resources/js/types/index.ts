@@ -14,7 +14,7 @@ export type AdminModuleKey =
   | 'audit'
   | 'ordinance';
 
-export type PublicToolKey = 'map' | 'lots' | 'plans' | 'columbarium' | 'reserve' | 'inquiry' | 'inquirer_form';
+export type PublicToolKey = 'map' | 'lots' | 'plans' | 'columbarium' | 'reserve' | 'inquiry' | 'inquirer_form' | 'gallery' | 'stay_updated';
 
 export type EngineerToolKey =
   | 'standard'
