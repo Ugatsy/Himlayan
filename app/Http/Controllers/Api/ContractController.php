@@ -16,7 +16,7 @@ class ContractController extends Controller
 {
     public function index(): JsonResponse
     {
-        $contracts = Contract::with(['client', 'plot'])
+        $contracts = Contract::with(['client', 'plot', 'preparedBy'])
             ->orderByDesc('created_at')
             ->get()
             ->each(function (Contract $contract, int $idx) {
@@ -40,13 +40,26 @@ class ContractController extends Controller
             'lot_type' => ['nullable', 'string', 'in:individual,family'],
             'lot_area' => ['nullable', 'numeric', 'min:0'],
             'dimension' => ['nullable', 'string'],
+            'lot_count' => ['nullable', 'integer', 'min:1', 'max:5'],
+            'location' => ['nullable', 'string'],
+            'deceased_name_new' => ['nullable', 'string'],
+            'deceased_name_old' => ['nullable', 'string'],
+            'died_on_new' => ['nullable', 'date'],
+            'died_on_old' => ['nullable', 'date'],
+            'commencement_date' => ['nullable', 'date'],
+            'expiration_date' => ['nullable', 'date'],
             'total_amount' => ['nullable', 'numeric', 'min:0'],
             'payment_type' => ['nullable', 'string', 'in:cash,installment'],
             'installments' => ['nullable', 'integer', 'min:2', 'max:60'],
             'death_certificate_number' => ['nullable', 'string'],
             'af_51_number' => ['nullable', 'string'],
             'af_51_date' => ['nullable', 'date'],
+            'or_number' => ['nullable', 'string'],
+            'date_paid' => ['nullable', 'date'],
+            'collected_by' => ['nullable', 'string'],
         ]);
+
+        $commencementDate = $data['commencement_date'] ?? now()->toDateString();
 
         $contract = Contract::create([
             'id' => 'ctr-'.Str::uuid(),
@@ -59,8 +72,14 @@ class ContractController extends Controller
             'lot_type' => $data['lot_type'] ?? null,
             'lot_area' => $data['lot_area'] ?? null,
             'dimension' => $data['dimension'] ?? null,
-            'commencement_date' => now()->toDateString(),
-            'expiration_date' => now()->addYears(30)->toDateString(),
+            'lot_count' => $data['lot_count'] ?? 1,
+            'location' => $data['location'] ?? null,
+            'deceased_name_new' => $data['deceased_name_new'] ?? null,
+            'deceased_name_old' => $data['deceased_name_old'] ?? null,
+            'died_on_new' => $data['died_on_new'] ?? null,
+            'died_on_old' => $data['died_on_old'] ?? null,
+            'commencement_date' => $commencementDate,
+            'expiration_date' => $data['expiration_date'] ?? \Carbon\Carbon::parse($commencementDate)->addYears(10)->toDateString(),
             'total_amount' => $data['total_amount'] ?? 0,
             'payment_type' => $data['payment_type'] ?? 'cash',
             'status' => 'draft',
@@ -68,6 +87,9 @@ class ContractController extends Controller
             'death_certificate_number' => $data['death_certificate_number'] ?? null,
             'af_51_number' => $data['af_51_number'] ?? null,
             'af_51_date' => $data['af_51_date'] ?? null,
+            'or_number' => $data['or_number'] ?? null,
+            'date_paid' => $data['date_paid'] ?? null,
+            'collected_by' => $data['collected_by'] ?? null,
             'amount_paid' => 0,
             'balance_remaining' => $data['total_amount'] ?? 0,
         ]);
@@ -96,7 +118,7 @@ class ContractController extends Controller
 
         ActivityLog::record('CREATE_CONTRACT', 'Contracts', "Created contract {$contract->id} for plot {$contract->plot?->plot_number}", $request);
 
-        return response()->json(['success' => true, 'data' => $contract->load(['client', 'plot', 'installmentSchedules'])]);
+        return response()->json(['success' => true, 'data' => $contract->load(['client', 'plot', 'preparedBy', 'installmentSchedules'])]);
     }
 
     public function update(Request $request, string $id): JsonResponse
@@ -114,15 +136,31 @@ class ContractController extends Controller
             'lot_type' => ['nullable', 'string', 'in:individual,family'],
             'lot_area' => ['nullable', 'numeric', 'min:0'],
             'dimension' => ['nullable', 'string'],
+            'lot_count' => ['nullable', 'integer', 'min:1', 'max:5'],
+            'location' => ['nullable', 'string'],
+            'deceased_name_new' => ['nullable', 'string'],
+            'deceased_name_old' => ['nullable', 'string'],
+            'died_on_new' => ['nullable', 'date'],
+            'died_on_old' => ['nullable', 'date'],
+            'commencement_date' => ['nullable', 'date'],
+            'expiration_date' => ['nullable', 'date'],
             'total_amount' => ['nullable', 'numeric', 'min:0'],
             'payment_type' => ['nullable', 'string', 'in:cash,installment'],
             'installments' => ['nullable', 'integer', 'min:2', 'max:60'],
             'death_certificate_number' => ['nullable', 'string'],
             'af_51_number' => ['nullable', 'string'],
             'af_51_date' => ['nullable', 'date'],
+            'or_number' => ['nullable', 'string'],
+            'date_paid' => ['nullable', 'date'],
+            'collected_by' => ['nullable', 'string'],
         ]);
 
         $contract->fill($data);
+
+        if (($data['commencement_date'] ?? null) && ! ($data['expiration_date'] ?? null)) {
+            $contract->expiration_date = \Carbon\Carbon::parse($data['commencement_date'])->addYears(10)->toDateString();
+        }
+
         $contract->save();
 
         if ($contract->lot_type && $contract->ordinance_period && $contract->total_amount && $contract->canTransitionTo(Contract::STATUS_RENTAL_COMPUTED)) {
@@ -131,7 +169,7 @@ class ContractController extends Controller
 
         ActivityLog::record('UPDATE_CONTRACT', 'Contracts', "Updated contract {$id} status to {$contract->status}", $request);
 
-        return response()->json(['success' => true, 'data' => $contract->load(['client', 'plot'])]);
+        return response()->json(['success' => true, 'data' => $contract->load(['client', 'plot', 'preparedBy'])]);
     }
 
     public function destroy(Request $request, string $id): JsonResponse
@@ -159,13 +197,15 @@ class ContractController extends Controller
             return response()->json(['success' => false, 'error' => 'Contract not found'], 404);
         }
 
-        if ($contract->status !== Contract::STATUS_PENDING_APPROVAL) {
+        if ($contract->approved_by_treasurer_at) {
             return response()->json([
                 'success' => false,
-                'error' => 'Contract must be submitted for approval (pending_approval) before Treasurer verification.',
+                'error' => 'Treasurer signature has already been recorded for this contract.',
             ], 422);
         }
 
+        // The RCC physically carries the printed contract to the Treasurer's office;
+        // this records that the wet signature was seen, from any lifecycle status.
         $contract->update(['approved_by_treasurer_at' => now()]);
 
         if ($contract->client) {
@@ -174,7 +214,7 @@ class ContractController extends Controller
 
         ActivityLog::record('APPROVE_CONTRACT', 'Contracts', "Verified Treasurer signature for contract {$contract->contract_number}", $request);
 
-        return response()->json(['success' => true, 'data' => $contract->load(['client', 'plot'])]);
+        return response()->json(['success' => true, 'data' => $contract->load(['client', 'plot', 'preparedBy'])]);
     }
 
     public function approveMayor(Request $request, string $id): JsonResponse
@@ -185,10 +225,10 @@ class ContractController extends Controller
             return response()->json(['success' => false, 'error' => 'Contract not found'], 404);
         }
 
-        if ($contract->status !== Contract::STATUS_PENDING_APPROVAL) {
+        if ($contract->approved_by_mayor_at) {
             return response()->json([
                 'success' => false,
-                'error' => 'Contract must be submitted for approval (pending_approval) before Mayor verification.',
+                'error' => 'Mayor signature has already been recorded for this contract.',
             ], 422);
         }
 
@@ -199,8 +239,14 @@ class ContractController extends Controller
             ], 422);
         }
 
+        // Records the wet signature seen at the Mayor's office. The contract only
+        // moves to "approved" when it is legally allowed to do so (pending_approval);
+        // earlier-stage contracts simply keep the recorded timestamps.
         $contract->update(['approved_by_mayor_at' => now()]);
-        $contract->markApproved();
+
+        if ($contract->canTransitionTo(Contract::STATUS_APPROVED)) {
+            $contract->markApproved();
+        }
 
         if ($contract->client) {
             $contract->client->notify(new ContractApproved($contract, 'mayor'));
@@ -208,7 +254,7 @@ class ContractController extends Controller
 
         ActivityLog::record('APPROVE_CONTRACT', 'Contracts', "Verified Mayor signature for contract {$contract->contract_number}", $request);
 
-        return response()->json(['success' => true, 'data' => $contract->load(['client', 'plot'])]);
+        return response()->json(['success' => true, 'data' => $contract->load(['client', 'plot', 'preparedBy'])]);
     }
 
     /**
@@ -250,7 +296,7 @@ class ContractController extends Controller
 
         ActivityLog::record('GENERATE_CONTRACT', 'Contracts', "Generated printable contract {$contract->contract_number} from OR {$payment->receipt_number}", $request);
 
-        return response()->json(['success' => true, 'data' => $contract->load(['client', 'plot', 'payments', 'installmentSchedules'])]);
+        return response()->json(['success' => true, 'data' => $contract->load(['client', 'plot', 'preparedBy', 'payments', 'installmentSchedules'])]);
     }
 
     /**
@@ -288,6 +334,6 @@ class ContractController extends Controller
 
         ActivityLog::record('RELEASE_CONTRACT', 'Contracts', "Released contract {$contract->contract_number} to the client", $request);
 
-        return response()->json(['success' => true, 'data' => $contract->load(['client', 'plot'])]);
+        return response()->json(['success' => true, 'data' => $contract->load(['client', 'plot', 'preparedBy'])]);
     }
 }

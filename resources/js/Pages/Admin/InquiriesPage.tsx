@@ -175,6 +175,25 @@ export default function InquiriesPage() {
     }
   };
 
+  // Deed button: ensure a draft lot rental contract exists for the inquiry,
+  // then open the Edit Contract Deed form prefilled from the inquiry.
+  const handleDeedClick = async (inq: Inquiry) => {
+    if (inq.contract) {
+      router.visit(`/admin/contracts?contract=${inq.contract.id}&open=edit`);
+      return;
+    }
+    try {
+      const res = await window.axios.post(`/api/inquiries/${inq.id}/create-contract`);
+      if (res.data?.success && res.data.data?.id) {
+        router.visit(`/admin/contracts?contract=${res.data.data.id}&open=edit`);
+      } else {
+        router.visit('/admin/contracts?open=create');
+      }
+    } catch (err) {
+      router.visit('/admin/contracts?open=create');
+    }
+  };
+
   const filtered = inquiries.filter((inq) => {
     const matchesSearch =
       (inq.full_name || '').toLowerCase().includes(search.toLowerCase()) ||
@@ -262,7 +281,8 @@ export default function InquiriesPage() {
             <p className="font-bold text-slate-500">No inquiries match the active criteria.</p>
           </div>
         ) : (
-          <div className="overflow-x-auto">
+          <>
+          <div className="hidden md:block overflow-x-auto">
             <table className="w-full text-left text-xs text-slate-600">
               <thead className="bg-slate-50 text-slate-500 uppercase text-[10px] tracking-wider border-b border-slate-200 font-bold">
                 <tr>
@@ -410,7 +430,7 @@ export default function InquiriesPage() {
                       </button>
 
                       <button
-                        onClick={() => router.visit(inq.contract ? `/admin/contracts?contract=${inq.contract.id}` : '/admin/contracts')}
+                        onClick={() => handleDeedClick(inq)}
                         className="bg-emerald-50 hover:bg-emerald-100 border border-emerald-150 text-emerald-800 text-[10px] font-bold px-2 py-1 rounded-lg transition-all cursor-pointer inline-flex items-center gap-1"
                         title={inq.contract ? 'View Linked Contract Deed' : 'Initiate Contract Deed'}
                       >
@@ -423,6 +443,140 @@ export default function InquiriesPage() {
               </tbody>
             </table>
           </div>
+
+          <div className="md:hidden divide-y divide-slate-100">
+            {filtered.map((inq) => (
+              <div key={inq.id} className="p-4 space-y-2.5">
+                <div className="flex items-start justify-between gap-2">
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <div className="w-8 h-8 rounded-full bg-slate-100 flex items-center justify-center font-bold text-[11px] text-slate-700 uppercase shrink-0">
+                      {(inq.full_name || '').substring(0, 2)}
+                    </div>
+                    <div className="min-w-0">
+                      <span className="font-bold text-slate-900 text-sm block truncate">{inq.full_name || ''}</span>
+                      {inq.created_at && (
+                        <span className="block text-[10px] text-slate-400 font-medium">
+                          Submitted {new Date(inq.created_at).toLocaleDateString()}
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                  <span
+                    className={`px-2.5 py-1 rounded-full text-[9px] font-extrabold uppercase tracking-wider shrink-0 ${
+                      inq.status === 'approved'
+                        ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                        : inq.status === 'rejected'
+                        ? 'bg-rose-50 text-rose-700 border border-rose-200'
+                        : 'bg-amber-100 text-amber-850 border border-amber-350'
+                    }`}
+                  >
+                    {inq.status}
+                  </span>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-slate-600">
+                  <span className="flex items-center gap-1">
+                    <Phone className="w-3 h-3 text-emerald-700 shrink-0" />
+                    {inq.contact_number || ''}
+                  </span>
+                  {inq.email && (
+                    <span className="flex items-center gap-1 text-slate-400 truncate max-w-full">
+                      <Mail className="w-3 h-3 shrink-0" />
+                      <span className="truncate">{inq.email}</span>
+                    </span>
+                  )}
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2 text-[11px]">
+                  {inq.cemetery_name ? (
+                    <span className="flex items-center gap-1 text-emerald-700 font-bold">
+                      <MapPin className="w-3 h-3" />
+                      {inq.cemetery_name}
+                    </span>
+                  ) : inq.plot_id ? (
+                    <span className="flex items-center gap-1 text-emerald-700 font-bold">
+                      <MapPin className="w-3 h-3" />
+                      Lot #{inq.plot?.plot_number || inq.plot_id}
+                    </span>
+                  ) : (
+                    <span className="text-slate-400 italic">No Plot Selected</span>
+                  )}
+                  {inq.deceased_name && (
+                    <span className="text-slate-500 font-medium">
+                      Deceased: <span className="font-bold text-slate-700">{inq.deceased_name}</span>
+                    </span>
+                  )}
+                </div>
+
+                {inq.certificate_of_death && (
+                  <a
+                    href={`/storage/${inq.certificate_of_death}`}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="inline-flex items-center gap-1 text-[10px] font-bold text-emerald-700 hover:text-emerald-900 underline"
+                  >
+                    <FileText className="w-3 h-3" />
+                    View Certificate of Death
+                  </a>
+                )}
+
+                {inq.message && (
+                  <p className="text-[11px] text-slate-500 italic leading-snug">"{inq.message}"</p>
+                )}
+
+                <div className="flex items-center gap-1.5 pt-0.5">
+                  {inq.status === 'pending' && (
+                    <>
+                      <button
+                        onClick={() => handleStatusChange(inq.id, 'approved')}
+                        className="p-1.5 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 rounded-lg transition-colors cursor-pointer inline-flex"
+                        title="Approve & Reserve Lot"
+                      >
+                        <Check className="w-3.5 h-3.5 font-bold" />
+                      </button>
+                      <button
+                        onClick={() => handleStatusChange(inq.id, 'rejected')}
+                        className="p-1.5 bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 rounded-lg transition-colors cursor-pointer inline-flex"
+                        title="Reject Inquiry"
+                      >
+                        <X className="w-3.5 h-3.5" />
+                      </button>
+                    </>
+                  )}
+                  <button
+                    onClick={() => setSelectedInquiry(inq)}
+                    className="p-1.5 bg-slate-50 hover:bg-slate-100 text-slate-600 hover:text-slate-900 rounded-lg transition-colors cursor-pointer inline-flex border border-slate-150"
+                    title="View Full Details"
+                  >
+                    <Eye className="w-3.5 h-3.5" />
+                  </button>
+                  <button
+                    onClick={() => handleOpenEdit(inq)}
+                    className="p-1.5 bg-slate-50 hover:bg-amber-50 text-slate-600 hover:text-amber-800 rounded-lg transition-colors cursor-pointer inline-flex border border-slate-150"
+                    title="Edit Details"
+                  >
+                    <Edit className="w-3.5 h-3.5" />
+                  </button>
+                  <button
+                    onClick={() => setDeletingInquiryId(inq.id)}
+                    className="p-1.5 bg-slate-50 hover:bg-rose-50 text-slate-600 hover:text-rose-700 rounded-lg transition-colors cursor-pointer inline-flex border border-slate-150"
+                    title="Delete Inquiry"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                  </button>
+                  <button
+                    onClick={() => handleDeedClick(inq)}
+                    className="bg-emerald-50 hover:bg-emerald-100 border border-emerald-150 text-emerald-800 text-[10px] font-bold px-2 py-1 rounded-lg transition-all cursor-pointer inline-flex items-center gap-1"
+                    title={inq.contract ? 'View Linked Contract Deed' : 'Initiate Contract Deed'}
+                  >
+                    <FileText className="w-3 h-3 text-emerald-700" />
+                    <span>Deed</span>
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+          </>
         )}
       </div>
 

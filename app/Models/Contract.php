@@ -50,6 +50,15 @@ class Contract extends Model
         'approved_by_mayor_at',
         'amount_paid',
         'balance_remaining',
+        'lot_count',
+        'location',
+        'deceased_name_new',
+        'deceased_name_old',
+        'died_on_new',
+        'died_on_old',
+        'or_number',
+        'date_paid',
+        'collected_by',
     ];
 
     protected function casts(): array
@@ -62,6 +71,10 @@ class Contract extends Model
             'amount_paid' => 'float',
             'balance_remaining' => 'float',
             'lot_area' => 'float',
+            'lot_count' => 'integer',
+            'died_on_new' => 'date',
+            'died_on_old' => 'date',
+            'date_paid' => 'date',
             'approved_by_superadmin_at' => 'datetime',
             'af_51_date' => 'date',
             'approved_by_treasurer_at' => 'datetime',
@@ -72,6 +85,11 @@ class Contract extends Model
     public function client(): BelongsTo
     {
         return $this->belongsTo(Client::class);
+    }
+
+    public function preparedBy(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'prepared_by');
     }
 
     public function plot(): BelongsTo

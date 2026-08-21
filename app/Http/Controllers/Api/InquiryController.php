@@ -258,6 +258,30 @@ class InquiryController extends Controller
     }
 
     /**
+     * Ensure a draft contract exists for the inquiry and return it so the RCC
+     * can continue filling the lot rental contract form from the Deed button.
+     * Idempotent: returns the existing contract when one is already linked.
+     */
+    public function createContract(Request $request, string $id): JsonResponse
+    {
+        $inquiry = Inquiry::find($id);
+
+        if (! $inquiry) {
+            return response()->json(['success' => false, 'error' => 'Inquiry not found'], 404);
+        }
+
+        $this->createContractForInquiry($inquiry, $request);
+
+        $contract = $inquiry->contract()->with(['client', 'plot', 'preparedBy'])->first();
+
+        if (! $contract) {
+            return response()->json(['success' => false, 'error' => 'Could not create a contract for this inquiry.'], 422);
+        }
+
+        return response()->json(['success' => true, 'data' => $contract]);
+    }
+
+    /**
      * Reserve the referenced plot when an inquiry is approved.
      */
     private function reservePlotForInquiry(Inquiry $inquiry): void
@@ -306,8 +330,12 @@ class InquiryController extends Controller
             'inquiry_id' => $inquiry->id,
             'contract_date' => now()->toDateString(),
             'contract_type' => 'new',
+            'lot_count' => 1,
+            'location' => $inquiry->cemetery_name ?? null,
+            'deceased_name_new' => $inquiry->deceased_name ?? null,
+            'died_on_new' => $inquiry->requested_burial_date?->format('Y-m-d') ?? null,
             'commencement_date' => now()->toDateString(),
-            'expiration_date' => now()->addYears(30)->toDateString(),
+            'expiration_date' => now()->addYears(10)->toDateString(),
             'total_amount' => $plot?->price ?? 0,
             'payment_type' => 'installment',
             'status' => Contract::STATUS_DRAFT,
