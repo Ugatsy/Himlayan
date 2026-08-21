@@ -7,7 +7,7 @@
 export const DEFAULT_CEMETERY_ID = 'default-himlayan';
 
 /** Default map view center (Himlayan Memorial Park). */
-export const DEFAULT_MAP_CENTER: [number, number] = [14.671, 121.0415];
+export const DEFAULT_MAP_CENTER: [number, number] = [16.52559, 121.18897];
 
 /** Default polygon corner coords for a new Himlayan cemetery. */
 export const DEFAULT_HIMLAYAN_POLYGON: [number, number][] = [
@@ -18,10 +18,10 @@ export const DEFAULT_HIMLAYAN_POLYGON: [number, number][] = [
 ];
 
 /** Fallback latitude used when a plot has no coordinates yet. */
-export const FALLBACK_PLOT_LAT = 14.672;
+export const FALLBACK_PLOT_LAT = 16.52559;
 
 /** Fallback longitude used when a plot has no coordinates yet. */
-export const FALLBACK_PLOT_LNG = 121.041;
+export const FALLBACK_PLOT_LNG = 121.18897;
 
 /** Zoom level used by map.flyTo() when focusing a cemetery or plot. */
 export const FOCUS_ZOOM_LEVEL = 17;

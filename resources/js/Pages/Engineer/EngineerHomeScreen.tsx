@@ -142,6 +142,7 @@ const EngineerHomeScreenInner: React.FC = () => {
   const [isLocationLocked, setIsLocationLocked] = useState<boolean>(false);
   const [locationSuggestions, setLocationSuggestions] = useState<any[]>([]);
   const [isSearchingLocation, setIsSearchingLocation] = useState(false);
+  const suppressLocationSearchRef = useRef(false);
   const [selectedCoords, setSelectedCoords] = useState<[number, number] | null>(DEFAULT_CENTER);
   const [miniMapZoom, setMiniMapZoom] = useState(16);
 
@@ -246,6 +247,10 @@ const EngineerHomeScreenInner: React.FC = () => {
 
   // Location search effect for OpenStreetMap Nominatim
   useEffect(() => {
+    if (suppressLocationSearchRef.current) {
+      suppressLocationSearchRef.current = false;
+      return;
+    }
     if (!newLocationInput || newLocationInput.trim().length < 2) {
       setLocationSuggestions([]);
       return;
@@ -809,6 +814,7 @@ const EngineerHomeScreenInner: React.FC = () => {
                         <div
                           key={idx}
                           onClick={() => {
+                            suppressLocationSearchRef.current = true;
                             setNewLocationInput(item.display_name);
                             setSelectedCoords([parseFloat(item.lat), parseFloat(item.lon)]);
                             setLocationSuggestions([]);

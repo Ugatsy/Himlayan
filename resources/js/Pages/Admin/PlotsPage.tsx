@@ -53,38 +53,59 @@ export default function PlotsPage() {
         {loading ? (
           <div className="p-12 text-center text-slate-500 text-xs">Loading plots...</div>
         ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs text-slate-600">
-              <thead className="bg-slate-50 text-slate-500 uppercase text-[10px] tracking-wider border-b border-slate-200">
-                <tr>
-                  <th className="p-4">Plot Number</th>
-                  <th className="p-4">Section</th>
-                  <th className="p-4">Type</th>
-                  <th className="p-4">Capacity</th>
-                  <th className="p-4">Occupants</th>
-                  <th className="p-4">Status</th>
-                  <th className="p-4">Price</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
-                {filtered.map((p) => (
-                  <tr key={p.id} className="hover:bg-slate-50/80 transition-colors">
-                    <td className="p-4 font-bold text-slate-900">#{p.plot_number}</td>
-                    <td className="p-4 text-slate-600 font-semibold">Section {p.section}</td>
-                    <td className="p-4 capitalize text-slate-600">{p.lot_type}</td>
-                    <td className="p-4 text-slate-600">{p.capacity}</td>
-                    <td className="p-4 text-slate-600">{p.current_occupants}</td>
-                    <td className="p-4">
-                      <span className="px-2.5 py-1 rounded-full text-[10px] font-bold uppercase bg-emerald-50 text-emerald-700 border border-emerald-200">
+          <>
+            <div className="hidden md:block overflow-x-auto">
+              <table className="w-full text-left text-xs text-slate-600">
+                <thead className="bg-slate-50 text-slate-500 uppercase text-[10px] tracking-wider border-b border-slate-200">
+                  <tr>
+                    <th className="p-4">Plot Number</th>
+                    <th className="p-4">Section</th>
+                    <th className="p-4">Type</th>
+                    <th className="p-4">Capacity</th>
+                    <th className="p-4">Occupants</th>
+                    <th className="p-4">Status</th>
+                    <th className="p-4">Price</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {filtered.map((p) => (
+                    <tr key={p.id} className="hover:bg-slate-50/80 transition-colors">
+                      <td className="p-4 font-bold text-slate-900">#{p.plot_number}</td>
+                      <td className="p-4 text-slate-600 font-semibold">Section {p.section}</td>
+                      <td className="p-4 capitalize text-slate-600">{p.lot_type}</td>
+                      <td className="p-4 text-slate-600">{p.capacity}</td>
+                      <td className="p-4 text-slate-600">{p.current_occupants}</td>
+                      <td className="p-4">
+                        <span className="px-2.5 py-1 rounded-full text-[10px] font-bold uppercase bg-emerald-50 text-emerald-700 border border-emerald-200">
+                          {p.status}
+                        </span>
+                      </td>
+                      <td className="p-4 font-bold text-slate-900">₱{p.price?.toLocaleString()}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+
+            <div className="md:hidden divide-y divide-slate-100">
+              {filtered.map((p) => (
+                <div key={p.id} className="p-4 flex items-center justify-between gap-3">
+                  <div className="min-w-0 space-y-1">
+                    <div className="flex items-center gap-2">
+                      <span className="font-bold text-slate-900">#{p.plot_number}</span>
+                      <span className="text-[9px] px-2 py-0.5 rounded-full font-extrabold uppercase bg-emerald-50 text-emerald-700 border border-emerald-200">
                         {p.status}
                       </span>
-                    </td>
-                    <td className="p-4 font-bold text-slate-900">₱{p.price?.toLocaleString()}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+                    </div>
+                    <div className="text-[11px] text-slate-500 font-medium">
+                      Section {p.section} • {p.lot_type} • {p.capacity} cap / {p.current_occupants} occ
+                    </div>
+                  </div>
+                  <span className="font-bold text-slate-900 shrink-0">₱{p.price?.toLocaleString()}</span>
+                </div>
+              ))}
+            </div>
+          </>
         )}
       </div>
     </div>

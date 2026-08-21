@@ -414,7 +414,7 @@ export const MemorialMapPage: React.FC = () => {
     const [burials, setBurials] = useState<Burial[]>([]);
     const [connections, setConnections] = useState<PlotConnection[]>([]);
     const [selectedPlot, setSelectedPlot] = useState<Plot | null>(null);
-    const [zoomLevel, setZoomLevel] = useState(16);
+    const [zoomLevel, setZoomLevel] = useState(19);
     const [isLegendOpen, setIsLegendOpen] = useState(true);
     const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
 
@@ -985,7 +985,7 @@ export const MemorialMapPage: React.FC = () => {
 
                     <MapContainer
                         center={defaultCenter}
-                        zoom={16}
+                        zoom={19}
                         maxZoom={24}
                         scrollWheelZoom={true}
                         zoomControl={false}

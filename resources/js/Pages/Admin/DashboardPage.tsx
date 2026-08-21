@@ -676,7 +676,7 @@ export default function DashboardPage() {
               </button>
             </div>
 
-            <div className="overflow-x-auto">
+            <div className="hidden md:block overflow-x-auto">
               <table className="w-full text-left text-xs text-slate-600">
                 <thead className="bg-slate-50 text-slate-500 uppercase text-[10px] tracking-wider border-b border-slate-200">
                   <tr>
@@ -706,6 +706,27 @@ export default function DashboardPage() {
                   ))}
                 </tbody>
               </table>
+            </div>
+
+            <div className="md:hidden space-y-3">
+              {stats?.recentActivity?.slice(0, 5).map((log: ActivityLog) => (
+                <div key={log.id} className="border border-slate-100 rounded-xl p-3 space-y-1.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="bg-emerald-50 text-emerald-700 px-2 py-0.5 rounded text-[9px] font-bold uppercase tracking-wider">{log.module}</span>
+                    <span className="font-mono text-[10px] text-slate-400">
+                      {log.created_at ? new Date(log.created_at).toLocaleString() : ''}
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <div className="w-5 h-5 rounded-full bg-slate-200 flex items-center justify-center text-[9px] font-bold text-slate-600 uppercase shrink-0">
+                      {log.user_email?.substring(0, 2) || 'SY'}
+                    </div>
+                    <span className="text-xs font-bold text-slate-900">{log.action}</span>
+                    <span className="text-[11px] text-slate-500 truncate">{log.user_email || 'System'}</span>
+                  </div>
+                  <p className="text-[11px] text-slate-500 leading-snug">{log.description}</p>
+                </div>
+              ))}
             </div>
           </div>
         </>

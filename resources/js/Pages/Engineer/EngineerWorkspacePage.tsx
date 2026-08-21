@@ -85,6 +85,58 @@ const MapResizer: React.FC = () => {
   return null;
 };
 
+// Constrains the map view (min zoom + max pan bounds) to the active cemetery
+// premises so the engineer cannot roam or place assets outside the boundary.
+const MapViewConstraints: React.FC<{
+  activeCemeteryId: string;
+  polygonCoords: [number, number][];
+  plots: Plot[];
+  fallbackCenter: [number, number];
+}> = ({ activeCemeteryId, polygonCoords, plots, fallbackCenter }) => {
+  const map = useMap();
+
+  useEffect(() => {
+    map.setMinZoom(19);
+    map.options.maxBoundsViscosity = 0.8;
+
+    const activeBorders = plots.filter((p) => p.lot_type === 'border' && (p.cemetery_id || DEFAULT_CEMETERY_ID) === activeCemeteryId);
+    const coords =
+      activeBorders.length >= MIN_BORDER_PLOTS
+        ? sortBorderPlotsByPlacement(activeBorders).map((p) => [p.lat || FALLBACK_PLOT_LAT, p.lng || FALLBACK_PLOT_LNG] as [number, number])
+        : polygonCoords.length >= MIN_POLYGON_POINTS
+          ? polygonCoords
+          : [];
+
+    if (coords.length >= 3) {
+      map.setMaxBounds(L.latLngBounds(coords).pad(0.1));
+    } else {
+      map.setMaxBounds(L.latLngBounds(
+        [fallbackCenter[0] - 0.005, fallbackCenter[1] - 0.005],
+        [fallbackCenter[0] + 0.005, fallbackCenter[1] + 0.005]
+      ));
+    }
+  }, [map, activeCemeteryId, polygonCoords, plots]);
+
+  useEffect(() => {
+    if (map.getZoom() <= 19) {
+      map.dragging.disable();
+    } else {
+      map.dragging.enable();
+    }
+    const onZoom = () => {
+      if (map.getZoom() <= 19) {
+        map.dragging.disable();
+      } else {
+        map.dragging.enable();
+      }
+    };
+    map.on('zoomend', onZoom);
+    return () => { map.off('zoomend', onZoom); };
+  }, [map]);
+
+  return null;
+};
+
 // Helper component for the add-cemetery mini map interactions
 const MiniMapEventsController: React.FC<{
   center: [number, number];
@@ -314,6 +366,14 @@ const getPlotUserNotes = (notes: string | undefined): string => {
   return notes;
 };
 
+// Helper: default (max) plot footprint per lot type when placing a new asset.
+const defaultPlotSize = (lotType: Plot['lot_type']): { w: number; h: number } => {
+  if (lotType === 'single') return { w: 14, h: 18 };
+  if (lotType === 'path' || lotType === 'border' || lotType === 'entrance') return { w: 12, h: 12 };
+  if (lotType === 'block') return { w: 60, h: 40 };
+  return { w: 18, h: 24 };
+};
+
 // Helper: compute zoom-clamped screen dimensions so plots and nodes never get oversized when zooming in
 const calcPlotDimensions = (plot: Plot, zoomLevel: number) => {
   const { lot_type: lotType, width, height } = plot;
@@ -533,6 +593,11 @@ const PlotEditorOverlay: React.FC<{
         finalW = Math.max(10, startBaseW + signX * baseDx);
         finalH = Math.max(10, startBaseH + signY * baseDy);
 
+        // Cap resized plots at the default placement footprint for their lot type.
+        const { w: maxW, h: maxH } = defaultPlotSize(plot.lot_type);
+        finalW = Math.min(finalW, maxW);
+        finalH = Math.min(finalH, maxH);
+
         // Anchor the opposite edge: shift the center by half the actual screen change,
         // along the dragged edge direction (compensating for plot rotation).
         const actW = finalW - startBaseW;
@@ -619,28 +684,28 @@ const PlotEditorOverlay: React.FC<{
             onMouseLeave={handleMouseLeave}
             style={{
               position: 'absolute',
-              width: 12,
-              height: 6,
+              width: 16,
+              height: 16,
               backgroundColor: 'white',
-              border: '1.5px solid #8b5cf6',
-              borderRadius: '3px',
+              border: '2px solid #8b5cf6',
+              borderRadius: '50%',
               pointerEvents: 'auto',
               cursor: 'pointer',
-              ...(corner === 'nw' ? { top: -3, left: -6, width: 6, height: 6, borderRadius: '50%' } : {}),
-              ...(corner === 'ne' ? { top: -3, right: -6, width: 6, height: 6, borderRadius: '50%' } : {}),
-              ...(corner === 'sw' ? { bottom: -3, left: -6, width: 6, height: 6, borderRadius: '50%' } : {}),
-              ...(corner === 'se' ? { bottom: -3, right: -6, width: 6, height: 6, borderRadius: '50%' } : {}),
-              ...(corner === 'nw' && { boxShadow: '0 0 4px rgba(0,0,0,0.2)' }),
+              boxShadow: '0 2px 6px rgba(139,92,246,0.4)',
+              ...(corner === 'nw' ? { top: -8, left: -8 } : {}),
+              ...(corner === 'ne' ? { top: -8, right: -8 } : {}),
+              ...(corner === 'sw' ? { bottom: -8, left: -8 } : {}),
+              ...(corner === 'se' ? { bottom: -8, right: -8 } : {}),
             }}
           />
         ))}
         {/* Mid-point width/height handles */}
         {!hideControls && !isNode && (
           <>
-            <div onMouseDown={(e) => startDrag(e, 'resize', 'n')} onMouseEnter={handleMouseEnter} onMouseLeave={handleMouseLeave} style={{ position: 'absolute', top: -4, left: '50%', transform: 'translateX(-50%)', width: 12, height: 6, backgroundColor: 'white', border: '1.5px solid #8b5cf6', borderRadius: '4px', pointerEvents: 'auto', cursor: 'pointer' }} />
-            <div onMouseDown={(e) => startDrag(e, 'resize', 's')} onMouseEnter={handleMouseEnter} onMouseLeave={handleMouseLeave} style={{ position: 'absolute', bottom: -4, left: '50%', transform: 'translateX(-50%)', width: 12, height: 6, backgroundColor: 'white', border: '1.5px solid #8b5cf6', borderRadius: '4px', pointerEvents: 'auto', cursor: 'pointer' }} />
-            <div onMouseDown={(e) => startDrag(e, 'resize', 'w')} onMouseEnter={handleMouseEnter} onMouseLeave={handleMouseLeave} style={{ position: 'absolute', left: -4, top: '50%', transform: 'translateY(-50%)', width: 6, height: 12, backgroundColor: 'white', border: '1.5px solid #8b5cf6', borderRadius: '4px', pointerEvents: 'auto', cursor: 'pointer' }} />
-            <div onMouseDown={(e) => startDrag(e, 'resize', 'e')} onMouseEnter={handleMouseEnter} onMouseLeave={handleMouseLeave} style={{ position: 'absolute', right: -4, top: '50%', transform: 'translateY(-50%)', width: 6, height: 12, backgroundColor: 'white', border: '1.5px solid #8b5cf6', borderRadius: '4px', pointerEvents: 'auto', cursor: 'pointer' }} />
+            <div onMouseDown={(e) => startDrag(e, 'resize', 'n')} onMouseEnter={handleMouseEnter} onMouseLeave={handleMouseLeave} style={{ position: 'absolute', top: -8, left: '50%', transform: 'translateX(-50%)', width: 16, height: 8, backgroundColor: 'white', border: '2px solid #8b5cf6', borderRadius: '4px', pointerEvents: 'auto', cursor: 'pointer', boxShadow: '0 2px 6px rgba(139,92,246,0.4)' }} />
+            <div onMouseDown={(e) => startDrag(e, 'resize', 's')} onMouseEnter={handleMouseEnter} onMouseLeave={handleMouseLeave} style={{ position: 'absolute', bottom: -8, left: '50%', transform: 'translateX(-50%)', width: 16, height: 8, backgroundColor: 'white', border: '2px solid #8b5cf6', borderRadius: '4px', pointerEvents: 'auto', cursor: 'pointer', boxShadow: '0 2px 6px rgba(139,92,246,0.4)' }} />
+            <div onMouseDown={(e) => startDrag(e, 'resize', 'w')} onMouseEnter={handleMouseEnter} onMouseLeave={handleMouseLeave} style={{ position: 'absolute', left: -8, top: '50%', transform: 'translateY(-50%)', width: 8, height: 16, backgroundColor: 'white', border: '2px solid #8b5cf6', borderRadius: '4px', pointerEvents: 'auto', cursor: 'pointer', boxShadow: '0 2px 6px rgba(139,92,246,0.4)' }} />
+            <div onMouseDown={(e) => startDrag(e, 'resize', 'e')} onMouseEnter={handleMouseEnter} onMouseLeave={handleMouseLeave} style={{ position: 'absolute', right: -8, top: '50%', transform: 'translateY(-50%)', width: 8, height: 16, backgroundColor: 'white', border: '2px solid #8b5cf6', borderRadius: '4px', pointerEvents: 'auto', cursor: 'pointer', boxShadow: '0 2px 6px rgba(139,92,246,0.4)' }} />
           </>
         )}
         
@@ -776,10 +841,24 @@ const MultiSelectOverlay: React.FC<{
   const cx = base.x + base.w / 2;
   const cy = base.y + base.h / 2;
 
-  // Anchor buttons to the frozen bounds so they do not drift with rotation.
+  // Anchor buttons to the frozen bounds so they do not drift with rotation,
+  // then rotate their anchor points around the box center by the same angle
+  // so the buttons follow the box as it spins.
   const btnCx = base.x + base.w / 2;
   const rotateBtnTop = base.y + base.h;
   const deleteBtnTop = base.y;
+
+  const rotatePointAround = (px: number, py: number, angleDeg: number) => {
+    const rad = (angleDeg * Math.PI) / 180;
+    const cos = Math.cos(rad);
+    const sin = Math.sin(rad);
+    const dx = px - cx;
+    const dy = py - cy;
+    return { x: cx + dx * cos - dy * sin, y: cy + dx * sin + dy * cos };
+  };
+
+  const rotateBtnPos = rotatePointAround(btnCx, rotateBtnTop, rot);
+  const deleteBtnPos = rotatePointAround(btnCx, deleteBtnTop, rot);
 
   const anchorId = plots[0].id;
 
@@ -871,8 +950,8 @@ const MultiSelectOverlay: React.FC<{
         onMouseLeave={handleMouseLeave}
         style={{
           position: 'absolute',
-          left: btnCx,
-          top: rotateBtnTop,
+          left: rotateBtnPos.x,
+          top: rotateBtnPos.y,
           transform: 'translate(-50%, -50%)',
           width: 28,
           height: 28,
@@ -914,8 +993,8 @@ const MultiSelectOverlay: React.FC<{
         onMouseLeave={handleMouseLeave}
         style={{
           position: 'absolute',
-          left: btnCx,
-          top: deleteBtnTop,
+          left: deleteBtnPos.x,
+          top: deleteBtnPos.y,
           transform: 'translate(-50%, -50%)',
           width: 30,
           height: 30,
@@ -1689,6 +1768,24 @@ export default function EngineerWorkspacePage() {
   } | null>(null);
 
   const [editingPlotDetails, setEditingPlotDetails] = useState<Plot | null>(null);
+  const [ordinanceNewLotFee, setOrdinanceNewLotFee] = useState<number | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    window.axios
+      .get('/api/ordinance')
+      .then((res) => {
+        if (!cancelled && res.data?.success && res.data.data?.new_lot_fee != null) {
+          setOrdinanceNewLotFee(Number(res.data.data.new_lot_fee));
+        }
+      })
+      .catch(() => {
+        // Ordinance fees unavailable; price editing stays enabled.
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   useEffect(() => {
     const handleCloseContextMenu = () => {
@@ -2463,6 +2560,132 @@ export default function EngineerWorkspacePage() {
     }
   };
 
+  const handleDownloadCemetery = (cemeteryId: string) => {
+    const cemetery = cemeteries.find((c) => c.id === cemeteryId);
+    if (!cemetery) {
+      console.error('Cemetery not found:', cemeteryId);
+      return;
+    }
+
+    const cemeteryPlots = plots.filter((p) => (p.cemetery_id || DEFAULT_CEMETERY_ID) === cemeteryId);
+    const cemeteryPlotIds = new Set(cemeteryPlots.map((p) => p.id));
+    const cemeteryConnections = connections
+      .filter((c) => !c.cemetery_id || c.cemetery_id === cemeteryId)
+      .filter((c) => cemeteryPlotIds.has(c.fromId) && cemeteryPlotIds.has(c.toId));
+
+    const toGeoCoords = (lat: number, lng: number): [number, number] => [lng, lat];
+
+    const plotToFeature = (p: Plot) => {
+      const lat = p.lat ?? FALLBACK_PLOT_LAT;
+      const lng = p.lng ?? FALLBACK_PLOT_LNG;
+      const w = p.width || 14;
+      const h = p.height || 18;
+      const rot = ((p.rotation || 0) * Math.PI) / 180;
+      const dx = (w / 2) * 0.0000035;
+      const dy = (h / 2) * 0.0000035;
+      const c = Math.cos(rot);
+      const s = Math.sin(rot);
+      const local: Array<[number, number]> = [
+        [-dx, -dy],
+        [dx, -dy],
+        [dx, dy],
+        [-dx, dy],
+      ];
+      const corners: Array<[number, number]> = local.map(([lx, ly]) => {
+        const latOff = -ly * c + lx * s;
+        const lngOff = lx * c + ly * s;
+        return toGeoCoords(lat + latOff, lng + lngOff);
+      });
+      corners.push(corners[0]!);
+      return {
+        type: 'Feature',
+        geometry: { type: 'Polygon', coordinates: [corners] },
+        properties: {
+          id: p.id,
+          plot_number: p.plot_number,
+          name: p.name ?? null,
+          section: p.section,
+          lot_type: p.lot_type,
+          status: p.status,
+          capacity: p.capacity,
+          current_occupants: p.current_occupants,
+          price: p.price ?? null,
+          width: p.width ?? null,
+          height: p.height ?? null,
+          rotation: p.rotation ?? 0,
+          color: p.color ?? null,
+          cemetery_id: p.cemetery_id ?? DEFAULT_CEMETERY_ID,
+          deceased_names: p.deceased_names ?? [],
+          inquirer_name: p.inquirer_name ?? null,
+          deceased_name: p.deceased_name ?? null,
+          notes: p.notes ?? null,
+        },
+      };
+    };
+
+    const features: Array<Record<string, unknown>> = [];
+
+    if (cemetery.polygonCoords.length >= 3) {
+      const boundaryCoords: Array<[number, number]> = [
+        ...cemetery.polygonCoords.map(([lat, lng]) => toGeoCoords(lat, lng)),
+      ];
+      boundaryCoords.push(boundaryCoords[0]!);
+      features.push({
+        type: 'Feature',
+        geometry: { type: 'Polygon', coordinates: [boundaryCoords] },
+        properties: {
+          role: 'cemetery_boundary',
+          cemetery_id: cemeteryId,
+          name: cemetery.name,
+          location: cemetery.location,
+        },
+      });
+    }
+
+    cemeteryPlots.forEach((p) => features.push(plotToFeature(p)));
+
+    cemeteryConnections.forEach((c) => {
+      const from = cemeteryPlots.find((p) => p.id === c.fromId);
+      const to = cemeteryPlots.find((p) => p.id === c.toId);
+      if (!from || !to) return;
+      features.push({
+        type: 'Feature',
+        geometry: {
+          type: 'LineString',
+          coordinates: [
+            toGeoCoords(from.lat ?? FALLBACK_PLOT_LAT, from.lng ?? FALLBACK_PLOT_LNG),
+            toGeoCoords(to.lat ?? FALLBACK_PLOT_LAT, to.lng ?? FALLBACK_PLOT_LNG),
+          ],
+        },
+        properties: {
+          role: 'plot_connection',
+          from_plot_id: c.fromId,
+          to_plot_id: c.toId,
+          cemetery_id: cemeteryId,
+        },
+      });
+    });
+
+    const geojson = {
+      type: 'FeatureCollection',
+      name: cemetery.name,
+      cemetery_id: cemeteryId,
+      exported_at: new Date().toISOString(),
+      features,
+    };
+
+    const blob = new Blob([JSON.stringify(geojson, null, 2)], { type: 'application/geo+json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    const safeName = cemetery.name.replace(/[^a-z0-9]+/gi, '-').replace(/^-+|-+$/g, '') || 'cemetery';
+    a.href = url;
+    a.download = `${safeName}-status.geojson`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+  };
+
   // Cemeteries list state
   const [cemeteries, setCemeteries] = useState<Array<{
     id: string;
@@ -2505,6 +2728,7 @@ export default function EngineerWorkspacePage() {
   const [newLocationInput, setNewLocationInput] = useState('');
   const [locationSuggestions, setLocationSuggestions] = useState<any[]>([]);
   const [isSearchingLocation, setIsSearchingLocation] = useState(false);
+  const suppressLocationSearchRef = useRef(false);
   const [selectedLocationCoords, setSelectedLocationCoords] = useState<[number, number] | null>(null);
   const [newCemeteryImage, setNewCemeteryImage] = useState<string | null>(null);
   const [isLocationLocked, setIsLocationLocked] = useState(false);
@@ -2514,6 +2738,10 @@ export default function EngineerWorkspacePage() {
   const addCemeteryFileInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
+    if (suppressLocationSearchRef.current) {
+      suppressLocationSearchRef.current = false;
+      return;
+    }
     if (!newLocationInput || newLocationInput.trim().length < 2) {
       setLocationSuggestions([]);
       return;
@@ -3319,6 +3547,8 @@ export default function EngineerWorkspacePage() {
         onLogout={handlePromptLogout}
         onSaveAssets={handleSaveAllAssets}
         cemeteryId={activeCemeteryId}
+        cemeteries={cemeteries.map((c) => ({ id: c.id, name: c.name }))}
+        onDownloadCemetery={handleDownloadCemetery}
       />
 
       {/* Main Full View OpenStreetMap Container */}
@@ -3493,6 +3723,8 @@ export default function EngineerWorkspacePage() {
           center={DEFAULT_MAP_CENTER}
           zoom={DEFAULT_MAP_ZOOM}
           maxZoom={24}
+          minZoom={19}
+          maxBoundsViscosity={0.8}
           scrollWheelZoom={true}
           dragging={true}
           touchZoom={false}
@@ -3506,6 +3738,12 @@ export default function EngineerWorkspacePage() {
           <ZoomControl position="bottomright" />
           <MapCoordsReadout />
           <MapResizer />
+          <MapViewConstraints
+            activeCemeteryId={activeCemeteryId}
+            polygonCoords={polygonCoords}
+            plots={plots}
+            fallbackCenter={cemeteries.find((c) => c.id === activeCemeteryId)?.center ?? DEFAULT_MAP_CENTER}
+          />
             <MapEventsCapture
               setMapInstance={setMap}
               onMapClick={handleMapClick}
@@ -3958,6 +4196,48 @@ ignoreMapClickRef={ignoreMapClickRef}
                     );
                   } catch (err) {
                     console.error('Error updating plot positions after drag:', err);
+                  }
+
+                  // Adopt the containing block's name as the section when a plot is dragged into a block box,
+                  // and revert to the lot-type default section when dragged out of one.
+                  const draggedBlocks = plots.filter((b) => b.lot_type === 'block' && (b.cemetery_id || DEFAULT_CEMETERY_ID) === activeCemeteryId);
+                  const defaultSectionForLotType = (lotType: Plot['lot_type']): string => {
+                    if (lotType === 'apartment') return 'C';
+                    if (lotType === 'family') return 'B';
+                    return 'A';
+                  };
+                  const sectionUpdates = new Map<string, string>();
+                  activeSelection.forEach((p) => {
+                    if (p.id.startsWith('plot-new-')) return;
+                    if (p.lot_type === 'block' || p.lot_type === 'border' || p.lot_type === 'entrance' || p.lot_type === 'path') return;
+                    const coords = finalPositionsMap.get(p.id);
+                    if (!coords) return;
+                    const containingBlock = draggedBlocks.find((b) => isPointInBlockBox(coords.lat, coords.lng, b, map, zoomLevel));
+                    if (containingBlock && p.section !== containingBlock.plot_number) {
+                      sectionUpdates.set(p.id, containingBlock.plot_number);
+                    } else if (!containingBlock) {
+                      const defaultSection = defaultSectionForLotType(p.lot_type);
+                      const isBlockSection = draggedBlocks.some((b) => b.plot_number === p.section);
+                      if (isBlockSection && p.section !== defaultSection) {
+                        sectionUpdates.set(p.id, defaultSection);
+                      }
+                    }
+                  });
+
+                  if (sectionUpdates.size > 0) {
+                    const sectionMap = Object.fromEntries(sectionUpdates);
+                    setPlots((prev) => prev.map((pl) => sectionMap[pl.id] ? { ...pl, section: sectionMap[pl.id] } : pl));
+                    setSelectedPlots((prev) => prev.map((pl) => sectionMap[pl.id] ? { ...pl, section: sectionMap[pl.id] } : pl));
+                    setSelectedPlot((p) => p && sectionMap[p.id] ? { ...p, section: sectionMap[p.id] } : p);
+                    try {
+                      await Promise.all(
+                        Array.from(sectionUpdates).map(async ([pid, section]) => {
+                          await window.axios.put('/api/plots/' + pid, { section });
+                        })
+                      );
+                    } catch (err) {
+                      console.error('Error updating plot sections after drag:', err);
+                    }
                   }
 
                   dragStartLatLngRef.current = null;
@@ -5120,7 +5400,6 @@ ignoreMapClickRef={ignoreMapClickRef}
                       value={newLocationInput}
                       onChange={(e) => {
                         setNewLocationInput(e.target.value);
-                        setSelectedLocationCoords(null);
                       }}
                       className="w-full bg-slate-50 border border-slate-200 rounded-xl pl-9 pr-9 py-2.5 text-xs text-slate-900 focus:outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20"
                     />
@@ -5136,6 +5415,7 @@ ignoreMapClickRef={ignoreMapClickRef}
                         <div
                           key={idx}
                           onClick={() => {
+                            suppressLocationSearchRef.current = true;
                             setNewLocationInput(item.display_name);
                             const lat = parseFloat(item.lat);
                             const lon = parseFloat(item.lon);
@@ -5591,15 +5871,21 @@ ignoreMapClickRef={ignoreMapClickRef}
                   </label>
                   <input
                     type="number"
-                    value={editingPlotDetails.price || 0}
+                    value={ordinanceNewLotFee != null ? ordinanceNewLotFee : (editingPlotDetails.price || 0)}
                     onChange={(e) =>
                       setEditingPlotDetails({
                         ...editingPlotDetails,
                         price: Number(e.target.value),
                       })
                     }
-                    className="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-slate-900 focus:outline-none focus:border-emerald-600 focus:bg-white transition-all"
+                    disabled={ordinanceNewLotFee != null}
+                    className="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-slate-900 focus:outline-none focus:border-emerald-600 focus:bg-white transition-all disabled:bg-slate-100 disabled:text-slate-400 disabled:cursor-not-allowed"
                   />
+                  {ordinanceNewLotFee != null && (
+                    <p className="text-[10px] text-slate-400 mt-1">
+                      Lot price adopts the municipal ordinance new-lot fee (₱{ordinanceNewLotFee.toLocaleString()}). Contact the RCC to update the fee.
+                    </p>
+                  )}
                 </div>
 
                 <div>
@@ -5608,15 +5894,21 @@ ignoreMapClickRef={ignoreMapClickRef}
                   </label>
                   <input
                     type="number"
-                    value={editingPlotDetails.capacity}
+                    value={editingPlotDetails.lot_type === 'single' ? 1 : editingPlotDetails.capacity}
                     onChange={(e) =>
                       setEditingPlotDetails({
                         ...editingPlotDetails,
                         capacity: Number(e.target.value),
                       })
                     }
-                    className="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-slate-900 focus:outline-none focus:border-emerald-600 focus:bg-white transition-all"
+                    disabled={editingPlotDetails.lot_type === 'single'}
+                    className="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-slate-900 focus:outline-none focus:border-emerald-600 focus:bg-white transition-all disabled:bg-slate-100 disabled:text-slate-400 disabled:cursor-not-allowed"
                   />
+                  {editingPlotDetails.lot_type === 'single' && (
+                    <p className="text-[10px] text-slate-400 mt-1">
+                      Single lawn capacity is fixed at 1. Switch to Family to adjust.
+                    </p>
+                  )}
                 </div>
 
                 <div>
@@ -5642,18 +5934,19 @@ ignoreMapClickRef={ignoreMapClickRef}
                   </label>
                   <select
                     value={editingPlotDetails.lot_type}
-                    onChange={(e) =>
+                    onChange={(e) => {
+                      const nextType = e.target.value as any;
                       setEditingPlotDetails({
                         ...editingPlotDetails,
-                        lot_type: e.target.value as any,
-                      })
-                    }
+                        lot_type: nextType,
+                        capacity: nextType === 'single' ? 1 : editingPlotDetails.capacity,
+                      });
+                    }}
                     className="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-slate-900 focus:outline-none focus:border-emerald-600 focus:bg-white transition-all"
                   >
                     <option value="single">Single Lawn</option>
                     <option value="family">Family Ground</option>
                     <option value="apartment">Apartment</option>
-                    <option value="entrance">Entrance Node</option>
                   </select>
                 </div>
 
@@ -5661,21 +5954,186 @@ ignoreMapClickRef={ignoreMapClickRef}
                   <label className="block font-bold text-slate-700 mb-1">
                     Status
                   </label>
-                  <select
-                    value={editingPlotDetails.status}
-                    onChange={(e) =>
-                      setEditingPlotDetails({
-                        ...editingPlotDetails,
-                        status: e.target.value as any,
-                      })
-                    }
-                    className="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-slate-900 focus:outline-none focus:border-emerald-600 focus:bg-white transition-all"
-                  >
-                    <option value="available">Available</option>
-                    {showReserved && <option value="reserved">Reserved</option>}
-                    <option value="occupied">Occupied</option>
-                    <option value="full">Full</option>
-                  </select>
+                  <div className={`grid gap-1.5 ${showAvailable && showReserved ? 'grid-cols-3' : 'grid-cols-2'}`}>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setEditingPlotDetails({
+                          ...editingPlotDetails,
+                          status: 'available',
+                        })
+                      }
+                      className={`py-2 rounded-xl border text-xs font-semibold flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
+                        editingPlotDetails.status === 'available'
+                          ? 'border-emerald-500 bg-emerald-50 text-emerald-800 font-bold'
+                          : 'border-slate-300 hover:bg-slate-50 text-slate-600'
+                      }`}
+                    >
+                      <span className="w-2 h-2 rounded-full bg-[#00c853]" />
+                      <span>Available</span>
+                    </button>
+
+                    {showReserved && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setEditingPlotDetails({
+                            ...editingPlotDetails,
+                            status: 'reserved',
+                          })
+                        }
+                        className={`py-2 rounded-xl border text-xs font-semibold flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
+                          editingPlotDetails.status === 'reserved'
+                            ? 'border-amber-500 bg-amber-50 text-amber-800 font-bold'
+                            : 'border-slate-300 hover:bg-slate-50 text-slate-600'
+                        }`}
+                      >
+                        <span className="w-2 h-2 rounded-full bg-[#f59e0b]" />
+                        <span>Reserved</span>
+                      </button>
+                    )}
+
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setEditingPlotDetails({
+                          ...editingPlotDetails,
+                          status: editingPlotDetails.status === 'full' ? 'occupied' : 'full',
+                        })
+                      }
+                      className={`py-2 rounded-xl border text-xs font-semibold flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
+                        editingPlotDetails.status === 'occupied' || editingPlotDetails.status === 'full'
+                          ? 'border-red-500 bg-red-50 text-red-800 font-bold'
+                          : 'border-slate-300 hover:bg-slate-50 text-slate-600'
+                      }`}
+                    >
+                      <span className="w-2 h-2 rounded-full bg-[#ff1744]" />
+                      <span>{editingPlotDetails.status === 'full' ? 'Full' : 'Occupied'}</span>
+                    </button>
+                  </div>
+                </div>
+
+                {editingPlotDetails.status !== 'available' && (() => {
+                  const isApartment = editingPlotDetails.lot_type === 'apartment';
+                  let currentDeceased = editingPlotDetails.deceased_names && Array.isArray(editingPlotDetails.deceased_names)
+                    ? editingPlotDetails.deceased_names
+                    : getPlotDeceasedNames(editingPlotDetails);
+                  currentDeceased = currentDeceased.slice(0, MAX_STACKS);
+                  const updateDeceased = (nextNames: string[]) => {
+                    const trimmed = nextNames.filter((n) => n.trim().length > 0);
+                    const userNotes = getPlotUserNotes(editingPlotDetails.notes);
+                    setEditingPlotDetails({
+                      ...editingPlotDetails,
+                      deceased_names: nextNames,
+                      current_occupants: trimmed.length,
+                      notes: JSON.stringify({ deceased_names: nextNames, user_notes: userNotes }),
+                    });
+                  };
+                  return (
+                    <div className="col-span-2 bg-slate-50 border border-slate-200/90 rounded-xl p-2.5 space-y-2 text-xs">
+                      <div className="flex items-center justify-between">
+                        <span className="font-bold text-slate-800 text-[11px] uppercase tracking-wider flex items-center gap-1">
+                          <User className="w-3.5 h-3.5 text-emerald-600" />
+                          <span>Deceased {isApartment ? `Names (${currentDeceased.length} Stacks)` : 'Names'}</span>
+                        </span>
+                        {isApartment && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              if (currentDeceased.length >= MAX_STACKS) return;
+                              updateDeceased([...currentDeceased, '']);
+                            }}
+                            disabled={currentDeceased.length >= MAX_STACKS}
+                            className={`text-[10px] font-bold text-white px-2 py-0.5 rounded-lg transition-all cursor-pointer flex items-center gap-1 shadow-2xs ${
+                              currentDeceased.length >= MAX_STACKS
+                                ? 'bg-slate-300 cursor-not-allowed'
+                                : 'bg-emerald-600 hover:bg-emerald-700'
+                            }`}
+                            title={currentDeceased.length >= MAX_STACKS ? `Maximum ${MAX_STACKS} stacks` : 'Add Stack Level'}
+                          >
+                            <Plus className="w-3 h-3" />
+                            <span>Add Stack</span>
+                          </button>
+                        )}
+                      </div>
+
+                      <div className="space-y-1.5 max-h-36 overflow-y-auto pr-1">
+                        {currentDeceased.map((name, idx) => (
+                          <div key={idx} className="flex items-center gap-1.5">
+                            <span className="w-10 shrink-0 font-bold text-[10px] text-slate-600 bg-slate-200/80 px-1 py-1 rounded text-center">
+                              #{idx + 1}
+                            </span>
+                            <input
+                              type="text"
+                              placeholder={`Deceased name ${idx + 1}`}
+                              value={name}
+                              onChange={(e) => {
+                                const nextNames = [...currentDeceased];
+                                nextNames[idx] = e.target.value;
+                                updateDeceased(nextNames);
+                              }}
+                              className="min-w-0 flex-1 bg-white border border-slate-300 rounded-lg px-2 py-1 text-xs text-slate-900 focus:outline-none focus:border-emerald-600 focus:ring-1 focus:ring-emerald-500"
+                            />
+                            {currentDeceased.length > 1 && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  const nextNames = currentDeceased.filter((_, i) => i !== idx);
+                                  updateDeceased(nextNames);
+                                }}
+                                className="p-1 text-slate-400 hover:text-rose-600 rounded cursor-pointer"
+                                title="Remove Level"
+                              >
+                                <X className="w-3 h-3" />
+                              </button>
+                            )}
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  );
+                })()}
+
+                <div className="col-span-2">
+                  <label className="block font-bold text-slate-700 mb-1">
+                    Type
+                  </label>
+                  <div className="grid grid-cols-2 gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setEditingPlotDetails({
+                          ...editingPlotDetails,
+                          lot_type: 'single',
+                        })
+                      }
+                      className={`py-2 rounded-xl border text-xs font-semibold flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
+                        editingPlotDetails.lot_type === 'single'
+                          ? 'border-slate-900 bg-slate-100 text-slate-900 font-bold'
+                          : 'border-slate-300 hover:bg-slate-50 text-slate-600'
+                      }`}
+                    >
+                      <span className="w-2 h-2 rounded-sm bg-[#00c853]" />
+                      <span>Single</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setEditingPlotDetails({
+                          ...editingPlotDetails,
+                          lot_type: 'family',
+                        })
+                      }
+                      className={`py-2 rounded-xl border text-xs font-semibold flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
+                        editingPlotDetails.lot_type === 'family'
+                          ? 'border-slate-900 bg-slate-100 text-slate-900 font-bold'
+                          : 'border-slate-300 hover:bg-slate-50 text-slate-600'
+                      }`}
+                    >
+                      <span className="w-2 h-2 rounded-sm bg-[#00c853]" />
+                      <span>Family</span>
+                    </button>
+                  </div>
                 </div>
 
                 <div className="col-span-2">
@@ -5706,7 +6164,10 @@ ignoreMapClickRef={ignoreMapClickRef}
                 </button>
                 <button
                   onClick={() => {
-                    updatePlotField(editingPlotDetails.id, editingPlotDetails);
+                    const payload = ordinanceNewLotFee != null
+                      ? { ...editingPlotDetails, price: ordinanceNewLotFee }
+                      : editingPlotDetails;
+                    updatePlotField(editingPlotDetails.id, payload);
                     setEditingPlotDetails(null);
                   }}
                   className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold px-4 py-2 rounded-xl text-xs shadow-sm transition-colors cursor-pointer"
