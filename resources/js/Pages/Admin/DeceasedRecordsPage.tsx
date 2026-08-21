@@ -16,7 +16,7 @@ import {
   AlertTriangle,
   ChevronLeft,
   ChevronRight,
-  CircleDollarSign,
+  CheckCircle2,
   Hash,
   ScrollText,
   Users,
@@ -555,7 +555,7 @@ export default function DeceasedRecordsPage() {
 
   // Export to CSV/Excel Action
   const handleExportToExcel = () => {
-    const headers = ['No.', 'Name of Deceased (Old)', 'Name of Deceased (New)', 'Born', 'Died (Old)', 'Died (New)', 'Loc.', 'Tomb/Lot No.', 'Letter', 'Tomb/Lot Size', 'Date Applied', 'OR No.', 'Amount', 'Term Begin', 'Term End', 'Informant Name', 'Addr No.', 'Addr Street', 'Addr Brgy', 'Addr Town', 'Remarks', 'Status'];
+    const headers = ['No.', 'Name of Deceased (Old)', 'Name of Deceased (New)', 'Born', 'Died (Old)', 'Died (New)', 'Loc.', 'Tomb/Lot No.', 'Letter', 'Tomb/Lot Size', 'Date Applied', 'Status'];
     const rows = filtered.map(b => [
       b.ledger_number || '',
       b.deceased_name,
@@ -568,16 +568,6 @@ export default function DeceasedRecordsPage() {
       b.tomb_lot_letter || '',
       b.tomb_size || '',
       b.date_paid || '',
-      b.receipt_number || '',
-      b.amount_paid !== undefined && b.amount_paid !== null ? String(b.amount_paid) : '',
-      b.term_begin || '',
-      b.term_end || '',
-      b.informant_name || '',
-      b.informant_address_no || '',
-      b.informant_address_street || '',
-      b.informant_address_brgy || '',
-      b.informant_address_town || '',
-      b.remarks || '',
       b.burial_status
     ]);
 
@@ -620,10 +610,6 @@ export default function DeceasedRecordsPage() {
   const currentPage = Math.min(page, totalPages);
   const paginated = filtered.slice((currentPage - 1) * pageSize, currentPage * pageSize);
 
-  const amountTotal = useMemo(() => {
-    return burials.reduce((sum, b) => sum + (Number(b.amount_paid) || 0), 0);
-  }, [burials]);
-
   useEffect(() => {
     setPage(1);
   }, [search, statusFilter, sectionFilter]);
@@ -635,9 +621,9 @@ export default function DeceasedRecordsPage() {
         {/* Header */}
         <div>
           <span className="text-xs font-bold uppercase tracking-widest text-emerald-700">Burial Registry</span>
-          <h1 className="text-2xl font-heading italic font-bold text-slate-900 mt-0.5">Deceased Records & Lot Rental Ledger</h1>
+          <h1 className="text-2xl font-heading italic font-bold text-slate-900 mt-0.5">Deceased Records</h1>
           <p className="text-xs text-slate-500 font-medium mt-0.5">
-            Full lot-rental ledger — section, tomb lot, size, payments, and informant details.
+            Registry of interred individuals — names, dates, and tomb/lot locations.
           </p>
         </div>
       </div>
@@ -660,17 +646,17 @@ export default function DeceasedRecordsPage() {
         </div>
         <div className="bg-white border border-slate-200/80 rounded-3xl p-5 shadow-xs">
           <div className="flex items-center gap-2 text-slate-400 mb-1">
-            <Calendar className="w-4 h-4" />
-            <span className="text-[10px] font-bold uppercase tracking-wider">Active Terms</span>
+            <MapPin className="w-4 h-4" />
+            <span className="text-[10px] font-bold uppercase tracking-wider">Sections Covered</span>
           </div>
-          <p className="text-2xl font-heading font-bold text-slate-900">{burials.filter(b => !b.term_end || Number(b.term_end) >= new Date().getFullYear()).length.toLocaleString()}</p>
+          <p className="text-2xl font-heading font-bold text-slate-900">{new Set(burials.map(b => getSectionLabel(b)).filter(Boolean)).size.toLocaleString()}</p>
         </div>
         <div className="bg-white border border-slate-200/80 rounded-3xl p-5 shadow-xs">
           <div className="flex items-center gap-2 text-slate-400 mb-1">
-            <CircleDollarSign className="w-4 h-4" />
-            <span className="text-[10px] font-bold uppercase tracking-wider">Total Collected</span>
+            <CheckCircle2 className="w-4 h-4" />
+            <span className="text-[10px] font-bold uppercase tracking-wider">Completed Burials</span>
           </div>
-          <p className="text-2xl font-heading font-bold text-slate-900">{formatAmount(amountTotal)}</p>
+          <p className="text-2xl font-heading font-bold text-slate-900">{burials.filter(b => b.burial_status === 'completed').length.toLocaleString()}</p>
         </div>
       </div>
 
@@ -684,7 +670,7 @@ export default function DeceasedRecordsPage() {
               type="text"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search name, ledger, tomb, OR no., informant..."
+              placeholder="Search name, ledger no., tomb..."
               className="w-full bg-slate-50 border border-slate-200 rounded-xl pl-10 pr-4 py-2.5 text-xs text-slate-900 placeholder-slate-400 focus:outline-none focus:border-emerald-600 focus:ring-2 focus:ring-emerald-500/10 transition-all font-medium"
             />
           </div>
@@ -765,13 +751,14 @@ export default function DeceasedRecordsPage() {
             <p className="text-slate-400 text-[11px]">Refine your search or filter options.</p>
           </div>
         ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs text-slate-600 min-w-[1600px] border-collapse">
+          <>
+          <div className="hidden md:block overflow-x-auto">
+            <table className="w-full text-left text-xs text-slate-600 min-w-[900px] border-collapse">
               <thead>
                 {/* Title Row */}
                 <tr className="bg-slate-900 text-white">
-                  <th colSpan={22} className="p-3 pl-6 text-center text-[11px] font-extrabold tracking-[0.2em] uppercase">
-                    Municipal Cemetery — Old (Left/Right Wing)
+                  <th colSpan={12} className="p-3 pl-6 text-center text-[11px] font-extrabold tracking-[0.2em] uppercase">
+                    Municipal Cemetery — Deceased Registry
                     <span className="ml-4 font-semibold tracking-normal normal-case opacity-80">As of October 20, 2025</span>
                   </th>
                 </tr>
@@ -784,11 +771,6 @@ export default function DeceasedRecordsPage() {
                   <th colSpan={2} className="p-3 align-middle text-center">Tomb/Lot No.</th>
                   <th rowSpan={3} className="p-3 align-middle">Tomb/Lot Size</th>
                   <th rowSpan={3} className="p-3 align-middle">Date Applied</th>
-                  <th rowSpan={3} className="p-3 align-middle">Official Receipt No.</th>
-                  <th rowSpan={3} className="p-3 align-middle text-right">Amount Paid</th>
-                  <th colSpan={2} className="p-3 align-middle text-center">Term of Contract</th>
-                  <th colSpan={5} className="p-3 align-middle text-center">Informant</th>
-                  <th rowSpan={3} className="p-3 align-middle">Rem</th>
                   <th rowSpan={3} className="p-3 align-middle text-right pr-6">Actions</th>
                 </tr>
                 {/* Header Row 2 */}
@@ -799,10 +781,6 @@ export default function DeceasedRecordsPage() {
                   <th colSpan={2} className="p-3 align-middle text-center">Died</th>
                   <th rowSpan={2} className="p-3 align-middle text-center">Code</th>
                   <th rowSpan={2} className="p-3 align-middle text-center">Letter</th>
-                  <th className="p-3 text-center">Beginning</th>
-                  <th className="p-3 text-center">Termination</th>
-                  <th rowSpan={2} className="p-3 align-middle text-center">Name</th>
-                  <th colSpan={4} className="p-3 align-middle text-center">Address</th>
                 </tr>
                 {/* Header Row 3 */}
                 <tr className="bg-slate-50 text-slate-500 uppercase text-[10px] tracking-wider border-b border-slate-200 font-bold">
@@ -812,10 +790,6 @@ export default function DeceasedRecordsPage() {
                   <th className="p-3 text-center">New</th>
                   <th className="p-3" aria-hidden />
                   <th className="p-3" aria-hidden />
-                  <th className="p-3 text-center">No.</th>
-                  <th className="p-3 text-center">Street</th>
-                  <th className="p-3 text-center">Brgy</th>
-                  <th className="p-3 text-center">Town</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 font-semibold">
@@ -836,16 +810,6 @@ export default function DeceasedRecordsPage() {
                     <td className="p-3 text-slate-500 whitespace-nowrap">{b.tomb_lot_letter || '—'}</td>
                     <td className="p-3 text-slate-500 whitespace-nowrap">{b.tomb_size || '—'}</td>
                     <td className="p-3 text-slate-500 whitespace-nowrap">{formatDate(b.date_paid)}</td>
-                    <td className="p-3 text-slate-500 font-mono whitespace-nowrap">{b.receipt_number || '—'}</td>
-                    <td className="p-3 text-right font-bold text-slate-800 whitespace-nowrap">{formatAmount(b.amount_paid)}</td>
-                    <td className="p-3 text-slate-500 whitespace-nowrap">{b.term_begin || '—'}</td>
-                    <td className="p-3 text-slate-500 whitespace-nowrap">{b.term_end || '—'}</td>
-                    <td className="p-3 text-slate-600 whitespace-nowrap">{b.informant_name || '—'}</td>
-                    <td className="p-3 text-slate-500 whitespace-nowrap">{b.informant_address_no || '—'}</td>
-                    <td className="p-3 text-slate-500 whitespace-nowrap">{b.informant_address_street || '—'}</td>
-                    <td className="p-3 text-slate-500 whitespace-nowrap">{b.informant_address_brgy || '—'}</td>
-                    <td className="p-3 text-slate-500 whitespace-nowrap">{b.informant_address_town || '—'}</td>
-                    <td className="p-3 text-slate-400 max-w-[160px] truncate italic" title={b.remarks || ''}>{b.remarks || '—'}</td>
                     <td className="p-3 text-right pr-6 space-x-1.5 shrink-0 whitespace-nowrap">
                       <button
                         onClick={() => setSelectedBurial(b)}
@@ -884,6 +848,78 @@ export default function DeceasedRecordsPage() {
               </tbody>
             </table>
           </div>
+
+          <div className="md:hidden divide-y divide-slate-100">
+            {paginated.map((b) => (
+              <div key={b.id} className="p-4 space-y-2.5">
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <span className="text-[10px] text-slate-400 font-mono">{b.ledger_number || '—'}</span>
+                    <span className="font-bold text-slate-900 block truncate">{b.deceased_name || '—'}</span>
+                    {b.deceased_name_new && b.deceased_name_new !== b.deceased_name && (
+                      <span className="text-[10px] text-slate-400 font-medium block truncate">New: {b.deceased_name_new}</span>
+                    )}
+                  </div>
+                  <span className="px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-800 text-[10px] font-extrabold border border-emerald-100 shrink-0">
+                    {getSectionLabel(b) || '—'}
+                  </span>
+                </div>
+
+                <div className="flex items-center gap-2 text-[11px] text-slate-500 font-medium">
+                  <span className="font-mono">Tomb/Lot {b.tomb_lot_no || '—'}{b.tomb_lot_letter ? `-${b.tomb_lot_letter}` : ''}</span>
+                  {b.tomb_size && <span>• Size: {b.tomb_size}</span>}
+                  <span>• Applied: {formatDate(b.date_paid)}</span>
+                </div>
+
+                <div className="grid grid-cols-3 gap-x-3 gap-y-1.5 text-[11px] text-slate-600">
+                  <div className="space-y-0.5">
+                    <span className="text-slate-400 uppercase tracking-wider text-[9px] font-bold block">Born</span>
+                    <span className="block">{formatDate(b.date_of_birth)}</span>
+                  </div>
+                  <div className="space-y-0.5">
+                    <span className="text-slate-400 uppercase tracking-wider text-[9px] font-bold block">Died (Old)</span>
+                    <span className="block">{formatDate(b.date_of_death)}</span>
+                  </div>
+                  <div className="space-y-0.5">
+                    <span className="text-slate-400 uppercase tracking-wider text-[9px] font-bold block">Died (New)</span>
+                    <span className="block">{formatDate(b.date_of_death_new)}</span>
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-1.5 pt-0.5">
+                  <button
+                    onClick={() => setSelectedBurial(b)}
+                    className="p-1.5 bg-slate-50 hover:bg-slate-100 text-slate-600 hover:text-slate-900 rounded-lg transition-colors cursor-pointer inline-flex border border-slate-150"
+                    title="View Record Details"
+                  >
+                    <Eye className="w-3.5 h-3.5" />
+                  </button>
+                  <button
+                    onClick={() => handleOpenEdit(b)}
+                    className="p-1.5 bg-slate-50 hover:bg-amber-50 text-slate-600 hover:text-amber-800 rounded-lg transition-colors cursor-pointer inline-flex border border-slate-150"
+                    title="Edit Record"
+                  >
+                    <Edit className="w-3.5 h-3.5" />
+                  </button>
+                  <button
+                    onClick={() => setPrintingAfBurial(b)}
+                    className="p-1.5 bg-slate-50 hover:bg-sky-50 text-slate-600 hover:text-sky-800 rounded-lg transition-colors cursor-pointer inline-flex border border-slate-150"
+                    title="Print AF Form"
+                  >
+                    <Printer className="w-3.5 h-3.5" />
+                  </button>
+                  <button
+                    onClick={() => setDeletingBurialId(b.id)}
+                    className="p-1.5 bg-slate-50 hover:bg-rose-50 text-slate-600 hover:text-rose-700 rounded-lg transition-colors cursor-pointer inline-flex border border-slate-150"
+                    title="Delete Record"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+          </>
         )}
 
         {/* Pagination */}

@@ -1,346 +1,264 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
-  CreditCard,
-  Plus,
-  Printer,
-  CheckCircle2,
   Search,
   Filter,
   Eye,
   Edit,
   Trash2,
   Download,
-  Upload,
-  FileSpreadsheet,
-  AlertTriangle,
   X,
-  FileText,
-  DollarSign
+  FileSpreadsheet,
+  ChevronLeft,
+  ChevronRight,
+  NotebookText,
+  CircleDollarSign,
+  CalendarDays,
+  ReceiptText,
+  MapPin
 } from 'lucide-react';
 import type { ReactNode } from 'react';
-import { router } from '@inertiajs/react';
-import { Payment, Contract } from '@/types';
+import { Burial } from '@/types';
 import AdminLayout from '@/Layouts/AdminLayout';
 
-export default function PaymentsPage() {
-  const [payments, setPayments] = useState<Payment[]>([]);
-  const [contracts, setContracts] = useState<Contract[]>([]);
+export default function LotLedgerPage() {
+  const [entries, setEntries] = useState<Burial[]>([]);
   const [loading, setLoading] = useState(true);
-  const [selectedReceipt, setSelectedReceipt] = useState<Payment | null>(null);
 
   // Search & Filter State
   const [search, setSearch] = useState('');
-  const [methodFilter, setMethodFilter] = useState<string>('all');
+  const [termFilter, setTermFilter] = useState<string>('all');
 
-  // Modals
-  const [showAddModal, setShowAddModal] = useState(false);
-  const [editingPayment, setEditingPayment] = useState<Payment | null>(null);
-  const [deletingPaymentId, setDeletingPaymentId] = useState<string | null>(null);
-  const [showImportModal, setShowImportModal] = useState(false);
+  // Pagination State
+  const [page, setPage] = useState(1);
+  const pageSize = 25;
 
-  // Add Form State
-  const [orNumber, setOrNumber] = useState('');
-  const [contractId, setContractId] = useState('');
-  const [amount, setAmount] = useState('5000');
-  const [paymentMethod, setPaymentMethod] = useState('cash');
-  const [notes, setNotes] = useState('');
-  const [afNumber, setAfNumber] = useState('');
+  // Modal State
+  const [selectedEntry, setSelectedEntry] = useState<Burial | null>(null);
+  const [editingEntry, setEditingEntry] = useState<Burial | null>(null);
+  const [deletingEntryId, setDeletingEntryId] = useState<string | null>(null);
 
-  // Edit Form State
-  const [editOrNumber, setEditOrNumber] = useState('');
-  const [editContractId, setEditContractId] = useState('');
-  const [editAmount, setEditAmount] = useState('');
-  const [editPaymentMethod, setEditPaymentMethod] = useState('cash');
-  const [editNotes, setEditNotes] = useState('');
-  const [editAfNumber, setEditAfNumber] = useState('');
+  // Edit Form State (ledger fields only)
+  const [editReceiptNumber, setEditReceiptNumber] = useState('');
+  const [editDatePaid, setEditDatePaid] = useState('');
+  const [editAmountPaid, setEditAmountPaid] = useState('');
+  const [editTermBegin, setEditTermBegin] = useState('');
+  const [editTermEnd, setEditTermEnd] = useState('');
+  const [editInformantName, setEditInformantName] = useState('');
+  const [editInformantAddressNo, setEditInformantAddressNo] = useState('');
+  const [editInformantAddressStreet, setEditInformantAddressStreet] = useState('');
+  const [editInformantAddressBrgy, setEditInformantAddressBrgy] = useState('');
+  const [editInformantAddressTown, setEditInformantAddressTown] = useState('');
+  const [editRemarks, setEditRemarks] = useState('');
 
-  // Import State
-  const [importPreview, setImportPreview] = useState<any[]>([]);
-  const [importError, setImportError] = useState<string | null>(null);
-  const [importLoading, setImportLoading] = useState(false);
+  // Formatting Helpers
+  const formatDate = (d?: string) => {
+    if (!d) return '—';
+    const dt = new Date(d);
+    if (Number.isNaN(dt.getTime())) return d;
+    return dt.toLocaleDateString('en-PH', { year: 'numeric', month: 'short', day: 'numeric' });
+  };
 
-  const fetchPayments = async () => {
+  const formatAmount = (v?: number | string) => {
+    if (v === undefined || v === null || v === '') return '—';
+    const n = Number(v);
+    if (Number.isNaN(n)) return '—';
+    return n.toLocaleString('en-PH', { style: 'currency', currency: 'PHP', maximumFractionDigits: 2 });
+  };
+
+  const getSectionLabel = (b: Burial) => b.section || b.plot?.section || '';
+  const getTombLabel = (b: Burial) => `${getSectionLabel(b) || '—'} ${b.tomb_lot_no || ''}${b.tomb_lot_letter ? `-${b.tomb_lot_letter}` : ''}`.trim();
+  const currentYear = new Date().getFullYear();
+
+  const fetchEntries = async () => {
     setLoading(true);
     try {
-      const res = await window.axios.get('/api/payments');
+      const res = await window.axios.get('/api/burials');
       if (res.data?.success) {
-        setPayments(res.data.data);
+        setEntries(res.data.data);
       }
     } catch (err) {
-      console.error('Error fetching payments:', err);
+      console.error('Error fetching ledger entries:', err);
     } finally {
       setLoading(false);
     }
   };
 
-  const fetchContracts = async () => {
-    try {
-      const res = await window.axios.get('/api/contracts');
-      if (res.data?.success) {
-        setContracts(res.data.data);
-        if (res.data.data.length > 0) {
-          setContractId(res.data.data[0].id);
-        }
-      }
-    } catch (err) {
-      console.error('Error fetching contracts:', err);
-    }
-  };
-
   useEffect(() => {
-    fetchPayments();
-    fetchContracts();
+    fetchEntries();
   }, []);
 
-  // Update receipt number generator on modal open
-  useEffect(() => {
-    if (showAddModal) {
-      setOrNumber(`OR-2026-${Math.floor(10000 + Math.random() * 90000)}`);
-    }
-  }, [showAddModal]);
+  // Open Edit Modal with ledger fields
+  const handleOpenEdit = (b: Burial) => {
+    setEditingEntry(b);
+    setEditReceiptNumber(b.receipt_number || '');
+    setEditDatePaid(b.date_paid ? String(b.date_paid).split('T')[0] : '');
+    setEditAmountPaid(b.amount_paid !== undefined && b.amount_paid !== null ? String(b.amount_paid) : '');
+    setEditTermBegin(b.term_begin || '');
+    setEditTermEnd(b.term_end || '');
+    setEditInformantName(b.informant_name || '');
+    setEditInformantAddressNo(b.informant_address_no || '');
+    setEditInformantAddressStreet(b.informant_address_street || '');
+    setEditInformantAddressBrgy(b.informant_address_brgy || '');
+    setEditInformantAddressTown(b.informant_address_town || '');
+    setEditRemarks(b.remarks || '');
+  };
 
-  const handleAddPayment = async (e: React.FormEvent) => {
+  // Update ledger entry (partial update — ledger fields only)
+  const handleEditSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!editingEntry) return;
     try {
-      const res = await window.axios.post('/api/payments', {
-        contract_id: contractId,
-        amount: parseFloat(amount),
-        payment_method: paymentMethod,
-        receipt_number: orNumber,
-        af_51_number: afNumber || undefined,
-        notes,
+      const res = await window.axios.put(`/api/lot-ledger/${editingEntry.id}`, {
+        receipt_number: editReceiptNumber || null,
+        date_paid: editDatePaid || null,
+        amount_paid: editAmountPaid || null,
+        term_begin: editTermBegin || null,
+        term_end: editTermEnd || null,
+        informant_name: editInformantName || null,
+        informant_address_no: editInformantAddressNo || null,
+        informant_address_street: editInformantAddressStreet || null,
+        informant_address_brgy: editInformantAddressBrgy || null,
+        informant_address_town: editInformantAddressTown || null,
+        remarks: editRemarks || null,
       });
 
       if (res.data?.success) {
-        setShowAddModal(false);
-        setAmount('5000');
-        setNotes('');
-        setAfNumber('');
-        fetchPayments();
+        setEditingEntry(null);
+        fetchEntries();
       }
     } catch (err) {
-      console.error('Error adding payment:', err);
+      console.error('Error updating ledger entry:', err);
     }
   };
 
-  // Open Edit Payment Mode
-  const handleOpenEdit = (p: Payment) => {
-    setEditingPayment(p);
-    setEditOrNumber(p.receipt_number || (p as any).or_number || '');
-    setEditContractId(p.contract_id);
-    setEditAmount(String(p.amount));
-    setEditPaymentMethod(p.payment_method);
-    setEditNotes(p.notes || '');
-    setEditAfNumber(p.af_51_number || '');
-  };
-
-  // Update Payment Form Submit
-  const handleEditPaymentSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!editingPayment) return;
+  // Delete ledger entry
+  const handleDeleteEntry = async (id: string) => {
     try {
-      const res = await window.axios.put(`/api/payments/${editingPayment.id}`, {
-        amount: parseFloat(editAmount),
-        payment_method: editPaymentMethod,
-        receipt_number: editOrNumber,
-        af_51_number: editAfNumber || undefined,
-        notes: editNotes,
-      });
-
+      const res = await window.axios.delete(`/api/lot-ledger/${id}`);
       if (res.data?.success) {
-        setEditingPayment(null);
-        fetchPayments();
+        setDeletingEntryId(null);
+        fetchEntries();
       }
     } catch (err) {
-      console.error('Error updating payment:', err);
+      console.error('Error deleting ledger entry:', err);
     }
   };
 
-  // Delete Payment Action
-  const handleDeletePayment = async (id: string) => {
-    try {
-      const res = await window.axios.delete(`/api/payments/${id}`);
-      if (res.data?.success) {
-        setDeletingPaymentId(null);
-        fetchPayments();
-      }
-    } catch (err) {
-      console.error('Error deleting payment:', err);
-    }
-  };
-
-  // Import Parser CSV
-  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-
-    const reader = new FileReader();
-    reader.onload = (event) => {
-      const text = event.target?.result as string;
-      if (!text) return;
-
-      try {
-        const lines = text.split('\n');
-        if (lines.length < 2) {
-          setImportError('Empty CSV file or missing headers');
-          return;
-        }
-
-        const headers = lines[0].split(',').map(h => h.trim().replace(/^"|"$/g, '').toLowerCase());
-        const parsedRows: any[] = [];
-
-        for (let i = 1; i < lines.length; i++) {
-          const line = lines[i]?.trim();
-          if (!line) continue;
-
-          const matches = line.match(/(".*?"|[^",\s]+)(?=\s*,|\s*$)/g) || line.split(',');
-          const values = matches.map(v => v.trim().replace(/^"|"$/g, ''));
-
-          const item: any = {};
-          headers.forEach((header, index) => {
-            const val = values[index] || '';
-            if (header.includes('or') || header.includes('receipt') || header.includes('number')) {
-              item.receipt_number = val;
-            } else if (header.includes('contract') || header.includes('ctr')) {
-              item.contract_number = val;
-            } else if (header.includes('amount') || header.includes('paid')) {
-              item.amount = parseFloat(val);
-            } else if (header.includes('method') || header.includes('type')) {
-              const lower = val.toLowerCase();
-              item.payment_method = lower.includes('check') ? 'check' : lower.includes('transfer') || lower.includes('gcash') ? 'bank_transfer' : lower.includes('installment') ? 'installment' : 'cash';
-            } else if (header.includes('notes') || header.includes('remarks')) {
-              item.notes = val;
-            }
-          });
-
-          if (!item.receipt_number) item.receipt_number = `OR-2026-${Math.floor(10000 + Math.random() * 90000)}`;
-          if (isNaN(item.amount)) item.amount = 5000;
-          if (!item.payment_method) item.payment_method = 'cash';
-
-          // Match contract_number to actual contract id
-          const matchedContract = contracts.find(c => (c.contract_number || '').toLowerCase() === (item.contract_number || '').toLowerCase());
-          item.contract_id = matchedContract ? matchedContract.id : (contracts[0]?.id || 'contract-01');
-          item.contract_number_display = matchedContract ? (matchedContract.contract_number || '') : (item.contract_number || 'Default');
-
-          parsedRows.push(item);
-        }
-
-        setImportPreview(parsedRows);
-        setImportError(null);
-      } catch (err) {
-        setImportError('Failed to parse CSV spreadsheet.');
-      }
-    };
-
-    reader.readAsText(file);
-  };
-
-  const handleConfirmImport = async () => {
-    setImportLoading(true);
-    try {
-      const promises = importPreview.map(async (item) => {
-        return window.axios.post('/api/payments', {
-          contract_id: item.contract_id,
-          amount: item.amount,
-          payment_method: item.payment_method,
-          receipt_number: item.receipt_number,
-          notes: item.notes || 'Imported Payment Entry'
-        });
-      });
-
-      await Promise.all(promises);
-      setShowImportModal(false);
-      setImportPreview([]);
-      fetchPayments();
-    } catch (err) {
-      setImportError('Failed to complete payments import.');
-    } finally {
-      setImportLoading(false);
-    }
-  };
-
-  const handleDownloadTemplate = () => {
-    const csvContent = "data:text/csv;charset=utf-8,Receipt Number,Contract Number,Amount,Payment Method,Notes\n"
-      + "OR-2026-90812,HMC-2026-0001,8500,cash,Cash standard partial payment\n"
-      + "OR-2026-90813,HMC-2026-0002,12000,bank_transfer,GCash Direct Transfer ref#2193";
-    
-    const encodedUri = encodeURI(csvContent);
-    const link = document.createElement("a");
-    link.setAttribute("href", encodedUri);
-    link.setAttribute("download", "Payments_Import_Template.csv");
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-  };
-
+  // Export ledger columns to CSV/Excel
   const handleExportToExcel = () => {
-    const headers = ['OR ID', 'OR Number / Receipt', 'Contract Number', 'Client Owner', 'Payment Method', 'Amount Paid', 'Date Logged', 'Notes'];
-    const rows = payments.map(p => {
-      const receiptNum = p.receipt_number || (p as any).or_number || '';
-      return [
-        p.id,
-        receiptNum,
-        p.contract?.contract_number || '',
-        p.contract?.client?.full_name || 'N/A',
-        p.payment_method,
-        p.amount || 0,
-        p.payment_date ? new Date(p.payment_date).toLocaleDateString() : '',
-        p.notes || ''
-      ];
-    });
+    const headers = ['Official Receipt No.', 'Amount Paid', 'Term Beginning', 'Term Termination', 'Informant Name', 'Addr No.', 'Addr Street', 'Addr Brgy', 'Addr Town', 'Remarks'];
+    const rows = filtered.map((b) => [
+      b.receipt_number || '',
+      b.amount_paid !== undefined && b.amount_paid !== null ? String(b.amount_paid) : '',
+      b.term_begin || '',
+      b.term_end || '',
+      b.informant_name || '',
+      b.informant_address_no || '',
+      b.informant_address_street || '',
+      b.informant_address_brgy || '',
+      b.informant_address_town || '',
+      b.remarks || ''
+    ]);
 
-    const csvContent = "data:text/csv;charset=utf-8," 
+    const csvContent = "data:text/csv;charset=utf-8,"
       + [headers.join(','), ...rows.map(e => e.map(val => `"${String(val).replace(/"/g, '""')}"`).join(','))].join('\n');
-    
+
     const encodedUri = encodeURI(csvContent);
     const link = document.createElement("a");
     link.setAttribute("href", encodedUri);
-    link.setAttribute("download", "Financial_Payments_Export.csv");
+    link.setAttribute("download", "Lot_Rental_Ledger_Export.csv");
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
   };
 
-  // Filter Logic
-  const selectedContract = contracts.find((c) => c.id === contractId);
+  // Filter Logic — searchable across identifying context + ledger fields
+  const filtered = useMemo(() => {
+    return entries.filter((b) => {
+      const q = search.toLowerCase();
+      const matchesSearch =
+        (b.deceased_name || '').toLowerCase().includes(q) ||
+        (b.deceased_name_new || '').toLowerCase().includes(q) ||
+        getSectionLabel(b).toLowerCase().includes(q) ||
+        (b.tomb_lot_no || '').toLowerCase().includes(q) ||
+        (b.ledger_number || '').toLowerCase().includes(q) ||
+        (b.receipt_number || '').toLowerCase().includes(q) ||
+        (b.informant_name || '').toLowerCase().includes(q);
 
-  const statusBadgeClass = (status: string) =>
-    status === 'paid'
-      ? 'bg-emerald-50 text-emerald-700 border-emerald-100'
-      : status === 'partial'
-        ? 'bg-amber-50 text-amber-700 border-amber-100'
-        : status === 'overdue'
-          ? 'bg-rose-50 text-rose-700 border-rose-100'
-          : 'bg-slate-100 text-slate-600 border-slate-200';
+      const endYear = b.term_end ? parseInt(b.term_end, 10) : NaN;
+      const matchesTerm =
+        termFilter === 'all' ||
+        (termFilter === 'active' && !Number.isNaN(endYear) && endYear >= currentYear) ||
+        (termFilter === 'expired' && !Number.isNaN(endYear) && endYear < currentYear) ||
+        (termFilter === 'open' && Number.isNaN(endYear));
 
-  const filtered = payments.filter((p) => {
-    const receiptNum = p.receipt_number || (p as any).or_number || '';
-    const matchesSearch =
-      receiptNum.toLowerCase().includes(search.toLowerCase()) ||
-      (p.contract?.contract_number || '').toLowerCase().includes(search.toLowerCase()) ||
-      (p.contract?.client?.full_name || '').toLowerCase().includes(search.toLowerCase()) ||
-      (p.notes || '').toLowerCase().includes(search.toLowerCase());
+      return matchesSearch && matchesTerm;
+    });
+  }, [entries, search, termFilter]);
 
-    const matchesMethod = methodFilter === 'all' || p.payment_method === methodFilter;
+  const totalPages = Math.max(1, Math.ceil(filtered.length / pageSize));
+  const currentPage = Math.min(page, totalPages);
+  const paginated = filtered.slice((currentPage - 1) * pageSize, currentPage * pageSize);
 
-    return matchesSearch && matchesMethod;
-  });
+  const totalCollected = useMemo(() => entries.reduce((sum, b) => sum + (Number(b.amount_paid) || 0), 0), [entries]);
+  const activeTerms = useMemo(() => entries.filter((b) => {
+    const y = b.term_end ? parseInt(b.term_end, 10) : NaN;
+    return !Number.isNaN(y) && y >= currentYear;
+  }).length, [entries]);
+  const missingOr = useMemo(() => entries.filter((b) => !b.receipt_number).length, [entries]);
+
+  useEffect(() => {
+    setPage(1);
+  }, [search, termFilter]);
+
+  const todayLabel = new Date().toLocaleDateString('en-PH', { year: 'numeric', month: 'long', day: 'numeric' });
 
   return (
     <div className="space-y-6">
-      {/* Header Panel */}
+      {/* Header Area */}
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 bg-white p-6 border border-slate-200/80 rounded-3xl shadow-xs">
-        {/* Header */}
         <div>
-          <span className="text-xs font-bold uppercase tracking-widest text-emerald-700">Financial Ledger</span>
-          <h1 className="text-2xl font-heading italic font-bold text-slate-900 mt-0.5">Official Payments & Receipts</h1>
+          <span className="text-xs font-bold uppercase tracking-widest text-emerald-700">Municipal Cemetery</span>
+          <h1 className="text-2xl font-heading italic font-bold text-slate-900 mt-0.5">Lot Rental Ledger</h1>
           <p className="text-xs text-slate-500 font-medium mt-0.5">
-            Audit payment receipts, update installments, and print official receipts for lot purchases.
+            Official receipts, amounts paid, contract terms, and informants for every rental lot.
           </p>
         </div>
       </div>
 
-      {/* Filter and Search toolbar */}
+      {/* Stats Row */}
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+        <div className="bg-white border border-slate-200/80 rounded-3xl p-5 shadow-xs">
+          <div className="flex items-center gap-2 text-slate-400 mb-1">
+            <NotebookText className="w-4 h-4" />
+            <span className="text-[10px] font-bold uppercase tracking-wider">Ledger Entries</span>
+          </div>
+          <p className="text-2xl font-heading font-bold text-slate-900">{entries.length.toLocaleString()}</p>
+        </div>
+        <div className="bg-white border border-slate-200/80 rounded-3xl p-5 shadow-xs">
+          <div className="flex items-center gap-2 text-slate-400 mb-1">
+            <CircleDollarSign className="w-4 h-4" />
+            <span className="text-[10px] font-bold uppercase tracking-wider">Total Collected</span>
+          </div>
+          <p className="text-2xl font-heading font-bold text-slate-900">{formatAmount(totalCollected)}</p>
+        </div>
+        <div className="bg-white border border-slate-200/80 rounded-3xl p-5 shadow-xs">
+          <div className="flex items-center gap-2 text-slate-400 mb-1">
+            <CalendarDays className="w-4 h-4" />
+            <span className="text-[10px] font-bold uppercase tracking-wider">Active Terms</span>
+          </div>
+          <p className="text-2xl font-heading font-bold text-slate-900">{activeTerms.toLocaleString()}</p>
+        </div>
+        <div className="bg-white border border-slate-200/80 rounded-3xl p-5 shadow-xs">
+          <div className="flex items-center gap-2 text-slate-400 mb-1">
+            <ReceiptText className="w-4 h-4" />
+            <span className="text-[10px] font-bold uppercase tracking-wider">Missing OR No.</span>
+          </div>
+          <p className="text-2xl font-heading font-bold text-slate-900">{missingOr.toLocaleString()}</p>
+        </div>
+      </div>
+
+      {/* Filter / Search Toolbar */}
       <div className="bg-white border border-slate-200/80 rounded-3xl p-5 shadow-xs flex flex-col lg:flex-row items-center justify-between gap-4">
         <div className="flex flex-col md:flex-row md:items-center gap-3 w-full">
           <div className="relative w-full md:max-w-md">
@@ -349,7 +267,7 @@ export default function PaymentsPage() {
               type="text"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search OR #, Contract #, or Owner name..."
+              placeholder="Search deceased, tomb, OR no., informant..."
               className="w-full bg-slate-50 border border-slate-200 rounded-xl pl-10 pr-4 py-2.5 text-xs text-slate-900 placeholder-slate-400 focus:outline-none focus:border-emerald-600 focus:ring-2 focus:ring-emerald-500/10 transition-all font-medium"
             />
           </div>
@@ -357,384 +275,426 @@ export default function PaymentsPage() {
           <div className="flex items-center gap-2 bg-slate-50 px-3 py-1.5 rounded-xl border border-slate-200 shrink-0">
             <Filter className="w-3.5 h-3.5 text-slate-400" />
             <select
-              value={methodFilter}
-              onChange={(e) => setMethodFilter(e.target.value)}
+              value={termFilter}
+              onChange={(e) => setTermFilter(e.target.value)}
               className="bg-transparent border-none text-xs font-bold text-slate-700 focus:outline-none cursor-pointer"
             >
-              <option value="all">All Methods</option>
-              <option value="cash">Cash</option>
-              <option value="check">Check</option>
-              <option value="bank_transfer">Bank / GCash</option>
-              <option value="installment">Installment</option>
+              <option value="all">All Terms</option>
+              <option value="active">Active</option>
+              <option value="expired">Expired</option>
+              <option value="open">No Term Recorded</option>
             </select>
           </div>
         </div>
 
         <div className="flex items-center gap-2.5 flex-wrap shrink-0 justify-end">
           <button
-            onClick={() => setShowImportModal(true)}
-            className="border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-bold px-3.5 py-2 rounded-xl text-xs flex items-center gap-2 transition-all cursor-pointer shadow-sm active:scale-95"
-          >
-            <Upload className="w-3.5 h-3.5 text-emerald-700" />
-            <span>Import</span>
-          </button>
-
-          <button
             onClick={handleExportToExcel}
             className="border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-bold px-3.5 py-2 rounded-xl text-xs flex items-center gap-2 transition-all cursor-pointer shadow-sm active:scale-95"
+            title="Export ledger to Excel friendly CSV"
           >
             <Download className="w-3.5 h-3.5 text-emerald-700" />
             <span>Export to Excel</span>
           </button>
-
-          <button
-            onClick={() => setShowAddModal(true)}
-            className="bg-emerald-600 hover:bg-emerald-500 text-white font-bold px-4 py-2 rounded-xl text-xs flex items-center gap-2 transition-all cursor-pointer shadow-sm active:scale-95 shrink-0"
-          >
-            <Plus className="w-4 h-4" />
-            <span>Log Official Receipt</span>
-          </button>
         </div>
       </div>
 
-      {/* Main Table section */}
+      {/* Table Records Card */}
       <div className="bg-white border border-slate-200/80 rounded-3xl shadow-xs overflow-hidden">
         {loading ? (
           <div className="p-16 text-center text-slate-500 text-xs">
             <div className="animate-spin w-5 h-5 border-2 border-emerald-700 border-t-transparent rounded-full mx-auto mb-3" />
-            <p className="font-semibold text-slate-400">Loading ledger data...</p>
+            <p className="font-semibold text-slate-400">Syncing ledger records...</p>
           </div>
         ) : filtered.length === 0 ? (
           <div className="p-16 text-center text-slate-400 text-xs space-y-2">
-            <CreditCard className="w-10 h-10 text-slate-200 mx-auto" />
-            <p className="font-bold text-slate-500">No payment logs match the active criteria.</p>
+            <FileSpreadsheet className="w-10 h-10 text-slate-200 mx-auto" />
+            <p className="font-bold text-slate-500">No ledger entries match the active criteria.</p>
+            <p className="text-slate-400 text-[11px]">Refine your search or filter options.</p>
           </div>
         ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs text-slate-600">
-              <thead className="bg-slate-50 text-slate-500 uppercase text-[10px] tracking-wider border-b border-slate-200 font-bold">
-                <tr>
-                  <th className="p-4 pl-6">OR Number / Ref</th>
-                  <th className="p-4">AF-51 #</th>
-                  <th className="p-4">Contract Deed</th>
-                  <th className="p-4">Owner / Client</th>
-                  <th className="p-4">Payment Method</th>
-                  <th className="p-4">Amount Paid</th>
-                  <th className="p-4">Payment Date</th>
-                  <th className="p-4 text-right pr-6">Actions</th>
+          <>
+          <div className="hidden md:block overflow-x-auto">
+            <table className="w-full text-left text-xs text-slate-600 min-w-[1100px] border-collapse">
+              <thead>
+                {/* Title Row */}
+                <tr className="bg-slate-900 text-white">
+                  <th colSpan={11} className="p-3 pl-6 text-center text-[11px] font-extrabold tracking-[0.2em] uppercase">
+                    Municipal Cemetery — Lot Rental Ledger
+                    <span className="ml-4 font-semibold tracking-normal normal-case opacity-80">As of {todayLabel}</span>
+                  </th>
+                </tr>
+                {/* Header Row 1: Grouped */}
+                <tr className="bg-slate-50 text-slate-500 uppercase text-[10px] tracking-wider border-b border-slate-200 font-bold">
+                  <th rowSpan={2} className="p-3 pl-6 align-middle">Official Receipt No.</th>
+                  <th rowSpan={2} className="p-3 align-middle text-right">Amount Paid</th>
+                  <th colSpan={2} className="p-3 align-middle text-center">Term of Contract</th>
+                  <th colSpan={5} className="p-3 align-middle text-center">Informant</th>
+                  <th rowSpan={2} className="p-3 align-middle">Rem</th>
+                  <th rowSpan={2} className="p-3 align-middle text-right pr-6">Actions</th>
+                </tr>
+                {/* Header Row 2 */}
+                <tr className="bg-slate-50 text-slate-500 uppercase text-[10px] tracking-wider border-b border-slate-200 font-bold">
+                  <th className="p-3 text-center">Beginning</th>
+                  <th className="p-3 text-center">Termination</th>
+                  <th className="p-3 text-center">No.</th>
+                  <th className="p-3 text-center">Street</th>
+                  <th className="p-3 text-center">Brgy</th>
+                  <th className="p-3 text-center">Town</th>
+                  <th className="p-3" aria-hidden />
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 font-semibold">
-                {filtered.map((p) => {
-                  const receiptNum = p.receipt_number || (p as any).or_number || p.id;
-                  return (
-                    <tr key={p.id} className="hover:bg-slate-50/50 transition-colors">
-                      {/* Receipt number */}
-                      <td className="p-4 pl-6 font-mono font-bold text-emerald-700 text-sm">
-                        <div className="flex items-center gap-2">
-                          <span className="bg-emerald-50 text-emerald-800 px-2.5 py-1 rounded-lg border border-emerald-100 text-xs">
-                            {receiptNum}
-                          </span>
-                        </div>
-                      </td>
+                {paginated.map((b) => (
+                  <tr key={b.id} className="hover:bg-slate-50/50 transition-colors">
+                    <td className="p-3 pl-6 whitespace-nowrap">
+                      <span className="font-mono text-slate-800">{b.receipt_number || '—'}</span>
+                      <span className="block text-[10px] text-slate-400 font-medium mt-0.5">
+                        {b.deceased_name || '—'} • {getTombLabel(b)}
+                      </span>
+                    </td>
+                    <td className="p-3 text-right font-bold text-slate-800 whitespace-nowrap">{formatAmount(b.amount_paid)}</td>
+                    <td className="p-3 text-slate-500 whitespace-nowrap">{b.term_begin || '—'}</td>
+                    <td className="p-3 text-slate-500 whitespace-nowrap">{b.term_end || '—'}</td>
+                    <td className="p-3 text-slate-600 whitespace-nowrap">{b.informant_name || '—'}</td>
+                    <td className="p-3 text-slate-500 whitespace-nowrap">{b.informant_address_no || '—'}</td>
+                    <td className="p-3 text-slate-500 whitespace-nowrap">{b.informant_address_street || '—'}</td>
+                    <td className="p-3 text-slate-500 whitespace-nowrap">{b.informant_address_brgy || '—'}</td>
+                    <td className="p-3 text-slate-500 whitespace-nowrap">{b.informant_address_town || '—'}</td>
+                    <td className="p-3 text-slate-400 max-w-[160px] truncate italic" title={b.remarks || ''}>{b.remarks || '—'}</td>
+                    <td className="p-3 text-right pr-6 space-x-1.5 shrink-0 whitespace-nowrap">
+                      <button
+                        onClick={() => setSelectedEntry(b)}
+                        className="p-1.5 bg-slate-50 hover:bg-slate-100 text-slate-600 hover:text-slate-900 rounded-lg transition-colors cursor-pointer inline-flex border border-slate-150"
+                        title="View Entry Details"
+                      >
+                        <Eye className="w-3.5 h-3.5" />
+                      </button>
 
-                      {/* AF-51 */}
-                      <td className="p-4 font-mono text-slate-700">
-                        {p.af_51_number || '-'}
-                      </td>
+                      <button
+                        onClick={() => handleOpenEdit(b)}
+                        className="p-1.5 bg-slate-50 hover:bg-amber-50 text-slate-600 hover:text-amber-800 rounded-lg transition-colors cursor-pointer inline-flex border border-slate-150"
+                        title="Edit Ledger Entry"
+                      >
+                        <Edit className="w-3.5 h-3.5" />
+                      </button>
 
-                      {/* Contract */}
-                      <td className="p-4 font-mono text-slate-800 font-bold">
-                        {p.contract?.contract_number || 'N/A'}
-                      </td>
-
-                      {/* Client */}
-                      <td className="p-4 font-bold text-slate-950 text-sm">
-                        {p.contract?.client?.full_name || 'N/A'}
-                        {p.notes && (
-                          <span className="block text-[10px] text-slate-400 font-medium italic mt-0.5 truncate max-w-xs">
-                            "{p.notes}"
-                          </span>
-                        )}
-                      </td>
-
-                      {/* Method */}
-                      <td className="p-4 capitalize text-slate-700">
-                        <span className="px-2 py-0.5 rounded bg-slate-100 text-slate-700 border border-slate-200 text-[10px] font-extrabold uppercase">
-                          {p.payment_method.replace('_', ' ')}
-                        </span>
-                      </td>
-
-                      {/* Amount */}
-                      <td className="p-4 font-extrabold text-slate-900 text-sm">
-                        ₱{p.amount?.toLocaleString()}
-                      </td>
-
-                      {/* Date */}
-                      <td className="p-4 text-slate-500 font-mono">
-                        {p.payment_date ? new Date(p.payment_date).toLocaleDateString() : 'N/A'}
-                      </td>
-
-                      {/* Actions */}
-                      <td className="p-4 text-right pr-6 space-x-1.5 whitespace-nowrap">
-                        {p.contract?.id && (
-                          <button
-                            onClick={() => router.visit(`/admin/contracts?contract=${p.contract?.id}`)}
-                            className="p-1.5 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 rounded-lg transition-colors cursor-pointer inline-flex"
-                            title="View Contract Deed"
-                          >
-                            <FileText className="w-3.5 h-3.5" />
-                          </button>
-                        )}
-                        <button
-                          onClick={() => setSelectedReceipt(p)}
-                          className="p-1.5 bg-slate-50 hover:bg-slate-100 text-slate-600 hover:text-slate-950 rounded-lg transition-colors cursor-pointer inline-flex border border-slate-150"
-                          title="Print Receipt Copy"
-                        >
-                          <Printer className="w-3.5 h-3.5" />
-                        </button>
-
-                        <button
-                          onClick={() => handleOpenEdit(p)}
-                          className="p-1.5 bg-slate-50 hover:bg-amber-50 text-slate-600 hover:text-amber-850 rounded-lg transition-colors cursor-pointer inline-flex border border-slate-150"
-                          title="Edit Payment Information"
-                        >
-                          <Edit className="w-3.5 h-3.5" />
-                        </button>
-
-                        <button
-                          onClick={() => setDeletingPaymentId(p.id)}
-                          className="p-1.5 bg-slate-50 hover:bg-rose-50 text-slate-600 hover:text-rose-700 rounded-lg transition-colors cursor-pointer inline-flex border border-slate-150"
-                          title="Delete Payment Entry"
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                        </button>
-                      </td>
-                    </tr>
-                  );
-                })}
+                      <button
+                        onClick={() => setDeletingEntryId(b.id)}
+                        className="p-1.5 bg-slate-50 hover:bg-rose-50 text-slate-600 hover:text-rose-700 rounded-lg transition-colors cursor-pointer inline-flex border border-slate-150"
+                        title="Delete Entry"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </td>
+                  </tr>
+                ))}
               </tbody>
             </table>
           </div>
+
+          <div className="md:hidden divide-y divide-slate-100">
+            {paginated.map((b) => (
+              <div key={b.id} className="p-4 space-y-2.5">
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <span className="font-mono font-bold text-slate-900 text-sm block truncate">{b.receipt_number || 'No OR'}</span>
+                    <span className="font-bold text-emerald-800 text-sm block truncate">{b.deceased_name || '—'}</span>
+                    <span className="text-[11px] text-slate-500 font-mono block truncate">{getTombLabel(b)}</span>
+                  </div>
+                  <span className="font-bold text-slate-800 shrink-0">{formatAmount(b.amount_paid)}</span>
+                </div>
+
+                <div className="grid grid-cols-2 gap-x-3 gap-y-1.5 text-[11px] text-slate-600">
+                  <div className="space-y-0.5">
+                    <span className="text-slate-400 uppercase tracking-wider text-[9px] font-bold block">Contract</span>
+                    <span className="block">Applied: {formatDate(b.date_paid)}</span>
+                    <span className="block">Term: {b.term_begin || '—'} → {b.term_end || '—'}</span>
+                  </div>
+                  <div className="space-y-0.5 min-w-0">
+                    <span className="text-slate-400 uppercase tracking-wider text-[9px] font-bold block">Informant</span>
+                    <span className="block truncate">{b.informant_name || '—'}</span>
+                    <span className="block truncate">
+                      {[b.informant_address_brgy, b.informant_address_town].filter(Boolean).join(', ') || '—'}
+                    </span>
+                  </div>
+                </div>
+
+                {b.remarks && (
+                  <p className="text-[11px] text-slate-400 italic leading-snug truncate" title={b.remarks}>{b.remarks}</p>
+                )}
+
+                <div className="flex items-center gap-1.5 pt-0.5">
+                  <button
+                    onClick={() => setSelectedEntry(b)}
+                    className="p-1.5 bg-slate-50 hover:bg-slate-100 text-slate-600 hover:text-slate-900 rounded-lg transition-colors cursor-pointer inline-flex border border-slate-150"
+                    title="View Entry Details"
+                  >
+                    <Eye className="w-3.5 h-3.5" />
+                  </button>
+                  <button
+                    onClick={() => handleOpenEdit(b)}
+                    className="p-1.5 bg-slate-50 hover:bg-amber-50 text-slate-600 hover:text-amber-800 rounded-lg transition-colors cursor-pointer inline-flex border border-slate-150"
+                    title="Edit Ledger Entry"
+                  >
+                    <Edit className="w-3.5 h-3.5" />
+                  </button>
+                  <button
+                    onClick={() => setDeletingEntryId(b.id)}
+                    className="p-1.5 bg-slate-50 hover:bg-rose-50 text-slate-600 hover:text-rose-700 rounded-lg transition-colors cursor-pointer inline-flex border border-slate-150"
+                    title="Delete Entry"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+          </>
         )}
+
+        {/* Pagination */}
+        <div className="flex items-center justify-between gap-4 px-6 py-3 border-t border-slate-100">
+          <span className="text-[11px] text-slate-500 font-semibold">
+            Showing {filtered.length === 0 ? 0 : (currentPage - 1) * pageSize + 1}–{Math.min(currentPage * pageSize, filtered.length)} of {filtered.length.toLocaleString()} entries
+          </span>
+          <div className="flex items-center gap-1.5">
+            <button
+              onClick={() => setPage((p) => Math.max(1, p - 1))}
+              disabled={currentPage <= 1}
+              className="p-1.5 rounded-lg text-slate-500 hover:bg-slate-100 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer inline-flex"
+              title="Previous page"
+            >
+              <ChevronLeft className="w-4 h-4" />
+            </button>
+            <span className="px-3 py-1 rounded-lg bg-slate-900 text-white text-[11px] font-bold">
+              {currentPage} / {totalPages}
+            </span>
+            <button
+              onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+              disabled={currentPage >= totalPages}
+              className="p-1.5 rounded-lg text-slate-500 hover:bg-slate-100 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer inline-flex"
+              title="Next page"
+            >
+              <ChevronRight className="w-4 h-4" />
+            </button>
+          </div>
+        </div>
       </div>
 
-      {/* --- MODAL 1: ADD RECEIPT --- */}
-      {showAddModal && (
+      {/* --- MODAL 1: VIEW ENTRY DETAILS --- */}
+      {selectedEntry && (
         <div className="fixed inset-0 z-50 bg-black/40 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="bg-white border border-slate-200 rounded-3xl max-w-md w-full p-6 space-y-4 text-slate-900 shadow-2xl relative">
+          <div className="bg-white border border-slate-200 rounded-3xl max-w-lg w-full p-6 space-y-4 text-slate-900 shadow-2xl relative overflow-hidden">
+            <div className="absolute top-0 left-0 right-0 h-1.5 bg-emerald-600" />
             <div className="flex items-center justify-between border-b border-slate-100 pb-2">
-              <h3 className="text-lg font-heading italic font-bold text-slate-900">Log New Official Receipt</h3>
-              <button onClick={() => setShowAddModal(false)} className="p-1 hover:bg-slate-100 rounded-lg">
+              <h3 className="text-lg font-heading italic font-bold text-slate-900">Ledger Entry Card</h3>
+              <button onClick={() => setSelectedEntry(null)} className="p-1 hover:bg-slate-100 rounded-lg">
                 <X className="w-4 h-4 text-slate-400" />
               </button>
             </div>
 
-            <form onSubmit={handleAddPayment} className="space-y-4 text-xs font-semibold">
-              <div>
-                <label className="block text-[11px] font-bold text-slate-600 mb-1">Receipt Number (OR) *</label>
-                <input
-                  type="text"
-                  required
-                  value={orNumber}
-                  onChange={(e) => setOrNumber(e.target.value)}
-                  className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 font-mono text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-500/20"
-                />
-              </div>
-
-              <div>
-                <label className="block text-[11px] font-bold text-slate-600 mb-1">Associate Contract Deed *</label>
-                <select
-                  value={contractId}
-                  onChange={(e) => setContractId(e.target.value)}
-                  className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 text-slate-900 cursor-pointer focus:outline-none"
-                >
-                  {contracts
-                    .filter((c) => ['rental_computed', 'paid', 'pending_approval'].includes(c.status))
-                    .map((c) => (
-                      <option key={c.id} value={c.id}>
-                        {c.contract_number} — {c.client?.full_name || 'N/A'} (Bal: ₱{c.balance_remaining?.toLocaleString()})
-                      </option>
-                    ))}
-                </select>
-              </div>
-
-              {selectedContract?.payment_type === 'installment' && (selectedContract.installment_schedules?.length ?? 0) > 0 && (
-                <div className="border border-slate-200 rounded-xl bg-slate-50/60 p-3 space-y-2">
-                  <div className="flex items-center justify-between">
-                    <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wider">Installment Schedule</span>
-                    <span className="text-[10px] font-extrabold text-emerald-700">
-                      Bal: ₱{selectedContract.balance_remaining?.toLocaleString()}
-                    </span>
-                  </div>
-                  <div className="max-h-32 overflow-y-auto space-y-1.5">
-                    {(selectedContract.installment_schedules ?? []).map((s) => (
-                      <div key={s.id} className="flex items-center justify-between text-[10px] bg-white border border-slate-200 rounded-lg px-2.5 py-1.5">
-                        <span className="font-mono text-slate-700">
-                          {new Date(s.due_date).toLocaleDateString()}
-                          <span className="ml-2 text-slate-400 font-medium">₱{s.amount_due?.toLocaleString()} / ₱{s.amount_paid?.toLocaleString()}</span>
-                        </span>
-                        <span className={`px-1.5 py-0.5 rounded font-extrabold uppercase text-[9px] border ${statusBadgeClass(s.status)}`}>
-                          {s.status}
-                        </span>
-                      </div>
-                    ))}
-                  </div>
+            <div className="space-y-4 text-xs font-semibold">
+              <div className="flex items-center gap-3 bg-slate-50 p-3 rounded-2xl border border-slate-150">
+                <div className="w-10 h-10 rounded-xl bg-emerald-100 flex items-center justify-center text-emerald-800 font-extrabold text-sm uppercase">
+                  {(selectedEntry.deceased_name || '?').substring(0, 2)}
                 </div>
-              )}
+                <div className="min-w-0">
+                  <div className="text-[10px] uppercase tracking-wider text-slate-400">Deceased / Tomb-Lot</div>
+                  <div className="font-extrabold text-slate-900 text-sm mt-0.5 truncate">{selectedEntry.deceased_name || '—'}</div>
+                  <div className="text-[11px] text-slate-500 font-mono flex items-center gap-1"><MapPin className="w-3 h-3 shrink-0" /> {getTombLabel(selectedEntry)}{selectedEntry.tomb_size ? ` • ${selectedEntry.tomb_size}` : ''}</div>
+                </div>
+              </div>
 
-              <div>
-                <label className="block text-[11px] font-bold text-slate-600 mb-1">AF-51 Number</label>
-                <input
-                  type="text"
-                  value={afNumber}
-                  onChange={(e) => setAfNumber(e.target.value)}
-                  placeholder="Optional official AF-51 reference"
-                  className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 font-mono text-slate-900 focus:outline-none"
-                />
+              <div className="grid grid-cols-3 gap-3">
+                <div className="bg-slate-50 p-3 rounded-2xl border border-slate-150">
+                  <span className="text-slate-400 text-[10px] uppercase tracking-wider block flex items-center gap-1"><ReceiptText className="w-3 h-3" /> OR No.</span>
+                  <span className="text-slate-800 block font-bold mt-1 font-mono">{selectedEntry.receipt_number || 'N/A'}</span>
+                </div>
+                <div className="bg-slate-50 p-3 rounded-2xl border border-slate-150">
+                  <span className="text-slate-400 text-[10px] uppercase tracking-wider block flex items-center gap-1"><CircleDollarSign className="w-3 h-3" /> Amount Paid</span>
+                  <span className="font-bold text-emerald-700 block mt-0.5">{formatAmount(selectedEntry.amount_paid)}</span>
+                </div>
+                <div className="bg-slate-50 p-3 rounded-2xl border border-slate-150">
+                  <span className="text-slate-400 text-[10px] uppercase tracking-wider block flex items-center gap-1"><CalendarDays className="w-3 h-3" /> Date Applied</span>
+                  <span className="text-slate-800 block font-bold mt-1">{formatDate(selectedEntry.date_paid)}</span>
+                </div>
               </div>
 
               <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-[11px] font-bold text-slate-600 mb-1">Payment Method *</label>
-                  <select
-                    value={paymentMethod}
-                    onChange={(e) => setPaymentMethod(e.target.value)}
-                    className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 text-slate-900 cursor-pointer focus:outline-none"
-                  >
-                    <option value="cash">Cash</option>
-                    <option value="check">Check</option>
-                    <option value="bank_transfer">Bank Transfer / GCash</option>
-                    <option value="installment">Installment</option>
-                  </select>
+                <div className="bg-slate-50 p-3 rounded-2xl border border-slate-150">
+                  <span className="text-slate-400 text-[10px] uppercase tracking-wider block">Term of Contract — Beginning</span>
+                  <span className="text-slate-800 block font-bold mt-1">{selectedEntry.term_begin || 'N/A'}</span>
                 </div>
-
-                <div>
-                  <label className="block text-[11px] font-bold text-slate-600 mb-1">Amount Paid (₱) *</label>
-                  <input
-                    type="number"
-                    required
-                    value={amount}
-                    onChange={(e) => setAmount(e.target.value)}
-                    className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 text-slate-900 focus:outline-none"
-                  />
+                <div className="bg-slate-50 p-3 rounded-2xl border border-slate-150">
+                  <span className="text-slate-400 text-[10px] uppercase tracking-wider block">Term of Contract — Termination</span>
+                  <span className="text-slate-800 block font-bold mt-1">{selectedEntry.term_end || 'N/A'}</span>
                 </div>
               </div>
 
-              <div>
-                <label className="block text-[11px] font-bold text-slate-600 mb-1">Office / Clerical Remarks</label>
-                <textarea
-                  rows={2}
-                  value={notes}
-                  onChange={(e) => setNotes(e.target.value)}
-                  placeholder="e.g. Cleared check, partial installment payment, official reservation fee..."
-                  className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 text-slate-900 focus:outline-none"
-                />
+              <div className="bg-slate-50 p-3 rounded-2xl border border-slate-150">
+                <span className="text-slate-400 text-[10px] uppercase tracking-wider block">Informant</span>
+                <span className="text-slate-800 block font-bold mt-1">{selectedEntry.informant_name || 'N/A'}</span>
+                <span className="text-slate-500 block font-medium mt-0.5">
+                  {[selectedEntry.informant_address_no, selectedEntry.informant_address_street, selectedEntry.informant_address_brgy, selectedEntry.informant_address_town].filter(Boolean).join(', ') || 'No address recorded'}
+                </span>
               </div>
 
-              <div className="flex gap-2.5 pt-2">
-                <button
-                  type="button"
-                  onClick={() => setShowAddModal(false)}
-                  className="w-1/3 bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold py-2.5 rounded-xl text-center cursor-pointer"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  className="flex-1 bg-emerald-700 hover:bg-emerald-600 text-white font-bold py-2.5 rounded-xl shadow-sm"
-                >
-                  Save & Print Copy
-                </button>
-              </div>
-            </form>
+              {selectedEntry.remarks && (
+                <div className="bg-slate-50 p-3 rounded-2xl border border-slate-150">
+                  <span className="text-slate-400 text-[10px] uppercase tracking-wider block">Remarks</span>
+                  <span className="text-slate-700 block font-medium mt-1 italic">{selectedEntry.remarks}</span>
+                </div>
+              )}
+            </div>
           </div>
         </div>
       )}
 
-      {/* --- MODAL 2: EDIT PAYMENT --- */}
-      {editingPayment && (
+      {/* --- MODAL 2: EDIT LEDGER ENTRY --- */}
+      {editingEntry && (
         <div className="fixed inset-0 z-50 bg-black/40 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="bg-white border border-slate-200 rounded-3xl max-w-md w-full p-6 space-y-4 text-slate-900 shadow-2xl relative">
-            <div className="flex items-center justify-between border-b border-slate-100 pb-2">
-              <h3 className="text-lg font-heading italic font-bold text-slate-900">Edit Payment Receipt</h3>
-              <button onClick={() => setEditingPayment(null)} className="p-1 hover:bg-slate-100 rounded-lg">
+          <div className="bg-white border border-slate-200 rounded-3xl max-w-2xl w-full max-h-[92vh] overflow-y-auto shadow-2xl relative">
+            <div className="sticky top-0 bg-white/95 backdrop-blur border-b border-slate-200 px-6 py-4 flex items-center justify-between">
+              <div>
+                <span className="text-[10px] font-bold uppercase tracking-widest text-emerald-700">Ledger Entry</span>
+                <h3 className="text-base font-heading italic font-bold text-slate-900">
+                  {editingEntry.deceased_name || 'Entry'} — {getTombLabel(editingEntry)}
+                </h3>
+              </div>
+              <button onClick={() => setEditingEntry(null)} className="p-1.5 hover:bg-slate-100 rounded-lg">
                 <X className="w-4 h-4 text-slate-400" />
               </button>
             </div>
 
-            <form onSubmit={handleEditPaymentSubmit} className="space-y-4 text-xs font-semibold">
-              <div>
-                <label className="block text-[11px] font-bold text-slate-600 mb-1">Receipt Number (OR) *</label>
-                <input
-                  type="text"
-                  required
-                  value={editOrNumber}
-                  onChange={(e) => setEditOrNumber(e.target.value)}
-                  className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 font-mono text-slate-900"
-                />
-              </div>
-
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-[11px] font-bold text-slate-600 mb-1">Payment Method *</label>
-                  <select
-                    value={editPaymentMethod}
-                    onChange={(e) => setEditPaymentMethod(e.target.value)}
-                    className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 text-slate-900 cursor-pointer"
-                  >
-                    <option value="cash">Cash</option>
-                    <option value="check">Check</option>
-                    <option value="bank_transfer">Bank / GCash</option>
-                    <option value="installment">Installment</option>
-                  </select>
-                </div>
-
-                <div>
-                  <label className="block text-[11px] font-bold text-slate-600 mb-1">Amount Paid (₱) *</label>
+            <form onSubmit={handleEditSubmit} className="p-6 space-y-4">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <label className="space-y-1">
+                  <span className="text-[10px] uppercase font-bold text-slate-500 tracking-wider">Official Receipt No.</span>
+                  <input
+                    type="text"
+                    value={editReceiptNumber}
+                    onChange={(e) => setEditReceiptNumber(e.target.value)}
+                    placeholder="e.g. 1598773"
+                    className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 text-xs font-mono focus:outline-none focus:border-emerald-600"
+                  />
+                </label>
+                <label className="space-y-1">
+                  <span className="text-[10px] uppercase font-bold text-slate-500 tracking-wider">Date Paid</span>
+                  <input
+                    type="date"
+                    value={editDatePaid}
+                    onChange={(e) => setEditDatePaid(e.target.value)}
+                    className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 text-xs focus:outline-none focus:border-emerald-600"
+                  />
+                </label>
+                <label className="space-y-1">
+                  <span className="text-[10px] uppercase font-bold text-slate-500 tracking-wider">Amount Paid</span>
                   <input
                     type="number"
-                    required
-                    value={editAmount}
-                    onChange={(e) => setEditAmount(e.target.value)}
-                    className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 text-slate-900"
+                    step="0.01"
+                    min="0"
+                    value={editAmountPaid}
+                    onChange={(e) => setEditAmountPaid(e.target.value)}
+                    placeholder="0.00"
+                    className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 text-xs focus:outline-none focus:border-emerald-600"
                   />
+                </label>
+                <label className="space-y-1">
+                  <span className="text-[10px] uppercase font-bold text-slate-500 tracking-wider">Term — Beginning</span>
+                  <input
+                    type="text"
+                    value={editTermBegin}
+                    onChange={(e) => setEditTermBegin(e.target.value)}
+                    placeholder="e.g. 2021"
+                    className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 text-xs focus:outline-none focus:border-emerald-600"
+                  />
+                </label>
+                <label className="space-y-1">
+                  <span className="text-[10px] uppercase font-bold text-slate-500 tracking-wider">Term — Termination</span>
+                  <input
+                    type="text"
+                    value={editTermEnd}
+                    onChange={(e) => setEditTermEnd(e.target.value)}
+                    placeholder="e.g. 2031"
+                    className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 text-xs focus:outline-none focus:border-emerald-600"
+                  />
+                </label>
+                <label className="space-y-1">
+                  <span className="text-[10px] uppercase font-bold text-slate-500 tracking-wider">Remarks</span>
+                  <input
+                    type="text"
+                    value={editRemarks}
+                    onChange={(e) => setEditRemarks(e.target.value)}
+                    className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 text-xs focus:outline-none focus:border-emerald-600"
+                  />
+                </label>
+              </div>
+
+              <div className="border-t border-slate-100 pt-4">
+                <span className="text-[10px] uppercase font-bold text-slate-500 tracking-wider block mb-3">Informant Details</span>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <label className="space-y-1">
+                    <span className="text-[10px] uppercase font-bold text-slate-500 tracking-wider">Name</span>
+                    <input
+                      type="text"
+                      value={editInformantName}
+                      onChange={(e) => setEditInformantName(e.target.value)}
+                      className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 text-xs focus:outline-none focus:border-emerald-600"
+                    />
+                  </label>
+                  <label className="space-y-1">
+                    <span className="text-[10px] uppercase font-bold text-slate-500 tracking-wider">House No.</span>
+                    <input
+                      type="text"
+                      value={editInformantAddressNo}
+                      onChange={(e) => setEditInformantAddressNo(e.target.value)}
+                      className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 text-xs focus:outline-none focus:border-emerald-600"
+                    />
+                  </label>
+                  <label className="space-y-1">
+                    <span className="text-[10px] uppercase font-bold text-slate-500 tracking-wider">Street</span>
+                    <input
+                      type="text"
+                      value={editInformantAddressStreet}
+                      onChange={(e) => setEditInformantAddressStreet(e.target.value)}
+                      className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 text-xs focus:outline-none focus:border-emerald-600"
+                    />
+                  </label>
+                  <label className="space-y-1">
+                    <span className="text-[10px] uppercase font-bold text-slate-500 tracking-wider">Barangay</span>
+                    <input
+                      type="text"
+                      value={editInformantAddressBrgy}
+                      onChange={(e) => setEditInformantAddressBrgy(e.target.value)}
+                      className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 text-xs focus:outline-none focus:border-emerald-600"
+                    />
+                  </label>
+                  <label className="space-y-1">
+                    <span className="text-[10px] uppercase font-bold text-slate-500 tracking-wider">Town</span>
+                    <input
+                      type="text"
+                      value={editInformantAddressTown}
+                      onChange={(e) => setEditInformantAddressTown(e.target.value)}
+                      className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 text-xs focus:outline-none focus:border-emerald-600"
+                    />
+                  </label>
                 </div>
               </div>
 
-              <div>
-                <label className="block text-[11px] font-bold text-slate-600 mb-1">Remarks & Clerical Notes</label>
-                <textarea
-                  rows={2}
-                  value={editNotes}
-                  onChange={(e) => setEditNotes(e.target.value)}
-                  className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 text-slate-900"
-                />
-              </div>
-
-              <div>
-                <label className="block text-[11px] font-bold text-slate-600 mb-1">AF-51 Number</label>
-                <input
-                  type="text"
-                  value={editAfNumber}
-                  onChange={(e) => setEditAfNumber(e.target.value)}
-                  className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 font-mono text-slate-900"
-                />
-              </div>
-
-              <div className="flex gap-2.5 pt-2">
-                <button
-                  type="button"
-                  onClick={() => setEditingPayment(null)}
-                  className="w-1/3 bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold py-2.5 rounded-xl text-center"
-                >
-                  Cancel
-                </button>
+              <div className="flex gap-3 pt-2">
                 <button
                   type="submit"
-                  className="flex-1 bg-amber-600 hover:bg-amber-500 text-white font-bold py-2.5 rounded-xl shadow-sm"
+                  className="flex-1 bg-emerald-600 hover:bg-emerald-500 text-white font-bold py-2.5 rounded-xl text-xs transition-colors cursor-pointer"
                 >
-                  Save Changes
+                  Save Ledger Changes
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setEditingEntry(null)}
+                  className="flex-1 border border-slate-200 hover:bg-slate-50 text-slate-700 font-bold py-2.5 rounded-xl text-xs transition-colors cursor-pointer"
+                >
+                  Cancel
                 </button>
               </div>
             </form>
@@ -743,201 +703,33 @@ export default function PaymentsPage() {
       )}
 
       {/* --- MODAL 3: DELETE CONFIRM --- */}
-      {deletingPaymentId && (
+      {deletingEntryId && (
         <div className="fixed inset-0 z-50 bg-black/40 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="bg-white border border-slate-200 rounded-3xl max-w-sm w-full p-6 space-y-4 text-slate-900 shadow-2xl relative text-center">
-            <div className="w-12 h-12 bg-rose-50 rounded-full flex items-center justify-center mx-auto text-rose-600">
-              <AlertTriangle className="w-6 h-6" />
+          <div className="bg-white border border-slate-200 rounded-3xl max-w-md w-full p-6 space-y-4 shadow-2xl relative overflow-hidden">
+            <div className="absolute top-0 left-0 right-0 h-1.5 bg-rose-600" />
+            <div className="flex items-start gap-3">
+              <div className="w-10 h-10 rounded-xl bg-rose-100 flex items-center justify-center shrink-0">
+                <Trash2 className="w-5 h-5 text-rose-700" />
+              </div>
+              <div>
+                <h3 className="text-base font-heading italic font-bold text-slate-900">Delete ledger entry?</h3>
+                <p className="text-xs text-slate-500 font-medium mt-1">
+                  This permanently removes the entire record — including its deceased data on the registry. Consider editing instead.
+                </p>
+              </div>
             </div>
-
-            <div className="space-y-1">
-              <h3 className="text-base font-bold text-slate-900">Void Payment Record?</h3>
-              <p className="text-xs text-slate-500 font-medium">
-                This will void this official receipt and delete it from the ledger. This cannot be undone.
-              </p>
-            </div>
-
-            <div className="flex gap-2.5 pt-2">
-              <button
-                onClick={() => setDeletingPaymentId(null)}
-                className="w-1/2 bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold py-2 rounded-xl text-xs"
-              >
-                Cancel
-              </button>
-              <button
-                onClick={() => deletingPaymentId && handleDeletePayment(deletingPaymentId)}
-                className="w-1/2 bg-rose-600 hover:bg-rose-500 text-white font-bold py-2 rounded-xl text-xs transition-all active:scale-95"
-              >
-                Void Receipt
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* --- MODAL 4: PRINT RECEIPT PREVIEW --- */}
-      {selectedReceipt && (
-        <div className="fixed inset-0 z-50 bg-black/40 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="bg-white border border-slate-200 rounded-2xl max-w-lg w-full p-8 space-y-6 text-slate-900 shadow-2xl relative">
-            <button onClick={() => setSelectedReceipt(null)} className="absolute top-4 right-4 p-1.5 hover:bg-slate-100 rounded-lg">
-              <X className="w-4 h-4 text-slate-400" />
-            </button>
-
-            <div className="text-center border-b border-slate-200 pb-4">
-              <h2 className="text-xl font-heading italic font-bold text-slate-900">OFFICIAL RECEIPT</h2>
-              <p className="text-[10px] text-slate-500 uppercase tracking-widest font-extrabold">Himlayan Memorial Services</p>
-            </div>
-
-            <div className="space-y-3 text-xs bg-slate-50/80 p-4 rounded-xl border border-slate-200 font-semibold text-slate-700">
-              <div className="flex justify-between">
-                <span className="text-slate-400 font-bold uppercase text-[9px]">Receipt OR Number</span>
-                <span className="font-mono font-bold text-emerald-800 text-sm">
-                  {selectedReceipt.receipt_number || (selectedReceipt as any).or_number}
-                </span>
-              </div>
-              <div className="flex justify-between">
-                <span className="text-slate-400 font-bold uppercase text-[9px]">Payment Date</span>
-                <span className="font-mono text-slate-800">{new Date(selectedReceipt.payment_date).toLocaleString()}</span>
-              </div>
-              <div className="flex justify-between">
-                <span className="text-slate-400 font-bold uppercase text-[9px]">Contract Deed</span>
-                <span className="font-mono text-slate-800">{selectedReceipt.contract?.contract_number || 'N/A'}</span>
-              </div>
-              <div className="flex justify-between">
-                <span className="text-slate-400 font-bold uppercase text-[9px]">Client / Payer</span>
-                <span className="text-slate-850">{selectedReceipt.contract?.client?.full_name || 'N/A'}</span>
-              </div>
-              <div className="flex justify-between border-t border-slate-200 pt-3">
-                <span className="text-slate-500">Amount Received</span>
-                <span className="font-extrabold text-slate-950 text-base">₱{selectedReceipt.amount?.toLocaleString()}</span>
-              </div>
-              <div className="flex justify-between">
-                <span className="text-slate-500">Payment Channel</span>
-                <span className="font-extrabold text-emerald-700 capitalize">{selectedReceipt.payment_method.replace('_', ' ')}</span>
-              </div>
-              {selectedReceipt.notes && (
-                <div className="border-t border-slate-200 pt-2 text-[10px] italic text-slate-500">
-                  Notes: "{selectedReceipt.notes}"
-                </div>
-              )}
-            </div>
-
             <div className="flex gap-3">
-              {selectedReceipt.contract?.id && (
-                <button
-                  onClick={() => router.visit(`/admin/contracts?contract=${selectedReceipt.contract?.id}`)}
-                  className="flex-1 bg-sky-600 hover:bg-sky-500 text-white font-bold py-2.5 rounded-xl text-xs flex items-center justify-center gap-2 transition-colors cursor-pointer shadow-sm"
-                >
-                  <FileText className="w-4 h-4" />
-                  <span>View Contract Deed</span>
-                </button>
-              )}
               <button
-                onClick={() => window.print()}
-                className="flex-1 bg-emerald-600 hover:bg-emerald-500 text-white font-bold py-2.5 rounded-xl text-xs flex items-center justify-center gap-2 transition-colors cursor-pointer shadow-sm"
+                onClick={() => handleDeleteEntry(deletingEntryId)}
+                className="flex-1 bg-rose-600 hover:bg-rose-500 text-white font-bold py-2.5 rounded-xl text-xs transition-colors cursor-pointer"
               >
-                <Printer className="w-4 h-4" />
-                <span>Print Official Copy</span>
+                Delete Permanently
               </button>
               <button
-                onClick={() => setSelectedReceipt(null)}
-                className="bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold px-6 py-2.5 rounded-xl text-xs transition-colors cursor-pointer"
-              >
-                Close Receipt
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* --- MODAL 5: IMPORT --- */}
-      {showImportModal && (
-        <div className="fixed inset-0 z-50 bg-black/40 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="bg-white border border-slate-200 rounded-3xl max-w-lg w-full p-6 space-y-4 text-slate-900 shadow-2xl relative">
-            <div className="flex items-center justify-between border-b border-slate-100 pb-2">
-              <h3 className="text-lg font-heading italic font-bold text-slate-900">Import Financial Payments</h3>
-              <button onClick={() => { setShowImportModal(false); setImportPreview([]); }} className="p-1 hover:bg-slate-100 rounded-lg">
-                <X className="w-4 h-4 text-slate-400" />
-              </button>
-            </div>
-
-            <p className="text-xs text-slate-500 font-medium leading-relaxed">
-              Upload a comma-separated values (.csv) layout matching columns: 
-              <span className="font-bold text-slate-800"> Receipt Number, Contract Number, Amount, Payment Method, Notes</span>.
-            </p>
-
-            <div className="flex justify-between items-center bg-slate-50 p-3 rounded-xl border border-slate-200">
-              <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Starter Layout:</span>
-              <button
-                onClick={handleDownloadTemplate}
-                className="bg-white hover:bg-slate-100 border border-slate-200 px-3 py-1 rounded-lg text-[10px] font-bold text-emerald-700 inline-flex items-center gap-1.5 transition-colors"
-              >
-                <Download className="w-3.5 h-3.5" />
-                <span>Starter CSV</span>
-              </button>
-            </div>
-
-            <div className="border-2 border-dashed border-slate-200 hover:border-emerald-600 bg-slate-50 hover:bg-emerald-50/5 rounded-2xl p-6 text-center cursor-pointer relative transition-all group">
-              <input
-                type="file"
-                accept=".csv"
-                onChange={handleFileChange}
-                className="absolute inset-0 opacity-0 cursor-pointer"
-              />
-              <FileSpreadsheet className="w-8 h-8 text-slate-300 group-hover:text-emerald-600 mx-auto mb-2 transition-colors" />
-              <span className="text-xs font-bold text-slate-700 block">Click or Drag & Drop Excel CSV</span>
-              <span className="text-[10px] text-slate-400 font-medium block mt-1">Accepts CSV files up to 5MB</span>
-            </div>
-
-            {importError && (
-              <div className="p-3.5 bg-rose-50 border border-rose-150 rounded-2xl text-[11px] text-rose-700 font-bold flex items-center gap-2">
-                <AlertTriangle className="w-4 h-4 shrink-0" />
-                <span>{importError}</span>
-              </div>
-            )}
-
-            {importPreview.length > 0 && (
-              <div className="space-y-2">
-                <span className="text-[10px] font-bold text-emerald-700 uppercase tracking-wider bg-emerald-50 px-2 py-0.5 rounded-md">
-                  Parsed {importPreview.length} payment entries successfully
-                </span>
-                <div className="max-h-32 overflow-y-auto border border-slate-200 rounded-xl bg-slate-50/50 p-1">
-                  <table className="w-full text-left text-[10px] text-slate-500">
-                    <thead className="bg-slate-100 text-slate-500 uppercase text-[8px] tracking-wider font-bold">
-                      <tr>
-                        <th className="p-2">OR #</th>
-                        <th className="p-2">Contract Ref</th>
-                        <th className="p-2">Amount</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-200 font-medium">
-                      {importPreview.slice(0, 4).map((row, index) => (
-                        <tr key={index}>
-                          <td className="p-2 text-slate-800 font-bold">{row.receipt_number}</td>
-                          <td className="p-2 font-mono">{row.contract_number_display}</td>
-                          <td className="p-2 text-emerald-700 font-bold">₱{row.amount?.toLocaleString()}</td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              </div>
-            )}
-
-            <div className="flex gap-2.5 pt-2">
-              <button
-                type="button"
-                onClick={() => { setShowImportModal(false); setImportPreview([]); }}
-                className="w-1/3 bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold py-2.5 rounded-xl text-center cursor-pointer"
+                onClick={() => setDeletingEntryId(null)}
+                className="flex-1 border border-slate-200 hover:bg-slate-50 text-slate-700 font-bold py-2.5 rounded-xl text-xs transition-colors cursor-pointer"
               >
                 Cancel
-              </button>
-              <button
-                disabled={importPreview.length === 0 || importLoading}
-                onClick={handleConfirmImport}
-                className="flex-1 bg-emerald-700 hover:bg-emerald-600 disabled:bg-slate-100 text-white disabled:text-slate-400 font-bold py-2.5 rounded-xl text-xs text-center shadow-sm"
-              >
-                {importLoading ? 'Saving Entries...' : 'Confirm & Import Records'}
               </button>
             </div>
           </div>
@@ -947,4 +739,4 @@ export default function PaymentsPage() {
   );
 }
 
-PaymentsPage.layout = (page: ReactNode) => <AdminLayout>{page}</AdminLayout>;
+LotLedgerPage.layout = (page: ReactNode) => <AdminLayout>{page}</AdminLayout>;

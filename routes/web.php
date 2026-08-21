@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\Api\AuditController;
 use App\Http\Controllers\Api\BurialController;
+use App\Http\Controllers\Api\LotLedgerController;
 use App\Http\Controllers\Api\CemeteryMapController;
 use App\Http\Controllers\Api\CemeterySectionController;
 use App\Http\Controllers\Api\ClientController;
@@ -184,6 +185,10 @@ Route::prefix('api')->middleware('web')->group(function () {
         Route::put('payments/{payment}', [PaymentController::class, 'update'])->middleware('feature_for_role:payments')->where('payment', '[^/]+');
         Route::delete('payments/{payment}', [PaymentController::class, 'destroy'])->middleware('feature_for_role:payments')->where('payment', '[^/]+');
 
+        // Lot Rental Ledger (shares the burials table; governed by the payments module)
+        Route::put('lot-ledger/{burial}', [LotLedgerController::class, 'update'])->middleware('feature_for_role:payments')->where('burial', '[^/]+');
+        Route::delete('lot-ledger/{burial}', [LotLedgerController::class, 'destroy'])->middleware('feature_for_role:payments')->where('burial', '[^/]+');
+
         Route::post('burials', [BurialController::class, 'store'])->middleware('feature_for_role:burials');
         Route::put('burials/{burial}', [BurialController::class, 'update'])->middleware('feature_for_role:burials')->where('burial', '[^/]+');
         Route::delete('burials/{burial}', [BurialController::class, 'destroy'])->middleware('feature_for_role:burials')->where('burial', '[^/]+');
@@ -200,6 +205,7 @@ Route::prefix('api')->middleware('web')->group(function () {
         Route::put('inquiries/{inquiry}', [InquiryController::class, 'update'])->middleware('feature_for_role:inquiries')->where('inquiry', '[^/]+');
         Route::patch('inquiries/{inquiry}', [InquiryController::class, 'update'])->middleware('feature_for_role:inquiries')->where('inquiry', '[^/]+');
         Route::delete('inquiries/{inquiry}', [InquiryController::class, 'destroy'])->middleware('feature_for_role:inquiries')->where('inquiry', '[^/]+');
+        Route::post('inquiries/{inquiry}/create-contract', [InquiryController::class, 'createContract'])->middleware('feature_for_role:inquiries')->where('inquiry', '[^/]+');
 
         // Map editor mutations
         Route::post('plots', [PlotController::class, 'store'])->middleware('feature_for_role:map_editor');
