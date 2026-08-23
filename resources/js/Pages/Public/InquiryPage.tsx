@@ -13,17 +13,27 @@ export const InquiryPage: React.FC = () => {
     const lotTypeParam = params.get('lotType');
     const priceParam = params.get('price');
 
-    const [fullName, setFullName] = useState('');
+    const [inquirerFirstName, setInquirerFirstName] = useState('');
+    const [inquirerLastName, setInquirerLastName] = useState('');
+    const [inquirerMiddleInitial, setInquirerMiddleInitial] = useState('');
+    const [inquirerGender, setInquirerGender] = useState('');
     const [contactNumber, setContactNumber] = useState('');
     const [email, setEmail] = useState('');
     const [section, setSection] = useState(sectionParam || 'A');
     const [lotType, setLotType] = useState(lotTypeParam || 'single');
     const [requestedBurialDate, setRequestedBurialDate] = useState('');
-    const [deceasedName, setDeceasedName] = useState('');
+    const [deceasedFirstName, setDeceasedFirstName] = useState('');
+    const [deceasedLastName, setDeceasedLastName] = useState('');
+    const [deceasedMiddleInitial, setDeceasedMiddleInitial] = useState('');
+    const [deceasedGender, setDeceasedGender] = useState('');
     const [message, setMessage] = useState('');
 
     const [submitting, setSubmitting] = useState(false);
     const [submittedInquiryId, setSubmittedInquiryId] = useState<string | null>(null);
+
+    const displayName = inquirerLastName && inquirerFirstName
+        ? `${inquirerLastName}, ${inquirerFirstName}${inquirerMiddleInitial ? ` ${inquirerMiddleInitial}.` : ''}`
+        : '';
 
     useEffect(() => {
         if (sectionParam) setSection(sectionParam);
@@ -39,17 +49,24 @@ export const InquiryPage: React.FC = () => {
 
     const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
-        if (!fullName || !contactNumber) return;
+        if (!inquirerFirstName || !inquirerLastName || !contactNumber) return;
+        if (!deceasedFirstName || !deceasedLastName) return;
         setSubmitting(true);
 
         try {
             const res = await window.axios.post('/api/inquiries', {
-                full_name: fullName,
+                inquirer_first_name: inquirerFirstName,
+                inquirer_last_name: inquirerLastName,
+                inquirer_middle_initial: inquirerMiddleInitial || undefined,
+                inquirer_gender: inquirerGender,
                 contact_number: contactNumber,
                 email,
                 plot_id: plotIdParam || undefined,
                 requested_burial_date: requestedBurialDate || undefined,
-                deceased_name: deceasedName || undefined,
+                deceased_first_name: deceasedFirstName,
+                deceased_last_name: deceasedLastName,
+                deceased_middle_initial: deceasedMiddleInitial || undefined,
+                deceased_gender: deceasedGender,
                 message: plotNumberParam
                     ? `[Lot #${plotNumberParam} - Section ${section} - ${lotType}] ${message}`
                     : `[Section ${section} - ${lotType}] ${message}`,
@@ -142,7 +159,7 @@ export const InquiryPage: React.FC = () => {
                             Inquiry Submitted Successfully
                         </h2>
                         <p className="text-xs text-slate-600 max-w-md mx-auto leading-relaxed">
-                            Thank you, <span className="font-bold text-slate-900">{fullName}</span>.
+                            Thank you, <span className="font-bold text-slate-900">{displayName}</span>.
                             Your inquiry reference ID is{' '}
                             <span className="font-mono font-bold text-emerald-700">
                                 {submittedInquiryId}
@@ -174,24 +191,64 @@ export const InquiryPage: React.FC = () => {
                         onSubmit={handleSubmit}
                         className="bg-white border border-slate-200 rounded-2xl p-6 sm:p-8 shadow-sm space-y-6"
                     >
-                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                            <div>
-                                <label className="block text-xs font-semibold text-slate-700 mb-1">
-                                    Full Name *
-                                </label>
-                                <div className="relative">
-                                    <User className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
+                        {/* Inquirer Section */}
+                        <div>
+                            <h3 className="text-xs font-bold uppercase tracking-widest text-emerald-700 mb-3 flex items-center gap-2">
+                                <User className="w-3.5 h-3.5" />
+                                Inquirer Information
+                            </h3>
+                            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                                <div>
+                                    <label className="block text-[10px] font-semibold text-slate-600 mb-1">Last Name *</label>
                                     <input
                                         type="text"
                                         required
-                                        value={fullName}
-                                        onChange={(e) => setFullName(e.target.value)}
-                                        placeholder="e.g. Juanita Reyes"
-                                        className="w-full bg-slate-50 border border-slate-300 rounded-xl pl-9 pr-3 py-2 text-xs text-slate-900 focus:outline-none focus:border-emerald-600"
+                                        value={inquirerLastName}
+                                        onChange={(e) => setInquirerLastName(e.target.value)}
+                                        placeholder="Reyes"
+                                        className="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-xs text-slate-900 focus:outline-none focus:border-emerald-600"
                                     />
                                 </div>
+                                <div>
+                                    <label className="block text-[10px] font-semibold text-slate-600 mb-1">First Name *</label>
+                                    <input
+                                        type="text"
+                                        required
+                                        value={inquirerFirstName}
+                                        onChange={(e) => setInquirerFirstName(e.target.value)}
+                                        placeholder="Juanita"
+                                        className="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-xs text-slate-900 focus:outline-none focus:border-emerald-600"
+                                    />
+                                </div>
+                                <div>
+                                    <label className="block text-[10px] font-semibold text-slate-600 mb-1">M.I.</label>
+                                    <input
+                                        type="text"
+                                        value={inquirerMiddleInitial}
+                                        onChange={(e) => setInquirerMiddleInitial(e.target.value)}
+                                        placeholder="C"
+                                        maxLength={5}
+                                        className="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-xs text-slate-900 focus:outline-none focus:border-emerald-600"
+                                    />
+                                </div>
+                                <div>
+                                    <label className="block text-[10px] font-semibold text-slate-600 mb-1">Gender *</label>
+                                    <select
+                                        required
+                                        value={inquirerGender}
+                                        onChange={(e) => setInquirerGender(e.target.value)}
+                                        className="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-xs text-slate-900 focus:outline-none focus:border-emerald-600"
+                                    >
+                                        <option value="">Select</option>
+                                        <option value="male">Male</option>
+                                        <option value="female">Female</option>
+                                    </select>
+                                </div>
                             </div>
+                        </div>
 
+                        {/* Contact */}
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                             <div>
                                 <label className="block text-xs font-semibold text-slate-700 mb-1">
                                     Contact Phone Number *
@@ -203,9 +260,77 @@ export const InquiryPage: React.FC = () => {
                                         required
                                         value={contactNumber}
                                         onChange={(e) => setContactNumber(e.target.value)}
-                                        placeholder="+63 917 123 4567"
+                                        placeholder="09171234567"
                                         className="w-full bg-slate-50 border border-slate-300 rounded-xl pl-9 pr-3 py-2 text-xs text-slate-900 focus:outline-none focus:border-emerald-600"
                                     />
+                                </div>
+                            </div>
+
+                            <div>
+                                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                                    Email (Optional)
+                                </label>
+                                <input
+                                    type="email"
+                                    value={email}
+                                    onChange={(e) => setEmail(e.target.value)}
+                                    placeholder="you@email.com"
+                                    className="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-xs text-slate-900 focus:outline-none focus:border-emerald-600"
+                                />
+                            </div>
+                        </div>
+
+                        {/* Deceased Section */}
+                        <div>
+                            <h3 className="text-xs font-bold uppercase tracking-widest text-rose-600 mb-3">
+                                Deceased Person Information *
+                            </h3>
+                            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                                <div>
+                                    <label className="block text-[10px] font-semibold text-slate-600 mb-1">Last Name *</label>
+                                    <input
+                                        type="text"
+                                        required
+                                        value={deceasedLastName}
+                                        onChange={(e) => setDeceasedLastName(e.target.value)}
+                                        placeholder="Dela Cruz"
+                                        className="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-xs text-slate-900 focus:outline-none focus:border-emerald-600"
+                                    />
+                                </div>
+                                <div>
+                                    <label className="block text-[10px] font-semibold text-slate-600 mb-1">First Name *</label>
+                                    <input
+                                        type="text"
+                                        required
+                                        value={deceasedFirstName}
+                                        onChange={(e) => setDeceasedFirstName(e.target.value)}
+                                        placeholder="Maria"
+                                        className="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-xs text-slate-900 focus:outline-none focus:border-emerald-600"
+                                    />
+                                </div>
+                                <div>
+                                    <label className="block text-[10px] font-semibold text-slate-600 mb-1">M.I.</label>
+                                    <input
+                                        type="text"
+                                        value={deceasedMiddleInitial}
+                                        onChange={(e) => setDeceasedMiddleInitial(e.target.value)}
+                                        placeholder="S"
+                                        maxLength={5}
+                                        className="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-xs text-slate-900 focus:outline-none focus:border-emerald-600"
+                                    />
+                                </div>
+                                <div>
+                                    <label className="block text-[10px] font-semibold text-slate-600 mb-1">Gender *</label>
+                                    <select
+                                        required
+                                        value={deceasedGender}
+                                        onChange={(e) => setDeceasedGender(e.target.value)}
+                                        className="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-xs text-slate-900 focus:outline-none focus:border-emerald-600"
+                                    >
+                                        <option value="">Select</option>
+                                        <option value="male">Male</option>
+                                        <option value="female">Female</option>
+                                    </select>
                                 </div>
                             </div>
                         </div>
@@ -219,19 +344,6 @@ export const InquiryPage: React.FC = () => {
                                     type="datetime-local"
                                     value={requestedBurialDate}
                                     onChange={(e) => setRequestedBurialDate(e.target.value)}
-                                    className="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-xs text-slate-900 focus:outline-none focus:border-emerald-600"
-                                />
-                            </div>
-
-                            <div>
-                                <label className="block text-xs font-semibold text-slate-700 mb-1">
-                                    Deceased Name (Optional)
-                                </label>
-                                <input
-                                    type="text"
-                                    value={deceasedName}
-                                    onChange={(e) => setDeceasedName(e.target.value)}
-                                    placeholder="Name of deceased for burial schedule..."
                                     className="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-xs text-slate-900 focus:outline-none focus:border-emerald-600"
                                 />
                             </div>

@@ -37,18 +37,32 @@ export default function InquiriesPage() {
   const [deletingInquiryId, setDeletingInquiryId] = useState<string | null>(null);
 
   const [fullName, setFullName] = useState('');
+  const [inquirerFirstName, setInquirerFirstName] = useState('');
+  const [inquirerLastName, setInquirerLastName] = useState('');
+  const [inquirerMiddleInitial, setInquirerMiddleInitial] = useState('');
+  const [inquirerGender, setInquirerGender] = useState('');
   const [contactNumber, setContactNumber] = useState('');
   const [email, setEmail] = useState('');
   const [plotId, setPlotId] = useState('');
-  const [deceasedName, setDeceasedName] = useState('');
+  const [deceasedFirstName, setDeceasedFirstName] = useState('');
+  const [deceasedLastName, setDeceasedLastName] = useState('');
+  const [deceasedMiddleInitial, setDeceasedMiddleInitial] = useState('');
+  const [deceasedGender, setDeceasedGender] = useState('');
   const [requestedBurialDate, setRequestedBurialDate] = useState('');
   const [message, setMessage] = useState('');
 
   const [editFullName, setEditFullName] = useState('');
+  const [editInquirerFirstName, setEditInquirerFirstName] = useState('');
+  const [editInquirerLastName, setEditInquirerLastName] = useState('');
+  const [editInquirerMiddleInitial, setEditInquirerMiddleInitial] = useState('');
+  const [editInquirerGender, setEditInquirerGender] = useState('');
   const [editContactNumber, setEditContactNumber] = useState('');
   const [editEmail, setEditEmail] = useState('');
   const [editPlotId, setEditPlotId] = useState('');
-  const [editDeceasedName, setEditDeceasedName] = useState('');
+  const [editDeceasedFirstName, setEditDeceasedFirstName] = useState('');
+  const [editDeceasedLastName, setEditDeceasedLastName] = useState('');
+  const [editDeceasedMiddleInitial, setEditDeceasedMiddleInitial] = useState('');
+  const [editDeceasedGender, setEditDeceasedGender] = useState('');
   const [editRequestedBurialDate, setEditRequestedBurialDate] = useState('');
   const [editMessage, setEditMessage] = useState('');
   const [editStatus, setEditStatus] = useState<'pending' | 'approved' | 'rejected'>('pending');
@@ -103,22 +117,34 @@ export default function InquiriesPage() {
     e.preventDefault();
     try {
       const res = await window.axios.post('/api/inquiries', {
-        full_name: fullName,
+        inquirer_first_name: inquirerFirstName,
+        inquirer_last_name: inquirerLastName,
+        inquirer_middle_initial: inquirerMiddleInitial || undefined,
+        inquirer_gender: inquirerGender || undefined,
         contact_number: contactNumber,
         email,
         plot_id: plotId || undefined,
         message,
         requested_burial_date: requestedBurialDate || undefined,
-        deceased_name: deceasedName || undefined,
+        deceased_first_name: deceasedFirstName,
+        deceased_last_name: deceasedLastName,
+        deceased_middle_initial: deceasedMiddleInitial || undefined,
+        deceased_gender: deceasedGender || undefined,
       });
 
       if (res.data?.success) {
         setShowAddModal(false);
-        setFullName('');
+        setInquirerFirstName('');
+        setInquirerLastName('');
+        setInquirerMiddleInitial('');
+        setInquirerGender('');
         setContactNumber('');
         setEmail('');
         setMessage('');
-        setDeceasedName('');
+        setDeceasedFirstName('');
+        setDeceasedLastName('');
+        setDeceasedMiddleInitial('');
+        setDeceasedGender('');
         setRequestedBurialDate('');
         fetchInquiries();
       }
@@ -130,10 +156,17 @@ export default function InquiriesPage() {
   const handleOpenEdit = (inq: Inquiry) => {
     setEditingInquiry(inq);
     setEditFullName(inq.full_name || '');
+    setEditInquirerFirstName((inq as Record<string, unknown>).inquirer_first_name as string || '');
+    setEditInquirerLastName((inq as Record<string, unknown>).inquirer_last_name as string || '');
+    setEditInquirerMiddleInitial((inq as Record<string, unknown>).inquirer_middle_initial as string || '');
+    setEditInquirerGender((inq as Record<string, unknown>).inquirer_gender as string || '');
     setEditContactNumber(inq.contact_number || '');
     setEditEmail(inq.email || '');
     setEditPlotId(inq.plot_id || '');
-    setEditDeceasedName(inq.deceased_name || '');
+    setEditDeceasedFirstName((inq as Record<string, unknown>).deceased_first_name as string || '');
+    setEditDeceasedLastName((inq as Record<string, unknown>).deceased_last_name as string || '');
+    setEditDeceasedMiddleInitial((inq as Record<string, unknown>).deceased_middle_initial as string || '');
+    setEditDeceasedGender((inq as Record<string, unknown>).deceased_gender as string || '');
     setEditRequestedBurialDate(inq.requested_burial_date || '');
     setEditMessage(inq.message || '');
     setEditStatus(inq.status as 'pending' | 'approved' | 'rejected');
@@ -144,11 +177,17 @@ export default function InquiriesPage() {
     if (!editingInquiry) return;
     try {
       const res = await window.axios.put(`/api/inquiries/${editingInquiry.id}`, {
-        full_name: editFullName,
+        inquirer_first_name: editInquirerFirstName || undefined,
+        inquirer_last_name: editInquirerLastName || undefined,
+        inquirer_middle_initial: editInquirerMiddleInitial || undefined,
+        inquirer_gender: editInquirerGender || undefined,
         contact_number: editContactNumber,
         email: editEmail || undefined,
         plot_id: editPlotId || undefined,
-        deceased_name: editDeceasedName || undefined,
+        deceased_first_name: editDeceasedFirstName || undefined,
+        deceased_last_name: editDeceasedLastName || undefined,
+        deceased_middle_initial: editDeceasedMiddleInitial || undefined,
+        deceased_gender: editDeceasedGender || undefined,
         requested_burial_date: editRequestedBurialDate || undefined,
         message: editMessage || undefined,
         status: editStatus,
@@ -714,105 +753,67 @@ export default function InquiriesPage() {
 
             <form onSubmit={handleAddInquiry} className="space-y-4 text-xs font-semibold">
               <div>
-                <label className="block text-[11px] font-bold text-slate-600 mb-1">Prospect Full Name *</label>
-                <input
-                  type="text"
-                  required
-                  value={fullName}
-                  onChange={(e) => setFullName(e.target.value)}
-                  placeholder="e.g. Leonor Rivera"
-                  className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-600 font-medium"
-                />
+                <label className="block text-[11px] font-bold text-slate-600 mb-1 uppercase tracking-wider">Inquirer Name</label>
+                <div className="grid grid-cols-4 gap-2">
+                  <input type="text" required value={inquirerLastName} onChange={(e) => setInquirerLastName(e.target.value)} placeholder="Last Name" className="bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 text-xs focus:outline-none" />
+                  <input type="text" required value={inquirerFirstName} onChange={(e) => setInquirerFirstName(e.target.value)} placeholder="First Name" className="bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 text-xs focus:outline-none" />
+                  <input type="text" value={inquirerMiddleInitial} onChange={(e) => setInquirerMiddleInitial(e.target.value)} placeholder="M.I." maxLength={5} className="bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 text-xs focus:outline-none" />
+                  <select value={inquirerGender} onChange={(e) => setInquirerGender(e.target.value)} className="bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 text-xs focus:outline-none cursor-pointer">
+                    <option value="">Gender</option>
+                    <option value="male">Male</option>
+                    <option value="female">Female</option>
+                  </select>
+                </div>
               </div>
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
                   <label className="block text-[11px] font-bold text-slate-600 mb-1">Contact Number *</label>
-                  <input
-                    type="text"
-                    required
-                    value={contactNumber}
-                    onChange={(e) => setContactNumber(e.target.value)}
-                    placeholder="0917-000-0000"
-                    className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 text-xs text-slate-900 focus:outline-none"
-                  />
+                  <input type="text" required value={contactNumber} onChange={(e) => setContactNumber(e.target.value)} placeholder="0917-000-0000" className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 text-xs text-slate-900 focus:outline-none" />
                 </div>
                 <div>
                   <label className="block text-[11px] font-bold text-slate-600 mb-1">Email Address</label>
-                  <input
-                    type="email"
-                    value={email}
-                    onChange={(e) => setEmail(e.target.value)}
-                    placeholder="name@domain.com"
-                    className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 text-xs text-slate-900 focus:outline-none"
-                  />
+                  <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="name@domain.com" className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 text-xs text-slate-900 focus:outline-none" />
                 </div>
               </div>
 
               <div>
                 <label className="block text-[11px] font-bold text-slate-600 mb-1">Target Lot Designation</label>
-                <select
-                  value={plotId}
-                  onChange={(e) => setPlotId(e.target.value)}
-                  className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 text-xs text-slate-900 cursor-pointer focus:outline-none"
-                >
+                <select value={plotId} onChange={(e) => setPlotId(e.target.value)} className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 text-xs text-slate-900 cursor-pointer focus:outline-none">
                   <option value="">-- No Specific Lot --</option>
                   {plots.map((p) => (
-                    <option key={p.id} value={p.id}>
-                      Lot #{p.plot_number} (Section {p.section}) — {p.lot_type.replace('_', ' ')}
-                    </option>
+                    <option key={p.id} value={p.id}>Lot #{p.plot_number} (Section {p.section}) — {p.lot_type.replace('_', ' ')}</option>
                   ))}
                 </select>
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-[11px] font-bold text-slate-600 mb-1">Deceased Name</label>
-                  <input
-                    type="text"
-                    value={deceasedName}
-                    onChange={(e) => setDeceasedName(e.target.value)}
-                    placeholder="Optional Name"
-                    className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 text-xs focus:outline-none"
-                  />
-                </div>
-                <div>
-                  <label className="block text-[11px] font-bold text-slate-600 mb-1">Proposed Burial Date</label>
-                  <input
-                    type="date"
-                    value={requestedBurialDate}
-                    onChange={(e) => setRequestedBurialDate(e.target.value)}
-                    className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 text-xs focus:outline-none"
-                  />
+              <div>
+                <label className="block text-[11px] font-bold text-slate-600 mb-1 uppercase tracking-wider">Deceased Name</label>
+                <div className="grid grid-cols-4 gap-2">
+                  <input type="text" value={deceasedLastName} onChange={(e) => setDeceasedLastName(e.target.value)} placeholder="Last Name" className="bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 text-xs focus:outline-none" />
+                  <input type="text" value={deceasedFirstName} onChange={(e) => setDeceasedFirstName(e.target.value)} placeholder="First Name" className="bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 text-xs focus:outline-none" />
+                  <input type="text" value={deceasedMiddleInitial} onChange={(e) => setDeceasedMiddleInitial(e.target.value)} placeholder="M.I." maxLength={5} className="bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 text-xs focus:outline-none" />
+                  <select value={deceasedGender} onChange={(e) => setDeceasedGender(e.target.value)} className="bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 text-xs focus:outline-none cursor-pointer">
+                    <option value="">Gender</option>
+                    <option value="male">Male</option>
+                    <option value="female">Female</option>
+                  </select>
                 </div>
               </div>
 
               <div>
+                <label className="block text-[11px] font-bold text-slate-600 mb-1">Proposed Burial Date</label>
+                <input type="date" value={requestedBurialDate} onChange={(e) => setRequestedBurialDate(e.target.value)} className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 text-xs focus:outline-none" />
+              </div>
+
+              <div>
                 <label className="block text-[11px] font-bold text-slate-600 mb-1">Inquiry Specifications & Message</label>
-                <textarea
-                  rows={2}
-                  required
-                  value={message}
-                  onChange={(e) => setMessage(e.target.value)}
-                  placeholder="Enter details of what lot specifications the prospect client is looking for..."
-                  className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 text-xs focus:outline-none"
-                />
+                <textarea rows={2} required value={message} onChange={(e) => setMessage(e.target.value)} placeholder="Enter details of what lot specifications the prospect client is looking for..." className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 text-xs focus:outline-none" />
               </div>
 
               <div className="flex gap-2.5 pt-2">
-                <button
-                  type="button"
-                  onClick={() => setShowAddModal(false)}
-                  className="w-1/3 bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold py-2.5 rounded-xl text-xs transition-colors cursor-pointer text-center"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  className="flex-1 bg-emerald-700 hover:bg-emerald-600 text-white font-bold py-2.5 rounded-xl text-xs shadow-sm"
-                >
-                  Save Inquiry
-                </button>
+                <button type="button" onClick={() => setShowAddModal(false)} className="w-1/3 bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold py-2.5 rounded-xl text-xs transition-colors cursor-pointer text-center">Cancel</button>
+                <button type="submit" className="flex-1 bg-emerald-700 hover:bg-emerald-600 text-white font-bold py-2.5 rounded-xl text-xs shadow-sm">Save Inquiry</button>
               </div>
             </form>
           </div>
@@ -832,61 +833,43 @@ export default function InquiriesPage() {
 
             <form onSubmit={handleEditInquirySubmit} className="space-y-4 text-xs font-semibold">
               <div>
-                <label className="block text-[11px] font-bold text-slate-600 mb-1">Prospect Full Name *</label>
-                <input
-                  type="text"
-                  required
-                  value={editFullName}
-                  onChange={(e) => setEditFullName(e.target.value)}
-                  className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 text-xs focus:outline-none"
-                />
+                <label className="block text-[11px] font-bold text-slate-600 mb-1 uppercase tracking-wider">Inquirer Name</label>
+                <div className="grid grid-cols-4 gap-2">
+                  <input type="text" value={editInquirerLastName} onChange={(e) => setEditInquirerLastName(e.target.value)} placeholder="Last Name" className="bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 text-xs focus:outline-none" />
+                  <input type="text" value={editInquirerFirstName} onChange={(e) => setEditInquirerFirstName(e.target.value)} placeholder="First Name" className="bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 text-xs focus:outline-none" />
+                  <input type="text" value={editInquirerMiddleInitial} onChange={(e) => setEditInquirerMiddleInitial(e.target.value)} placeholder="M.I." maxLength={5} className="bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 text-xs focus:outline-none" />
+                  <select value={editInquirerGender} onChange={(e) => setEditInquirerGender(e.target.value)} className="bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 text-xs focus:outline-none cursor-pointer">
+                    <option value="">Gender</option>
+                    <option value="male">Male</option>
+                    <option value="female">Female</option>
+                  </select>
+                </div>
               </div>
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
                   <label className="block text-[11px] font-bold text-slate-600 mb-1">Contact Number *</label>
-                  <input
-                    type="text"
-                    required
-                    value={editContactNumber}
-                    onChange={(e) => setEditContactNumber(e.target.value)}
-                    className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 text-xs focus:outline-none"
-                  />
+                  <input type="text" required value={editContactNumber} onChange={(e) => setEditContactNumber(e.target.value)} className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 text-xs focus:outline-none" />
                 </div>
                 <div>
                   <label className="block text-[11px] font-bold text-slate-600 mb-1">Email Address</label>
-                  <input
-                    type="email"
-                    value={editEmail}
-                    onChange={(e) => setEditEmail(e.target.value)}
-                    className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 text-xs focus:outline-none"
-                  />
+                  <input type="email" value={editEmail} onChange={(e) => setEditEmail(e.target.value)} className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 text-xs focus:outline-none" />
                 </div>
               </div>
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
                   <label className="block text-[11px] font-bold text-slate-600 mb-1">Target Lot</label>
-                  <select
-                    value={editPlotId}
-                    onChange={(e) => setEditPlotId(e.target.value)}
-                    className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 text-xs focus:outline-none"
-                  >
+                  <select value={editPlotId} onChange={(e) => setEditPlotId(e.target.value)} className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 text-xs focus:outline-none">
                     <option value="">None</option>
                     {plots.map((p) => (
-                      <option key={p.id} value={p.id}>
-                        Lot #{p.plot_number} (Section {p.section})
-                      </option>
+                      <option key={p.id} value={p.id}>Lot #{p.plot_number} (Section {p.section})</option>
                     ))}
                   </select>
                 </div>
                 <div>
                   <label className="block text-[11px] font-bold text-slate-600 mb-1">Process Status</label>
-                  <select
-                    value={editStatus}
-                    onChange={(e) => setEditStatus(e.target.value as any)}
-                    className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 text-xs focus:outline-none"
-                  >
+                  <select value={editStatus} onChange={(e) => setEditStatus(e.target.value as any)} className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 text-xs focus:outline-none">
                     <option value="pending">Pending</option>
                     <option value="approved">Approved</option>
                     <option value="rejected">Rejected</option>
@@ -894,51 +877,33 @@ export default function InquiriesPage() {
                 </div>
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-[11px] font-bold text-slate-600 mb-1">Deceased Name</label>
-                  <input
-                    type="text"
-                    value={editDeceasedName}
-                    onChange={(e) => setEditDeceasedName(e.target.value)}
-                    className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 text-xs"
-                  />
-                </div>
-                <div>
-                  <label className="block text-[11px] font-bold text-slate-600 mb-1">Burial Date</label>
-                  <input
-                    type="date"
-                    value={editRequestedBurialDate}
-                    onChange={(e) => setEditRequestedBurialDate(e.target.value)}
-                    className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 text-xs"
-                  />
+              <div>
+                <label className="block text-[11px] font-bold text-slate-600 mb-1 uppercase tracking-wider">Deceased Name</label>
+                <div className="grid grid-cols-4 gap-2">
+                  <input type="text" value={editDeceasedLastName} onChange={(e) => setEditDeceasedLastName(e.target.value)} placeholder="Last Name" className="bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 text-xs focus:outline-none" />
+                  <input type="text" value={editDeceasedFirstName} onChange={(e) => setEditDeceasedFirstName(e.target.value)} placeholder="First Name" className="bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 text-xs focus:outline-none" />
+                  <input type="text" value={editDeceasedMiddleInitial} onChange={(e) => setEditDeceasedMiddleInitial(e.target.value)} placeholder="M.I." maxLength={5} className="bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 text-xs focus:outline-none" />
+                  <select value={editDeceasedGender} onChange={(e) => setEditDeceasedGender(e.target.value)} className="bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 text-xs focus:outline-none cursor-pointer">
+                    <option value="">Gender</option>
+                    <option value="male">Male</option>
+                    <option value="female">Female</option>
+                  </select>
                 </div>
               </div>
 
               <div>
+                <label className="block text-[11px] font-bold text-slate-600 mb-1">Burial Date</label>
+                <input type="date" value={editRequestedBurialDate} onChange={(e) => setEditRequestedBurialDate(e.target.value)} className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 text-xs" />
+              </div>
+
+              <div>
                 <label className="block text-[11px] font-bold text-slate-600 mb-1">Inquiry Remarks</label>
-                <textarea
-                  rows={2}
-                  value={editMessage}
-                  onChange={(e) => setEditMessage(e.target.value)}
-                  className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 text-xs focus:outline-none"
-                />
+                <textarea rows={2} value={editMessage} onChange={(e) => setEditMessage(e.target.value)} className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 text-xs focus:outline-none" />
               </div>
 
               <div className="flex gap-2.5 pt-2">
-                <button
-                  type="button"
-                  onClick={() => setEditingInquiry(null)}
-                  className="w-1/3 bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold py-2.5 rounded-xl text-xs transition-colors cursor-pointer text-center"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  className="flex-1 bg-amber-600 hover:bg-amber-500 text-white font-bold py-2.5 rounded-xl text-xs shadow-sm"
-                >
-                  Save Changes
-                </button>
+                <button type="button" onClick={() => setEditingInquiry(null)} className="w-1/3 bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold py-2.5 rounded-xl text-xs transition-colors cursor-pointer text-center">Cancel</button>
+                <button type="submit" className="flex-1 bg-amber-600 hover:bg-amber-500 text-white font-bold py-2.5 rounded-xl text-xs shadow-sm">Save Changes</button>
               </div>
             </form>
           </div>

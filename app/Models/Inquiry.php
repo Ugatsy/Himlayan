@@ -23,6 +23,10 @@ class Inquiry extends Model
         'cemetery_name',
         'certificate_of_death',
         'full_name',
+        'inquirer_first_name',
+        'inquirer_last_name',
+        'inquirer_middle_initial',
+        'inquirer_gender',
         'contact_number',
         'additional_contact_numbers',
         'email',
@@ -30,6 +34,10 @@ class Inquiry extends Model
         'inquiry_date',
         'requested_burial_date',
         'deceased_name',
+        'deceased_first_name',
+        'deceased_last_name',
+        'deceased_middle_initial',
+        'deceased_gender',
         'message',
         'status',
         'processed_by',
@@ -60,5 +68,25 @@ class Inquiry extends Model
     public function contract(): HasOne
     {
         return $this->hasOne(Contract::class, 'inquiry_id', 'id');
+    }
+
+    public function getInquirerFullNameAttribute(): string
+    {
+        if ($this->inquirer_last_name && $this->inquirer_first_name) {
+            $mi = $this->inquirer_middle_initial ? ' '.$this->inquirer_middle_initial.'.' : '';
+            return "{$this->inquirer_last_name}, {$this->inquirer_first_name}{$mi}";
+        }
+
+        return $this->full_name ?? '';
+    }
+
+    public function getDeceasedFullNameAttribute(): string
+    {
+        if ($this->deceased_last_name && $this->deceased_first_name) {
+            $mi = $this->deceased_middle_initial ? ' '.$this->deceased_middle_initial.'.' : '';
+            return "{$this->deceased_last_name}, {$this->deceased_first_name}{$mi}";
+        }
+
+        return $this->deceased_name ?? '';
     }
 }

@@ -24,10 +24,18 @@ class InquiryController extends Controller
         'cemetery_name',
         'certificate_of_death',
         'full_name',
+        'inquirer_first_name',
+        'inquirer_last_name',
+        'inquirer_middle_initial',
+        'inquirer_gender',
         'contact_number',
         'email',
         'requested_burial_date',
         'deceased_name',
+        'deceased_first_name',
+        'deceased_last_name',
+        'deceased_middle_initial',
+        'deceased_gender',
         'message',
         'status',
     ];
@@ -41,7 +49,8 @@ class InquiryController extends Controller
             ->get()
             ->map(function (Inquiry $inquiry) {
                 $data = $inquiry->toArray();
-                $data['full_name'] = $inquiry->full_name ?? $inquiry->client?->full_name ?? '';
+                $data['full_name'] = $inquiry->inquirer_full_name ?? $inquiry->full_name ?? $inquiry->client?->full_name ?? '';
+                $data['deceased_name'] = $inquiry->deceased_full_name ?? $inquiry->deceased_name ?? '';
                 $data['contact_number'] = $inquiry->contact_number ?? $inquiry->client?->contact_number ?? '';
                 $data['email'] = $inquiry->email ?? $inquiry->client?->email ?? '';
 
@@ -54,14 +63,25 @@ class InquiryController extends Controller
     public function store(Request $request): JsonResponse
     {
         $data = $request->validate([
-            'full_name' => ['required', 'string'],
+            'full_name' => ['nullable', 'string'],
+            'inquirer_first_name' => ['required_with:inquirer_last_name', 'nullable', 'string'],
+            'inquirer_last_name' => ['required_with:inquirer_first_name', 'nullable', 'string'],
+            'inquirer_middle_initial' => ['nullable', 'string'],
+            'inquirer_gender' => ['nullable', 'string', 'in:male,female'],
             'contact_number' => ['required', 'string'],
             'email' => ['nullable', 'email'],
             'plot_id' => ['nullable', 'string'],
             'requested_burial_date' => ['nullable', 'date'],
             'deceased_name' => ['nullable', 'string'],
+            'deceased_first_name' => ['required', 'string'],
+            'deceased_last_name' => ['required', 'string'],
+            'deceased_middle_initial' => ['nullable', 'string'],
+            'deceased_gender' => ['required', 'string', 'in:male,female'],
             'message' => ['nullable', 'string'],
         ]);
+
+        $combinedFullName = self::combineName($data) ?? $data['full_name'] ?? '';
+        $combinedDeceasedName = self::combineDeceasedName($data) ?? $data['deceased_name'] ?? '';
 
         $clientQuery = Client::where('contact_number', $data['contact_number']);
 
@@ -74,7 +94,7 @@ class InquiryController extends Controller
         if (! $client) {
             $client = Client::create([
                 'id' => 'cli-'.Str::uuid(),
-                'full_name' => $data['full_name'],
+                'full_name' => $combinedFullName,
                 'contact_number' => $data['contact_number'],
                 'email' => $data['email'] ?? null,
             ]);
@@ -84,23 +104,31 @@ class InquiryController extends Controller
             'id' => 'inq-'.Str::uuid(),
             'client_id' => $client->id,
             'plot_id' => $data['plot_id'] ?? null,
-            'full_name' => $data['full_name'],
+            'full_name' => $combinedFullName,
+            'inquirer_first_name' => $data['inquirer_first_name'] ?? null,
+            'inquirer_last_name' => $data['inquirer_last_name'] ?? null,
+            'inquirer_middle_initial' => $data['inquirer_middle_initial'] ?? null,
+            'inquirer_gender' => $data['inquirer_gender'] ?? null,
             'contact_number' => $data['contact_number'],
             'email' => $data['email'] ?? null,
             'inquiry_date' => now()->toDateString(),
             'requested_burial_date' => $data['requested_burial_date'] ?? null,
-            'deceased_name' => $data['deceased_name'] ?? null,
+            'deceased_name' => $combinedDeceasedName,
+            'deceased_first_name' => $data['deceased_first_name'] ?? null,
+            'deceased_last_name' => $data['deceased_last_name'] ?? null,
+            'deceased_middle_initial' => $data['deceased_middle_initial'] ?? null,
+            'deceased_gender' => $data['deceased_gender'] ?? null,
             'message' => $data['message'] ?? null,
             'status' => 'pending',
         ]);
 
-        ActivityLog::record('SUBMIT_INQUIRY', 'Inquiries', "Public inquiry submitted by {$client->full_name}");
+        ActivityLog::record('SUBMIT_INQUIRY', 'Inquiries', "Public inquiry submitted by {$combinedFullName}");
 
         UserNotifier::notifyRole(
             User::ROLE_RCC,
             'inquiry',
             'New Memorial Lots Inquiry',
-            "{$client->full_name} submitted a Memorial Lots inquiry".($data['deceased_name'] ?? null ? " for {$data['deceased_name']}" : '').'.',
+            "{$combinedFullName} submitted a Memorial Lots inquiry".($combinedDeceasedName ? " for {$combinedDeceasedName}" : '').'.',
             '/admin/inquiries'
         );
 
@@ -114,12 +142,19 @@ class InquiryController extends Controller
     public function storeInquirer(Request $request): JsonResponse
     {
         $data = $request->validate([
-            'full_name' => ['required', 'string', 'max:255'],
+            'full_name' => ['nullable', 'string', 'max:255'],
+            'inquirer_first_name' => ['required', 'string', 'max:255'],
+            'inquirer_last_name' => ['required', 'string', 'max:255'],
+            'inquirer_middle_initial' => ['nullable', 'string', 'max:10'],
+            'inquirer_gender' => ['required', 'string', 'in:male,female'],
             'contact_number' => ['required', 'string', 'regex:/^\d{11}$/'],
             'email' => ['nullable', 'email', 'max:255'],
             'cemetery_id' => ['required', 'string', 'max:255'],
             'cemetery_name' => ['nullable', 'string', 'max:255'],
-            'deceased_name' => ['required', 'string', 'max:255'],
+            'deceased_first_name' => ['required', 'string', 'max:255'],
+            'deceased_last_name' => ['required', 'string', 'max:255'],
+            'deceased_middle_initial' => ['nullable', 'string', 'max:10'],
+            'deceased_gender' => ['required', 'string', 'in:male,female'],
             'additional_contact_numbers' => ['nullable', 'array', 'max:2'],
             'additional_contact_numbers.*' => ['string', 'regex:/^\d{11}$/'],
             'additional_emails' => ['nullable', 'array', 'max:2'],
@@ -127,6 +162,9 @@ class InquiryController extends Controller
             'message' => ['nullable', 'string', 'max:2000'],
             'certificate_of_death' => ['required', 'file', 'mimes:pdf,jpg,jpeg,png,webp', 'max:10240'],
         ]);
+
+        $combinedFullName = self::combineName($data);
+        $combinedDeceasedName = self::combineDeceasedName($data);
 
         $certificatePath = null;
         if ($request->hasFile('certificate_of_death')) {
@@ -146,7 +184,7 @@ class InquiryController extends Controller
         if (! $client) {
             $client = Client::create([
                 'id' => 'cli-'.Str::uuid(),
-                'full_name' => $data['full_name'],
+                'full_name' => $combinedFullName,
                 'contact_number' => $data['contact_number'],
                 'email' => $data['email'] ?? null,
             ]);
@@ -158,26 +196,34 @@ class InquiryController extends Controller
             'cemetery_id' => $data['cemetery_id'],
             'cemetery_name' => $data['cemetery_name'] ?? null,
             'certificate_of_death' => $certificatePath,
-            'full_name' => $data['full_name'],
+            'full_name' => $combinedFullName,
+            'inquirer_first_name' => $data['inquirer_first_name'],
+            'inquirer_last_name' => $data['inquirer_last_name'],
+            'inquirer_middle_initial' => $data['inquirer_middle_initial'] ?? null,
+            'inquirer_gender' => $data['inquirer_gender'],
             'contact_number' => $data['contact_number'],
             'email' => $data['email'] ?? null,
             'additional_contact_numbers' => $data['additional_contact_numbers'] ?? null,
             'additional_emails' => $data['additional_emails'] ?? null,
             'inquiry_date' => now()->toDateString(),
-            'deceased_name' => $data['deceased_name'],
+            'deceased_name' => $combinedDeceasedName,
+            'deceased_first_name' => $data['deceased_first_name'],
+            'deceased_last_name' => $data['deceased_last_name'],
+            'deceased_middle_initial' => $data['deceased_middle_initial'] ?? null,
+            'deceased_gender' => $data['deceased_gender'],
             'message' => $data['message'] ?? null,
             'status' => 'pending',
         ]);
 
         $activityCemetery = $data['cemetery_name'] ?? $data['cemetery_id'];
 
-        ActivityLog::record('SUBMIT_INQUIRY', 'Inquiries', "Inquirer form submission from {$client->full_name} for cemetery {$activityCemetery}");
+        ActivityLog::record('SUBMIT_INQUIRY', 'Inquiries', "Inquirer form submission from {$combinedFullName} for cemetery {$activityCemetery}");
 
         UserNotifier::notifyRole(
             User::ROLE_RCC,
             'inquiry',
             'New Inquirer Form Submission',
-            "{$client->full_name} submitted the Inquirer Form for cemetery {$activityCemetery}".($data['deceased_name'] ? " ({$data['deceased_name']})" : '').'.',
+            "{$combinedFullName} submitted the Inquirer Form for cemetery {$activityCemetery}".($combinedDeceasedName ? " ({$combinedDeceasedName})" : '').'.',
             '/admin/inquiries'
         );
 
@@ -214,14 +260,29 @@ class InquiryController extends Controller
 
         $data = $request->validate([
             'plot_id' => ['sometimes', 'nullable', 'string'],
-            'full_name' => ['sometimes', 'string'],
+            'full_name' => ['sometimes', 'nullable', 'string'],
+            'inquirer_first_name' => ['sometimes', 'nullable', 'string'],
+            'inquirer_last_name' => ['sometimes', 'nullable', 'string'],
+            'inquirer_middle_initial' => ['sometimes', 'nullable', 'string'],
+            'inquirer_gender' => ['sometimes', 'nullable', 'string', 'in:male,female'],
             'contact_number' => ['sometimes', 'string'],
             'email' => ['sometimes', 'nullable', 'email'],
             'requested_burial_date' => ['sometimes', 'nullable', 'date'],
             'deceased_name' => ['sometimes', 'nullable', 'string'],
+            'deceased_first_name' => ['sometimes', 'nullable', 'string'],
+            'deceased_last_name' => ['sometimes', 'nullable', 'string'],
+            'deceased_middle_initial' => ['sometimes', 'nullable', 'string'],
+            'deceased_gender' => ['sometimes', 'nullable', 'string', 'in:male,female'],
             'message' => ['sometimes', 'nullable', 'string'],
             'status' => ['sometimes', 'string', 'in:pending,contacted,approved,rejected,completed,closed'],
         ]);
+
+        if (! empty($data['inquirer_first_name']) || ! empty($data['inquirer_last_name'])) {
+            $data['full_name'] = self::combineName($data);
+        }
+        if (! empty($data['deceased_first_name']) || ! empty($data['deceased_last_name'])) {
+            $data['deceased_name'] = self::combineDeceasedName($data);
+        }
 
         $inquiry->fill(array_intersect_key($data, array_flip(self::UPDATABLE_FIELDS)));
         $inquiry->processed_by = $request->user()?->id ?? $inquiry->processed_by;
@@ -350,5 +411,31 @@ class InquiryController extends Controller
         }
 
         ActivityLog::record('CREATE_CONTRACT', 'Contracts', "Auto-created contract {$contract->id} from approved inquiry {$inquiry->id}", $request);
+    }
+
+    private static function combineName(array $data): string
+    {
+        $last = $data['inquirer_last_name'] ?? '';
+        $first = $data['inquirer_first_name'] ?? '';
+        $mi = $data['inquirer_middle_initial'] ?? '';
+
+        if ($last && $first) {
+            return $mi ? "{$last}, {$first} {$mi}." : "{$last}, {$first}";
+        }
+
+        return $data['full_name'] ?? '';
+    }
+
+    private static function combineDeceasedName(array $data): string
+    {
+        $last = $data['deceased_last_name'] ?? '';
+        $first = $data['deceased_first_name'] ?? '';
+        $mi = $data['deceased_middle_initial'] ?? '';
+
+        if ($last && $first) {
+            return $mi ? "{$last}, {$first} {$mi}." : "{$last}, {$first}";
+        }
+
+        return $data['deceased_name'] ?? '';
     }
 }
