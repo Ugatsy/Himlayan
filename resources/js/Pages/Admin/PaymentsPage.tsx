@@ -7,6 +7,7 @@ import {
   Trash2,
   Download,
   X,
+  Plus,
   FileSpreadsheet,
   ChevronLeft,
   ChevronRight,
@@ -36,6 +37,27 @@ export default function LotLedgerPage() {
   const [selectedEntry, setSelectedEntry] = useState<Burial | null>(null);
   const [editingEntry, setEditingEntry] = useState<Burial | null>(null);
   const [deletingEntryId, setDeletingEntryId] = useState<string | null>(null);
+  const [showAddModal, setShowAddModal] = useState(false);
+
+  // Add Form State
+  const [addDeceasedName, setAddDeceasedName] = useState('');
+  const [addSection, setAddSection] = useState('');
+  const [addTombLotNo, setAddTombLotNo] = useState('');
+  const [addTombLotLetter, setAddTombLotLetter] = useState('');
+  const [addTombSize, setAddTombSize] = useState('');
+  const [addLedgerNumber, setAddLedgerNumber] = useState('');
+  const [addReceiptNumber, setAddReceiptNumber] = useState('');
+  const [addDatePaid, setAddDatePaid] = useState('');
+  const [addAmountPaid, setAddAmountPaid] = useState('');
+  const [addTermBegin, setAddTermBegin] = useState('');
+  const [addTermEnd, setAddTermEnd] = useState('');
+  const [addInformantName, setAddInformantName] = useState('');
+  const [addInformantAddressNo, setAddInformantAddressNo] = useState('');
+  const [addInformantAddressStreet, setAddInformantAddressStreet] = useState('');
+  const [addInformantAddressBrgy, setAddInformantAddressBrgy] = useState('');
+  const [addInformantAddressTown, setAddInformantAddressTown] = useState('');
+  const [addRemarks, setAddRemarks] = useState('');
+  const [addSubmitting, setAddSubmitting] = useState(false);
 
   // Edit Form State (ledger fields only)
   const [editReceiptNumber, setEditReceiptNumber] = useState('');
@@ -86,6 +108,62 @@ export default function LotLedgerPage() {
   useEffect(() => {
     fetchEntries();
   }, []);
+
+  const resetAddForm = () => {
+    setAddDeceasedName('');
+    setAddSection('');
+    setAddTombLotNo('');
+    setAddTombLotLetter('');
+    setAddTombSize('');
+    setAddLedgerNumber('');
+    setAddReceiptNumber('');
+    setAddDatePaid('');
+    setAddAmountPaid('');
+    setAddTermBegin('');
+    setAddTermEnd('');
+    setAddInformantName('');
+    setAddInformantAddressNo('');
+    setAddInformantAddressStreet('');
+    setAddInformantAddressBrgy('');
+    setAddInformantAddressTown('');
+    setAddRemarks('');
+  };
+
+  const handleAddSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!addDeceasedName) return;
+    setAddSubmitting(true);
+    try {
+      const res = await window.axios.post('/api/lot-ledger', {
+        deceased_name: addDeceasedName,
+        section: addSection || undefined,
+        tomb_lot_no: addTombLotNo || undefined,
+        tomb_lot_letter: addTombLotLetter || undefined,
+        tomb_size: addTombSize || undefined,
+        ledger_number: addLedgerNumber || undefined,
+        receipt_number: addReceiptNumber || undefined,
+        date_paid: addDatePaid || undefined,
+        amount_paid: addAmountPaid || undefined,
+        term_begin: addTermBegin || undefined,
+        term_end: addTermEnd || undefined,
+        informant_name: addInformantName || undefined,
+        informant_address_no: addInformantAddressNo || undefined,
+        informant_address_street: addInformantAddressStreet || undefined,
+        informant_address_brgy: addInformantAddressBrgy || undefined,
+        informant_address_town: addInformantAddressTown || undefined,
+        remarks: addRemarks || undefined,
+      });
+      if (res.data?.success) {
+        setShowAddModal(false);
+        resetAddForm();
+        fetchEntries();
+      }
+    } catch (err) {
+      console.error('Error adding ledger entry:', err);
+    } finally {
+      setAddSubmitting(false);
+    }
+  };
 
   // Open Edit Modal with ledger fields
   const handleOpenEdit = (b: Burial) => {
@@ -288,6 +366,13 @@ export default function LotLedgerPage() {
         </div>
 
         <div className="flex items-center gap-2.5 flex-wrap shrink-0 justify-end">
+          <button
+            onClick={() => setShowAddModal(true)}
+            className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold px-3.5 py-2 rounded-xl text-xs flex items-center gap-2 transition-all cursor-pointer shadow-sm active:scale-95"
+          >
+            <Plus className="w-3.5 h-3.5" />
+            <span>Add New Ledger</span>
+          </button>
           <button
             onClick={handleExportToExcel}
             className="border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-bold px-3.5 py-2 rounded-xl text-xs flex items-center gap-2 transition-all cursor-pointer shadow-sm active:scale-95"
@@ -692,6 +777,227 @@ export default function LotLedgerPage() {
                 <button
                   type="button"
                   onClick={() => setEditingEntry(null)}
+                  className="flex-1 border border-slate-200 hover:bg-slate-50 text-slate-700 font-bold py-2.5 rounded-xl text-xs transition-colors cursor-pointer"
+                >
+                  Cancel
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* --- MODAL: ADD NEW LEDGER --- */}
+      {showAddModal && (
+        <div className="fixed inset-0 z-50 bg-black/40 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="bg-white border border-slate-200 rounded-3xl max-w-2xl w-full max-h-[92vh] overflow-y-auto shadow-2xl relative">
+            <div className="sticky top-0 bg-white/95 backdrop-blur border-b border-slate-200 px-6 py-4 flex items-center justify-between">
+              <div>
+                <span className="text-[10px] font-bold uppercase tracking-widest text-emerald-700">Add New Entry</span>
+                <h3 className="text-base font-heading italic font-bold text-slate-900">New Lot Rental Ledger Entry</h3>
+              </div>
+              <button onClick={() => { setShowAddModal(false); resetAddForm(); }} className="p-1.5 hover:bg-slate-100 rounded-lg">
+                <X className="w-4 h-4 text-slate-400" />
+              </button>
+            </div>
+
+            <form onSubmit={handleAddSubmit} className="p-6 space-y-4">
+              <label className="space-y-1">
+                <span className="text-[10px] uppercase font-bold text-slate-500 tracking-wider">Deceased Name <span className="text-rose-500">*</span></span>
+                <input
+                  type="text"
+                  value={addDeceasedName}
+                  onChange={(e) => setAddDeceasedName(e.target.value)}
+                  placeholder="e.g. Juan Dela Cruz"
+                  required
+                  className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 text-xs font-mono focus:outline-none focus:border-emerald-600"
+                />
+              </label>
+
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <label className="space-y-1">
+                  <span className="text-[10px] uppercase font-bold text-slate-500 tracking-wider">Section</span>
+                  <input
+                    type="text"
+                    value={addSection}
+                    onChange={(e) => setAddSection(e.target.value)}
+                    placeholder="e.g. Block A"
+                    className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 text-xs focus:outline-none focus:border-emerald-600"
+                  />
+                </label>
+                <label className="space-y-1">
+                  <span className="text-[10px] uppercase font-bold text-slate-500 tracking-wider">Tomb/Lot No.</span>
+                  <input
+                    type="text"
+                    value={addTombLotNo}
+                    onChange={(e) => setAddTombLotNo(e.target.value)}
+                    placeholder="e.g. 120"
+                    className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 text-xs focus:outline-none focus:border-emerald-600"
+                  />
+                </label>
+                <label className="space-y-1">
+                  <span className="text-[10px] uppercase font-bold text-slate-500 tracking-wider">Lot Letter</span>
+                  <input
+                    type="text"
+                    value={addTombLotLetter}
+                    onChange={(e) => setAddTombLotLetter(e.target.value)}
+                    placeholder="e.g. A"
+                    className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 text-xs focus:outline-none focus:border-emerald-600"
+                  />
+                </label>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <label className="space-y-1">
+                  <span className="text-[10px] uppercase font-bold text-slate-500 tracking-wider">Size</span>
+                  <input
+                    type="text"
+                    value={addTombSize}
+                    onChange={(e) => setAddTombSize(e.target.value)}
+                    placeholder="e.g. 3.0"
+                    className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 text-xs focus:outline-none focus:border-emerald-600"
+                  />
+                </label>
+                <label className="space-y-1">
+                  <span className="text-[10px] uppercase font-bold text-slate-500 tracking-wider">Ledger No.</span>
+                  <input
+                    type="text"
+                    value={addLedgerNumber}
+                    onChange={(e) => setAddLedgerNumber(e.target.value)}
+                    placeholder="e.g. 1636"
+                    className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 text-xs focus:outline-none focus:border-emerald-600"
+                  />
+                </label>
+                <label className="space-y-1">
+                  <span className="text-[10px] uppercase font-bold text-slate-500 tracking-wider">Official Receipt No.</span>
+                  <input
+                    type="text"
+                    value={addReceiptNumber}
+                    onChange={(e) => setAddReceiptNumber(e.target.value)}
+                    placeholder="e.g. 1598773"
+                    className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 text-xs font-mono focus:outline-none focus:border-emerald-600"
+                  />
+                </label>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <label className="space-y-1">
+                  <span className="text-[10px] uppercase font-bold text-slate-500 tracking-wider">Date Paid</span>
+                  <input
+                    type="date"
+                    value={addDatePaid}
+                    onChange={(e) => setAddDatePaid(e.target.value)}
+                    className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 text-xs focus:outline-none focus:border-emerald-600"
+                  />
+                </label>
+                <label className="space-y-1">
+                  <span className="text-[10px] uppercase font-bold text-slate-500 tracking-wider">Amount Paid</span>
+                  <input
+                    type="number"
+                    step="0.01"
+                    min="0"
+                    value={addAmountPaid}
+                    onChange={(e) => setAddAmountPaid(e.target.value)}
+                    placeholder="0.00"
+                    className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 text-xs focus:outline-none focus:border-emerald-600"
+                  />
+                </label>
+                <label className="space-y-1">
+                  <span className="text-[10px] uppercase font-bold text-slate-500 tracking-wider">Remarks</span>
+                  <input
+                    type="text"
+                    value={addRemarks}
+                    onChange={(e) => setAddRemarks(e.target.value)}
+                    className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 text-xs focus:outline-none focus:border-emerald-600"
+                  />
+                </label>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <label className="space-y-1">
+                  <span className="text-[10px] uppercase font-bold text-slate-500 tracking-wider">Term — Beginning</span>
+                  <input
+                    type="text"
+                    value={addTermBegin}
+                    onChange={(e) => setAddTermBegin(e.target.value)}
+                    placeholder="e.g. 2021"
+                    className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 text-xs focus:outline-none focus:border-emerald-600"
+                  />
+                </label>
+                <label className="space-y-1">
+                  <span className="text-[10px] uppercase font-bold text-slate-500 tracking-wider">Term — Termination</span>
+                  <input
+                    type="text"
+                    value={addTermEnd}
+                    onChange={(e) => setAddTermEnd(e.target.value)}
+                    placeholder="e.g. 2031"
+                    className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 text-xs focus:outline-none focus:border-emerald-600"
+                  />
+                </label>
+              </div>
+
+              <div className="border-t border-slate-100 pt-4">
+                <span className="text-[10px] uppercase font-bold text-slate-500 tracking-wider block mb-3">Informant Details</span>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <label className="space-y-1">
+                    <span className="text-[10px] uppercase font-bold text-slate-500 tracking-wider">Name</span>
+                    <input
+                      type="text"
+                      value={addInformantName}
+                      onChange={(e) => setAddInformantName(e.target.value)}
+                      className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 text-xs focus:outline-none focus:border-emerald-600"
+                    />
+                  </label>
+                  <label className="space-y-1">
+                    <span className="text-[10px] uppercase font-bold text-slate-500 tracking-wider">House No.</span>
+                    <input
+                      type="text"
+                      value={addInformantAddressNo}
+                      onChange={(e) => setAddInformantAddressNo(e.target.value)}
+                      className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 text-xs focus:outline-none focus:border-emerald-600"
+                    />
+                  </label>
+                  <label className="space-y-1">
+                    <span className="text-[10px] uppercase font-bold text-slate-500 tracking-wider">Street</span>
+                    <input
+                      type="text"
+                      value={addInformantAddressStreet}
+                      onChange={(e) => setAddInformantAddressStreet(e.target.value)}
+                      className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 text-xs focus:outline-none focus:border-emerald-600"
+                    />
+                  </label>
+                  <label className="space-y-1">
+                    <span className="text-[10px] uppercase font-bold text-slate-500 tracking-wider">Barangay</span>
+                    <input
+                      type="text"
+                      value={addInformantAddressBrgy}
+                      onChange={(e) => setAddInformantAddressBrgy(e.target.value)}
+                      className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 text-xs focus:outline-none focus:border-emerald-600"
+                    />
+                  </label>
+                  <label className="space-y-1">
+                    <span className="text-[10px] uppercase font-bold text-slate-500 tracking-wider">Town</span>
+                    <input
+                      type="text"
+                      value={addInformantAddressTown}
+                      onChange={(e) => setAddInformantAddressTown(e.target.value)}
+                      className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 text-xs focus:outline-none focus:border-emerald-600"
+                    />
+                  </label>
+                </div>
+              </div>
+
+              <div className="flex gap-3 pt-2">
+                <button
+                  type="submit"
+                  disabled={!addDeceasedName || addSubmitting}
+                  className="flex-1 bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white font-bold py-2.5 rounded-xl text-xs transition-colors cursor-pointer"
+                >
+                  {addSubmitting ? 'Saving…' : 'Add Ledger Entry'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => { setShowAddModal(false); resetAddForm(); }}
                   className="flex-1 border border-slate-200 hover:bg-slate-50 text-slate-700 font-bold py-2.5 rounded-xl text-xs transition-colors cursor-pointer"
                 >
                   Cancel

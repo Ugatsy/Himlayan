@@ -187,6 +187,7 @@ Route::prefix('api')->middleware('web')->group(function () {
         Route::delete('payments/{payment}', [PaymentController::class, 'destroy'])->middleware('feature_for_role:payments')->where('payment', '[^/]+');
 
         // Lot Rental Ledger (shares the burials table; governed by the payments module)
+        Route::post('lot-ledger', [LotLedgerController::class, 'store'])->middleware('feature_for_role:payments');
         Route::put('lot-ledger/{burial}', [LotLedgerController::class, 'update'])->middleware('feature_for_role:payments')->where('burial', '[^/]+');
         Route::delete('lot-ledger/{burial}', [LotLedgerController::class, 'destroy'])->middleware('feature_for_role:payments')->where('burial', '[^/]+');
 
