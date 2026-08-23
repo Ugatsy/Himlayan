@@ -337,11 +337,11 @@ export default function LotLedgerPage() {
                 <tr className="bg-slate-50 text-slate-500 uppercase text-[10px] tracking-wider border-b border-slate-200 font-bold">
                   <th className="p-3 text-center">Beginning</th>
                   <th className="p-3 text-center">Termination</th>
+                  <th className="p-3 text-center">Name</th>
                   <th className="p-3 text-center">No.</th>
                   <th className="p-3 text-center">Street</th>
                   <th className="p-3 text-center">Brgy</th>
                   <th className="p-3 text-center">Town</th>
-                  <th className="p-3" aria-hidden />
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 font-semibold">

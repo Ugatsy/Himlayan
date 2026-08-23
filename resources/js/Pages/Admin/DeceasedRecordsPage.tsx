@@ -757,7 +757,7 @@ export default function DeceasedRecordsPage() {
               <thead>
                 {/* Title Row */}
                 <tr className="bg-slate-900 text-white">
-                  <th colSpan={12} className="p-3 pl-6 text-center text-[11px] font-extrabold tracking-[0.2em] uppercase">
+                  <th colSpan={11} className="p-3 pl-6 text-center text-[11px] font-extrabold tracking-[0.2em] uppercase">
                     Municipal Cemetery — Deceased Registry
                     <span className="ml-4 font-semibold tracking-normal normal-case opacity-80">As of October 20, 2025</span>
                   </th>
@@ -768,9 +768,9 @@ export default function DeceasedRecordsPage() {
                   <th colSpan={2} className="p-3 align-middle text-center">Name of Deceased</th>
                   <th colSpan={3} className="p-3 align-middle text-center">Date</th>
                   <th rowSpan={2} className="p-3 align-middle">Loc.</th>
-                  <th colSpan={2} className="p-3 align-middle text-center">Tomb/Lot No.</th>
+                  <th rowSpan={2} className="p-3 align-middle">Tomb/Lot No.</th>
                   <th rowSpan={2} className="p-3 align-middle">Size</th>
-                  <th rowSpan={2} className="p-3 align-middle">Date Applied</th>
+                  <th rowSpan={2} className="p-3 align-middle">Date Paid<br/><span className="normal-case font-normal">(Appl'n)</span></th>
                   <th rowSpan={2} className="p-3 align-middle text-right pr-6">Actions</th>
                 </tr>
                 {/* Header Row 2: Sub-headers */}
@@ -778,10 +778,8 @@ export default function DeceasedRecordsPage() {
                   <th className="p-3 text-center">Old</th>
                   <th className="p-3 text-center">New</th>
                   <th className="p-3 text-center">Born</th>
-                  <th className="p-3 text-center">Old</th>
-                  <th className="p-3 text-center">New</th>
-                  <th className="p-3 text-center">Code</th>
-                  <th className="p-3 text-center">Letter</th>
+                  <th className="p-3 text-center">Died (Old)</th>
+                  <th className="p-3 text-center">Died (New)</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 font-semibold">
@@ -798,8 +796,7 @@ export default function DeceasedRecordsPage() {
                         {getSectionLabel(b) || '—'}
                       </span>
                     </td>
-                    <td className="p-3 text-emerald-700 font-bold whitespace-nowrap">{b.tomb_lot_no || '—'}</td>
-                    <td className="p-3 text-slate-500 whitespace-nowrap">{b.tomb_lot_letter || '—'}</td>
+                    <td className="p-3 text-emerald-700 font-bold whitespace-nowrap">{b.tomb_lot_no ? `${b.tomb_lot_no}${b.tomb_lot_letter ? `-${b.tomb_lot_letter}` : ''}` : '—'}</td>
                     <td className="p-3 text-slate-500 whitespace-nowrap">{b.tomb_size || '—'}</td>
                     <td className="p-3 text-slate-500 whitespace-nowrap">{formatDate(b.date_paid)}</td>
                     <td className="p-3 text-right pr-6 space-x-1.5 shrink-0 whitespace-nowrap">
