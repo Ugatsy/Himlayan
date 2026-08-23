@@ -23,10 +23,16 @@ interface CemeteryOption {
 }
 
 export const InquirerFormPage: React.FC = () => {
-    const [fullName, setFullName] = useState('');
+    const [inquirerFirstName, setInquirerFirstName] = useState('');
+    const [inquirerLastName, setInquirerLastName] = useState('');
+    const [inquirerMiddleInitial, setInquirerMiddleInitial] = useState('');
+    const [inquirerGender, setInquirerGender] = useState('');
     const [contactNumbers, setContactNumbers] = useState<string[]>(['']);
     const [emails, setEmails] = useState<string[]>(['']);
-    const [deceasedName, setDeceasedName] = useState('');
+    const [deceasedFirstName, setDeceasedFirstName] = useState('');
+    const [deceasedLastName, setDeceasedLastName] = useState('');
+    const [deceasedMiddleInitial, setDeceasedMiddleInitial] = useState('');
+    const [deceasedGender, setDeceasedGender] = useState('');
     const [message, setMessage] = useState('');
 
     const [cemeteries, setCemeteries] = useState<CemeteryOption[]>([]);
@@ -133,7 +139,7 @@ export const InquirerFormPage: React.FC = () => {
         e.preventDefault();
         const primaryContact = contactNumbers[0]?.trim() ?? '';
         const primaryEmail = emails[0]?.trim() ?? '';
-        if (!fullName || !primaryContact || !selectedCemetery || !certificateFile || !deceasedName) return;
+        if (!inquirerFirstName || !inquirerLastName || !primaryContact || !selectedCemetery || !certificateFile || !deceasedFirstName || !deceasedLastName) return;
         setError(null);
         setSubmitting(true);
 
@@ -141,14 +147,20 @@ export const InquirerFormPage: React.FC = () => {
         const additionalEmails = emails.slice(1).map((em) => em.trim()).filter((em) => em.length > 0);
 
         const formData = new FormData();
-        formData.append('full_name', fullName);
+        formData.append('inquirer_first_name', inquirerFirstName);
+        formData.append('inquirer_last_name', inquirerLastName);
+        if (inquirerMiddleInitial) formData.append('inquirer_middle_initial', inquirerMiddleInitial);
+        formData.append('inquirer_gender', inquirerGender);
         formData.append('contact_number', primaryContact);
         if (primaryEmail) formData.append('email', primaryEmail);
         additionalContactNumbers.forEach((num) => formData.append('additional_contact_numbers[]', num));
         additionalEmails.forEach((em) => formData.append('additional_emails[]', em));
         formData.append('cemetery_id', selectedCemetery.id);
         formData.append('cemetery_name', selectedCemetery.name);
-        formData.append('deceased_name', deceasedName);
+        formData.append('deceased_first_name', deceasedFirstName);
+        formData.append('deceased_last_name', deceasedLastName);
+        if (deceasedMiddleInitial) formData.append('deceased_middle_initial', deceasedMiddleInitial);
+        formData.append('deceased_gender', deceasedGender);
         if (message) formData.append('message', message);
         formData.append('certificate_of_death', certificateFile);
 
@@ -204,7 +216,7 @@ export const InquirerFormPage: React.FC = () => {
                             Submission Received
                         </h2>
                         <p className="text-xs text-slate-600 max-w-md mx-auto leading-relaxed">
-                            Thank you, <span className="font-bold text-slate-900">{fullName}</span>.
+                            Thank you, <span className="font-bold text-slate-900">{inquirerLastName && inquirerFirstName ? `${inquirerLastName}, ${inquirerFirstName}${inquirerMiddleInitial ? ` ${inquirerMiddleInitial}.` : ''}` : ''}</span>.
                             Your inquirer reference ID is{' '}
                             <span className="font-mono font-bold text-emerald-700">
                                 {submittedInquiryId}
@@ -213,11 +225,11 @@ export const InquirerFormPage: React.FC = () => {
                             <span className="font-bold text-slate-900">
                                 {selectedCemetery?.name}
                             </span>
-                            {deceasedName && (
+                            {deceasedFirstName && deceasedLastName && (
                                 <>
                                     {' '}
                                     regarding{' '}
-                                    <span className="font-bold text-slate-900">{deceasedName}</span>
+                                    <span className="font-bold text-slate-900">{deceasedLastName}, {deceasedFirstName}{deceasedMiddleInitial ? ` ${deceasedMiddleInitial}.` : ''}</span>
                                 </>
                             )}
                             . Our RCC Memorial Clerk will contact you via {contactNumbers[0]?.trim() || ''}.
@@ -251,24 +263,36 @@ export const InquirerFormPage: React.FC = () => {
                             </div>
                         )}
 
-                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                            <div>
-                                <label className="block text-xs font-semibold text-slate-700 mb-1">
-                                    Full Name *
-                                </label>
-                                <div className="relative">
-                                    <User className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
-                                    <input
-                                        type="text"
-                                        required
-                                        value={fullName}
-                                        onChange={(e) => setFullName(e.target.value)}
-                                        placeholder="e.g. Juanita Reyes"
-                                        className="w-full bg-slate-50 border border-slate-300 rounded-xl pl-9 pr-3 py-2 text-xs text-slate-900 focus:outline-none focus:border-emerald-600"
-                                    />
+                        {/* Inquirer Section */}
+                        <div>
+                            <label className="block text-xs font-bold text-emerald-700 mb-2 uppercase tracking-wider">
+                                Inquirer Information
+                            </label>
+                            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                                <div>
+                                    <label className="block text-[10px] font-semibold text-slate-600 mb-1">Last Name *</label>
+                                    <input type="text" required value={inquirerLastName} onChange={(e) => setInquirerLastName(e.target.value)} placeholder="Reyes" className="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-xs text-slate-900 focus:outline-none focus:border-emerald-600" />
+                                </div>
+                                <div>
+                                    <label className="block text-[10px] font-semibold text-slate-600 mb-1">First Name *</label>
+                                    <input type="text" required value={inquirerFirstName} onChange={(e) => setInquirerFirstName(e.target.value)} placeholder="Juanita" className="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-xs text-slate-900 focus:outline-none focus:border-emerald-600" />
+                                </div>
+                                <div>
+                                    <label className="block text-[10px] font-semibold text-slate-600 mb-1">M.I.</label>
+                                    <input type="text" value={inquirerMiddleInitial} onChange={(e) => setInquirerMiddleInitial(e.target.value)} placeholder="C" maxLength={5} className="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-xs text-slate-900 focus:outline-none focus:border-emerald-600" />
+                                </div>
+                                <div>
+                                    <label className="block text-[10px] font-semibold text-slate-600 mb-1">Gender *</label>
+                                    <select required value={inquirerGender} onChange={(e) => setInquirerGender(e.target.value)} className="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-xs text-slate-900 focus:outline-none focus:border-emerald-600">
+                                        <option value="">Select</option>
+                                        <option value="male">Male</option>
+                                        <option value="female">Female</option>
+                                    </select>
                                 </div>
                             </div>
+                        </div>
 
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                             <div>
                                 <label className="block text-xs font-semibold text-slate-700 mb-1">
                                     Contact Phone Number *
@@ -289,31 +313,15 @@ export const InquirerFormPage: React.FC = () => {
                                                 className="w-full bg-slate-50 border border-slate-300 rounded-xl pl-9 pr-16 py-2 text-xs text-slate-900 focus:outline-none focus:border-emerald-600"
                                             />
                                             {index !== contactNumbers.length - 1 || contactNumbers.length >= 3 ? (
-                                                <button
-                                                    type="button"
-                                                    onClick={() => removeContactNumber(index)}
-                                                    title="Remove this phone number"
-                                                    className="absolute right-2 top-1.5 w-6 h-6 flex items-center justify-center rounded-full bg-rose-500 hover:bg-rose-600 text-white text-xs font-bold cursor-pointer"
-                                                >
-                                                    ×
-                                                </button>
+                                                <button type="button" onClick={() => removeContactNumber(index)} title="Remove this phone number" className="absolute right-2 top-1.5 w-6 h-6 flex items-center justify-center rounded-full bg-rose-500 hover:bg-rose-600 text-white text-xs font-bold cursor-pointer">×</button>
                                             ) : (
-                                                <button
-                                                    type="button"
-                                                    onClick={addContactNumber}
-                                                    title="Add another phone number"
-                                                    className="absolute right-2 top-1.5 w-6 h-6 flex items-center justify-center rounded-full bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-bold cursor-pointer"
-                                                >
-                                                    +
-                                                </button>
+                                                <button type="button" onClick={addContactNumber} title="Add another phone number" className="absolute right-2 top-1.5 w-6 h-6 flex items-center justify-center rounded-full bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-bold cursor-pointer">+</button>
                                             )}
                                         </div>
                                     ))}
                                 </div>
                             </div>
-                        </div>
 
-                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                             <div>
                                 <label className="block text-xs font-semibold text-slate-700 mb-1">
                                     Email Address (Optional)
@@ -330,43 +338,41 @@ export const InquirerFormPage: React.FC = () => {
                                                 className="w-full bg-slate-50 border border-slate-300 rounded-xl pl-9 pr-16 py-2 text-xs text-slate-900 focus:outline-none focus:border-emerald-600"
                                             />
                                             {index !== emails.length - 1 || emails.length >= 3 ? (
-                                                <button
-                                                    type="button"
-                                                    onClick={() => removeEmail(index)}
-                                                    title="Remove this email address"
-                                                    className="absolute right-2 top-1.5 w-6 h-6 flex items-center justify-center rounded-full bg-rose-500 hover:bg-rose-600 text-white text-xs font-bold cursor-pointer"
-                                                >
-                                                    ×
-                                                </button>
+                                                <button type="button" onClick={() => removeEmail(index)} title="Remove this email address" className="absolute right-2 top-1.5 w-6 h-6 flex items-center justify-center rounded-full bg-rose-500 hover:bg-rose-600 text-white text-xs font-bold cursor-pointer">×</button>
                                             ) : (
-                                                <button
-                                                    type="button"
-                                                    onClick={addEmail}
-                                                    title="Add another email address"
-                                                    className="absolute right-2 top-1.5 w-6 h-6 flex items-center justify-center rounded-full bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-bold cursor-pointer"
-                                                >
-                                                    +
-                                                </button>
+                                                <button type="button" onClick={addEmail} title="Add another email address" className="absolute right-2 top-1.5 w-6 h-6 flex items-center justify-center rounded-full bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-bold cursor-pointer">+</button>
                                             )}
                                         </div>
                                     ))}
                                 </div>
                             </div>
+                        </div>
 
-                            <div>
-                                <label className="block text-xs font-semibold text-slate-700 mb-1">
-                                    Deceased Name *
-                                </label>
-                                <div className="relative">
-                                    <ClipboardList className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
-                                    <input
-                                        type="text"
-                                        required
-                                        value={deceasedName}
-                                        onChange={(e) => setDeceasedName(e.target.value)}
-                                        placeholder="Name of the deceased person..."
-                                        className="w-full bg-slate-50 border border-slate-300 rounded-xl pl-9 pr-3 py-2 text-xs text-slate-900 focus:outline-none focus:border-emerald-600"
-                                    />
+                        {/* Deceased Section */}
+                        <div>
+                            <label className="block text-xs font-bold text-rose-600 mb-2 uppercase tracking-wider">
+                                Deceased Person Information *
+                            </label>
+                            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                                <div>
+                                    <label className="block text-[10px] font-semibold text-slate-600 mb-1">Last Name *</label>
+                                    <input type="text" required value={deceasedLastName} onChange={(e) => setDeceasedLastName(e.target.value)} placeholder="Dela Cruz" className="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-xs text-slate-900 focus:outline-none focus:border-emerald-600" />
+                                </div>
+                                <div>
+                                    <label className="block text-[10px] font-semibold text-slate-600 mb-1">First Name *</label>
+                                    <input type="text" required value={deceasedFirstName} onChange={(e) => setDeceasedFirstName(e.target.value)} placeholder="Maria" className="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-xs text-slate-900 focus:outline-none focus:border-emerald-600" />
+                                </div>
+                                <div>
+                                    <label className="block text-[10px] font-semibold text-slate-600 mb-1">M.I.</label>
+                                    <input type="text" value={deceasedMiddleInitial} onChange={(e) => setDeceasedMiddleInitial(e.target.value)} placeholder="S" maxLength={5} className="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-xs text-slate-900 focus:outline-none focus:border-emerald-600" />
+                                </div>
+                                <div>
+                                    <label className="block text-[10px] font-semibold text-slate-600 mb-1">Gender *</label>
+                                    <select required value={deceasedGender} onChange={(e) => setDeceasedGender(e.target.value)} className="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-xs text-slate-900 focus:outline-none focus:border-emerald-600">
+                                        <option value="">Select</option>
+                                        <option value="male">Male</option>
+                                        <option value="female">Female</option>
+                                    </select>
                                 </div>
                             </div>
                         </div>
