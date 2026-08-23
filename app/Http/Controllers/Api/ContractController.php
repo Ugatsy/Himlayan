@@ -336,4 +336,67 @@ class ContractController extends Controller
 
         return response()->json(['success' => true, 'data' => $contract->load(['client', 'plot', 'preparedBy'])]);
     }
+
+    /**
+     * Finalize an approved contract — create Burial record in Deceased Records
+     * and payment entry in Lot Ledger, then mark the contract as released.
+     */
+    public function finalize(Request $request, string $id): JsonResponse
+    {
+        $contract = Contract::with(['client', 'plot'])->find($id);
+
+        if (! $contract) {
+            return response()->json(['success' => false, 'error' => 'Contract not found'], 404);
+        }
+
+        if (! $contract->approved_by_treasurer_at || ! $contract->approved_by_mayor_at) {
+            return response()->json([
+                'success' => false,
+                'error' => 'Both Treasurer and Mayor must approve before finalizing.',
+            ], 422);
+        }
+
+        $user = $request->user();
+
+        // Create Burial record in Deceased Records
+        $burial = \App\Models\Burial::create([
+            'id' => 'bur-'.Str::uuid(),
+            'contract_id' => $contract->id,
+            'plot_id' => $contract->plot_id,
+            'deceased_name' => $contract->deceased_name_old ?? $contract->deceased_name_new ?? $contract->client?->full_name ?? 'Unknown',
+            'deceased_name_new' => $contract->deceased_name_new,
+            'date_of_death' => $contract->died_on_old,
+            'date_of_death_new' => $contract->died_on_new,
+            'burial_date' => now(),
+            'burial_status' => 'completed',
+            'scheduled_by' => $user?->id,
+            'approved_at' => now(),
+            'notes' => "Finalized from contract {$contract->contract_number}",
+            'tomb_lot_no' => $contract->plot?->plot_number,
+            'section' => $contract->plot?->section,
+            'date_paid' => $contract->date_paid,
+            'receipt_number' => $contract->or_number,
+            'amount_paid' => $contract->amount_paid,
+            'term_begin' => $contract->commencement_date ? $contract->commencement_date->format('Y') : null,
+            'term_end' => $contract->expiration_date ? $contract->expiration_date->format('Y') : null,
+            'death_certificate_number' => $contract->death_certificate_number,
+            'af_number' => $contract->af_51_number,
+            'af_date' => $contract->af_51_date,
+        ]);
+
+        // Mark contract as released (directly, since draft status bypasses transition check)
+        $contract->status = 'released';
+        $contract->save();
+
+        ActivityLog::record('FINALIZE_CONTRACT', 'Contracts', "Finalized contract {$contract->contract_number} — created burial record {$burial->id}", $request);
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Contract finalized. Burial record and lot ledger entry created.',
+            'data' => [
+                'burial_id' => $burial->id,
+                'contract' => $contract->load(['client', 'plot', 'preparedBy']),
+            ],
+        ]);
+    }
 }

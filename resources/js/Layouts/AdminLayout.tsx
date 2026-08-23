@@ -49,6 +49,8 @@ export default function AdminLayout({ children }: AdminLayoutProps) {
     const [collapsed, setCollapsed] = useState(false);
     const [notifications, setNotifications] = useState<UserNotification[]>([]);
     const [unreadCount, setUnreadCount] = useState(0);
+    const [pendingInquiriesCount, setPendingInquiriesCount] = useState(0);
+    const [draftContractsCount, setDraftContractsCount] = useState(0);
     const [bellOpen, setBellOpen] = useState(false);
 
     const [profileOpen, setProfileOpen] = useState(false);
@@ -67,8 +69,21 @@ export default function AdminLayout({ children }: AdminLayoutProps) {
     const [profileMessage, setProfileMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
 
     const currentPath = url.split('?')[0];
+    const currentPathRef = React.useRef(currentPath);
+    currentPathRef.current = currentPath;
+
+    // Reset badge when navigating to that page
+    useEffect(() => {
+        if (currentPath === '/admin/inquiries') {
+            setPendingInquiriesCount(0);
+        }
+        if (currentPath === '/admin/contracts') {
+            setDraftContractsCount(0);
+        }
+    }, [currentPath]);
 
     useEffect(() => {
+        let initialFetchDone = false;
         const fetchNotifications = async () => {
             try {
                 const res = await window.axios.get('/api/user-notifications', { params: { unread_only: true } });
@@ -78,8 +93,30 @@ export default function AdminLayout({ children }: AdminLayoutProps) {
                 }
             } catch (e) { void e; }
         };
+        const fetchPendingInquiries = async () => {
+            try {
+                const res = await window.axios.get('/api/inquiries', { params: { status: 'pending' } });
+                if (res.data?.success && initialFetchDone && currentPathRef.current !== '/admin/inquiries') {
+                    setPendingInquiriesCount(res.data.data.length);
+                }
+            } catch (e) { void e; }
+        };
+        const fetchDraftContracts = async () => {
+            try {
+                const res = await window.axios.get('/api/contracts', { params: { status: 'draft' } });
+                if (res.data?.success && initialFetchDone && currentPathRef.current !== '/admin/contracts') {
+                    setDraftContractsCount(res.data.data.length);
+                }
+            } catch (e) { void e; }
+        };
         fetchNotifications();
-        const interval = setInterval(fetchNotifications, 60000);
+        // Skip initial badge fetch — let the reset effect clear first
+        setTimeout(() => { initialFetchDone = true; }, 100);
+        const interval = setInterval(() => {
+            fetchNotifications();
+            fetchPendingInquiries();
+            fetchDraftContracts();
+        }, 60000);
         return () => clearInterval(interval);
     }, []);
 
@@ -214,14 +251,14 @@ export default function AdminLayout({ children }: AdminLayoutProps) {
 
     const navItems = [
         { name: 'Dashboard', path: '/admin/dashboard', icon: LayoutDashboard, module: 'dashboard' },
+        { name: 'Inquiries', path: '/admin/inquiries', icon: MessageSquare, roleExclude: 'super_admin', module: 'inquiries' },
+        { name: 'Contracts', path: '/admin/contracts', icon: FileText, roleExclude: 'super_admin', module: 'contracts' },
         { name: 'Audit Logs', path: '/admin/audit', icon: ShieldAlert, roleExclude: 'rcc', module: 'audit' },
         { name: 'User Accounts', path: '/admin/users', icon: Users, roleRequired: 'super_admin' },
         { name: 'Control Panel', path: '/admin/control-panel', icon: LayoutDashboard, roleRequired: 'super_admin' },
         { name: 'Settings', path: '/admin/settings', icon: Settings, roleRequired: 'super_admin' },
         { name: 'Deceased Records', path: '/admin/records', icon: Calendar, roleExclude: 'super_admin', module: 'records' },
         { name: 'Lot Ledger', path: '/admin/payments', icon: NotebookText, roleExclude: 'super_admin', module: 'payments' },
-        { name: 'Inquiries', path: '/admin/inquiries', icon: MessageSquare, roleExclude: 'super_admin', module: 'inquiries' },
-        { name: 'Contracts', path: '/admin/contracts', icon: FileText, roleExclude: 'super_admin', module: 'contracts' },
         { name: 'Burial Scheduling', path: '/admin/burials', icon: Calendar, roleExclude: 'super_admin', module: 'burials' },
         { name: 'Ordinance', path: '/admin/ordinance', icon: Scale, roleExclude: 'super_admin', module: 'ordinance' },
         { name: 'Reports', path: '/admin/reports', icon: BarChart3, roleExclude: 'super_admin', module: 'reports' },
@@ -308,13 +345,15 @@ export default function AdminLayout({ children }: AdminLayoutProps) {
                         {filteredNavItems.map((item) => {
                             const Icon = item.icon;
                             const isActive = currentPath === item.path;
+                            const showInquiriesBadge = item.name === 'Inquiries' && pendingInquiriesCount > 0;
+                            const showContractsBadge = item.name === 'Contracts' && draftContractsCount > 0;
                             return (
                                 <Link
                                     key={item.path}
                                     href={item.path}
                                     onClick={() => setSidebarOpen(false)}
                                     title={collapsed ? item.name : undefined}
-                                    className={`flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-xs font-medium transition-colors ${
+                                    className={`relative flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-xs font-medium transition-colors ${
                                         collapsed ? 'justify-center px-2' : ''
                                     } ${
                                         isActive
@@ -324,6 +363,26 @@ export default function AdminLayout({ children }: AdminLayoutProps) {
                                 >
                                     <Icon className="w-4 h-4 shrink-0" />
                                     {!collapsed && <span>{item.name}</span>}
+                                    {showInquiriesBadge && !collapsed && (
+                                        <span className="ml-auto min-w-5 h-5 px-1.5 rounded-full bg-emerald-500 text-white text-[10px] font-bold flex items-center justify-center">
+                                            {pendingInquiriesCount > 99 ? '99+' : pendingInquiriesCount}
+                                        </span>
+                                    )}
+                                    {showInquiriesBadge && collapsed && (
+                                        <span className="absolute -top-0.5 -right-0.5 min-w-4 h-4 px-1 rounded-full bg-emerald-500 text-white text-[9px] font-bold flex items-center justify-center">
+                                            {pendingInquiriesCount > 99 ? '99+' : pendingInquiriesCount}
+                                        </span>
+                                    )}
+                                    {showContractsBadge && !collapsed && (
+                                        <span className="ml-auto min-w-5 h-5 px-1.5 rounded-full bg-emerald-500 text-white text-[10px] font-bold flex items-center justify-center">
+                                            {draftContractsCount > 99 ? '99+' : draftContractsCount}
+                                        </span>
+                                    )}
+                                    {showContractsBadge && collapsed && (
+                                        <span className="absolute -top-0.5 -right-0.5 min-w-4 h-4 px-1 rounded-full bg-emerald-500 text-white text-[9px] font-bold flex items-center justify-center">
+                                            {draftContractsCount > 99 ? '99+' : draftContractsCount}
+                                        </span>
+                                    )}
                                 </Link>
                             );
                         })}

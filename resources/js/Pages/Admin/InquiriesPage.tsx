@@ -429,14 +429,15 @@ export default function InquiriesPage() {
                         <Trash2 className="w-3.5 h-3.5" />
                       </button>
 
-                      <button
-                        onClick={() => handleDeedClick(inq)}
-                        className="bg-emerald-50 hover:bg-emerald-100 border border-emerald-150 text-emerald-800 text-[10px] font-bold px-2 py-1 rounded-lg transition-all cursor-pointer inline-flex items-center gap-1"
-                        title={inq.contract ? 'View Linked Contract Deed' : 'Initiate Contract Deed'}
-                      >
-                        <FileText className="w-3 h-3 text-emerald-700" />
-                        <span>Deed</span>
-                      </button>
+                      {inq.status === 'approved' && (
+                        <button
+                          onClick={() => handleDeedClick(inq)}
+                          className="p-1.5 bg-emerald-600 hover:bg-emerald-500 text-white rounded-lg transition-colors cursor-pointer inline-flex shadow-sm"
+                          title={inq.contract ? 'Open Linked Contract' : 'Create Contract'}
+                        >
+                          <FileText className="w-3.5 h-3.5" />
+                        </button>
+                      )}
                     </td>
                   </tr>
                 ))}
@@ -564,14 +565,15 @@ export default function InquiriesPage() {
                   >
                     <Trash2 className="w-3.5 h-3.5" />
                   </button>
-                  <button
-                    onClick={() => handleDeedClick(inq)}
-                    className="bg-emerald-50 hover:bg-emerald-100 border border-emerald-150 text-emerald-800 text-[10px] font-bold px-2 py-1 rounded-lg transition-all cursor-pointer inline-flex items-center gap-1"
-                    title={inq.contract ? 'View Linked Contract Deed' : 'Initiate Contract Deed'}
-                  >
-                    <FileText className="w-3 h-3 text-emerald-700" />
-                    <span>Deed</span>
-                  </button>
+                  {inq.status === 'approved' && (
+                    <button
+                      onClick={() => handleDeedClick(inq)}
+                      className="p-1.5 bg-emerald-600 hover:bg-emerald-500 text-white rounded-lg transition-colors cursor-pointer inline-flex shadow-sm"
+                      title={inq.contract ? 'Open Linked Contract' : 'Create Contract'}
+                    >
+                      <FileText className="w-3.5 h-3.5" />
+                    </button>
+                  )}
                 </div>
               </div>
             ))}
@@ -583,7 +585,7 @@ export default function InquiriesPage() {
       {/* --- MODAL 1: VIEW DETAILS --- */}
       {selectedInquiry && (
         <div className="fixed inset-0 z-50 bg-black/40 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="bg-white border border-slate-200 rounded-3xl max-w-md w-full p-6 space-y-4 text-slate-900 shadow-2xl relative">
+          <div className={`bg-white border border-slate-200 rounded-3xl w-full p-6 text-slate-900 shadow-2xl relative overflow-hidden ${selectedInquiry.certificate_of_death ? 'max-w-4xl' : 'max-w-md'}`}>
             <div className="absolute top-0 left-0 right-0 h-1.5 bg-emerald-600" />
             <div className="flex items-center justify-between border-b border-slate-100 pb-2">
               <h3 className="text-lg font-heading italic font-bold text-slate-900">Inquiry Specifications</h3>
@@ -592,23 +594,25 @@ export default function InquiriesPage() {
               </button>
             </div>
 
-            <div className="space-y-4 text-xs font-semibold">
-              <div className="bg-slate-50 p-3 rounded-2xl border border-slate-150 space-y-1">
-                <span className="text-slate-400 text-[10px] uppercase tracking-wider block">Prospect Client</span>
-                <div className="text-sm font-extrabold text-slate-900">{selectedInquiry.full_name || ''}</div>
-                <div className="text-slate-500 text-[11px] font-mono mt-1">📞 {selectedInquiry.contact_number || ''}</div>
-                {Array.isArray(selectedInquiry.additional_contact_numbers) &&
-                  selectedInquiry.additional_contact_numbers.length > 0 &&
-                  selectedInquiry.additional_contact_numbers.map((num, i) => (
-                    <div key={`p-${i}`} className="text-slate-500 text-[11px] font-mono">📞 {num}</div>
-                  ))}
-                {selectedInquiry.email && <div className="text-slate-500 text-[11px] font-mono">✉️ {selectedInquiry.email}</div>}
-                {Array.isArray(selectedInquiry.additional_emails) &&
-                  selectedInquiry.additional_emails.length > 0 &&
-                  selectedInquiry.additional_emails.map((em, i) => (
-                    <div key={`e-${i}`} className="text-slate-500 text-[11px] font-mono">✉️ {em}</div>
-                  ))}
-              </div>
+            <div className={`mt-4 text-xs font-semibold ${selectedInquiry.certificate_of_death ? 'flex gap-5' : 'space-y-4'}`}>
+              {/* Left: Inquiry Details */}
+              <div className={`space-y-4 ${selectedInquiry.certificate_of_death ? 'flex-1 min-w-0' : ''}`}>
+                <div className="bg-slate-50 p-3 rounded-2xl border border-slate-150 space-y-1">
+                  <span className="text-slate-400 text-[10px] uppercase tracking-wider block">Prospect Client</span>
+                  <div className="text-sm font-extrabold text-slate-900">{selectedInquiry.full_name || ''}</div>
+                  <div className="text-slate-500 text-[11px] font-mono mt-1">📞 {selectedInquiry.contact_number || ''}</div>
+                  {Array.isArray(selectedInquiry.additional_contact_numbers) &&
+                    selectedInquiry.additional_contact_numbers.length > 0 &&
+                    selectedInquiry.additional_contact_numbers.map((num, i) => (
+                      <div key={`p-${i}`} className="text-slate-500 text-[11px] font-mono">📞 {num}</div>
+                    ))}
+                  {selectedInquiry.email && <div className="text-slate-500 text-[11px] font-mono">✉️ {selectedInquiry.email}</div>}
+                  {Array.isArray(selectedInquiry.additional_emails) &&
+                    selectedInquiry.additional_emails.length > 0 &&
+                    selectedInquiry.additional_emails.map((em, i) => (
+                      <div key={`e-${i}`} className="text-slate-500 text-[11px] font-mono">✉️ {em}</div>
+                    ))}
+                </div>
 
                 <div className="grid grid-cols-2 gap-3">
                   <div className="bg-slate-50 p-3 rounded-2xl border border-slate-150">
@@ -649,46 +653,47 @@ export default function InquiriesPage() {
                   </div>
                 )}
 
-                {selectedInquiry.certificate_of_death && (
+                {selectedInquiry.deceased_name && (
                   <div className="bg-slate-50 p-3 rounded-2xl border border-slate-150">
-                    <span className="text-slate-400 text-[10px] uppercase tracking-wider block">
-                      Certificate of Death
-                    </span>
-                    <a
-                      href={`/storage/${selectedInquiry.certificate_of_death}`}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="font-bold text-emerald-700 inline-flex items-center gap-1.5 mt-1 hover:text-emerald-900 underline"
-                    >
-                      <FileText className="w-3.5 h-3.5" />
-                      View / Download Document
-                    </a>
+                    <span className="text-slate-400 text-[10px] uppercase tracking-wider block">Deceased Individual</span>
+                    <span className="font-bold text-slate-800 block mt-1">{selectedInquiry.deceased_name}</span>
+                    {selectedInquiry.requested_burial_date && (
+                      <span className="text-[10px] text-slate-400 block mt-1">
+                        Requested Date: {selectedInquiry.requested_burial_date}
+                      </span>
+                    )}
                   </div>
                 )}
 
-              {selectedInquiry.deceased_name && (
-                <div className="bg-slate-50 p-3 rounded-2xl border border-slate-150">
-                  <span className="text-slate-400 text-[10px] uppercase tracking-wider block">Deceased Individual</span>
-                  <span className="font-bold text-slate-800 block mt-1">{selectedInquiry.deceased_name}</span>
-                  {selectedInquiry.requested_burial_date && (
-                    <span className="text-[10px] text-slate-400 block mt-1">
-                      Requested Date: {selectedInquiry.requested_burial_date}
-                    </span>
-                  )}
+                <div className="bg-amber-50/40 p-3.5 rounded-2xl border border-amber-100">
+                  <span className="text-amber-700 text-[10px] uppercase tracking-wider block font-bold">Client Comments</span>
+                  <p className="text-slate-600 font-medium italic mt-1 font-sans">
+                    "{selectedInquiry.message || 'No comments attached.'}"
+                  </p>
+                </div>
+              </div>
+
+              {/* Right: Death Certificate Full View */}
+              {selectedInquiry.certificate_of_death && (
+                <div className="flex-1 min-w-0 flex flex-col">
+                  <span className="text-slate-400 text-[10px] uppercase tracking-wider block font-bold mb-2">
+                    Certificate of Death
+                  </span>
+                  <div className="flex-1 rounded-2xl border border-slate-200 overflow-hidden bg-slate-50 flex items-center justify-center">
+                    <img
+                      src={`/storage/${selectedInquiry.certificate_of_death}`}
+                      alt="Certificate of Death"
+                      className="w-full h-full object-contain cursor-pointer hover:opacity-90 transition-opacity"
+                      onClick={() => window.open(`/storage/${selectedInquiry.certificate_of_death}`, '_blank')}
+                    />
+                  </div>
                 </div>
               )}
-
-              <div className="bg-amber-50/40 p-3.5 rounded-2xl border border-amber-100">
-                <span className="text-amber-700 text-[10px] uppercase tracking-wider block font-bold">Client Comments</span>
-                <p className="text-slate-600 font-medium italic mt-1 font-sans">
-                  "{selectedInquiry.message || 'No comments attached.'}"
-                </p>
-              </div>
             </div>
 
             <button
               onClick={() => setSelectedInquiry(null)}
-              className="w-full bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold py-2.5 rounded-xl text-xs transition-colors cursor-pointer"
+              className="w-full bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold py-2.5 rounded-xl text-xs transition-colors cursor-pointer mt-4"
             >
               Close Inquiry Card
             </button>

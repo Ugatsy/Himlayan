@@ -503,6 +503,19 @@ export default function ContractsPage() {
     }
   };
 
+  const handleFinalize = async (contract: Contract) => {
+    try {
+      const res = await window.axios.post(`/api/contracts/${contract.id}/finalize`);
+      if (res.data?.success) {
+        fetchContracts();
+        showToast('success', res.data.message || 'Contract finalized. Burial record created.');
+      }
+    } catch (err: any) {
+      console.error('Error finalizing contract:', err);
+      showToast('error', err.response?.data?.error || 'Failed to finalize contract.');
+    }
+  };
+
   const handleGenerateContract = async () => {
     if (!selectedContract) return;
     try {
@@ -852,35 +865,49 @@ export default function ContractsPage() {
 
                     <td className="p-4">
                       <div className="flex flex-col gap-1">
-                        <span className={`inline-flex items-center gap-1 pl-2 pr-1.5 py-0.5 rounded-full text-[9px] font-extrabold uppercase tracking-wider border ${c.approved_by_treasurer_at ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : 'bg-slate-100 text-slate-500 border-slate-200'}`}>
-                          Treasurer {c.approved_by_treasurer_at ? '✓' : '—'}
+                        <div className="flex items-center gap-1.5">
+                          <span className={`inline-flex items-center gap-1 pl-2 pr-1.5 py-0.5 rounded-full text-[9px] font-extrabold uppercase tracking-wider border ${c.approved_by_treasurer_at ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : 'bg-slate-100 text-slate-500 border-slate-200'}`}>
+                            Treasurer {c.approved_by_treasurer_at ? '✓' : '—'}
+                          </span>
                           {!c.approved_by_treasurer_at && (
                             <button
                               onClick={() => handleApproveTreasurer(c)}
                               title="Check once the Treasurer has signed the printed contract"
-                              className="w-3.5 h-3.5 inline-flex items-center justify-center rounded-full border border-slate-300 bg-white text-slate-400 hover:border-emerald-500 hover:bg-emerald-500 hover:text-white transition-colors cursor-pointer"
+                              className="w-5 h-5 inline-flex items-center justify-center rounded-full border-2 border-slate-300 bg-white text-slate-500 hover:border-emerald-500 hover:bg-emerald-500 hover:text-white transition-colors cursor-pointer"
                             >
-                              <Check className="w-2.5 h-2.5" />
+                              <Check className="w-3.5 h-3.5" />
                             </button>
                           )}
-                        </span>
-                        <span className={`inline-flex items-center gap-1 pl-2 pr-1.5 py-0.5 rounded-full text-[9px] font-extrabold uppercase tracking-wider border ${c.approved_by_mayor_at ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : 'bg-slate-100 text-slate-500 border-slate-200'}`}>
-                          Mayor {c.approved_by_mayor_at ? '✓' : '—'}
+                        </div>
+                        <div className="flex items-center gap-1.5">
+                          <span className={`inline-flex items-center gap-1 pl-2 pr-1.5 py-0.5 rounded-full text-[9px] font-extrabold uppercase tracking-wider border ${c.approved_by_mayor_at ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : 'bg-slate-100 text-slate-500 border-slate-200'}`}>
+                            Mayor {c.approved_by_mayor_at ? '✓' : '—'}
+                          </span>
                           {!c.approved_by_mayor_at && (
                             <button
                               onClick={() => handleApproveMayor(c)}
                               disabled={!c.approved_by_treasurer_at}
                               title={c.approved_by_treasurer_at ? 'Check once the Mayor has signed the printed contract' : 'Check the Treasurer first'}
-                              className="w-3.5 h-3.5 inline-flex items-center justify-center rounded-full border border-slate-300 bg-white text-slate-400 hover:border-emerald-500 hover:bg-emerald-500 hover:text-white transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-default disabled:hover:border-slate-300 disabled:hover:bg-white disabled:hover:text-slate-400"
+                              className="w-5 h-5 inline-flex items-center justify-center rounded-full border-2 border-slate-300 bg-white text-slate-500 hover:border-emerald-500 hover:bg-emerald-500 hover:text-white transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-default disabled:hover:border-slate-300 disabled:hover:bg-white disabled:hover:text-slate-400"
                             >
-                              <Check className="w-2.5 h-2.5" />
+                              <Check className="w-3.5 h-3.5" />
                             </button>
                           )}
-                        </span>
+                        </div>
                       </div>
                     </td>
 
                     <td className="p-4 text-right pr-6 space-x-1.5 whitespace-nowrap">
+                      {c.approved_by_treasurer_at && c.approved_by_mayor_at && c.status !== 'released' && (
+                        <button
+                          onClick={() => handleFinalize(c)}
+                          className="p-1.5 bg-emerald-600 hover:bg-emerald-500 text-white rounded-lg transition-colors cursor-pointer inline-flex shadow-sm"
+                          title="Finalize — Create Burial Record & Lot Ledger Entry"
+                        >
+                          <CheckCircle2 className="w-3.5 h-3.5" />
+                        </button>
+                      )}
+
                       <button
                         onClick={() => setSelectedContract(c)}
                         className="p-1.5 bg-slate-50 hover:bg-slate-100 text-slate-600 hover:text-slate-950 rounded-lg transition-colors cursor-pointer inline-flex border border-slate-150"
@@ -945,34 +972,47 @@ export default function ContractsPage() {
                 </div>
 
                 <div className="flex flex-wrap gap-1.5">
-                  <span className={`inline-flex items-center gap-1 pl-2 pr-1.5 py-0.5 rounded-full text-[9px] font-extrabold uppercase tracking-wider border ${c.approved_by_treasurer_at ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : 'bg-slate-100 text-slate-500 border-slate-200'}`}>
-                    Treasurer {c.approved_by_treasurer_at ? '✓' : '—'}
+                  <div className="flex items-center gap-1.5">
+                    <span className={`inline-flex items-center gap-1 pl-2 pr-1.5 py-0.5 rounded-full text-[9px] font-extrabold uppercase tracking-wider border ${c.approved_by_treasurer_at ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : 'bg-slate-100 text-slate-500 border-slate-200'}`}>
+                      Treasurer {c.approved_by_treasurer_at ? '✓' : '—'}
+                    </span>
                     {!c.approved_by_treasurer_at && (
                       <button
                         onClick={() => handleApproveTreasurer(c)}
                         title="Check once the Treasurer has signed the printed contract"
-                        className="w-3.5 h-3.5 inline-flex items-center justify-center rounded-full border border-slate-300 bg-white text-slate-400 hover:border-emerald-500 hover:bg-emerald-500 hover:text-white transition-colors cursor-pointer"
+                        className="w-5 h-5 inline-flex items-center justify-center rounded-full border-2 border-slate-300 bg-white text-slate-500 hover:border-emerald-500 hover:bg-emerald-500 hover:text-white transition-colors cursor-pointer"
                       >
-                        <Check className="w-2.5 h-2.5" />
+                        <Check className="w-3.5 h-3.5" />
                       </button>
                     )}
-                  </span>
-                  <span className={`inline-flex items-center gap-1 pl-2 pr-1.5 py-0.5 rounded-full text-[9px] font-extrabold uppercase tracking-wider border ${c.approved_by_mayor_at ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : 'bg-slate-100 text-slate-500 border-slate-200'}`}>
-                    Mayor {c.approved_by_mayor_at ? '✓' : '—'}
+                  </div>
+                  <div className="flex items-center gap-1.5">
+                    <span className={`inline-flex items-center gap-1 pl-2 pr-1.5 py-0.5 rounded-full text-[9px] font-extrabold uppercase tracking-wider border ${c.approved_by_mayor_at ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : 'bg-slate-100 text-slate-500 border-slate-200'}`}>
+                      Mayor {c.approved_by_mayor_at ? '✓' : '—'}
+                    </span>
                     {!c.approved_by_mayor_at && (
                       <button
                         onClick={() => handleApproveMayor(c)}
                         disabled={!c.approved_by_treasurer_at}
                         title={c.approved_by_treasurer_at ? 'Check once the Mayor has signed the printed contract' : 'Check the Treasurer first'}
-                        className="w-3.5 h-3.5 inline-flex items-center justify-center rounded-full border border-slate-300 bg-white text-slate-400 hover:border-emerald-500 hover:bg-emerald-500 hover:text-white transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-default disabled:hover:border-slate-300 disabled:hover:bg-white disabled:hover:text-slate-400"
+                        className="w-5 h-5 inline-flex items-center justify-center rounded-full border-2 border-slate-300 bg-white text-slate-500 hover:border-emerald-500 hover:bg-emerald-500 hover:text-white transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-default disabled:hover:border-slate-300 disabled:hover:bg-white disabled:hover:text-slate-400"
                       >
-                        <Check className="w-2.5 h-2.5" />
+                        <Check className="w-3.5 h-3.5" />
                       </button>
                     )}
-                  </span>
+                  </div>
                 </div>
 
                 <div className="flex items-center gap-1.5 pt-0.5">
+                  {c.approved_by_treasurer_at && c.approved_by_mayor_at && c.status !== 'released' && (
+                    <button
+                      onClick={() => handleFinalize(c)}
+                      className="p-1.5 bg-emerald-600 hover:bg-emerald-500 text-white rounded-lg transition-colors cursor-pointer inline-flex shadow-sm"
+                      title="Finalize — Create Burial Record & Lot Ledger Entry"
+                    >
+                      <CheckCircle2 className="w-3.5 h-3.5" />
+                    </button>
+                  )}
                   <button
                     onClick={() => setSelectedContract(c)}
                     className="p-1.5 bg-slate-50 hover:bg-slate-100 text-slate-600 hover:text-slate-950 rounded-lg transition-colors cursor-pointer inline-flex border border-slate-150"

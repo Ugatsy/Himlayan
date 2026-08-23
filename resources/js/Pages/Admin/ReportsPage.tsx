@@ -206,13 +206,7 @@ export default function ReportsPage() {
           <span className="text-xs font-bold uppercase tracking-widest text-emerald-700">Executive Intelligence</span>
           <h1 className="text-2xl font-heading italic font-bold text-slate-900 mt-0.5">Cemetery Analytics & Reports</h1>
         </div>
-        <button
-          onClick={() => window.print()}
-          className="bg-emerald-600 hover:bg-emerald-500 text-white font-bold px-4 py-2.5 rounded-full text-xs flex items-center gap-2 shadow-lg cursor-pointer transition-all"
-        >
-          <Printer className="w-4 h-4" />
-          <span>Print Official Report</span>
-        </button>
+
       </div>
 
       {/* Filter Bar */}
@@ -319,14 +313,23 @@ export default function ReportsPage() {
             Full cemetery worksheet — deceased details and rental payments in one table, exportable in the official MTO layout.
           </p>
         </div>
-        <button
-          onClick={handleExportLedgerXlsx}
-          className="shrink-0 bg-slate-900 hover:bg-slate-800 text-white font-bold px-4 py-2.5 rounded-xl text-xs flex items-center gap-2 transition-all cursor-pointer shadow-sm active:scale-95"
-          title="Download the combined ledger as an Excel workbook in the official layout"
-        >
-          <Download className="w-4 h-4" />
-          <span>Export Official Excel (.xlsx)</span>
-        </button>
+        <div className="flex items-center gap-2 shrink-0">
+          <button
+            onClick={() => window.print()}
+            className="bg-emerald-600 hover:bg-emerald-500 text-white font-bold px-4 py-2.5 rounded-xl text-xs flex items-center gap-2 transition-all cursor-pointer shadow-sm active:scale-95"
+          >
+            <Printer className="w-4 h-4" />
+            <span>Print Official Report</span>
+          </button>
+          <button
+            onClick={handleExportLedgerXlsx}
+            className="bg-slate-900 hover:bg-slate-800 text-white font-bold px-4 py-2.5 rounded-xl text-xs flex items-center gap-2 transition-all cursor-pointer shadow-sm active:scale-95"
+            title="Download the combined ledger as an Excel workbook in the official layout"
+          >
+            <Download className="w-4 h-4" />
+            <span>Export Official Excel (.xlsx)</span>
+          </button>
+        </div>
       </div>
 
       <div className="bg-white border border-slate-200/80 rounded-3xl shadow-xs overflow-hidden">

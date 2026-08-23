@@ -764,32 +764,24 @@ export default function DeceasedRecordsPage() {
                 </tr>
                 {/* Header Row 1: Grouped */}
                 <tr className="bg-slate-50 text-slate-500 uppercase text-[10px] tracking-wider border-b border-slate-200 font-bold">
-                  <th rowSpan={3} className="p-3 pl-6 align-middle">No.</th>
+                  <th rowSpan={2} className="p-3 pl-6 align-middle">No.</th>
                   <th colSpan={2} className="p-3 align-middle text-center">Name of Deceased</th>
                   <th colSpan={3} className="p-3 align-middle text-center">Date</th>
-                  <th rowSpan={3} className="p-3 align-middle">Loc.</th>
+                  <th rowSpan={2} className="p-3 align-middle">Loc.</th>
                   <th colSpan={2} className="p-3 align-middle text-center">Tomb/Lot No.</th>
-                  <th rowSpan={3} className="p-3 align-middle">Tomb/Lot Size</th>
-                  <th rowSpan={3} className="p-3 align-middle">Date Applied</th>
-                  <th rowSpan={3} className="p-3 align-middle text-right pr-6">Actions</th>
+                  <th rowSpan={2} className="p-3 align-middle">Size</th>
+                  <th rowSpan={2} className="p-3 align-middle">Date Applied</th>
+                  <th rowSpan={2} className="p-3 align-middle text-right pr-6">Actions</th>
                 </tr>
-                {/* Header Row 2 */}
+                {/* Header Row 2: Sub-headers */}
                 <tr className="bg-slate-50 text-slate-500 uppercase text-[10px] tracking-wider border-b border-slate-200 font-bold">
                   <th className="p-3 text-center">Old</th>
                   <th className="p-3 text-center">New</th>
-                  <th rowSpan={2} className="p-3 align-middle text-center">Born</th>
-                  <th colSpan={2} className="p-3 align-middle text-center">Died</th>
-                  <th rowSpan={2} className="p-3 align-middle text-center">Code</th>
-                  <th rowSpan={2} className="p-3 align-middle text-center">Letter</th>
-                </tr>
-                {/* Header Row 3 */}
-                <tr className="bg-slate-50 text-slate-500 uppercase text-[10px] tracking-wider border-b border-slate-200 font-bold">
-                  <th className="p-3" aria-hidden />
-                  <th className="p-3" aria-hidden />
+                  <th className="p-3 text-center">Born</th>
                   <th className="p-3 text-center">Old</th>
                   <th className="p-3 text-center">New</th>
-                  <th className="p-3" aria-hidden />
-                  <th className="p-3" aria-hidden />
+                  <th className="p-3 text-center">Code</th>
+                  <th className="p-3 text-center">Letter</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 font-semibold">
