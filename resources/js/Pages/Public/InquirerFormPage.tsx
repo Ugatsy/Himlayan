@@ -33,6 +33,8 @@ export const InquirerFormPage: React.FC = () => {
     const [deceasedLastName, setDeceasedLastName] = useState('');
     const [deceasedMiddleInitial, setDeceasedMiddleInitial] = useState('');
     const [deceasedGender, setDeceasedGender] = useState('');
+    const [lotType, setLotType] = useState<'single' | 'family'>('single');
+    const [lotCount, setLotCount] = useState(1);
     const [message, setMessage] = useState('');
 
     const [cemeteries, setCemeteries] = useState<CemeteryOption[]>([]);
@@ -157,6 +159,8 @@ export const InquirerFormPage: React.FC = () => {
         additionalEmails.forEach((em) => formData.append('additional_emails[]', em));
         formData.append('cemetery_id', selectedCemetery.id);
         formData.append('cemetery_name', selectedCemetery.name);
+        formData.append('lot_type', lotType);
+        formData.append('lot_count', String(lotCount));
         formData.append('deceased_first_name', deceasedFirstName);
         formData.append('deceased_last_name', deceasedLastName);
         if (deceasedMiddleInitial) formData.append('deceased_middle_initial', deceasedMiddleInitial);
@@ -278,7 +282,7 @@ export const InquirerFormPage: React.FC = () => {
                                     <input type="text" required value={inquirerFirstName} onChange={(e) => setInquirerFirstName(e.target.value)} placeholder="Juanita" className="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-xs text-slate-900 focus:outline-none focus:border-emerald-600" />
                                 </div>
                                 <div>
-                                    <label className="block text-[10px] font-semibold text-slate-600 mb-1">M.I.</label>
+                                    <label className="block text-[10px] font-semibold text-slate-600 mb-1">Middle Initial</label>
                                     <input type="text" value={inquirerMiddleInitial} onChange={(e) => setInquirerMiddleInitial(e.target.value)} placeholder="C" maxLength={5} className="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-xs text-slate-900 focus:outline-none focus:border-emerald-600" />
                                 </div>
                                 <div>
@@ -363,7 +367,7 @@ export const InquirerFormPage: React.FC = () => {
                                     <input type="text" required value={deceasedFirstName} onChange={(e) => setDeceasedFirstName(e.target.value)} placeholder="Maria" className="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-xs text-slate-900 focus:outline-none focus:border-emerald-600" />
                                 </div>
                                 <div>
-                                    <label className="block text-[10px] font-semibold text-slate-600 mb-1">M.I.</label>
+                                    <label className="block text-[10px] font-semibold text-slate-600 mb-1">Middle Initial</label>
                                     <input type="text" value={deceasedMiddleInitial} onChange={(e) => setDeceasedMiddleInitial(e.target.value)} placeholder="S" maxLength={5} className="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-xs text-slate-900 focus:outline-none focus:border-emerald-600" />
                                 </div>
                                 <div>
@@ -375,6 +379,73 @@ export const InquirerFormPage: React.FC = () => {
                                     </select>
                                 </div>
                             </div>
+                        </div>
+
+                        {/* Lot Type Selection */}
+                        <div>
+                            <label className="block text-xs font-bold text-slate-700 mb-2 uppercase tracking-wider">
+                                Lot Type *
+                            </label>
+                            <div className="flex gap-4 mb-3">
+                                <label className={`flex items-center gap-2 px-4 py-2.5 rounded-xl border-2 cursor-pointer transition-all text-xs font-bold ${
+                                    lotType === 'single'
+                                        ? 'border-emerald-600 bg-emerald-50 text-emerald-800'
+                                        : 'border-slate-200 bg-white text-slate-600 hover:border-slate-300'
+                                }`}>
+                                    <input
+                                        type="radio"
+                                        name="lotType"
+                                        value="single"
+                                        checked={lotType === 'single'}
+                                        onChange={() => { setLotType('single'); setLotCount(1); }}
+                                        className="accent-emerald-600"
+                                    />
+                                    Single Lot
+                                </label>
+                                <label className={`flex items-center gap-2 px-4 py-2.5 rounded-xl border-2 cursor-pointer transition-all text-xs font-bold ${
+                                    lotType === 'family'
+                                        ? 'border-emerald-600 bg-emerald-50 text-emerald-800'
+                                        : 'border-slate-200 bg-white text-slate-600 hover:border-slate-300'
+                                }`}>
+                                    <input
+                                        type="radio"
+                                        name="lotType"
+                                        value="family"
+                                        checked={lotType === 'family'}
+                                        onChange={() => setLotType('family')}
+                                        className="accent-emerald-600"
+                                    />
+                                    Family Lot
+                                </label>
+                            </div>
+
+                            {lotType === 'family' && (
+                                <div className="bg-slate-50 p-3.5 rounded-2xl border border-slate-150">
+                                    <label className="block text-[11px] font-bold text-slate-600 mb-1.5">
+                                        I am applying to rent a ... lots <span className="text-slate-400 font-medium">(1 lot = 2 sq m)</span>
+                                    </label>
+                                    <div className="flex flex-wrap gap-1.5">
+                                        {['one', 'two', 'three', 'four', 'five'].map((word, i) => {
+                                            const n = i + 1;
+                                            const active = lotCount === n;
+                                            return (
+                                                <button
+                                                    key={word}
+                                                    type="button"
+                                                    onClick={() => setLotCount(n)}
+                                                    className={`px-3 py-1.5 rounded-lg border text-[11px] font-bold transition-all cursor-pointer active:scale-95 ${
+                                                        active
+                                                            ? 'bg-emerald-700 border-emerald-700 text-white shadow-sm'
+                                                            : 'bg-white border-slate-200 text-slate-600 hover:border-emerald-600'
+                                                    }`}
+                                                >
+                                                    [ {active ? 'X' : '  '} ] {word}
+                                                </button>
+                                            );
+                                        })}
+                                    </div>
+                                </div>
+                            )}
                         </div>
 
                         {/* Cemetery search dropdown */}
