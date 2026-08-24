@@ -224,6 +224,10 @@ export interface Inquiry {
     client_id: string;
     client?: Client;
     full_name?: string;
+    inquirer_first_name?: string;
+    inquirer_last_name?: string;
+    inquirer_middle_initial?: string;
+    inquirer_gender?: string;
     contact_number?: string;
     additional_contact_numbers?: string[];
     email?: string;
@@ -237,6 +241,12 @@ export interface Inquiry {
     inquiry_date: string;
     requested_burial_date?: string;
     deceased_name?: string;
+    deceased_first_name?: string;
+    deceased_last_name?: string;
+    deceased_middle_initial?: string;
+    deceased_gender?: string;
+    deceased_date_of_birth?: string;
+    deceased_date_of_death?: string;
     message?: string;
     status: InquiryStatus;
     processed_by?: string;

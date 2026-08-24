@@ -178,6 +178,7 @@ Route::prefix('api')->middleware('web')->group(function () {
         Route::post('contracts/{contract}/approve-treasurer', [ContractController::class, 'approveTreasurer'])->middleware('feature_for_role:contracts')->where('contract', '[^/]+');
         Route::post('contracts/{contract}/approve-mayor', [ContractController::class, 'approveMayor'])->middleware('feature_for_role:contracts')->where('contract', '[^/]+');
         Route::post('contracts/{contract}/generate', [ContractController::class, 'generate'])->middleware('feature_for_role:contracts')->where('contract', '[^/]+');
+        Route::get('contracts/{contract}/print', [ContractController::class, 'printContract'])->middleware('feature_for_role:contracts')->where('contract', '[^/]+');
         Route::post('contracts/{contract}/release', [ContractController::class, 'release'])->middleware('feature_for_role:contracts')->where('contract', '[^/]+');
         Route::post('contracts/{contract}/finalize', [ContractController::class, 'finalize'])->middleware('feature_for_role:contracts')->where('contract', '[^/]+');
 

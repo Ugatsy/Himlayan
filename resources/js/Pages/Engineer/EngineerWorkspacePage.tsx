@@ -6,6 +6,12 @@ import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import { Navbar } from '@/Components/Engineer/Navbar';
 import CadLayoutImportButton, { type CadImportResult } from '@/Components/Engineer/CadLayoutImportButton';
+import WorkspaceModeControls from '@/Components/Engineer/WorkspaceModeControls';
+import LayerVisibilityPanel from '@/Components/Engineer/LayerVisibilityPanel';
+import EditableLayerPanel from '@/Components/Engineer/EditableLayerPanel';
+import PropertyInspector from '@/Components/Engineer/PropertyInspector';
+import { useWorkspaceState } from '@/hooks/useWorkspaceState';
+import type { WorkspaceMode, PlacementTool, EditableLayer } from '@/types/workspace';
 import { defaultProjectContext, projectCadLayout, type CadBox } from '@/lib/parseCadLayout';
 import { Plot } from '@/types';
 import type { AuthUser } from '@/types/inertia';
@@ -42,7 +48,6 @@ import {
   Building2,
   ChevronUp,
   ChevronDown,
-  Hand,
   User,
   Copy,
   Trash2,
@@ -1439,6 +1444,20 @@ export default function EngineerWorkspacePage() {
   const [map, setMap] = useState<L.Map | null>(null);
   const zoomLevel = useMapZoom(map);
 
+  // Workspace state: mode, layers, editability, placement tool
+  const ws = useWorkspaceState();
+
+  // Sync workspace mode/placement tool with legacy activeGisTool
+  useEffect(() => {
+    if (ws.mode === 'select') {
+      setActiveGisTool('select');
+    } else if (ws.mode === 'pan') {
+      setActiveGisTool('pan');
+    } else {
+      setActiveGisTool(ws.activePlacementTool as any);
+    }
+  }, [ws.mode, ws.activePlacementTool]);
+
   // Map Tile & Panel State
   const [activeTile, setActiveTile] = useState<TileProvider>('osm');
   const [isLegendOpen, setIsLegendOpen] = useState(true);
@@ -1480,6 +1499,7 @@ export default function EngineerWorkspacePage() {
   const pendingTempIdsRef = useRef<Set<string>>(new Set());
   const lastFlownCemeteryRef = useRef<string | null>(null);
   const markerRefs = useRef<Map<string, L.Marker>>(new Map());
+  const polygonLoadedFromServerRef = useRef<boolean>(false);
 
   // Keep the right-click inspector anchored to its plot while the map pans/zooms.
   const plotContextMenuPlotId = plotContextMenu?.plotId;
@@ -1575,7 +1595,7 @@ export default function EngineerWorkspacePage() {
         ...toDelete.map(async (p) => {
           try {
             await window.axios.delete('/api/plots/' + p.id);
-          } catch (err) {
+          } catch (err: any) {
             console.error(`Undo error deleting plot ${p.id}:`, err);
           }
         }),
@@ -1593,7 +1613,7 @@ export default function EngineerWorkspacePage() {
               lng: p.lng,
               notes: p.notes || 'Restored via Undo.'
             });
-          } catch (err) {
+          } catch (err: any) {
             console.error(`Undo error restoring plot ${p.plot_number}:`, err);
           }
         }),
@@ -1609,13 +1629,13 @@ export default function EngineerWorkspacePage() {
                 price: p.price,
               });
             }
-          } catch (err) {
-            console.error(`Undo error updating plot ${p.id}:`, err);
+          } catch (err: any) {
+            console.error(`Undo failed for plot ${p.id}:`, err?.response?.data || err);
           }
         })
       ]);
-    } catch (err) {
-      console.error('Error syncing undo with server:', err);
+    } catch (err: any) {
+      console.error('Failed to sync undo with server:', err?.response?.data || err);
     }
   };
 
@@ -1650,7 +1670,7 @@ export default function EngineerWorkspacePage() {
         ...toDelete.map(async (p) => {
           try {
             await window.axios.delete('/api/plots/' + p.id);
-          } catch (err) {
+          } catch (err: any) {
             console.error(`Redo error deleting plot ${p.id}:`, err);
           }
         }),
@@ -1668,13 +1688,13 @@ export default function EngineerWorkspacePage() {
               lng: p.lng,
               notes: p.notes || 'Restored via Redo.'
             });
-          } catch (err) {
-            console.error(`Redo error restoring plot ${p.plot_number}:`, err);
+          } catch (err: any) {
+            console.error(`Redo failed restoring plot ${p.plot_number}:`, err?.response?.data || err);
           }
         })
       ]);
-    } catch (err) {
-      console.error('Error syncing redo with server:', err);
+    } catch (err: any) {
+      console.error('Failed to sync redo with server:', err?.response?.data || err);
     }
   };
 
@@ -1710,25 +1730,25 @@ export default function EngineerWorkspacePage() {
       );
       if (isTyping) return;
 
-      // Tool equipment shortcut commands (1-8)
+      // Tool equipment shortcut commands (1-7 for placement, A/W for mode)
       if (e.key === '1' && isToolEnabled('standard')) {
-        setActiveGisTool('standard');
+        ws.setActivePlacementTool('standard');
       } else if (e.key === '2' && isToolEnabled('apartment')) {
-        setActiveGisTool('apartment');
+        ws.setActivePlacementTool('apartment');
       } else if (e.key === '3' && isToolEnabled('ground')) {
-        setActiveGisTool('ground');
+        ws.setActivePlacementTool('ground');
       } else if (e.key === '4' && isToolEnabled('block')) {
-        setActiveGisTool('block');
+        ws.setActivePlacementTool('block');
       } else if (e.key === '5' && isToolEnabled('entrance')) {
-        setActiveGisTool('entrance');
+        ws.setActivePlacementTool('entrance');
       } else if (e.key === '6' && isToolEnabled('point')) {
-        setActiveGisTool('point');
+        ws.setActivePlacementTool('point');
       } else if (e.key === '7' && isToolEnabled('border')) {
-        setActiveGisTool('border');
-      } else if (e.key === '8' && isToolEnabled('select')) {
-        setActiveGisTool('select');
-      } else if ((e.key === '9' || e.key.toLowerCase() === 'v' || e.key.toLowerCase() === 'h') && isToolEnabled('pan')) {
-        setActiveGisTool('pan');
+        ws.setActivePlacementTool('border');
+      } else if (e.key.toLowerCase() === 'a') {
+        ws.setSelectMode();
+      } else if (e.key.toLowerCase() === 'w') {
+        ws.setPanMode();
       }
 
       if (e.key === 'Delete' || e.key === 'Backspace') {
@@ -1812,6 +1832,13 @@ export default function EngineerWorkspacePage() {
       offsetLat = dupPt.lat;
       offsetLng = dupPt.lng;
     }
+
+    const boundary = getActiveBoundaryPolygon(plots, activeCemeteryId, polygonCoords);
+    if (boundary.length >= 3 && !isPointInPolygon([offsetLat, offsetLng], boundary)) {
+      alert('Cannot place duplicate outside the cemetery boundary.');
+      return;
+    }
+
     const nextPlotNumber = `${plot.section}-${plots.length + PLOT_NUMBER_BASE}`;
     const targetLotType = plot.lot_type === 'border' ? 'path' : plot.lot_type;
     try {
@@ -1831,8 +1858,8 @@ export default function EngineerWorkspacePage() {
         setPlots((prev) => [res.data.data, ...prev]);
         setSelectedPlot(res.data.data);
       }
-    } catch (err) {
-      console.error('Error duplicating plot:', err);
+    } catch (err: any) {
+      console.error('Failed to duplicate plot:', err?.response?.data || err);
     }
   };
 
@@ -1904,12 +1931,12 @@ export default function EngineerWorkspacePage() {
               // Plot already deleted or never existed on server, ignore
               return;
             }
-            console.error(`Error deleting plot ${plot.id}:`, err);
+            console.error(`Failed to delete plot ${plot.id}:`, err?.response?.data || err);
           }
         })
       );
-    } catch (err) {
-      console.error('Error deleting plots on server:', err);
+    } catch (err: any) {
+      console.error('Failed to delete plots on server:', err?.response?.data || err);
     }
   };
 
@@ -1955,6 +1982,8 @@ export default function EngineerWorkspacePage() {
       saveToUndoStack();
       const idMap = new Map<string, string>();
 
+      const boundary = getActiveBoundaryPolygon(plots, activeCemeteryId, polygonCoords);
+
       const promises = plotsToDuplicate.map(async (plot, index) => {
         // Place each copy beside its original (to its right) at the current zoom level.
         const srcLat = plot.lat || DEFAULT_MAP_CENTER[0];
@@ -1968,6 +1997,11 @@ export default function EngineerWorkspacePage() {
           offsetLat = dupPt.lat;
           offsetLng = dupPt.lng;
         }
+
+        if (boundary.length >= 3 && !isPointInPolygon([offsetLat, offsetLng], boundary)) {
+          return null;
+        }
+
         const nextPlotNumber = plot.lot_type === 'border' ? `Border-${Date.now().toString().slice(-4)}-${index}` : `${plot.section}-${plots.length + PLOT_NUMBER_BASE + index}`;
         const res = await window.axios.post('/api/plots', {
           plot_number: nextPlotNumber,
@@ -2035,8 +2069,8 @@ export default function EngineerWorkspacePage() {
           setConnections((prev) => [...prev, ...newConnections]);
         }
       }
-    } catch (err) {
-      console.error('Error duplicating multiple plots:', err);
+    } catch (err: any) {
+      console.error('Failed to duplicate multiple plots:', err?.response?.data || err);
     }
   };
 
@@ -2054,8 +2088,9 @@ export default function EngineerWorkspacePage() {
           setEditingPlotDetails(updated);
         }
       }
-    } catch (err) {
-      console.error('Error updating plot fields:', err);
+    } catch (err: any) {
+      console.error('Failed to update plot fields:', err?.response?.data || err);
+      console.error('HTTP status:', err?.response?.status);
     }
   };
 
@@ -2104,8 +2139,8 @@ export default function EngineerWorkspacePage() {
     if (!targetPlot.id.startsWith('plot-new-')) {
       try {
         await window.axios.put('/api/plots/' + targetPlot.id, updated);
-      } catch (err) {
-        console.error('Error saving deceased stack:', err);
+      } catch (err: any) {
+        console.error('Failed to save deceased stack:', err?.response?.data || err);
       }
     }
   };
@@ -2386,8 +2421,12 @@ export default function EngineerWorkspacePage() {
           }))
         );
       }
-    }).catch((err) => {
-      console.error('Error adding plot to server in background:', err);
+    }).catch((err: any) => {
+      console.error('Failed to save plot to server:', err?.response?.data || err);
+      console.error('HTTP status:', err?.response?.status);
+      pendingTempIdsRef.current.delete(tempId);
+      setPlots((prev) => prev.filter((p) => p.id !== tempId));
+      setSelectedPlot((prev) => prev && prev.id === tempId ? null : prev);
     });
   };
 
@@ -2454,8 +2493,10 @@ export default function EngineerWorkspacePage() {
             setPlots((prev) => prev.map((pl) => pl.id === tempId ? savedPlot : pl));
             setSelectedPlot((prev) => prev && prev.id === tempId ? savedPlot : prev);
           }
-        }).catch((err) => {
-          console.error('Error persisting imported CAD plot:', err);
+        }).catch((err: any) => {
+          console.error('Failed to persist imported CAD plot:', err?.response?.data || err);
+          pendingTempIdsRef.current.delete(tempId);
+          setPlots((prev) => prev.filter((pl) => pl.id !== tempId));
         });
       }
       setPlots((prev) => [...added, ...prev]);
@@ -2518,28 +2559,43 @@ export default function EngineerWorkspacePage() {
   const handleSaveAllAssets = async () => {
     setSaving(true);
     setSavedSuccess(false);
+    const errors: string[] = [];
+
     try {
+      // 1. Wait for any in-flight background plot saves to complete (max 8 s)
+      const waitStart = Date.now();
+      while (pendingTempIdsRef.current.size > 0 && Date.now() - waitStart < 8000) {
+        await new Promise((r) => setTimeout(r, 200));
+      }
+      if (pendingTempIdsRef.current.size > 0) {
+        console.warn(`${pendingTempIdsRef.current.size} plot(s) still pending after timeout, proceeding anyway.`);
+      }
+
+      // 2. Save boundary
       await handleSaveBoundary();
 
+      // 3. Build connection list using resolved IDs (swap any remaining temp IDs)
       const activePlotIds = new Set(plots.map((p) => p.id));
       const activeConnections = connections
         .filter((c) => !c.cemetery_id || c.cemetery_id === activeCemeteryId)
-        .filter(
-          (c) =>
-            !c.fromId.startsWith('plot-new-') &&
-            !c.toId.startsWith('plot-new-') &&
-            activePlotIds.has(c.fromId) &&
-            activePlotIds.has(c.toId)
-        )
-        .map((c) => ({ fromId: c.fromId, toId: c.toId }));
+        .filter((c) => {
+          const fromId = tempIdSwapRef.current.get(c.fromId) || c.fromId;
+          const toId = tempIdSwapRef.current.get(c.toId) || c.toId;
+          return !fromId.startsWith('plot-new-') && !toId.startsWith('plot-new-') && activePlotIds.has(fromId) && activePlotIds.has(toId);
+        })
+        .map((c) => ({
+          fromId: tempIdSwapRef.current.get(c.fromId) || c.fromId,
+          toId: tempIdSwapRef.current.get(c.toId) || c.toId,
+        }));
 
       try {
         await window.axios.post('/api/plot-connections/sync', {
           cemetery_id: activeCemeteryId,
           connections: activeConnections,
         });
-      } catch (connErr) {
-        console.error('Error syncing plot connections:', connErr);
+      } catch (connErr: any) {
+        console.error('Failed to sync plot connections:', connErr?.response?.data || connErr);
+        errors.push('connections');
       }
 
       setCemeteries((prev) =>
@@ -2549,12 +2605,17 @@ export default function EngineerWorkspacePage() {
             : c
         )
       );
-      window.dispatchEvent(new CustomEvent('himlayan_plots_updated'));
-      localStorage.setItem('himlayan_plots_updated_at', Date.now().toString());
-      setSavedSuccess(true);
-      setTimeout(() => setSavedSuccess(false), 4000);
-    } catch (err) {
-      console.error('Error saving assets:', err);
+
+      if (errors.length === 0) {
+        window.dispatchEvent(new CustomEvent('himlayan_plots_updated'));
+        localStorage.setItem('himlayan_plots_updated_at', Date.now().toString());
+        setSavedSuccess(true);
+        setTimeout(() => setSavedSuccess(false), 4000);
+      } else {
+        console.error('Save completed with errors:', errors);
+      }
+    } catch (err: any) {
+      console.error('Failed to save assets:', err?.response?.data || err);
     } finally {
       setSaving(false);
     }
@@ -2756,7 +2817,7 @@ export default function EngineerWorkspacePage() {
         if (Array.isArray(data)) {
           setLocationSuggestions(data);
         }
-      } catch (err) {
+      } catch (err: any) {
         console.error('Location search error:', err);
       } finally {
         setIsSearchingLocation(false);
@@ -2918,6 +2979,7 @@ export default function EngineerWorkspacePage() {
           setGeojsonText(target.geojsonText);
           setPolygonCoords(target.polygonCoords);
           setNeedsBorderNode(target.polygonCoords.length === 0);
+          polygonLoadedFromServerRef.current = target.polygonCoords.length > 0;
           if (map && target.center) {
             map.flyTo(target.center, target.zoom ?? DEFAULT_MAP_ZOOM, { duration: FLY_DURATION_SECONDS });
           }
@@ -3004,8 +3066,8 @@ export default function EngineerWorkspacePage() {
             return [...prev, ...newConns];
           });
         }
-      } catch (err) {
-        console.error('Error loading engineer workspace data:', err);
+      } catch (err: any) {
+        console.error('Failed to load engineer workspace data:', err?.response?.data || err);
       }
     };
 
@@ -3117,8 +3179,8 @@ export default function EngineerWorkspacePage() {
     for (const p of targetPlots) {
       try {
         await window.axios.delete('/api/plots/' + p.id);
-      } catch (err) {
-        console.error('Error deleting plot:', err);
+      } catch (err: any) {
+        console.error('Failed to delete plot:', err?.response?.data || err);
       }
     }
 
@@ -3138,8 +3200,8 @@ export default function EngineerWorkspacePage() {
         await window.axios.delete('/api/cemetery-map', {
           params: { cemetery_id: targetId },
         });
-      } catch (err) {
-        console.error('Error deleting cemetery identity:', err);
+      } catch (err: any) {
+        console.error('Failed to delete cemetery:', err?.response?.data || err);
       }
     }
 
@@ -3207,8 +3269,9 @@ export default function EngineerWorkspacePage() {
     if (cemeteryBorders.length >= 3) {
       const sorted = sortBorderPlotsByPlacement(cemeteryBorders);
       setPolygonCoords(sorted.map((b) => [b.lat || 0, b.lng || 0] as [number, number]));
+      polygonLoadedFromServerRef.current = false;
       setNeedsBorderNode(false);
-    } else {
+    } else if (!polygonLoadedFromServerRef.current) {
       setPolygonCoords([]);
       setNeedsBorderNode(true);
     }
@@ -3258,8 +3321,9 @@ export default function EngineerWorkspacePage() {
         setSavedSuccess(true);
         setTimeout(() => setSavedSuccess(false), 4000);
       }
-    } catch (err) {
-      console.error('Error saving cemetery boundary:', err);
+    } catch (err: any) {
+      console.error('Failed to save cemetery boundary:', err?.response?.data || err);
+      console.error('HTTP status:', err?.response?.status);
     } finally {
       setSaving(false);
     }
@@ -3345,8 +3409,9 @@ export default function EngineerWorkspacePage() {
         location: addedLocation,
         zoom: miniMapZoom,
       });
-    } catch (err) {
-      console.error('Error persisting new cemetery identity:', err);
+    } catch (err: any) {
+      console.error('Failed to persist new cemetery:', err?.response?.data || err);
+      console.error('HTTP status:', err?.response?.status);
     }
 
     if (addCemeteryCadImport && addCemeteryCadImport.boxes.length > 0) {
@@ -3369,8 +3434,8 @@ export default function EngineerWorkspacePage() {
             cemetery_id: newId,
             notes: `Imported from CAD layout (${addCemeteryCadImport.fileName})`,
           });
-        } catch (err) {
-          console.error('Error persisting imported CAD plot:', err);
+        } catch (err: any) {
+          console.error('Failed to persist imported CAD plot:', err?.response?.data || err);
         }
       }
     }
@@ -3719,6 +3784,60 @@ export default function EngineerWorkspacePage() {
           </div>
         </div>
 
+        {/* Workspace Mode Controls (Select/Pan) — positioned below cemetery tabs */}
+        <div
+          onMouseDown={(e) => e.stopPropagation()}
+          onMouseUp={(e) => e.stopPropagation()}
+          onClick={(e) => e.stopPropagation()}
+        >
+          <WorkspaceModeControls mode={ws.mode} onSetMode={(m) => m === 'select' ? ws.setSelectMode() : ws.setPanMode()} />
+        </div>
+
+        {/* Layer Visibility Panel */}
+        <div
+          onMouseDown={(e) => e.stopPropagation()}
+          onMouseUp={(e) => e.stopPropagation()}
+          onClick={(e) => e.stopPropagation()}
+          className="absolute top-4 left-4 sm:left-8 z-30 mt-[340px]"
+        >
+          <LayerVisibilityPanel
+            visibility={ws.layerVisibility}
+            onToggleLayer={ws.toggleLayer}
+            onTogglePolygonSub={ws.togglePolygonSub}
+            onTogglePlotSub={ws.togglePlotSub}
+            onTogglePathSub={ws.togglePathSub}
+            onShowAll={ws.showAllLayers}
+            onHideAll={ws.hideAllLayers}
+            onReset={ws.resetLayers}
+          />
+        </div>
+
+        {/* Editable Layer Panel */}
+        <div
+          onMouseDown={(e) => e.stopPropagation()}
+          onMouseUp={(e) => e.stopPropagation()}
+          onClick={(e) => e.stopPropagation()}
+          className="absolute top-4 left-4 sm:left-8 z-30 mt-[620px]"
+        >
+          <EditableLayerPanel
+            editableLayer={ws.editableLayer}
+            onSetEditableLayer={ws.setEditableLayer}
+          />
+        </div>
+
+        {/* Property Inspector */}
+        <div
+          onMouseDown={(e) => e.stopPropagation()}
+          onMouseUp={(e) => e.stopPropagation()}
+          onClick={(e) => e.stopPropagation()}
+          className="absolute top-4 left-4 sm:left-8 z-30 mt-[820px]"
+        >
+          <PropertyInspector
+            selectedPlot={selectedPlot}
+            selectedPlots={selectedPlots}
+          />
+        </div>
+
         <MapContainer
           center={DEFAULT_MAP_CENTER}
           zoom={DEFAULT_MAP_ZOOM}
@@ -3732,7 +3851,7 @@ export default function EngineerWorkspacePage() {
           keyboard={false}
           boxZoom={false}
           zoomControl={false}
-          className={`h-full w-full z-10 ${isShiftPressed || activeGisTool === 'select' || activeGisTool === 'block' ? 'cursor-crosshair' : ''}`}
+          className={`h-full w-full z-10 ${isShiftPressed || ws.isSelectMode || activeGisTool === 'block' ? 'cursor-crosshair' : ''}`}
           style={{ height: '100%', width: '100%' }}
         >
           <ZoomControl position="bottomright" />
@@ -3813,7 +3932,7 @@ ignoreMapClickRef={ignoreMapClickRef}
           />
 
           {/* Master Perimeter Polygon Overlay (Clustered per distinct border group) */}
-          {(() => {
+          {ws.shouldRender.polygon && (() => {
             const borderPlots = plots.filter((p) => p.lot_type === 'border' && (p.cemetery_id || DEFAULT_CEMETERY_ID) === activeCemeteryId);
             if (borderPlots.length === 0) {
               if (polygonCoords.length >= 3) {
@@ -3935,7 +4054,7 @@ ignoreMapClickRef={ignoreMapClickRef}
           })()}
 
           {/* User-Established Connections (Polylines) */}
-          {connections
+          {ws.shouldRender.pathing && ws.layerVisibility.pathSub.connections && connections
             .filter((c) => !c.cemetery_id || c.cemetery_id === activeCemeteryId)
             .map((conn) => {
               const fromPlot = plots.find((p) => p.id === conn.fromId);
@@ -3963,7 +4082,24 @@ ignoreMapClickRef={ignoreMapClickRef}
           {/* Individual Plot Markers */}
           {(() => {
             const firstPathPlotId = plots.find((p) => p.lot_type === 'entrance')?.id || plots.find((p) => p.lot_type === 'path')?.id;
-            return filteredPlots.map((plot) => (
+            return filteredPlots
+              .filter((plot) => {
+                // Check layer visibility for this plot type
+                if (plot.lot_type === 'path' || plot.lot_type === 'entrance') {
+                  return ws.shouldRender.pathing && ws.layerVisibility.pathSub.nodes;
+                }
+                if (plot.lot_type === 'border') {
+                  return ws.shouldRender.polygon && ws.layerVisibility.polygonSub.borderNodes;
+                }
+                if (!ws.shouldRender.plots) return false;
+                // Check sub-layer toggles
+                if (plot.lot_type === 'single' && !ws.layerVisibility.plotSub.single) return false;
+                if (plot.lot_type === 'apartment' && !ws.layerVisibility.plotSub.apartment) return false;
+                if (plot.lot_type === 'family' && !ws.layerVisibility.plotSub.ground) return false;
+                if (plot.lot_type === 'block' && !ws.layerVisibility.plotSub.block) return false;
+                return true;
+              })
+              .map((plot) => (
               <Marker
                 key={plot.id}
                 ref={(ref) => {
@@ -4194,8 +4330,8 @@ ignoreMapClickRef={ignoreMapClickRef}
                         }
                       })
                     );
-                  } catch (err) {
-                    console.error('Error updating plot positions after drag:', err);
+                  } catch (err: any) {
+                    console.error('Failed to update plot positions after drag:', err?.response?.data || err);
                   }
 
                   // Adopt the containing block's name as the section when a plot is dragged into a block box,
@@ -4235,8 +4371,8 @@ ignoreMapClickRef={ignoreMapClickRef}
                           await window.axios.put('/api/plots/' + pid, { section });
                         })
                       );
-                    } catch (err) {
-                      console.error('Error updating plot sections after drag:', err);
+                    } catch (err: any) {
+                      console.error('Failed to update plot sections after drag:', err?.response?.data || err);
                     }
                   }
 
@@ -4463,18 +4599,18 @@ ignoreMapClickRef={ignoreMapClickRef}
         >
           {/* Draggable Helper Text */}
           <div className="absolute -top-8 left-1/2 -translate-x-1/2 bg-slate-900/95 text-[10px] text-white px-2.5 py-1 rounded-full opacity-0 group-hover/toolbar:opacity-100 transition-opacity duration-200 pointer-events-none whitespace-nowrap shadow-md font-semibold">
-            💡 Drag & drop or press key shortcuts [1-9] to equip tools
+            Drag & drop or press [1-7] to equip tools | A=Select W=Pan
           </div>
 
           {/* Tool 1: Standard Plot (Rectangle Outline) */}
           {isToolEnabled('standard') && (
             <button
-              onClick={() => setActiveGisTool('standard')}
+              onClick={() => ws.setActivePlacementTool('standard')}
               onDragStart={(e) => handleDragStart(e, 'standard')}
               draggable={true}
               title="Standard Plot Tool (Shortcut: Key [1])"
               className={`p-2 rounded-xl transition-all duration-200 flex items-center justify-center cursor-grab active:cursor-grabbing relative ${
-                activeGisTool === 'standard'
+                ws.activePlacementTool === 'standard' && ws.mode !== 'select' && ws.mode !== 'pan'
                   ? 'bg-slate-100/90 shadow-sm scale-105'
                   : 'hover:bg-slate-50/60 opacity-80 hover:opacity-100'
               }`}
@@ -4489,12 +4625,12 @@ ignoreMapClickRef={ignoreMapClickRef}
           {/* Tool 2: Apartment Type Plot (Double Box with 2) */}
           {isToolEnabled('apartment') && (
             <button
-              onClick={() => setActiveGisTool('apartment')}
+              onClick={() => ws.setActivePlacementTool('apartment')}
               onDragStart={(e) => handleDragStart(e, 'apartment')}
               draggable={true}
               title="Apartment Type Plot Tool (Shortcut: Key [2])"
               className={`p-2 rounded-xl transition-all duration-200 flex items-center justify-center cursor-grab active:cursor-grabbing relative ${
-                activeGisTool === 'apartment'
+                ws.activePlacementTool === 'apartment' && ws.mode !== 'select' && ws.mode !== 'pan'
                   ? 'bg-slate-100/90 shadow-sm scale-105'
                   : 'hover:bg-slate-50/60 opacity-80 hover:opacity-100'
               }`}
@@ -4513,12 +4649,12 @@ ignoreMapClickRef={ignoreMapClickRef}
           {/* Tool 3: Ground Type Plot (Box with Diamond) */}
           {isToolEnabled('ground') && (
             <button
-              onClick={() => setActiveGisTool('ground')}
+              onClick={() => ws.setActivePlacementTool('ground')}
               onDragStart={(e) => handleDragStart(e, 'ground')}
               draggable={true}
               title="Ground Type Plot Tool (Shortcut: Key [3])"
               className={`p-2 rounded-xl transition-all duration-200 flex items-center justify-center cursor-grab active:cursor-grabbing relative ${
-                activeGisTool === 'ground'
+                ws.activePlacementTool === 'ground' && ws.mode !== 'select' && ws.mode !== 'pan'
                   ? 'bg-slate-100/90 shadow-sm scale-105'
                   : 'hover:bg-slate-50/60 opacity-80 hover:opacity-100'
               }`}
@@ -4535,12 +4671,12 @@ ignoreMapClickRef={ignoreMapClickRef}
           {/* Tool 4: Block Border Tool */}
           {isToolEnabled('block') && (
             <button
-              onClick={() => setActiveGisTool('block')}
+              onClick={() => ws.setActivePlacementTool('block')}
               onDragStart={(e) => handleDragStart(e, 'block')}
               draggable={true}
               title="Block Border Tool (Click & drag or click map to create Block Box) (Shortcut: Key [4])"
               className={`p-2 rounded-xl transition-all duration-200 flex items-center justify-center cursor-grab active:cursor-grabbing relative ${
-                activeGisTool === 'block'
+                ws.activePlacementTool === 'block' && ws.mode !== 'select' && ws.mode !== 'pan'
                   ? 'bg-amber-100/90 ring-2 ring-amber-500 shadow-sm scale-105'
                   : 'hover:bg-slate-50/60 opacity-80 hover:opacity-100'
               }`}
@@ -4557,12 +4693,12 @@ ignoreMapClickRef={ignoreMapClickRef}
           {/* Tool 5: Entrance Node Circle */}
           {isToolEnabled('entrance') && (
             <button
-              onClick={() => setActiveGisTool('entrance')}
+              onClick={() => ws.setActivePlacementTool('entrance')}
               onDragStart={(e) => handleDragStart(e, 'entrance')}
               draggable={true}
               title="Entrance Node Tool (Shortcut: Key [5])"
               className={`p-2 rounded-xl transition-all duration-200 flex items-center justify-center cursor-grab active:cursor-grabbing relative ${
-                activeGisTool === 'entrance'
+                ws.activePlacementTool === 'entrance' && ws.mode !== 'select' && ws.mode !== 'pan'
                   ? 'bg-slate-100/90 shadow-sm scale-105'
                   : 'hover:bg-slate-50/60 opacity-80 hover:opacity-100'
               }`}
@@ -4581,12 +4717,12 @@ ignoreMapClickRef={ignoreMapClickRef}
           {/* Tool 6: Path / Point Circle */}
           {isToolEnabled('point') && (
             <button
-              onClick={() => setActiveGisTool('point')}
+              onClick={() => ws.setActivePlacementTool('point')}
               onDragStart={(e) => handleDragStart(e, 'point')}
               draggable={true}
               title="Path Tool (Shortcut: Key [6])"
               className={`p-2 rounded-xl transition-all duration-200 flex items-center justify-center cursor-grab active:cursor-grabbing relative ${
-                activeGisTool === 'point'
+                ws.activePlacementTool === 'point' && ws.mode !== 'select' && ws.mode !== 'pan'
                   ? 'bg-slate-100/90 shadow-sm scale-105'
                   : 'hover:bg-slate-50/60 opacity-80 hover:opacity-100'
               }`}
@@ -4603,12 +4739,12 @@ ignoreMapClickRef={ignoreMapClickRef}
           {/* Tool 7: Border Point Tool */}
           {isToolEnabled('border') && (
             <button
-              onClick={() => setActiveGisTool('border')}
+              onClick={() => ws.setActivePlacementTool('border')}
               onDragStart={(e) => handleDragStart(e, 'border')}
               draggable={true}
               title="Border Tool (Shortcut: Key [7])"
               className={`p-2 rounded-xl transition-all duration-200 flex items-center justify-center cursor-grab active:cursor-grabbing relative ${
-                activeGisTool === 'border'
+                ws.activePlacementTool === 'border' && ws.mode !== 'select' && ws.mode !== 'pan'
                   ? 'bg-slate-100/90 shadow-sm scale-105'
                   : 'hover:bg-slate-50/60 opacity-80 hover:opacity-100'
               }`}
@@ -4620,49 +4756,6 @@ ignoreMapClickRef={ignoreMapClickRef}
                 7
               </span>
             </button>
-          )}
-
-          {/* Vertical Divider */}
-          <div className="w-[1px] h-7 bg-slate-200/90 mx-1" />
-
-          {/* Tool 8: Select Tool */}
-          {isToolEnabled('select') && (
-            <button
-              onClick={() => setActiveGisTool('select')}
-              onDragStart={(e) => handleDragStart(e, 'select')}
-              draggable={true}
-              title="Select Tool (Shortcut: Key [8])"
-              className={`p-2 rounded-xl transition-all duration-200 flex items-center justify-center cursor-pointer relative ${
-                activeGisTool === 'select'
-                  ? 'bg-slate-100/90 shadow-sm scale-105'
-                  : 'hover:bg-slate-50/60 opacity-80 hover:opacity-100'
-              }`}
-            >
-              <Plus className="w-6 h-6 text-slate-800 stroke-[1.5] pointer-events-none" />
-              <span className="absolute -bottom-1 -right-1 bg-slate-800 text-white font-mono text-[9px] font-extrabold px-1 rounded shadow-2xs border border-slate-700 pointer-events-none">
-                8
-              </span>
-            </button>
-          )}
-
-          {/* Tool 9: Pan / Hand Tool */}
-          {isToolEnabled('pan') && (
-            <button
-              onClick={() => setActiveGisTool('pan')}
-              onDragStart={(e) => handleDragStart(e, 'pan')}
-              draggable={true}
-              title="Pan Tool (Shortcut: Key [9] or V)"
-              className={`p-2 rounded-xl transition-all duration-200 flex items-center justify-center cursor-pointer relative ${
-                activeGisTool === 'pan'
-                  ? 'bg-slate-100/90 shadow-sm scale-105'
-                  : 'hover:bg-slate-50/60 opacity-80 hover:opacity-100'
-              }`}
-            >
-              <Hand className="w-6 h-6 text-slate-800 stroke-[1.5] pointer-events-none" />
-              <span className="absolute -bottom-1 -right-1 bg-slate-800 text-white font-mono text-[9px] font-extrabold px-1 rounded shadow-2xs border border-slate-700 pointer-events-none">
-                9
-              </span>
-</button>
           )}
 
           {/* Vertical Divider */}

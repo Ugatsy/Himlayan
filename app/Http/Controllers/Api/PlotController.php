@@ -137,51 +137,65 @@ class PlotController extends Controller
 
     public function store(Request $request): JsonResponse
     {
-        $data = $request->validate([
-            'plot_number' => ['required', 'string'],
-            'name' => ['nullable', 'string'],
-            'section' => ['required', 'string'],
-            'lot_type' => ['required', 'string', 'in:single,family,apartment,path,border,entrance,block'],
-            'capacity' => ['nullable', 'integer', 'min:1'],
-            'price' => ['nullable', 'numeric', 'min:0'],
-            'status' => ['nullable', 'string', 'in:available,reserved,occupied,full'],
-            'lat' => ['nullable', 'numeric'],
-            'lng' => ['nullable', 'numeric'],
-            'notes' => ['nullable', 'string'],
-            'width' => ['nullable', 'integer'],
-            'height' => ['nullable', 'integer'],
-            'rotation' => ['nullable', 'integer'],
-            'color' => ['nullable', 'string'],
-            'cemetery_id' => ['nullable', 'string'],
-        ]);
+        try {
+            $data = $request->validate([
+                'plot_number' => ['required', 'string'],
+                'name' => ['nullable', 'string'],
+                'section' => ['required', 'string'],
+                'lot_type' => ['required', 'string', 'in:single,family,apartment,path,border,entrance,block'],
+                'capacity' => ['nullable', 'integer', 'min:1'],
+                'price' => ['nullable', 'numeric', 'min:0'],
+                'status' => ['nullable', 'string', 'in:available,reserved,occupied,full'],
+                'lat' => ['nullable', 'numeric'],
+                'lng' => ['nullable', 'numeric'],
+                'notes' => ['nullable', 'string'],
+                'width' => ['nullable', 'numeric'],
+                'height' => ['nullable', 'numeric'],
+                'rotation' => ['nullable', 'numeric'],
+                'color' => ['nullable', 'string'],
+                'cemetery_id' => ['nullable', 'string'],
+            ]);
 
-        $lotType = $data['lot_type'];
-        $plot = Plot::create([
-            'id' => $request->input('id') ?? 'plot-'.Str::uuid(),
-            'plot_number' => $data['plot_number'],
-            'name' => $data['name'] ?? null,
-            'section' => $data['section'],
-            'lot_type' => $lotType,
-            'capacity' => $data['capacity'] ?? match ($lotType) {
-                'single' => 1,
-                'family' => 4,
-                default => 8,
-            },
-            'current_occupants' => 0,
-            'status' => $data['status'] ?? 'available',
-            'price' => $data['price'] ?? 15000,
-            'lat' => $data['lat'] ?? 14.6720,
-            'lng' => $data['lng'] ?? 121.0410,
-            'width' => $data['width'] ?? null,
-            'height' => $data['height'] ?? null,
-            'rotation' => $data['rotation'] ?? null,
-            'color' => $data['color'] ?? null,
-            'cemetery_id' => $data['cemetery_id'] ?? null,
-            'nearest_path_node_id' => 'node-1',
-            'notes' => $data['notes'] ?? null,
-        ]);
+            $lotType = $data['lot_type'];
+            $plot = Plot::create([
+                'id' => $request->input('id') ?? 'plot-'.Str::uuid(),
+                'plot_number' => $data['plot_number'],
+                'name' => $data['name'] ?? null,
+                'section' => $data['section'],
+                'lot_type' => $lotType,
+                'capacity' => $data['capacity'] ?? match ($lotType) {
+                    'single' => 1,
+                    'family' => 4,
+                    default => 8,
+                },
+                'current_occupants' => 0,
+                'status' => $data['status'] ?? 'available',
+                'price' => $data['price'] ?? 15000,
+                'lat' => $data['lat'] ?? 16.52559,
+                'lng' => $data['lng'] ?? 121.18897,
+                'width' => $data['width'] ?? null,
+                'height' => $data['height'] ?? null,
+                'rotation' => $data['rotation'] ?? null,
+                'color' => $data['color'] ?? null,
+                'cemetery_id' => $data['cemetery_id'] ?? null,
+                'nearest_path_node_id' => null,
+                'notes' => $data['notes'] ?? null,
+            ]);
 
-        return response()->json(['success' => true, 'data' => $plot]);
+            return response()->json(['success' => true, 'data' => $plot]);
+        } catch (\Illuminate\Validation\ValidationException $e) {
+            return response()->json([
+                'success' => false,
+                'error' => 'Validation failed',
+                'errors' => $e->errors(),
+            ], 422);
+        } catch (\Throwable $e) {
+            report($e);
+            return response()->json([
+                'success' => false,
+                'error' => 'Failed to create plot: '.$e->getMessage(),
+            ], 500);
+        }
     }
 
     public function update(Request $request, string $id): JsonResponse
@@ -192,41 +206,54 @@ class PlotController extends Controller
             return response()->json(['success' => false, 'error' => 'Plot not found'], 404);
         }
 
-        $data = $request->validate([
-            'plot_number' => ['sometimes', 'string'],
-            'name' => ['sometimes', 'string'],
-            'section' => ['sometimes', 'string'],
-            'lat' => ['sometimes', 'numeric'],
-            'lng' => ['sometimes', 'numeric'],
-            'lot_type' => ['sometimes', 'string', 'in:single,family,apartment,path,border,entrance,block'],
-            'capacity' => ['sometimes', 'integer', 'min:1'],
-            'current_occupants' => ['sometimes', 'integer', 'min:0'],
-            'status' => ['sometimes', 'string', 'in:available,reserved,occupied,full'],
-            'price' => ['sometimes', 'numeric', 'min:0'],
-            'nearest_path_node_id' => ['sometimes', 'string'],
-            'notes' => ['sometimes', 'string'],
-            'width' => ['sometimes', 'numeric'],
-            'height' => ['sometimes', 'numeric'],
-            'rotation' => ['sometimes', 'numeric'],
-            'color' => ['sometimes', 'string'],
-            'cemetery_id' => ['sometimes', 'string'],
-            'deceased_names' => ['sometimes', 'array', 'max:'.self::MAX_STACKS],
-            'deceased_names.*' => ['string'],
-            'burial_date' => ['sometimes', 'nullable', 'date'],
-            'burial_time' => ['sometimes', 'nullable', 'string'],
-            'inquirer_name' => ['sometimes', 'string'],
-            'deceased_name' => ['sometimes', 'string'],
-        ]);
+        try {
+            $data = $request->validate([
+                'plot_number' => ['sometimes', 'string'],
+                'name' => ['sometimes', 'string'],
+                'section' => ['sometimes', 'string'],
+                'lat' => ['sometimes', 'numeric'],
+                'lng' => ['sometimes', 'numeric'],
+                'lot_type' => ['sometimes', 'string', 'in:single,family,apartment,path,border,entrance,block'],
+                'capacity' => ['sometimes', 'integer', 'min:1'],
+                'current_occupants' => ['sometimes', 'integer', 'min:0'],
+                'status' => ['sometimes', 'string', 'in:available,reserved,occupied,full'],
+                'price' => ['sometimes', 'numeric', 'min:0'],
+                'nearest_path_node_id' => ['sometimes', 'nullable', 'string'],
+                'notes' => ['sometimes', 'string'],
+                'width' => ['sometimes', 'numeric'],
+                'height' => ['sometimes', 'numeric'],
+                'rotation' => ['sometimes', 'numeric'],
+                'color' => ['sometimes', 'string'],
+                'cemetery_id' => ['sometimes', 'string'],
+                'deceased_names' => ['sometimes', 'array', 'max:'.self::MAX_STACKS],
+                'deceased_names.*' => ['string'],
+                'burial_date' => ['sometimes', 'nullable', 'date'],
+                'burial_time' => ['sometimes', 'nullable', 'string'],
+                'inquirer_name' => ['sometimes', 'string'],
+                'deceased_name' => ['sometimes', 'string'],
+            ]);
 
-        // Enforce the stack ceiling on the persisted payload (defense in depth).
-        if (isset($data['deceased_names'])) {
-            $data['deceased_names'] = array_slice($data['deceased_names'], 0, self::MAX_STACKS);
+            if (isset($data['deceased_names'])) {
+                $data['deceased_names'] = array_slice($data['deceased_names'], 0, self::MAX_STACKS);
+            }
+
+            $plot->fill(array_intersect_key($data, array_flip(self::UPDATABLE_FIELDS)));
+            $plot->save();
+
+            return response()->json(['success' => true, 'data' => $plot->refresh()]);
+        } catch (\Illuminate\Validation\ValidationException $e) {
+            return response()->json([
+                'success' => false,
+                'error' => 'Validation failed',
+                'errors' => $e->errors(),
+            ], 422);
+        } catch (\Throwable $e) {
+            report($e);
+            return response()->json([
+                'success' => false,
+                'error' => 'Failed to update plot: '.$e->getMessage(),
+            ], 500);
         }
-
-        $plot->fill(array_intersect_key($data, array_flip(self::UPDATABLE_FIELDS)));
-        $plot->save();
-
-        return response()->json(['success' => true, 'data' => $plot->refresh()]);
     }
 
     public function destroy(Request $request, string $id): JsonResponse

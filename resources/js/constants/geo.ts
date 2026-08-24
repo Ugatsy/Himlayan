@@ -11,10 +11,10 @@ export const DEFAULT_MAP_CENTER: [number, number] = [16.52559, 121.18897];
 
 /** Default polygon corner coords for a new Himlayan cemetery. */
 export const DEFAULT_HIMLAYAN_POLYGON: [number, number][] = [
-  [14.675, 121.037],
-  [14.675, 121.045],
-  [14.665, 121.045],
-  [14.665, 121.037],
+  [16.528, 121.187],
+  [16.528, 121.191],
+  [16.523, 121.191],
+  [16.523, 121.187],
 ];
 
 /** Fallback latitude used when a plot has no coordinates yet. */

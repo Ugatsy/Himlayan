@@ -38,6 +38,8 @@ class Inquiry extends Model
         'deceased_last_name',
         'deceased_middle_initial',
         'deceased_gender',
+        'deceased_date_of_birth',
+        'deceased_date_of_death',
         'message',
         'status',
         'processed_by',
@@ -49,6 +51,8 @@ class Inquiry extends Model
         return [
             'inquiry_date' => 'date',
             'requested_burial_date' => 'datetime',
+            'deceased_date_of_birth' => 'date',
+            'deceased_date_of_death' => 'date',
             'processed_at' => 'datetime',
             'additional_contact_numbers' => 'array',
             'additional_emails' => 'array',

@@ -29,10 +29,8 @@ trait RebuildsEnumCheck
             return;
         }
 
-        DB::transaction(function () use ($table, $column, $allowed, $default) {
-            \Illuminate\Support\Facades\Schema::table($table, function ($t) use ($column, $allowed, $default) {
-                $t->enum($column, $allowed)->default($default)->change();
-            });
+        \Illuminate\Support\Facades\Schema::table($table, function ($t) use ($column, $allowed, $default) {
+            $t->enum($column, $allowed)->default($default)->change();
         });
     }
 

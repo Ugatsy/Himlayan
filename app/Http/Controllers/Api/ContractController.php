@@ -10,7 +10,9 @@ use App\Notifications\ContractApproved;
 use App\Notifications\ContractReleased;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\View;
 use Illuminate\Support\Str;
+use Barryvdh\DomPDF\Facade\Pdf;
 
 class ContractController extends Controller
 {
@@ -297,6 +299,58 @@ class ContractController extends Controller
         ActivityLog::record('GENERATE_CONTRACT', 'Contracts', "Generated printable contract {$contract->contract_number} from OR {$payment->receipt_number}", $request);
 
         return response()->json(['success' => true, 'data' => $contract->load(['client', 'plot', 'preparedBy', 'payments', 'installmentSchedules'])]);
+    }
+
+    /**
+     * Generate a printable PDF of the MTO.F.004 contract form.
+     * Available for contracts in pending_approval status or later.
+     */
+    public function printContract(string $id)
+    {
+        $contract = Contract::with(['client', 'plot', 'preparedBy'])->find($id);
+
+        if (! $contract) {
+            abort(404, 'Contract not found');
+        }
+
+        $lotCount = min(5, max(1, (int) ($contract->lot_count ?? 1)));
+        $isFamily = $contract->lot_type === 'family';
+
+        $preparedBy = $contract->preparedBy;
+        $preparedByName = $preparedBy?->full_name ?? '';
+        $preparedByPosition = $preparedBy?->department ?? 'RCC';
+
+        // Parse client address into Barangay / Municipality / Province
+        $addressParts = array_map('trim', explode(',', $contract->client?->address ?? ''));
+        $barangay = $addressParts[0] ?? '';
+        $municipality = $addressParts[1] ?? '';
+        $province = $addressParts[2] ?? '';
+
+        // Per-lot rate for family lots
+        $perLotRate = '';
+        if ($isFamily && $lotCount > 0 && $contract->total_amount) {
+            $perLotRate = 'P ' . number_format((float) $contract->total_amount / $lotCount, 2);
+        }
+
+        $viewName = $isFamily ? 'contracts.print-family' : 'contracts.print-individual';
+
+        $html = View::make($viewName, [
+            'contract' => $contract,
+            'lotCount' => $lotCount,
+            'preparedByName' => $preparedByName,
+            'preparedByPosition' => $preparedByPosition,
+            'barangay' => $barangay,
+            'municipality' => $municipality,
+            'province' => $province,
+            'perLotRate' => $perLotRate,
+            'collectedByPosition' => '',
+        ])->render();
+
+        $pdf = Pdf::loadHTML($html)
+            ->setPaper('letter', 'portrait')
+            ->setOption('isRemoteEnabled', false);
+
+        return $pdf->download("MTO.F.004-{$contract->contract_number}.pdf");
     }
 
     /**

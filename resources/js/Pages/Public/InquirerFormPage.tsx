@@ -33,6 +33,8 @@ export const InquirerFormPage: React.FC = () => {
     const [deceasedLastName, setDeceasedLastName] = useState('');
     const [deceasedMiddleInitial, setDeceasedMiddleInitial] = useState('');
     const [deceasedGender, setDeceasedGender] = useState('');
+    const [deceasedDateOfBirth, setDeceasedDateOfBirth] = useState('');
+    const [deceasedDateOfDeath, setDeceasedDateOfDeath] = useState('');
     const [lotType, setLotType] = useState<'single' | 'family'>('single');
     const [lotCount, setLotCount] = useState(1);
     const [message, setMessage] = useState('');
@@ -141,7 +143,7 @@ export const InquirerFormPage: React.FC = () => {
         e.preventDefault();
         const primaryContact = contactNumbers[0]?.trim() ?? '';
         const primaryEmail = emails[0]?.trim() ?? '';
-        if (!inquirerFirstName || !inquirerLastName || !primaryContact || !selectedCemetery || !certificateFile || !deceasedFirstName || !deceasedLastName) return;
+        if (!inquirerFirstName || !inquirerLastName || !primaryContact || !selectedCemetery || !deceasedFirstName || !deceasedLastName) return;
         setError(null);
         setSubmitting(true);
 
@@ -165,8 +167,10 @@ export const InquirerFormPage: React.FC = () => {
         formData.append('deceased_last_name', deceasedLastName);
         if (deceasedMiddleInitial) formData.append('deceased_middle_initial', deceasedMiddleInitial);
         formData.append('deceased_gender', deceasedGender);
+        if (deceasedDateOfBirth) formData.append('deceased_date_of_birth', deceasedDateOfBirth);
+        if (deceasedDateOfDeath) formData.append('deceased_date_of_death', deceasedDateOfDeath);
         if (message) formData.append('message', message);
-        formData.append('certificate_of_death', certificateFile);
+        if (certificateFile) formData.append('certificate_of_death', certificateFile);
 
         try {
             const res = await window.axios.post('/api/inquirer-inquiries', formData);
@@ -379,6 +383,16 @@ export const InquirerFormPage: React.FC = () => {
                                     </select>
                                 </div>
                             </div>
+                            <div className="grid grid-cols-2 gap-3 mt-3">
+                                <div>
+                                    <label className="block text-[10px] font-semibold text-slate-600 mb-1">Date of Birth</label>
+                                    <input type="date" value={deceasedDateOfBirth} onChange={(e) => setDeceasedDateOfBirth(e.target.value)} className="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-xs text-slate-900 focus:outline-none focus:border-emerald-600" />
+                                </div>
+                                <div>
+                                    <label className="block text-[10px] font-semibold text-slate-600 mb-1">Date of Death</label>
+                                    <input type="date" value={deceasedDateOfDeath} onChange={(e) => setDeceasedDateOfDeath(e.target.value)} className="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-xs text-slate-900 focus:outline-none focus:border-emerald-600" />
+                                </div>
+                            </div>
                         </div>
 
                         {/* Lot Type Selection */}
@@ -517,7 +531,7 @@ export const InquirerFormPage: React.FC = () => {
                         {/* Certificate of Death upload */}
                         <div>
                             <label className="block text-xs font-semibold text-slate-700 mb-1">
-                                Certificate of Death *
+                                Certificate of Death (Optional)
                             </label>
                             <label
                                 className={`flex flex-col items-center justify-center border-2 border-dashed rounded-2xl px-4 py-6 cursor-pointer transition-colors ${

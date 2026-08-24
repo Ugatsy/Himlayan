@@ -2038,7 +2038,7 @@ export default function ContractsPage() {
                 )}
 
                 <button
-                  onClick={() => window.print()}
+                  onClick={() => selectedContract && window.open(`/api/contracts/${selectedContract.id}/print`, '_blank')}
                   className="flex-1 min-w-[140px] bg-emerald-600 hover:bg-emerald-500 text-white font-bold py-2.5 rounded-xl text-xs flex items-center justify-center gap-2 transition-colors cursor-pointer"
                 >
                   <Printer className="w-4 h-4" />

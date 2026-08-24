@@ -156,17 +156,17 @@ export default function InquiriesPage() {
   const handleOpenEdit = (inq: Inquiry) => {
     setEditingInquiry(inq);
     setEditFullName(inq.full_name || '');
-    setEditInquirerFirstName((inq as Record<string, unknown>).inquirer_first_name as string || '');
-    setEditInquirerLastName((inq as Record<string, unknown>).inquirer_last_name as string || '');
-    setEditInquirerMiddleInitial((inq as Record<string, unknown>).inquirer_middle_initial as string || '');
-    setEditInquirerGender((inq as Record<string, unknown>).inquirer_gender as string || '');
+    setEditInquirerFirstName(inq.inquirer_first_name || '');
+    setEditInquirerLastName(inq.inquirer_last_name || '');
+    setEditInquirerMiddleInitial(inq.inquirer_middle_initial || '');
+    setEditInquirerGender(inq.inquirer_gender || '');
     setEditContactNumber(inq.contact_number || '');
     setEditEmail(inq.email || '');
     setEditPlotId(inq.plot_id || '');
-    setEditDeceasedFirstName((inq as Record<string, unknown>).deceased_first_name as string || '');
-    setEditDeceasedLastName((inq as Record<string, unknown>).deceased_last_name as string || '');
-    setEditDeceasedMiddleInitial((inq as Record<string, unknown>).deceased_middle_initial as string || '');
-    setEditDeceasedGender((inq as Record<string, unknown>).deceased_gender as string || '');
+    setEditDeceasedFirstName(inq.deceased_first_name || '');
+    setEditDeceasedLastName(inq.deceased_last_name || '');
+    setEditDeceasedMiddleInitial(inq.deceased_middle_initial || '');
+    setEditDeceasedGender(inq.deceased_gender || '');
     setEditRequestedBurialDate(inq.requested_burial_date || '');
     setEditMessage(inq.message || '');
     setEditStatus(inq.status as 'pending' | 'approved' | 'rejected');

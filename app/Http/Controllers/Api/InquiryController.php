@@ -36,6 +36,8 @@ class InquiryController extends Controller
         'deceased_last_name',
         'deceased_middle_initial',
         'deceased_gender',
+        'deceased_date_of_birth',
+        'deceased_date_of_death',
         'message',
         'status',
     ];
@@ -155,12 +157,14 @@ class InquiryController extends Controller
             'deceased_last_name' => ['required', 'string', 'max:255'],
             'deceased_middle_initial' => ['nullable', 'string', 'max:10'],
             'deceased_gender' => ['required', 'string', 'in:male,female'],
+            'deceased_date_of_birth' => ['nullable', 'date'],
+            'deceased_date_of_death' => ['nullable', 'date'],
             'additional_contact_numbers' => ['nullable', 'array', 'max:2'],
             'additional_contact_numbers.*' => ['string', 'regex:/^\d{11}$/'],
             'additional_emails' => ['nullable', 'array', 'max:2'],
             'additional_emails.*' => ['email', 'max:255'],
             'message' => ['nullable', 'string', 'max:2000'],
-            'certificate_of_death' => ['required', 'file', 'mimes:pdf,jpg,jpeg,png,webp', 'max:10240'],
+            'certificate_of_death' => ['nullable', 'file', 'mimes:pdf,jpg,jpeg,png,webp', 'max:10240'],
         ]);
 
         $combinedFullName = self::combineName($data);
@@ -211,6 +215,8 @@ class InquiryController extends Controller
             'deceased_last_name' => $data['deceased_last_name'],
             'deceased_middle_initial' => $data['deceased_middle_initial'] ?? null,
             'deceased_gender' => $data['deceased_gender'],
+            'deceased_date_of_birth' => $data['deceased_date_of_birth'] ?? null,
+            'deceased_date_of_death' => $data['deceased_date_of_death'] ?? null,
             'message' => $data['message'] ?? null,
             'status' => 'pending',
         ]);
@@ -273,6 +279,8 @@ class InquiryController extends Controller
             'deceased_last_name' => ['sometimes', 'nullable', 'string'],
             'deceased_middle_initial' => ['sometimes', 'nullable', 'string'],
             'deceased_gender' => ['sometimes', 'nullable', 'string', 'in:male,female'],
+            'deceased_date_of_birth' => ['sometimes', 'nullable', 'date'],
+            'deceased_date_of_death' => ['sometimes', 'nullable', 'date'],
             'message' => ['sometimes', 'nullable', 'string'],
             'status' => ['sometimes', 'string', 'in:pending,contacted,approved,rejected,completed,closed'],
         ]);
@@ -394,7 +402,7 @@ class InquiryController extends Controller
             'lot_count' => 1,
             'location' => $inquiry->cemetery_name ?? null,
             'deceased_name_new' => $inquiry->deceased_name ?? null,
-            'died_on_new' => $inquiry->requested_burial_date?->format('Y-m-d') ?? null,
+            'died_on_new' => $inquiry->deceased_date_of_death?->format('Y-m-d') ?? null,
             'commencement_date' => now()->toDateString(),
             'expiration_date' => now()->addYears(10)->toDateString(),
             'total_amount' => $plot?->price ?? 0,
