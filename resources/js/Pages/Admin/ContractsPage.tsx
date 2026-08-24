@@ -28,6 +28,7 @@ import { usePage } from '@inertiajs/react';
 import { Contract, Client, Plot } from '@/types';
 import AdminLayout from '@/Layouts/AdminLayout';
 import CemeteryLotRentalContract from '@/Components/Admin/CemeteryLotRentalContract';
+import MiniCemeteryMap from '@/Components/Admin/MiniCemeteryMap';
 
 const CONTRACT_STATUS_BADGE: Record<string, { label: string; className: string }> = {
   draft: {
@@ -1267,6 +1268,19 @@ export default function ContractsPage() {
                 </select>
               </div>
 
+              {/* Mini Cemetery Map — click to select plot */}
+              {plots.length > 0 && (
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-600 mb-1">Cemetery Map — Click a Lot to Select</label>
+                  <MiniCemeteryMap
+                    plots={plots}
+                    selectedPlotId={plotId}
+                    onSelectPlot={setPlotId}
+                    height="260px"
+                  />
+                </div>
+              )}
+
               {/* Rental period */}
               <div className="grid grid-cols-2 gap-3">
                 <div>
@@ -1536,6 +1550,18 @@ export default function ContractsPage() {
                   Plot: <span className="font-bold text-slate-900">#{editingContract.plot?.plot_number} (Sec {editingContract.plot?.section})</span>
                 </div>
               </div>
+
+              {/* Mini Cemetery Map — read-only highlight of assigned plot */}
+              {editingContract.plot && plots.length > 0 && (
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-600 mb-1">Assigned Plot Location</label>
+                  <MiniCemeteryMap
+                    plots={plots}
+                    selectedPlotId={editingContract.plot_id}
+                    height="220px"
+                  />
+                </div>
+              )}
 
               {/* Number of lots */}
               <div className="bg-slate-50 p-3.5 rounded-2xl border border-slate-150">
