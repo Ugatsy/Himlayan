@@ -4,6 +4,7 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class PathNode extends Model
@@ -20,6 +21,12 @@ class PathNode extends Model
         'lng',
         'node_label',
         'is_accessible',
+        'cemetery_id',
+        'node_type',
+        'rotation',
+        'width',
+        'height',
+        'color',
     ];
 
     protected function casts(): array
@@ -28,16 +35,25 @@ class PathNode extends Model
             'lat' => 'float',
             'lng' => 'float',
             'is_accessible' => 'boolean',
+            'node_type' => 'string',
+            'rotation' => 'integer',
+            'width' => 'integer',
+            'height' => 'integer',
         ];
     }
 
-    public function edgesFrom(): HasMany
+    public function cemetery(): BelongsTo
     {
-        return $this->hasMany(PathEdge::class, 'from_node_id');
+        return $this->belongsTo(CemeteryMap::class, 'cemetery_id');
     }
 
-    public function edgesTo(): HasMany
+    public function outgoingConnections(): HasMany
     {
-        return $this->hasMany(PathEdge::class, 'to_node_id');
+        return $this->hasMany(PathConnection::class, 'from_node_id');
+    }
+
+    public function incomingConnections(): HasMany
+    {
+        return $this->hasMany(PathConnection::class, 'to_node_id');
     }
 }

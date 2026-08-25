@@ -10,7 +10,7 @@ use App\Models\ColumbaryNiche;
 use App\Models\Contract;
 use App\Models\Inquiry;
 use App\Models\InstallmentSchedule;
-use App\Models\PathEdge;
+use App\Models\PathConnection;
 use App\Models\PathNode;
 use App\Models\Payment;
 use App\Models\Plot;
@@ -95,6 +95,7 @@ class DatabaseSeeder extends Seeder
                 'lng' => $lng,
                 'node_label' => $label,
                 'is_accessible' => true,
+                'node_type' => $id === 'node-gate-1' ? 'entrance' : 'path',
             ]);
         }
     }
@@ -128,7 +129,7 @@ class DatabaseSeeder extends Seeder
         ];
 
         foreach ($edges as [$id, $from, $to, $weight, $name]) {
-            PathEdge::create([
+            PathConnection::create([
                 'id' => $id,
                 'from_node_id' => $from,
                 'to_node_id' => $to,

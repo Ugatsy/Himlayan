@@ -50,7 +50,19 @@ export interface FeaturesConfig {
 
 export type PlotStatus = 'available' | 'reserved' | 'occupied' | 'full';
 
-export type LotType = 'single' | 'family' | 'apartment' | 'path' | 'border' | 'entrance' | 'block';
+/**
+ * Lot types that persist in the `plots` table — real, sellable burial lots.
+ * GIS markers (border / path / entrance / block) live in their own tables
+ * (`border_nodes`, `path_nodes`) and are only unified with this union on the
+ * map-editor side for shared rendering/drag logic.
+ */
+export type BurialLotType = 'single' | 'family' | 'apartment';
+
+/** Marker-only types persisted outside the plots table. */
+export type GisMarkerType = 'path' | 'border' | 'entrance' | 'block';
+
+/** UI-side discriminator across burial lots + GIS markers on the map editor. */
+export type LotType = BurialLotType | GisMarkerType;
 
 export type ContractType = 'new' | 'renewal';
 
@@ -123,8 +135,31 @@ export interface Plot {
     section: string;
     lat?: number;
     lng?: number;
+    /**
+     * Server-side plots only persist `BurialLotType`. The GIS marker values
+     * here exist purely for the map editor's unified local state; they are
+     * routed to border_nodes / path_nodes by the gisApi persistence helpers.
+     */
     lot_type: LotType;
+    /** Business classification driving pricing: fixed fee vs per-sqm. */
+    lot_kind?: 'individual' | 'family';
+    /** Visual structure of the lot (independent of its business kind). */
+    lot_view?: 'single' | 'ground' | 'apartment';
+    /** Authoritative burial width in meters — never derived from map geometry. */
+    actual_width_m?: number;
+    /** Authoritative burial length in meters. */
+    actual_length_m?: number;
+    /** Authoritative burial area in sq m (width x length, stored server-side). */
+    actual_area_sqm?: number;
+    /** Price snapshot from the active municipal ordinance at assignment time. */
+    ordinance_price?: number;
+    /** How the ordinance price was computed (rate formula reference). */
+    ordinance_reference?: string;
+    /** The ordinances-table row that produced the price snapshot. */
+    ordinance_id?: number | null;
     capacity: number;
+    /** Apartment structures: number of stack positions shown on the map. */
+    stacks_count?: number | null;
     current_occupants: number;
     status: PlotStatus;
     price?: number;
@@ -152,6 +187,32 @@ export interface PathNode {
     lng: number;
     node_label?: string;
     is_accessible: boolean;
+    /** `path` = walkway node, `entrance` = gate / access point. */
+    node_type: 'path' | 'entrance';
+    /** Marker box rotation in degrees (map editor rendering). */
+    rotation?: number;
+    width?: number;
+    height?: number;
+    color?: string;
+    cemetery_id?: string;
+}
+
+export type BorderNodeType = 'cemetery_boundary' | 'block_border' | 'section_border';
+
+export interface BorderNode {
+    id: string;
+    cemetery_id?: string;
+    section?: string;
+    border_type: BorderNodeType;
+    label?: string;
+    sequence: number;
+    lat: number;
+    lng: number;
+    /** Geometry retained for block_border rectangles (legacy block boxes). */
+    width?: number;
+    height?: number;
+    rotation?: number;
+    color?: string;
 }
 
 export interface PlotConnection {
@@ -163,13 +224,16 @@ export interface PlotConnection {
     to_plot?: Plot;
 }
 
-export interface PathEdge {
+/** Routing-graph edge between two path nodes (path_connections table). */
+export interface PathConnection {
     id: string;
     from_node_id: string;
     to_node_id: string;
     distance_weight: number;
     pathway_name?: string;
 }
+
+export type PathEdge = PathConnection;
 
 export interface Contract {
     id: string;

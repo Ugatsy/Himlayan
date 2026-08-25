@@ -331,7 +331,7 @@ Ordinance periods: `pre_2002` (≤2001), `2002_2013` (2002–2013), `2013_presen
 
 ### 7.3 Pathfinding (`app/Services/PathfindingService.php`)
 
-- A* over the pathway graph (undirected adjacency from `PathEdge.distance_weight`), heuristic = **haversine** distance to target (Earth radius 6371 km).
+- A* over the pathway graph (undirected adjacency from `PathConnection.distance_weight`), heuristic = **haversine** distance to target (Earth radius 6371 km).
 - Returns `{ path: [...steps with distanceFromPrevious], totalDistance, nodesVisited }`; falls back to a direct haversine line when no graph path exists.
 - Note: the **public map computes routes client-side via BFS** over `PlotConnection` records; the server A* service is used by the Pathways module / find-path endpoint.
 
@@ -430,7 +430,7 @@ All under `/api`, `web` middleware (session + CSRF). Public reads are unauthenti
 | `CemeteryMap` | cemetery_id, name, description, boundary_data (GeoJSON array), image, lat/lng, location, zoom, created_by | — |
 | `CemeterySection` | code, label, layout_type, sort_order (`toArray` adds `name`) | — |
 | `PathNode` | lat/lng, node_label, is_accessible | edgesFrom/edgesTo |
-| `PathEdge` | from_node_id, to_node_id, distance_weight, pathway_name | belongsTo fromNode/toNode |
+| `PathConnection` | from_node_id, to_node_id, distance_weight, pathway_name | belongsTo fromNode/toNode |
 | `PlotConnection` | cemetery_id, from_plot_id, to_plot_id | belongsTo fromPlot/toPlot |
 | `Setting` | **PK = `key` (string)**, `value` text; `get`/`set` helpers | — |
 | `ActivityLog` | user_id, user_email, action, module, description, ip_address; MAX_RECORDS 500 | belongsTo user |

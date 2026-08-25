@@ -2,11 +2,15 @@
 
 namespace App\Services;
 
+use App\Models\Ordinance;
 use App\Models\Setting;
 
 class RentalComputationService
 {
     public const NEW_LOT_FEE = 2000;
+
+    /** Standard contract term (years) used when pricing a new burial lot. */
+    public const DEFAULT_CONTRACT_YEARS = 10;
 
     public const ORDINANCE_PERIODS = [
         'pre_2002'     => ['label' => 'Before 2002', 'max_year' => 2001],
@@ -27,40 +31,134 @@ class RentalComputationService
     ];
 
     /**
-     * New-lot fee for the current ordinance. Editable via Settings; falls back
-     * to the hardcoded default when unset.
+     * Fee for a newly established lot (§8.2.2a): P2,000 renewable every 10
+     * years — i.e. the ACTIVE period's individual 10-year (decade) rate.
+     * Falls back to the row's legacy new_lot_fee column, then Settings,
+     * then the built-in default.
      */
     public static function newLotFee(): float
     {
+        $active = Ordinance::active();
+
+        if ($active !== null && $active->individual_decade_rate !== null) {
+            return (float) $active->individual_decade_rate;
+        }
+
+        if ($active !== null && $active->new_lot_fee !== null) {
+            return (float) $active->new_lot_fee;
+        }
+
         $value = Setting::get('fees.new_lot_fee');
 
         return $value !== null && is_numeric($value) ? (float) $value : (float) self::NEW_LOT_FEE;
     }
 
     /**
-     * Ordinance rate table for a lot type, resolved from Settings (JSON) with
-     * fallback to the built-in constants.
+     * All ordinance schedule rows from the database, ordered oldest first.
+     *
+     * @return array<int, array{ordinance: Ordinance, max_year: int|null}>
+     */
+    private static function ordinanceSchedule(): array
+    {
+        return Ordinance::query()
+            ->orderByRaw('end_year IS NOT NULL, end_year ASC')
+            ->get()
+            ->map(fn (Ordinance $o) => ['ordinance' => $o, 'max_year' => $o->end_year])
+            ->all();
+    }
+
+    /**
+     * Ordinance rate table for a lot type, resolved from the `ordinances`
+     * table with fallback to the built-in constants when the table is empty.
      *
      * @return array<int, array<string, int|null>>
      */
     public static function ratesFor(string $lotType): array
     {
         $defaults = $lotType === 'family' ? self::FAMILY_RATES : self::INDIVIDUAL_RATES;
-        $key = $lotType === 'family' ? 'fees.family_rates' : 'fees.individual_rates';
-        $raw = Setting::get($key);
 
-        if ($raw === null) {
+        $schedule = self::ordinanceSchedule();
+        if ($schedule === []) {
             return $defaults;
         }
 
-        $decoded = json_decode((string) $raw, true);
+        return array_map(function (array $entry) use ($lotType) {
+            /** @var Ordinance $o */
+            $o = $entry['ordinance'];
 
-        return is_array($decoded) && $decoded !== [] ? $decoded : $defaults;
+            return [
+                'max_year' => $o->end_year,
+                'start_year' => $o->start_year,
+                'label' => $o->name,
+                'annual' => $lotType === 'family'
+                    ? (float) $o->family_rate_per_sqm
+                    : (float) $o->individual_rate_per_year,
+                'decade' => $lotType === 'family' ? null
+                    : ($o->individual_decade_rate !== null ? (float) $o->individual_decade_rate : null),
+                'ordinance_id' => $o->id,
+            ];
+        }, $schedule);
     }
 
     public static function ordinancePeriods(): array
     {
         return self::ORDINANCE_PERIODS;
+    }
+
+    /**
+     * Ordinance sale rate per square meter per year for family lots, taken
+     * from the active `ordinances` row (open-ended period).
+     */
+    public static function familyLotRatePerSqm(): float
+    {
+        return (float) self::rateForPeriod('2013_present', 'family')['annual'];
+    }
+
+    /**
+     * Compute a burial lot's ordinance price from its BUSINESS dimensions.
+     *
+     * Individual lots use the active ordinance's fixed new-lot fee
+     * (standard 1 m x 2 m lot). Family lots follow the ordinance schedule
+     * over the default 10-year contract: area x years x the ACTIVE row's
+     * per-sqm/yr family rate — e.g. 6 sqm x 10 yrs x P80 = P4,800.
+     *
+     * @return array{price: float, reference: string, ordinance_id: int|null}
+     */
+    public static function computeLotPrice(string $lotKind, ?float $widthM = null, ?float $lengthM = null): array
+    {
+        if ($lotKind === 'family') {
+            $area = ($widthM ?? 0) * ($lengthM ?? 0);
+            $active = Ordinance::active();
+            $ratePerSqmYear = self::familyLotRatePerSqm();
+            $years = self::DEFAULT_CONTRACT_YEARS;
+            $price = round($area * $years * $ratePerSqmYear, 2);
+
+            return [
+                'price' => $price,
+                'reference' => sprintf(
+                    'ordinance #%s %s: %.2f sqm x %d yrs x %s/sqm/yr',
+                    $active?->id ?? '-',
+                    $active?->periodLabel() ?? 'n/a',
+                    $area,
+                    $years,
+                    number_format($ratePerSqmYear, 2)
+                ),
+                'ordinance_id' => $active?->id,
+            ];
+        }
+
+        $fee = self::newLotFee();
+        $active = Ordinance::active();
+
+        return [
+            'price' => $fee,
+            'reference' => sprintf(
+                'ordinance #%s %s: individual fixed new-lot fee',
+                $active?->id ?? '-',
+                $active?->periodLabel() ?? 'n/a'
+            ),
+            'ordinance_id' => $active?->id,
+        ];
     }
 
     /**
@@ -73,6 +171,8 @@ class RentalComputationService
     {
         return [
             'new_lot_fee' => self::newLotFee(),
+            'default_contract_years' => self::DEFAULT_CONTRACT_YEARS,
+            'family_lot_rate_per_sqm' => self::familyLotRatePerSqm(),
             'individual_rates' => self::ratesFor('individual'),
             'family_rates' => self::ratesFor('family'),
         ];

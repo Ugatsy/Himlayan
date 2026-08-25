@@ -7,6 +7,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use App\Models\User;
+use App\Models\ApartmentStack;
 use App\Services\UserNotifier;
 
 class Plot extends Model
@@ -17,7 +18,7 @@ class Plot extends Model
 
     public $incrementing = false;
 
-    protected $fillable = [
+        protected $fillable = [
         'id',
         'plot_number',
         'name',
@@ -25,7 +26,16 @@ class Plot extends Model
         'lat',
         'lng',
         'lot_type',
+        'lot_kind',
+        'lot_view',
+        'actual_width_m',
+        'actual_length_m',
+        'actual_area_sqm',
+        'ordinance_price',
+        'ordinance_reference',
+        'ordinance_id',
         'capacity',
+        'stacks_count',
         'current_occupants',
         'status',
         'price',
@@ -52,8 +62,14 @@ class Plot extends Model
             'lat' => 'float',
             'lng' => 'float',
             'price' => 'float',
+            'ordinance_price' => 'float',
+            'ordinance_id' => 'integer',
+            'actual_width_m' => 'float',
+            'actual_length_m' => 'float',
+            'actual_area_sqm' => 'float',
             'current_occupants' => 'integer',
             'capacity' => 'integer',
+            'stacks_count' => 'integer',
             'deceased_names' => 'array',
             'burial_date' => 'datetime',
             'lease_started_at' => 'datetime',
@@ -62,9 +78,65 @@ class Plot extends Model
         ];
     }
 
+    /**
+     * Recompute the authoritative burial-lot area from its actual dimensions.
+     * Never derived from map geometry.
+     */
+    public function recomputeActualArea(): void
+    {
+        $this->actual_area_sqm = ($this->actual_width_m !== null && $this->actual_length_m !== null)
+            ? round(((float) $this->actual_width_m) * ((float) $this->actual_length_m), 2)
+            : null;
+    }
+
+    /**
+     * Legacy `lot_type` mirror of lot_view so existing queries/filters keep
+     * working: single -> single, ground -> family, apartment -> apartment.
+     */
+    public function syncLegacyLotType(): void
+    {
+        $this->lot_type = match ($this->lot_view) {
+            'ground' => 'family',
+            'apartment' => 'apartment',
+            default => 'single',
+        };
+    }
+
     public function nearestPathNode(): BelongsTo
     {
         return $this->belongsTo(PathNode::class, 'nearest_path_node_id');
+    }
+
+    /**
+     * Individual burial spaces inside an apartment structure. The apartment
+     * plot row is the visual/map container; stacks are the assignable lots.
+     */
+    public function stacks(): HasMany
+    {
+        return $this->hasMany(ApartmentStack::class, 'plot_id')->orderBy('stack_number');
+    }
+
+    /** Canonical space number for a stack position (e.g. APT-A-03). */
+    public function spaceNumberFor(int $stackNumber): string
+    {
+        return sprintf('%s-%02d', $this->plot_number, $stackNumber);
+    }
+
+    /**
+     * (Re)generate the apartment's stack positions up to the given count,
+     * preserving existing data for kept numbers. New stacks default to the
+     * per-stack capacity policy (8 deceased).
+     */
+    public function syncStacks(int $count, int $defaultCapacity = 8): void
+    {
+        $count = max(1, min(8, $count));
+
+        for ($n = 1; $n <= $count; $n++) {
+            ApartmentStack::firstOrCreate(
+                ['plot_id' => $this->id, 'stack_number' => $n],
+                ['space_number' => $this->spaceNumberFor($n), 'capacity' => max(1, min(8, $defaultCapacity))]
+            );
+        }
     }
 
     public function contracts(): HasMany

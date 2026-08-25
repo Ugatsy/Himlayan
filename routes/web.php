@@ -7,12 +7,15 @@ use App\Http\Controllers\Api\CemeteryMapController;
 use App\Http\Controllers\Api\CemeterySectionController;
 use App\Http\Controllers\Api\ClientController;
 use App\Http\Controllers\Api\ContractController;
+use App\Http\Controllers\Api\DataTransferController;
 use App\Http\Controllers\Api\DashboardController;
 use App\Http\Controllers\Api\FeatureController;
 use App\Http\Controllers\Api\InquiryController;
 use App\Http\Controllers\Api\InviteController;
 use App\Http\Controllers\Api\MapUsageController;
 use App\Http\Controllers\Api\OrdinanceController;
+use App\Http\Controllers\Api\BorderNodeController;
+use App\Http\Controllers\Api\PathNodeController;
 use App\Http\Controllers\Api\PathfindingController;
 use App\Http\Controllers\Api\PaymentController;
 use App\Http\Controllers\Api\PlotConnectionController;
@@ -128,12 +131,16 @@ Route::prefix('api')->middleware('web')->group(function () {
     // Public data endpoints
     Route::get('plots', [PlotController::class, 'index']);
     Route::get('plots/next-available', [PlotController::class, 'nextAvailable']);
+    Route::get('plots/deceased-records', [PlotController::class, 'deceasedRecords']);
     Route::get('plots/{plot}', [PlotController::class, 'show'])->where('plot', '[^/]+');
     Route::get('burials', [BurialController::class, 'index']);
     Route::get('pathfinding/nodes', [PathfindingController::class, 'nodes'])->middleware('feature:map');
     Route::get('pathfinding/edges', [PathfindingController::class, 'edges'])->middleware('feature:map');
     Route::get('pathfinding/find-path', [PathfindingController::class, 'findPath'])->middleware('feature:map');
     Route::get('plot-connections', [PlotConnectionController::class, 'index'])->middleware('feature:map');
+    Route::get('border-nodes', [BorderNodeController::class, 'index'])->middleware('feature:map');
+    Route::get('path-nodes', [PathNodeController::class, 'index'])->middleware('feature:map');
+    Route::get('path-connections', [PathNodeController::class, 'connections'])->middleware('feature:map');
     Route::get('cemetery-map', [CemeteryMapController::class, 'show'])->middleware('feature:map');
     Route::get('stats/map-usage', [MapUsageController::class, 'show'])->middleware('feature:map');
     Route::post('stats/map-usage/increment', [MapUsageController::class, 'increment'])->middleware('feature:map');
@@ -212,10 +219,28 @@ Route::prefix('api')->middleware('web')->group(function () {
 
         // Map editor mutations
         Route::post('plots', [PlotController::class, 'store'])->middleware('feature_for_role:map_editor');
+        Route::post('plots/ordinance-price', [PlotController::class, 'ordinancePrice'])->middleware('feature_for_role:map_editor');
+        Route::get('plots/{plot}/stacks', [PlotController::class, 'stacksIndex'])->middleware('feature_for_role:map_editor')->where('plot', '[^/]+');
+        Route::post('plots/{plot}/stacks/sync', [PlotController::class, 'stacksSync'])->middleware('feature_for_role:map_editor')->where('plot', '[^/]+');
         Route::put('plots/{plot}', [PlotController::class, 'update'])->middleware('feature_for_role:map_editor')->where('plot', '[^/]+');
         Route::delete('plots/{plot}', [PlotController::class, 'destroy'])->middleware('feature_for_role:map_editor')->where('plot', '[^/]+');
 
         Route::post('plot-connections/sync', [PlotConnectionController::class, 'sync'])->middleware('feature_for_role:map_editor');
+
+        // GIS marker mutations (boundary + routing graph)
+        Route::post('border-nodes', [BorderNodeController::class, 'store'])->middleware('feature_for_role:map_editor');
+        Route::put('border-nodes/{borderNode}', [BorderNodeController::class, 'update'])->middleware('feature_for_role:map_editor')->where('borderNode', '[^/]+');
+        Route::delete('border-nodes/{borderNode}', [BorderNodeController::class, 'destroy'])->middleware('feature_for_role:map_editor')->where('borderNode', '[^/]+');
+
+        Route::post('path-nodes', [PathNodeController::class, 'store'])->middleware('feature_for_role:map_editor');
+        Route::put('path-nodes/{pathNode}', [PathNodeController::class, 'update'])->middleware('feature_for_role:map_editor')->where('pathNode', '[^/]+');
+        Route::delete('path-nodes/{pathNode}', [PathNodeController::class, 'destroy'])->middleware('feature_for_role:map_editor')->where('pathNode', '[^/]+');
+
+        Route::post('path-connections/sync', [PathNodeController::class, 'syncConnections'])->middleware('feature_for_role:map_editor');
+
+        // Full map-data export / import (backup + restore)
+        Route::get('cemetery-data/export', [DataTransferController::class, 'export'])->middleware('feature_for_role:map_editor');
+        Route::post('cemetery-data/import', [DataTransferController::class, 'import'])->middleware('feature_for_role:map_editor');
 
         Route::post('cemetery-map', [CemeteryMapController::class, 'store'])->middleware('feature_for_role:map_editor');
         Route::delete('cemetery-map', [CemeteryMapController::class, 'destroy'])->middleware('feature_for_role:map_editor');

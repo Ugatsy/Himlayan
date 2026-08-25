@@ -49,3 +49,30 @@ export const MIN_BORDER_PLOTS = 3;
 
 /** Minimum number of polygon corners required to render a boundary. */
 export const MIN_POLYGON_POINTS = 3;
+
+/** Ground resolution (meters per pixel) at zoom 0 on the equator for Web Mercator tiles. */
+export const METERS_PER_PIXEL_AT_ZOOM_0 = 156543.03392;
+
+/**
+ * Meters represented by one screen pixel at the given zoom and latitude
+ * (Web Mercator ground resolution). Plots store width/height in meters, so
+ * multiplying by pixelsPerMeter() yields their true geographic footprint in
+ * screen space at any zoom level.
+ */
+export function metersPerPixel(lat: number, zoomLevel: number): number {
+  return (
+    METERS_PER_PIXEL_AT_ZOOM_0 *
+    Math.cos((lat || FALLBACK_PLOT_LAT) * (Math.PI / 180)) /
+    Math.pow(2, zoomLevel)
+  );
+}
+
+/** Screen pixels occupied by one meter at the given zoom and latitude. */
+export function pixelsPerMeter(lat: number, zoomLevel: number): number {
+  return 1 / metersPerPixel(lat, zoomLevel);
+}
+
+/** Convert a length in screen pixels to meters at the given zoom/latitude. */
+export function pixelsToMeters(px: number, lat: number, zoomLevel: number): number {
+  return px * metersPerPixel(lat, zoomLevel);
+}

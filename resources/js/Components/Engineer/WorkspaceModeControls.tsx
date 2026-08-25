@@ -5,11 +5,12 @@ import type { WorkspaceMode } from '../../types/workspace';
 interface WorkspaceModeControlsProps {
   mode: WorkspaceMode;
   onSetMode: (mode: WorkspaceMode) => void;
+  className?: string;
 }
 
-const WorkspaceModeControls: React.FC<WorkspaceModeControlsProps> = ({ mode, onSetMode }) => {
+const WorkspaceModeControls: React.FC<WorkspaceModeControlsProps> = ({ mode, onSetMode, className }) => {
   return (
-    <div className="absolute top-4 left-4 sm:left-8 z-30 flex flex-col gap-1.5 mt-[280px]">
+    <div className={`flex flex-col gap-1.5 ${className ?? ''}`}>
       <button
         onClick={() => onSetMode('select')}
         title="Select (A)"

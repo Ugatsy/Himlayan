@@ -18,8 +18,9 @@ import {
   Hexagon,
   ToggleLeft,
   Image,
+  Wrench,
 } from 'lucide-react';
-import type { LayerVisibility, PolygonSubLayer, PlotSubLayer, PathSubLayer } from '../../types/workspace';
+import type { LayerVisibility, PolygonSubLayer, PlotSubLayer, PathSubLayer, ToolVisibility, PlacementTool } from '../../types/workspace';
 
 interface LayerVisibilityPanelProps {
   visibility: LayerVisibility;
@@ -27,42 +28,51 @@ interface LayerVisibilityPanelProps {
   onTogglePolygonSub: (key: PolygonSubLayer) => void;
   onTogglePlotSub: (key: PlotSubLayer) => void;
   onTogglePathSub: (key: PathSubLayer) => void;
+  toolVisibility: ToolVisibility;
+  onToggleTool: (tool: PlacementTool) => void;
   onShowAll: () => void;
   onHideAll: () => void;
   onReset: () => void;
 }
-
-const SectionHeader: React.FC<{
-  label: string;
-  isOpen: boolean;
-  onToggle: () => void;
-  icon: React.ReactNode;
-}> = ({ label, isOpen, onToggle, icon }) => (
-  <button
-    onClick={onToggle}
-    className="flex items-center gap-1.5 w-full text-[10px] font-semibold uppercase tracking-wider text-slate-400 hover:text-slate-200 transition-colors py-1"
-  >
-    {icon}
-    {isOpen ? <ChevronDown size={10} /> : <ChevronRight size={10} />}
-    {label}
-  </button>
-);
 
 const ToggleRow: React.FC<{
   label: string;
   checked: boolean;
   onChange: () => void;
   indent?: boolean;
-}> = ({ label, checked, onChange, indent }) => (
+  disabled?: boolean;
+}> = ({ label, checked, onChange, indent, disabled }) => (
   <label
-    className={`flex items-center gap-2 text-xs text-slate-300 hover:text-white cursor-pointer py-0.5 transition-colors ${indent ? 'pl-4' : ''}`}
+    className={`flex items-center gap-2 text-xs text-slate-300 hover:text-white cursor-pointer py-0.5 transition-colors ${indent ? 'pl-4' : ''} ${disabled ? 'opacity-40 cursor-not-allowed' : ''}`}
   >
     <input
       type="checkbox"
       checked={checked}
       onChange={onChange}
+      disabled={disabled}
       className="w-3 h-3 rounded border-slate-500 bg-slate-700 text-blue-500 focus:ring-blue-500 focus:ring-offset-0"
     />
+    {label}
+  </label>
+);
+
+const ToolToggleRow: React.FC<{
+  label: string;
+  checked: boolean;
+  onChange: () => void;
+  disabled?: boolean;
+}> = ({ label, checked, onChange, disabled }) => (
+  <label
+    className={`flex items-center gap-2 text-[11px] text-slate-400 hover:text-slate-200 cursor-pointer py-0.5 transition-colors pl-4 ${disabled ? 'opacity-30 cursor-not-allowed' : ''}`}
+  >
+    <input
+      type="checkbox"
+      checked={checked}
+      onChange={onChange}
+      disabled={disabled}
+      className="w-2.5 h-2.5 rounded border-slate-600 bg-slate-800 text-amber-500 focus:ring-amber-500 focus:ring-offset-0"
+    />
+    <Wrench size={9} className={disabled ? 'text-slate-600' : 'text-amber-500/70'} />
     {label}
   </label>
 );
@@ -73,6 +83,8 @@ const LayerVisibilityPanel: React.FC<LayerVisibilityPanelProps> = ({
   onTogglePolygonSub,
   onTogglePlotSub,
   onTogglePathSub,
+  toolVisibility,
+  onToggleTool,
   onShowAll,
   onHideAll,
   onReset,
@@ -127,17 +139,17 @@ const LayerVisibilityPanel: React.FC<LayerVisibilityPanelProps> = ({
               <Hexagon size={12} className="text-emerald-400" />
               Polygon
             </label>
-            {visibility.polygon && (
-              <button onClick={() => setPolygonOpen(!polygonOpen)} className="text-slate-500 hover:text-slate-300 transition-colors">
-                {polygonOpen ? <ChevronDown size={10} /> : <ChevronRight size={10} />}
-              </button>
-            )}
+            <button onClick={() => setPolygonOpen(!polygonOpen)} className="text-slate-500 hover:text-slate-300 transition-colors">
+              {polygonOpen ? <ChevronDown size={10} /> : <ChevronRight size={10} />}
+            </button>
           </div>
-          {visibility.polygon && polygonOpen && (
+          {polygonOpen && (
             <div className="ml-2 space-y-0.5">
-              <ToggleRow label="Border Nodes" checked={visibility.polygonSub.borderNodes} onChange={() => onTogglePolygonSub('borderNodes')} indent />
-              <ToggleRow label="Polygon Fill" checked={visibility.polygonSub.polygonFill} onChange={() => onTogglePolygonSub('polygonFill')} indent />
-              <ToggleRow label="Polygon Outline" checked={visibility.polygonSub.polygonOutline} onChange={() => onTogglePolygonSub('polygonOutline')} indent />
+              <ToggleRow label="Border Nodes" checked={visibility.polygonSub.borderNodes} onChange={() => onTogglePolygonSub('borderNodes')} indent disabled={!visibility.polygon} />
+              <ToggleRow label="Polygon Fill" checked={visibility.polygonSub.polygonFill} onChange={() => onTogglePolygonSub('polygonFill')} indent disabled={!visibility.polygon} />
+              <ToggleRow label="Polygon Outline" checked={visibility.polygonSub.polygonOutline} onChange={() => onTogglePolygonSub('polygonOutline')} indent disabled={!visibility.polygon} />
+              <div className="border-t border-slate-800/50 my-0.5" />
+              <ToolToggleRow label="Border Tool" checked={toolVisibility.border} onChange={() => onToggleTool('border')} disabled={!visibility.polygon} />
             </div>
           )}
         </div>
@@ -155,20 +167,23 @@ const LayerVisibilityPanel: React.FC<LayerVisibilityPanelProps> = ({
               <Square size={12} className="text-blue-400" />
               Plots
             </label>
-            {visibility.plots && (
-              <button onClick={() => setPlotsOpen(!plotsOpen)} className="text-slate-500 hover:text-slate-300 transition-colors">
-                {plotsOpen ? <ChevronDown size={10} /> : <ChevronRight size={10} />}
-              </button>
-            )}
+            <button onClick={() => setPlotsOpen(!plotsOpen)} className="text-slate-500 hover:text-slate-300 transition-colors">
+              {plotsOpen ? <ChevronDown size={10} /> : <ChevronRight size={10} />}
+            </button>
           </div>
-          {visibility.plots && plotsOpen && (
+          {plotsOpen && (
             <div className="ml-2 space-y-0.5">
-              <ToggleRow label="Single" checked={visibility.plotSub.single} onChange={() => onTogglePlotSub('single')} indent />
-              <ToggleRow label="Apartment" checked={visibility.plotSub.apartment} onChange={() => onTogglePlotSub('apartment')} indent />
-              <ToggleRow label="Ground" checked={visibility.plotSub.ground} onChange={() => onTogglePlotSub('ground')} indent />
-              <ToggleRow label="Block" checked={visibility.plotSub.block} onChange={() => onTogglePlotSub('block')} indent />
-              <ToggleRow label="Labels" checked={visibility.plotSub.labels} onChange={() => onTogglePlotSub('labels')} indent />
-              <ToggleRow label="Numbers" checked={visibility.plotSub.numbers} onChange={() => onTogglePlotSub('numbers')} indent />
+              <ToggleRow label="Single" checked={visibility.plotSub.single} onChange={() => onTogglePlotSub('single')} indent disabled={!visibility.plots} />
+              <ToggleRow label="Apartment" checked={visibility.plotSub.apartment} onChange={() => onTogglePlotSub('apartment')} indent disabled={!visibility.plots} />
+              <ToggleRow label="Ground" checked={visibility.plotSub.ground} onChange={() => onTogglePlotSub('ground')} indent disabled={!visibility.plots} />
+              <ToggleRow label="Block" checked={visibility.plotSub.block} onChange={() => onTogglePlotSub('block')} indent disabled={!visibility.plots} />
+              <ToggleRow label="Labels" checked={visibility.plotSub.labels} onChange={() => onTogglePlotSub('labels')} indent disabled={!visibility.plots} />
+              <ToggleRow label="Numbers" checked={visibility.plotSub.numbers} onChange={() => onTogglePlotSub('numbers')} indent disabled={!visibility.plots} />
+              <div className="border-t border-slate-800/50 my-0.5" />
+              <ToolToggleRow label="Standard Tool" checked={toolVisibility.standard} onChange={() => onToggleTool('standard')} disabled={!visibility.plots} />
+              <ToolToggleRow label="Apartment Tool" checked={toolVisibility.apartment} onChange={() => onToggleTool('apartment')} disabled={!visibility.plots} />
+              <ToolToggleRow label="Ground Tool" checked={toolVisibility.ground} onChange={() => onToggleTool('ground')} disabled={!visibility.plots} />
+              <ToolToggleRow label="Block Tool" checked={toolVisibility.block} onChange={() => onToggleTool('block')} disabled={!visibility.plots} />
             </div>
           )}
         </div>
@@ -186,16 +201,17 @@ const LayerVisibilityPanel: React.FC<LayerVisibilityPanelProps> = ({
               <Route size={12} className="text-teal-400" />
               Pathing
             </label>
-            {visibility.pathing && (
-              <button onClick={() => setPathOpen(!pathOpen)} className="text-slate-500 hover:text-slate-300 transition-colors">
-                {pathOpen ? <ChevronDown size={10} /> : <ChevronRight size={10} />}
-              </button>
-            )}
+            <button onClick={() => setPathOpen(!pathOpen)} className="text-slate-500 hover:text-slate-300 transition-colors">
+              {pathOpen ? <ChevronDown size={10} /> : <ChevronRight size={10} />}
+            </button>
           </div>
-          {visibility.pathing && pathOpen && (
+          {pathOpen && (
             <div className="ml-2 space-y-0.5">
-              <ToggleRow label="Nodes" checked={visibility.pathSub.nodes} onChange={() => onTogglePathSub('nodes')} indent />
-              <ToggleRow label="Connections" checked={visibility.pathSub.connections} onChange={() => onTogglePathSub('connections')} indent />
+              <ToggleRow label="Nodes" checked={visibility.pathSub.nodes} onChange={() => onTogglePathSub('nodes')} indent disabled={!visibility.pathing} />
+              <ToggleRow label="Connections" checked={visibility.pathSub.connections} onChange={() => onTogglePathSub('connections')} indent disabled={!visibility.pathing} />
+              <div className="border-t border-slate-800/50 my-0.5" />
+              <ToolToggleRow label="Entrance Tool" checked={toolVisibility.entrance} onChange={() => onToggleTool('entrance')} disabled={!visibility.pathing} />
+              <ToolToggleRow label="Point Tool" checked={toolVisibility.point} onChange={() => onToggleTool('point')} disabled={!visibility.pathing} />
             </div>
           )}
         </div>

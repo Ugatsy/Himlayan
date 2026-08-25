@@ -2,7 +2,7 @@
 
 namespace App\Services;
 
-use App\Models\PathEdge;
+use App\Models\PathConnection;
 use App\Models\PathNode;
 
 class PathfindingService
@@ -38,7 +38,7 @@ class PathfindingService
     public function findPath(string $fromNodeId, string $toNodeId): array
     {
         $nodes = PathNode::all();
-        $edges = PathEdge::all();
+        $edges = PathConnection::all();
 
         $nodeMap = $nodes->keyBy('id');
         $start = $nodeMap->get($fromNodeId);

@@ -1,4 +1,4 @@
-export type WorkspaceMode = 'select' | 'pan';
+export type WorkspaceMode = 'select' | 'pan' | 'place';
 
 export type PlacementTool =
   | 'standard'
@@ -51,18 +51,60 @@ export const DEFAULT_LAYER_VISIBILITY: LayerVisibility = {
   pathSub: { nodes: true, connections: true },
 };
 
+// Per-tool visibility — independent of layerVisibility.
+// Select and Pan are NEVER in this object (always available).
+export interface ToolVisibility {
+  standard: boolean;
+  apartment: boolean;
+  ground: boolean;
+  block: boolean;
+  entrance: boolean;
+  point: boolean;
+  border: boolean;
+}
+
+export const DEFAULT_TOOL_VISIBILITY: ToolVisibility = {
+  standard: true,
+  apartment: true,
+  ground: true,
+  block: true,
+  entrance: true,
+  point: true,
+  border: true,
+};
+
+// Maps each PlacementTool to the layer it belongs to.
+// Used to compute derived visibility: tool is visible only if its parent layer is visible.
+export const TOOL_LAYER_MAP: Record<PlacementTool, 'polygon' | 'plots' | 'pathing'> = {
+  border: 'polygon',
+  standard: 'plots',
+  apartment: 'plots',
+  ground: 'plots',
+  block: 'plots',
+  entrance: 'pathing',
+  point: 'pathing',
+};
+
 export interface WorkspacePreferences {
   mode: WorkspaceMode;
-  editableLayer: EditableLayer;
+  layerLockState: Record<EditableLayer, boolean>;
   layerVisibility: LayerVisibility;
   activePlacementTool: PlacementTool;
+  toolVisibility: ToolVisibility;
 }
+
+export const DEFAULT_LAYER_LOCK_STATE: Record<EditableLayer, boolean> = {
+  polygon: false,
+  plots: false,
+  pathing: false,
+};
 
 export const DEFAULT_WORKSPACE_PREFS: WorkspacePreferences = {
   mode: 'select',
-  editableLayer: 'plots',
+  layerLockState: DEFAULT_LAYER_LOCK_STATE,
   layerVisibility: DEFAULT_LAYER_VISIBILITY,
   activePlacementTool: 'standard',
+  toolVisibility: DEFAULT_TOOL_VISIBILITY,
 };
 
 export const STORAGE_KEY = 'himlayan_workspace_prefs';

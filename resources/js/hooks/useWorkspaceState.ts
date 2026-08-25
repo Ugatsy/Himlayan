@@ -4,25 +4,54 @@ import {
   type PlacementTool,
   type EditableLayer,
   type LayerVisibility,
+  type ToolVisibility,
   type WorkspacePreferences,
   DEFAULT_WORKSPACE_PREFS,
+  DEFAULT_TOOL_VISIBILITY,
+  DEFAULT_LAYER_LOCK_STATE,
+  TOOL_LAYER_MAP,
   STORAGE_KEY,
 } from '../types/workspace';
+
+// Reverse map: layer → tools belonging to it
+const TOOL_LAYER_MAP_KEYS: Record<EditableLayer, PlacementTool[]> = {
+  polygon: ['border'],
+  plots: ['standard', 'apartment', 'ground', 'block'],
+  pathing: ['entrance', 'point'],
+};
 
 function loadPrefs(): WorkspacePreferences {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (!raw) return DEFAULT_WORKSPACE_PREFS;
     const parsed = JSON.parse(raw) as Partial<WorkspacePreferences>;
+    // Migrate legacy editableLayer single-value to new layerLockState
+    let lockState = parsed.layerLockState || DEFAULT_LAYER_LOCK_STATE;
+    if ('editableLayer' in parsed && typeof (parsed as any).editableLayer === 'string') {
+      const legacy = (parsed as any).editableLayer as EditableLayer;
+      lockState = {
+        polygon: legacy !== 'polygon',
+        plots: legacy !== 'plots',
+        pathing: legacy !== 'pathing',
+      };
+    }
     return {
       ...DEFAULT_WORKSPACE_PREFS,
       ...parsed,
+      layerLockState: {
+        ...DEFAULT_LAYER_LOCK_STATE,
+        ...lockState,
+      },
       layerVisibility: {
         ...DEFAULT_WORKSPACE_PREFS.layerVisibility,
         ...(parsed.layerVisibility || {}),
         polygonSub: { ...DEFAULT_WORKSPACE_PREFS.layerVisibility.polygonSub, ...(parsed.layerVisibility?.polygonSub || {}) },
         plotSub: { ...DEFAULT_WORKSPACE_PREFS.layerVisibility.plotSub, ...(parsed.layerVisibility?.plotSub || {}) },
         pathSub: { ...DEFAULT_WORKSPACE_PREFS.layerVisibility.pathSub, ...(parsed.layerVisibility?.pathSub || {}) },
+      },
+      toolVisibility: {
+        ...DEFAULT_WORKSPACE_PREFS.toolVisibility,
+        ...(parsed.toolVisibility || {}),
       },
     };
   } catch {
@@ -38,27 +67,39 @@ function savePrefs(prefs: WorkspacePreferences) {
 
 export function useWorkspaceState() {
   const [mode, setMode] = useState<WorkspaceMode>(() => loadPrefs().mode);
-  const [editableLayer, setEditableLayer] = useState<EditableLayer>(() => loadPrefs().editableLayer);
+  const [layerLockState, setLayerLockState] = useState<Record<EditableLayer, boolean>>(() => loadPrefs().layerLockState);
   const [layerVisibility, setLayerVisibility] = useState<LayerVisibility>(() => loadPrefs().layerVisibility);
   const [activePlacementTool, setActivePlacementTool] = useState<PlacementTool>(() => loadPrefs().activePlacementTool);
+  const [toolVisibility, setToolVisibility] = useState<ToolVisibility>(() => loadPrefs().toolVisibility);
 
   // Persist on every change
   useEffect(() => {
-    savePrefs({ mode, editableLayer, layerVisibility, activePlacementTool });
-  }, [mode, editableLayer, layerVisibility, activePlacementTool]);
+    savePrefs({ mode, layerLockState, layerVisibility, activePlacementTool, toolVisibility });
+  }, [mode, layerLockState, layerVisibility, activePlacementTool, toolVisibility]);
 
   // Mode helpers
   const isSelectMode = mode === 'select';
   const isPanMode = mode === 'pan';
+  const isPlaceMode = mode === 'place';
 
   const setSelectMode = useCallback(() => setMode('select'), []);
   const setPanMode = useCallback(() => setMode('pan'), []);
+  const setPlaceMode = useCallback(() => setMode('place'), []);
 
-  // Layer visibility toggles
+  // Layer visibility toggles — with cascade: hiding a layer forces its tools OFF
   const toggleLayer = useCallback((key: LayerVisibility extends infer T ? keyof LayerVisibility : never) => {
+    if (key === 'polygonSub' || key === 'plotSub' || key === 'pathSub') return;
     setLayerVisibility((prev) => {
-      if (key === 'polygonSub' || key === 'plotSub' || key === 'pathSub') return prev;
-      return { ...prev, [key]: !prev[key] };
+      const next = { ...prev, [key]: !prev[key] };
+      // If hiding this layer, force its tools off
+      if (prev[key] && !next[key] && (key === 'polygon' || key === 'plots' || key === 'pathing')) {
+        setToolVisibility((tv) => {
+          const nt = { ...tv };
+          for (const tool of TOOL_LAYER_MAP_KEYS[key as EditableLayer]) nt[tool] = false;
+          return nt;
+        });
+      }
+      return next;
     });
   }, []);
 
@@ -81,6 +122,39 @@ export function useWorkspaceState() {
       ...prev,
       pathSub: { ...prev.pathSub, [key]: !prev.pathSub[key] },
     }));
+  }, []);
+
+  // Tool visibility toggle
+  const toggleTool = useCallback((tool: PlacementTool) => {
+    setToolVisibility((prev) => ({
+      ...prev,
+      [tool]: !prev[tool],
+    }));
+  }, []);
+
+  // Derived: is a placement tool visible?
+  // Visible = toolVisibility[tool] AND layerVisibility[parentLayer] AND feature flag (checked externally)
+  const isToolVisible = useCallback(
+    (tool: PlacementTool): boolean => {
+      const parentLayer = TOOL_LAYER_MAP[tool];
+      return toolVisibility[tool] && layerVisibility[parentLayer];
+    },
+    [toolVisibility, layerVisibility]
+  );
+
+  // Lock a layer: mark locked + force its tools OFF
+  const lockLayer = useCallback((layer: EditableLayer) => {
+    setLayerLockState((prev) => ({ ...prev, [layer]: true }));
+    setToolVisibility((prev) => {
+      const next = { ...prev };
+      for (const tool of TOOL_LAYER_MAP_KEYS[layer]) next[tool] = false;
+      return next;
+    });
+  }, []);
+
+  // Unlock a layer: mark unlocked (does NOT restore tool visibility)
+  const unlockLayer = useCallback((layer: EditableLayer) => {
+    setLayerLockState((prev) => ({ ...prev, [layer]: false }));
   }, []);
 
   // Quick layer controls
@@ -112,16 +186,8 @@ export function useWorkspaceState() {
 
   const resetLayers = useCallback(() => {
     setLayerVisibility(DEFAULT_WORKSPACE_PREFS.layerVisibility);
-  }, []);
-
-  const lockAllLayers = useCallback(() => {
-    setEditableLayer('polygon');
-    setMode('select');
-    // We don't actually lock visibility, just editing
-  }, []);
-
-  const unlockCurrentLayer = useCallback(() => {
-    // Already the current editable layer — no-op
+    setToolVisibility(DEFAULT_TOOL_VISIBILITY);
+    setLayerLockState({ ...DEFAULT_LAYER_LOCK_STATE });
   }, []);
 
   // Derived: should a given layer type render?
@@ -133,11 +199,11 @@ export function useWorkspaceState() {
     cadPreview: layerVisibility.cadPreview,
   };
 
-  // Derived: is a given layer type editable?
-  const isEditable = {
-    polygon: editableLayer === 'polygon',
-    plots: editableLayer === 'plots',
-    pathing: editableLayer === 'pathing',
+  // Derived: is a given layer type locked?
+  const isLayerLocked = {
+    polygon: layerLockState.polygon,
+    plots: layerLockState.plots,
+    pathing: layerLockState.pathing,
   };
 
   return {
@@ -145,13 +211,17 @@ export function useWorkspaceState() {
     setMode,
     isSelectMode,
     isPanMode,
+    isPlaceMode,
     setSelectMode,
     setPanMode,
-    editableLayer,
-    setEditableLayer,
+    setPlaceMode,
+    layerLockState,
     layerVisibility,
     activePlacementTool,
     setActivePlacementTool,
+    toolVisibility,
+    toggleTool,
+    isToolVisible,
     toggleLayer,
     togglePolygonSub,
     togglePlotSub,
@@ -159,9 +229,9 @@ export function useWorkspaceState() {
     showAllLayers,
     hideAllLayers,
     resetLayers,
-    lockAllLayers,
-    unlockCurrentLayer,
+    lockLayer,
+    unlockLayer,
     shouldRender,
-    isEditable,
+    isLayerLocked,
   };
 }

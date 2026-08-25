@@ -2,9 +2,22 @@ import React, { useEffect, useMemo } from 'react';
 import { MapContainer, TileLayer, Marker, Polygon, useMap } from 'react-leaflet';
 import L from 'leaflet';
 import { Plot } from '@/types';
-import { DEFAULT_MAP_CENTER, FALLBACK_PLOT_LAT, FALLBACK_PLOT_LNG, DEFAULT_MAP_ZOOM } from '@/constants/geo';
+import { DEFAULT_MAP_CENTER, FALLBACK_PLOT_LAT, FALLBACK_PLOT_LNG, DEFAULT_MAP_ZOOM, pixelsPerMeter } from '@/constants/geo';
 
 const INFRA_TYPES = new Set(['path', 'border', 'entrance', 'block']);
+
+// Default real-world footprint (meters) per lot type, mirroring the engineer workspace.
+const defaultMeterSize = (lotType: Plot['lot_type']): { w: number; h: number } => {
+  if (lotType === 'single') return { w: 2.5, h: 3 };
+  if (lotType === 'path' || lotType === 'border' || lotType === 'entrance') return { w: 2, h: 2 };
+  if (lotType === 'block') return { w: 30, h: 20 };
+  if (lotType === 'apartment') return { w: 6, h: 10 };
+  return { w: 4, h: 5 };
+};
+
+// The mini overview does not track user zoom; use a fixed reference scale
+// against the stored meter dimensions.
+const REFERENCE_PPM = pixelsPerMeter(FALLBACK_PLOT_LAT, DEFAULT_MAP_ZOOM);
 
 const createPlotIcon = (plot: Plot, selected: boolean) => {
   const { status, lot_type: lotType, width, height, rotation } = plot;
@@ -12,11 +25,11 @@ const createPlotIcon = (plot: Plot, selected: boolean) => {
   if (status === 'reserved') color = '#f59e0b';
   if (status === 'occupied' || status === 'full') color = '#ff1744';
 
-  const baseW = width || (lotType === 'single' ? 14 : 18);
-  const baseH = height || (lotType === 'single' ? 18 : 24);
+  const baseW = width || defaultMeterSize(lotType).w;
+  const baseH = height || defaultMeterSize(lotType).h;
   const r = rotation || 0;
-  const w = baseW * 0.9;
-  const h = baseH * 0.9;
+  const w = Math.max(8, baseW * REFERENCE_PPM);
+  const h = Math.max(8, baseH * REFERENCE_PPM);
 
   const borderStyle = selected
     ? `border: 3px solid #ffffff; box-shadow: 0 0 0 3px ${color}, 0 0 16px ${color};`
@@ -45,11 +58,11 @@ const createPlotIcon = (plot: Plot, selected: boolean) => {
 
 const SelectedPlotIcon = (plot: Plot) => {
   const { width, height, rotation, lot_type: lotType } = plot;
-  const baseW = width || (lotType === 'single' ? 14 : 18);
-  const baseH = height || (lotType === 'single' ? 18 : 24);
+  const baseW = width || defaultMeterSize(lotType).w;
+  const baseH = height || defaultMeterSize(lotType).h;
   const r = rotation || 0;
-  const w = baseW * 0.9;
-  const h = baseH * 0.9;
+  const w = Math.max(8, baseW * REFERENCE_PPM);
+  const h = Math.max(8, baseH * REFERENCE_PPM);
 
   return L.divIcon({
     className: 'custom-plot-marker',

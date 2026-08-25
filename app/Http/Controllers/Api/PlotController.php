@@ -3,17 +3,27 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
+use App\Models\ApartmentStack;
+use App\Models\Burial;
 use App\Models\Plot;
+use App\Services\RentalComputationService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
 class PlotController extends Controller
 {
     /** Maximum number of deceased-name stacks allowed on an apartment lot. */
-    private const MAX_STACKS = 5;
+    private const MAX_STACKS = 8;
 
-    /** Whitelist of fields the update endpoint is allowed to change. */
+    /** Whitelist of fields the update endpoint is allowed to change.
+     *
+     * `status` is deliberately excluded: plot availability is driven by the
+     * RCC contract / burial workflows (reserve on contract, occupied on burial
+     * completion, synced by Plot::syncReservedToOccupied). The map editor has
+     * no business mutating it.
+     */
     private const UPDATABLE_FIELDS = [
         'plot_number',
         'name',
@@ -21,9 +31,17 @@ class PlotController extends Controller
         'lat',
         'lng',
         'lot_type',
+        'lot_kind',
+        'lot_view',
+        'actual_width_m',
+        'actual_length_m',
+        'actual_area_sqm',
+        'ordinance_price',
+        'ordinance_reference',
+        'ordinance_id',
         'capacity',
+        'stacks_count',
         'current_occupants',
-        'status',
         'price',
         'nearest_path_node_id',
         'notes',
@@ -142,8 +160,15 @@ class PlotController extends Controller
                 'plot_number' => ['required', 'string'],
                 'name' => ['nullable', 'string'],
                 'section' => ['required', 'string'],
-                'lot_type' => ['required', 'string', 'in:single,family,apartment,path,border,entrance,block'],
+                'lot_type' => ['required', 'string', 'in:single,family,apartment'],
+                'lot_kind' => ['nullable', 'string', 'in:individual,family'],
+                'lot_view' => ['nullable', 'string', 'in:single,ground,apartment'],
+                'actual_width_m' => ['nullable', 'numeric', 'min:0'],
+                'actual_length_m' => ['nullable', 'numeric', 'min:0'],
+                'ordinance_price' => ['nullable', 'numeric', 'min:0'],
+                'ordinance_reference' => ['nullable', 'string'],
                 'capacity' => ['nullable', 'integer', 'min:1'],
+                'stacks_count' => ['sometimes', 'nullable', 'integer', 'min:0', 'max:8'],
                 'price' => ['nullable', 'numeric', 'min:0'],
                 'status' => ['nullable', 'string', 'in:available,reserved,occupied,full'],
                 'lat' => ['nullable', 'numeric'],
@@ -157,17 +182,33 @@ class PlotController extends Controller
             ]);
 
             $lotType = $data['lot_type'];
+            $view = $data['lot_view'] ?? match ($lotType) {
+                'family' => 'ground',
+                'apartment' => 'apartment',
+                default => 'single',
+            };
+            $kind = $data['lot_kind'] ?? ($view === 'single' ? 'individual' : 'family');
+
+            // Authoritative burial dimensions default to the ordinance
+            // standard (1 m x 2 m) for individual lots.
+            $actualW = $data['actual_width_m'] ?? ($kind === 'individual' ? 1 : null);
+            $actualL = $data['actual_length_m'] ?? ($kind === 'individual' ? 2 : null);
+
             $plot = Plot::create([
                 'id' => $request->input('id') ?? 'plot-'.Str::uuid(),
                 'plot_number' => $data['plot_number'],
                 'name' => $data['name'] ?? null,
                 'section' => $data['section'],
                 'lot_type' => $lotType,
-                'capacity' => $data['capacity'] ?? match ($lotType) {
-                    'single' => 1,
-                    'family' => 4,
-                    default => 8,
-                },
+                'lot_kind' => $kind,
+                'lot_view' => $view,
+                'actual_width_m' => $actualW,
+                'actual_length_m' => $actualL,
+                'actual_area_sqm' => ($actualW !== null && $actualL !== null) ? round($actualW * $actualL, 2) : null,
+                'ordinance_price' => $data['ordinance_price'] ?? null,
+                'ordinance_reference' => $data['ordinance_reference'] ?? null,
+                'capacity' => $data['capacity'] ?? ($kind === 'family' ? 8 : 5),
+                'stacks_count' => $view === 'apartment' ? ($data['capacity'] ?? 8) : null,
                 'current_occupants' => 0,
                 'status' => $data['status'] ?? 'available',
                 'price' => $data['price'] ?? 15000,
@@ -181,6 +222,13 @@ class PlotController extends Controller
                 'nearest_path_node_id' => null,
                 'notes' => $data['notes'] ?? null,
             ]);
+
+            // An apartment structure immediately gets its numbered stacks
+            // (each an independently assignable individual burial space).
+            if ($view === 'apartment') {
+                $plot->syncStacks($data['capacity'] ?? 8);
+                $plot->refresh();
+            }
 
             return response()->json(['success' => true, 'data' => $plot]);
         } catch (\Illuminate\Validation\ValidationException $e) {
@@ -209,35 +257,68 @@ class PlotController extends Controller
         try {
             $data = $request->validate([
                 'plot_number' => ['sometimes', 'string'],
-                'name' => ['sometimes', 'string'],
+                'name' => ['sometimes', 'nullable', 'string'],
                 'section' => ['sometimes', 'string'],
                 'lat' => ['sometimes', 'numeric'],
                 'lng' => ['sometimes', 'numeric'],
-                'lot_type' => ['sometimes', 'string', 'in:single,family,apartment,path,border,entrance,block'],
+                'lot_type' => ['sometimes', 'string', 'in:single,family,apartment'],
+                'lot_kind' => ['sometimes', 'nullable', 'string', 'in:individual,family'],
+                'lot_view' => ['sometimes', 'nullable', 'string', 'in:single,ground,apartment'],
+                'actual_width_m' => ['sometimes', 'nullable', 'numeric', 'min:0'],
+                'actual_length_m' => ['sometimes', 'nullable', 'numeric', 'min:0'],
+                'ordinance_price' => ['sometimes', 'nullable', 'numeric', 'min:0'],
+                'ordinance_reference' => ['sometimes', 'nullable', 'string'],
+                'ordinance_id' => ['sometimes', 'nullable', 'integer', 'exists:ordinances,id'],
                 'capacity' => ['sometimes', 'integer', 'min:1'],
+                'stacks_count' => ['sometimes', 'nullable', 'integer', 'min:0', 'max:8'],
                 'current_occupants' => ['sometimes', 'integer', 'min:0'],
-                'status' => ['sometimes', 'string', 'in:available,reserved,occupied,full'],
                 'price' => ['sometimes', 'numeric', 'min:0'],
                 'nearest_path_node_id' => ['sometimes', 'nullable', 'string'],
                 'notes' => ['sometimes', 'string'],
                 'width' => ['sometimes', 'numeric'],
                 'height' => ['sometimes', 'numeric'],
                 'rotation' => ['sometimes', 'numeric'],
-                'color' => ['sometimes', 'string'],
+                'color' => ['sometimes', 'nullable', 'string'],
                 'cemetery_id' => ['sometimes', 'string'],
                 'deceased_names' => ['sometimes', 'array', 'max:'.self::MAX_STACKS],
                 'deceased_names.*' => ['string'],
                 'burial_date' => ['sometimes', 'nullable', 'date'],
                 'burial_time' => ['sometimes', 'nullable', 'string'],
-                'inquirer_name' => ['sometimes', 'string'],
-                'deceased_name' => ['sometimes', 'string'],
+                'inquirer_name' => ['sometimes', 'nullable', 'string'],
+                'deceased_name' => ['sometimes', 'nullable', 'string'],
             ]);
 
             if (isset($data['deceased_names'])) {
                 $data['deceased_names'] = array_slice($data['deceased_names'], 0, self::MAX_STACKS);
             }
 
+            // Keep the legacy lot_type mirror aligned with the business view.
+            if (isset($data['lot_view'])) {
+                $legacy = match ($data['lot_view']) {
+                    'ground' => 'family',
+                    'apartment' => 'apartment',
+                    default => 'single',
+                };
+                if (! isset($data['lot_type'])) {
+                    $plot->lot_type = $legacy;
+                }
+                // Leaving the apartment view clears the stack-count badge;
+                // entering it seeds the count from existing stacks.
+                if ($data['lot_view'] !== 'apartment') {
+                    $plot->stacks_count = null;
+                } elseif ($plot->stacks_count === null) {
+                    $plot->stacks_count = (int) $plot->stacks()->count();
+                }
+            }
+
             $plot->fill(array_intersect_key($data, array_flip(self::UPDATABLE_FIELDS)));
+
+            // Area is authoritative and always recomputed from actual
+            // dimensions — never from the visual map footprint.
+            if (array_key_exists('actual_width_m', $data) || array_key_exists('actual_length_m', $data)) {
+                $plot->recomputeActualArea();
+            }
+
             $plot->save();
 
             return response()->json(['success' => true, 'data' => $plot->refresh()]);
@@ -267,5 +348,195 @@ class PlotController extends Controller
         $plot->delete();
 
         return response()->json(['success' => true, 'data' => $plot]);
+    }
+
+    /**
+     * Compute a burial lot's ordinance price from its business dimensions.
+     * Individual -> fixed new-lot fee; family -> area x per-sqm rate.
+     */
+    public function ordinancePrice(Request $request): JsonResponse
+    {
+        $data = $request->validate([
+            'lot_kind' => ['required', 'string', 'in:individual,family'],
+            'actual_width_m' => ['nullable', 'numeric', 'min:0'],
+            'actual_length_m' => ['nullable', 'numeric', 'min:0'],
+        ]);
+
+        return response()->json([
+            'success' => true,
+            'data' => RentalComputationService::computeLotPrice(
+                $data['lot_kind'],
+                isset($data['actual_width_m']) ? (float) $data['actual_width_m'] : null,
+                isset($data['actual_length_m']) ? (float) $data['actual_length_m'] : null,
+            ),
+        ]);
+    }
+
+    /**
+     * Known deceased names across the system (burials, contracts, existing
+     * stacks and lots) for autocomplete when filling apartment stack slots.
+     */
+    public function deceasedRecords(Request $request): JsonResponse
+    {
+        $q = trim((string) $request->query('q', ''));
+        $limit = max(1, min(500, (int) $request->query('limit', 20)));
+
+        $names = collect()
+            ->merge(Burial::query()->select('deceased_name')->pluck('deceased_name'))
+            ->merge(Burial::query()->whereNotNull('deceased_name_new')->where('deceased_name_new', '!=', '')->pluck('deceased_name_new'))
+            ->merge(DB::table('contracts')->whereNotNull('deceased_name_new')->where('deceased_name_new', '!=', '')->pluck('deceased_name_new'))
+            ->merge(DB::table('contracts')->whereNotNull('deceased_name_old')->where('deceased_name_old', '!=', '')->pluck('deceased_name_old'))
+            ->merge(ApartmentStack::query()->whereNotNull('deceased_name')->pluck('deceased_name'))
+            ->merge(Plot::query()->whereNotNull('deceased_name')->pluck('deceased_name'));
+
+        $list = $names
+            ->map(fn ($n) => trim((string) $n))
+            ->filter(fn ($n) => $n !== '')
+            ->unique()
+            ->values();
+
+        if ($q !== '') {
+            $list = $list->filter(fn ($n) => stripos($n, $q) !== false)->values();
+        }
+
+        return response()->json([
+            'success' => true,
+            'data' => $list->slice(0, $limit)->values(),
+        ]);
+    }
+
+    /**
+     * List an apartment structure's stack positions.
+     */
+    public function stacksIndex(string $plotId): JsonResponse
+    {
+        $plot = Plot::find($plotId);
+
+        if (! $plot) {
+            return response()->json(['success' => false, 'error' => 'Plot not found'], 404);
+        }
+
+        return response()->json(['success' => true, 'data' => $plot->stacks()->get()]);
+    }
+
+    /**
+     * Sync an apartment structure's stack positions: regenerate 1..count
+     * (preserving kept data), persist per-stack capacity and deceased lists,
+     * and mirror flattened names into the parent's deceased_names JSON for
+     * public pages. Shrinking past an occupied/reserved stack is refused.
+     */
+    public function stacksSync(Request $request, string $plotId): JsonResponse
+    {
+        $plot = Plot::find($plotId);
+
+        if (! $plot) {
+            return response()->json(['success' => false, 'error' => 'Plot not found'], 404);
+        }
+
+        $data = $request->validate([
+            'count' => ['required', 'integer', 'min:1', 'max:'.self::MAX_STACKS],
+            'stacks' => ['nullable', 'array'],
+            'stacks.*.stack_number' => ['required', 'integer', 'min:1', 'max:'.self::MAX_STACKS],
+            'stacks.*.capacity' => ['nullable', 'integer', 'min:1', 'max:'.self::MAX_STACKS],
+            'stacks.*.deceased_name' => ['nullable', 'string'],
+            'stacks.*.deceased_names' => ['nullable', 'array', 'max:'.self::MAX_STACKS],
+            'stacks.*.deceased_names.*' => ['nullable'],
+        ]);
+
+        try {
+            $count = (int) $data['count'];
+
+            // Refuse shrinking below occupied/reserved positions.
+            if ($plot->lot_view === 'apartment') {
+                $conflicts = $plot->stacks()
+                    ->where('stack_number', '>', $count)
+                    ->whereIn('status', ['occupied', 'reserved'])
+                    ->pluck('space_number');
+                if ($conflicts->isNotEmpty()) {
+                    return response()->json([
+                        'success' => false,
+                        'error' => 'Cannot shrink below occupied/reserved spaces: '.$conflicts->implode(', '),
+                    ], 422);
+                }
+            }
+
+            $plot->syncStacks($count);
+            $plot->stacks_count = $count;
+
+            // Remove positions beyond the new count (vacant only — guarded above).
+            ApartmentStack::where('plot_id', $plot->id)
+                ->where('stack_number', '>', $count)
+                ->delete();
+
+            // Persist per-stack capacity + deceased list.
+            foreach ($data['stacks'] ?? [] as $stack) {
+                $n = (int) $stack['stack_number'];
+                if ($n > $count) {
+                    continue;
+                }
+                $model = ApartmentStack::firstOrNew(['plot_id' => $plot->id, 'stack_number' => $n]);
+                if (! $model->exists) {
+                    $model->space_number = $plot->spaceNumberFor($n);
+                }
+
+                if (isset($stack['capacity']) && (int) $stack['capacity'] >= 1) {
+                    $model->capacity = min(self::MAX_STACKS, (int) $stack['capacity']);
+                }
+
+                // Authoritative list: deceased_names wins; legacy single name
+                // is treated as a one-entry list. Coerce defensively — blank
+                // slots may arrive as '' or null from the editor.
+                $names = $stack['deceased_names'] ?? null;
+                if (! is_array($names)) {
+                    $names = isset($stack['deceased_name']) ? [$stack['deceased_name']] : [];
+                }
+                $names = collect($names)
+                    ->map(fn ($v) => is_scalar($v) ? trim((string) $v) : '')
+                    ->filter(fn ($v) => $v !== '')
+                    ->slice(0, self::MAX_STACKS)
+                    ->values()
+                    ->all();
+
+                $model->deceased_names = $names;
+                $model->deceased_name = $names[0] ?? null;
+                $model->status = $names !== [] ? 'occupied' : 'available';
+                $model->save();
+            }
+
+            // Mirror into the parent record for existing consumers.
+            $allNames = $plot->stacks()->get()
+                ->sortBy('stack_number')
+                ->flatMap(fn (ApartmentStack $s) => collect($s->deceased_names ?? []))
+                ->map(fn ($v) => trim((string) $v))
+                ->filter(fn ($v) => $v !== '')
+                ->values()
+                ->all();
+
+            $totalCapacity = (int) $plot->stacks()->get()->sum(fn (ApartmentStack $s) => $s->capacity ?? 8);
+
+            $userNotes = $plot->notes ? (json_decode($plot->notes, true)['user_notes'] ?? null) : null;
+            $plot->deceased_names = $allNames;
+            $plot->current_occupants = count($allNames);
+            $plot->capacity = max(1, $totalCapacity);
+            $plot->notes = json_encode([
+                'deceased_names' => $allNames,
+                'user_notes' => $userNotes,
+            ]);
+            $plot->save();
+
+            return response()->json([
+                'success' => true,
+                'data' => [
+                    'stacks' => $plot->stacks()->get(),
+                    'plot' => $plot->refresh(),
+                ],
+            ]);
+        } catch (\Throwable $e) {
+            report($e);
+            return response()->json([
+                'success' => false,
+                'error' => 'Failed to sync apartment stacks: '.$e->getMessage(),
+            ], 500);
+        }
     }
 }

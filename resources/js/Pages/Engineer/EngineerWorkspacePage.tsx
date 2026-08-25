@@ -1,19 +1,27 @@
 import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import { router, usePage } from '@inertiajs/react';
 import { motion, AnimatePresence } from 'motion/react';
-import { MapContainer, TileLayer, Polygon, Polyline, Marker, Popup, useMap, useMapEvents, ZoomControl } from 'react-leaflet';
+import { MapContainer, TileLayer, Polygon, Polyline, Marker, Popup, Pane, useMap, useMapEvents, ZoomControl } from 'react-leaflet';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import { Navbar } from '@/Components/Engineer/Navbar';
 import CadLayoutImportButton, { type CadImportResult } from '@/Components/Engineer/CadLayoutImportButton';
-import WorkspaceModeControls from '@/Components/Engineer/WorkspaceModeControls';
-import LayerVisibilityPanel from '@/Components/Engineer/LayerVisibilityPanel';
-import EditableLayerPanel from '@/Components/Engineer/EditableLayerPanel';
-import PropertyInspector from '@/Components/Engineer/PropertyInspector';
+import LayerManagementPanel from '@/Components/Engineer/LayerManagementPanel';
 import { useWorkspaceState } from '@/hooks/useWorkspaceState';
 import type { WorkspaceMode, PlacementTool, EditableLayer } from '@/types/workspace';
 import { defaultProjectContext, projectCadLayout, type CadBox } from '@/lib/parseCadLayout';
+import {
+  createGisMarker,
+  deleteGisMarker,
+  gisKindOf,
+  isGisMarker,
+  normalizeBorderNode,
+  normalizePathNode,
+  splitConnections,
+  updateGisMarker,
+} from '@/lib/gisApi';
 import { Plot } from '@/types';
+import type { BorderNode, PathNode } from '@/types';
 import type { AuthUser } from '@/types/inertia';
 import type { EngineerToolKey, FeaturesConfig } from '@/types';
 import {
@@ -28,6 +36,9 @@ import {
   MIN_POLYGON_POINTS,
   DEFAULT_MAP_ZOOM,
   PATH_SNAP_THRESHOLD,
+  pixelsPerMeter,
+  pixelsToMeters,
+  DUPLICATE_SINGLE_OFFSET,
 } from '@/constants/geo';
 import {
   Wrench,
@@ -46,6 +57,7 @@ import {
   Search,
   Plus,
   Building2,
+  Download,
   ChevronUp,
   ChevronDown,
   User,
@@ -56,7 +68,6 @@ import {
   Pencil,
   Clock,
   LogOut,
-  Check,
   DoorOpen,
   Share2,
   Unlink,
@@ -65,6 +76,8 @@ import {
   Camera,
   Lock,
   Unlock,
+  MousePointer2,
+  Hand,
 } from 'lucide-react';
 
 // Fix Leaflet icon URLs
@@ -76,7 +89,7 @@ L.Icon.Default.mergeOptions({
 });
 
 // Business rule: maximum number of deceased-name stacks per apartment lot
-const MAX_STACKS = 5;
+const MAX_STACKS = 8;
 
 const MapResizer: React.FC = () => {
   const map = useMap();
@@ -265,7 +278,7 @@ const MapCoordsReadout: React.FC = () => {
   }, [map]);
 
   return (
-    <div className="absolute z-[1000] bottom-6 right-12 px-3 py-1.5 rounded-full bg-black text-emerald-400 text-[11px] font-mono font-bold border border-emerald-900/60 shadow-lg pointer-events-none select-none whitespace-nowrap">
+    <div className="absolute z-[1000] bottom-4 right-4 sm:right-8 px-3 py-1.5 rounded-full bg-black text-emerald-400 text-[11px] font-mono font-bold border border-emerald-900/60 shadow-lg pointer-events-none select-none whitespace-nowrap">
       <span className="text-emerald-500/80">Lat:</span> {coords[0].toFixed(5)}
       <span className="text-emerald-500/80 ml-2">Lng:</span> {coords[1].toFixed(5)}
       <span className="text-emerald-500/80 ml-2">Zoom:</span> {zoom}
@@ -371,37 +384,31 @@ const getPlotUserNotes = (notes: string | undefined): string => {
   return notes;
 };
 
-// Helper: default (max) plot footprint per lot type when placing a new asset.
+// Helper: default real-world footprint (meters) per lot type when placing a new asset.
 const defaultPlotSize = (lotType: Plot['lot_type']): { w: number; h: number } => {
-  if (lotType === 'single') return { w: 14, h: 18 };
-  if (lotType === 'path' || lotType === 'border' || lotType === 'entrance') return { w: 12, h: 12 };
-  if (lotType === 'block') return { w: 60, h: 40 };
-  return { w: 18, h: 24 };
+  if (lotType === 'single') return { w: 2.5, h: 3 };
+  if (lotType === 'path' || lotType === 'border' || lotType === 'entrance') return { w: 2, h: 2 };
+  if (lotType === 'block') return { w: 30, h: 20 };
+  if (lotType === 'apartment') return { w: 6, h: 10 };
+  return { w: 4, h: 5 };
 };
 
-// Helper: compute zoom-clamped screen dimensions so plots and nodes never get oversized when zooming in
+// Helper: compute the on-screen pixel dimensions of a plot from its stored
+// real-world size (meters). The scale factor is pixels-per-meter at the
+// plot's latitude and the current zoom, so a plot that covers a house
+// footprint keeps covering that same footprint at every zoom level — zooming
+// changes the view, never the geographic size. `scale` is also consumed by
+// the resize handles (screen px -> meters) and edge anchoring math.
 const calcPlotDimensions = (plot: Plot, zoomLevel: number) => {
   const { lot_type: lotType, width, height } = plot;
 
-  // Blocks are real large rectangular assets, so they must track the map's
-  // geographic scale (2x per zoom level) to keep their footprint consistent
-  // when zooming in/out. Smaller plot markers use a gentler 1.22x clamp so
-  // they never blow up at high zoom while still being readable.
-  const scale = lotType === 'block'
-    ? Math.pow(2, zoomLevel - 16)
-    : Math.pow(1.22, Math.max(0, zoomLevel - 16));
+  const scale = pixelsPerMeter(plot.lat ?? FALLBACK_PLOT_LAT, zoomLevel);
 
-  const baseW = width || (lotType === 'single' ? 14 : lotType === 'path' || lotType === 'border' || lotType === 'entrance' ? 12 : lotType === 'block' ? 60 : 18);
-  const baseH = height || (lotType === 'single' ? 18 : lotType === 'path' || lotType === 'border' || lotType === 'entrance' ? 12 : lotType === 'block' ? 40 : 24);
+  const baseW = width || defaultPlotSize(lotType).w;
+  const baseH = height || defaultPlotSize(lotType).h;
 
-  let w = baseW * scale;
-  let h = baseH * scale;
-
-  // Keep path, border, and entrance nodes compact while plots can expand without limits
-  if (lotType === 'path' || lotType === 'border' || lotType === 'entrance') {
-    w = Math.min(w, 20);
-    h = Math.min(h, 20);
-  }
+  const w = baseW * scale;
+  const h = baseH * scale;
 
   return { w, h, scale, baseW, baseH };
 };
@@ -418,26 +425,29 @@ const BLOCK_COLORS = [
   '#ef4444', // 8. Red
 ];
 
-// Helper: check if a (lat, lng) point falls inside a block box plot
+// Helper: check if a (lat, lng) point falls inside a block box plot.
+// Width/height are real-world meters; convert to screen px (or degrees for
+// the mapless fallback) at the block's own latitude.
 const isPointInBlockBox = (lat: number, lng: number, blockPlot: Plot, mapInstance?: L.Map | null, zoomLevel: number = 16): boolean => {
   if (!blockPlot.lat || !blockPlot.lng) return false;
-  // Blocks track the map's geographic scale (2x per zoom level), mirroring calcPlotDimensions.
-  const blockScale = Math.pow(2, zoomLevel - 16);
+  const wM = blockPlot.width || defaultPlotSize(blockPlot.lot_type).w;
+  const hM = blockPlot.height || defaultPlotSize(blockPlot.lot_type).h;
   if (mapInstance) {
     try {
       const pt = mapInstance.latLngToContainerPoint([lat, lng]);
       const blockPt = mapInstance.latLngToContainerPoint([blockPlot.lat, blockPlot.lng]);
-      const wPx = (blockPlot.width || 60) * blockScale;
-      const hPx = (blockPlot.height || 40) * blockScale;
+      const ppm = pixelsPerMeter(blockPlot.lat ?? FALLBACK_PLOT_LAT, mapInstance.getZoom());
+      const wPx = wM * ppm;
+      const hPx = hM * ppm;
       return Math.abs(pt.x - blockPt.x) <= wPx / 2 && Math.abs(pt.y - blockPt.y) <= hPx / 2;
     } catch {
       // fallback to lat/lng math
     }
   }
-  const w = (blockPlot.width || 60) * blockScale;
-  const h = (blockPlot.height || 40) * blockScale;
-  const halfLat = (h / 2) * 0.0000035;
-  const halfLng = (w / 2) * 0.0000035;
+  const metersPerDegLat = 111320;
+  const metersPerDegLng = metersPerDegLat * Math.cos((blockPlot.lat ?? FALLBACK_PLOT_LAT) * (Math.PI / 180));
+  const halfLat = (hM / 2) / metersPerDegLat;
+  const halfLng = (wM / 2) / metersPerDegLng;
   return Math.abs(lat - blockPlot.lat) <= halfLat && Math.abs(lng - blockPlot.lng) <= halfLng;
 };
 
@@ -449,10 +459,11 @@ const PlotEditorOverlay: React.FC<{
   onDelete?: (plot: Plot) => void,
   ignoreMapClickRef?: React.MutableRefObject<boolean>,
   hideControls?: boolean,
+  locked?: boolean,
   marker?: L.Marker | null,
   activeGisTool?: string,
   editorDragRef?: React.MutableRefObject<boolean>
-}> = ({ plot, map, onUpdate, zoomLevel, onDelete, ignoreMapClickRef, hideControls = false, marker = null, activeGisTool, editorDragRef }) => {
+}> = ({ plot, map, onUpdate, zoomLevel, onDelete, ignoreMapClickRef, hideControls = false, locked = false, marker = null, activeGisTool, editorDragRef }) => {
   const [pos, setPos] = useState({ x: -9999, y: -9999 });
   const isDragActiveRef = useRef(false);
 
@@ -595,13 +606,9 @@ const PlotEditorOverlay: React.FC<{
         else if (corner === 'w') { signX = -1; }
         else if (corner === 'e') { signX = 1; }
 
-        finalW = Math.max(10, startBaseW + signX * baseDx);
-        finalH = Math.max(10, startBaseH + signY * baseDy);
-
-        // Cap resized plots at the default placement footprint for their lot type.
-        const { w: maxW, h: maxH } = defaultPlotSize(plot.lot_type);
-        finalW = Math.min(finalW, maxW);
-        finalH = Math.min(finalH, maxH);
+        // Width/height are meters: screen px -> meters via pixels-per-meter.
+        finalW = Math.max(0.5, startBaseW + signX * baseDx);
+        finalH = Math.max(0.5, startBaseH + signY * baseDy);
 
         // Anchor the opposite edge: shift the center by half the actual screen change,
         // along the dragged edge direction (compensating for plot rotation).
@@ -622,7 +629,7 @@ const PlotEditorOverlay: React.FC<{
         const angle = Math.atan2(me.clientY - centerY, me.clientX - centerX);
         const startAngle = Math.atan2(startY - centerY, startX - centerX);
         const delta = (angle - startAngle) * 180 / Math.PI;
-        finalR = startR + delta;
+        finalR = ((startR + delta) % 360 + 360) % 360;
 
         onUpdate(plot.id, { rotation: finalR });
       }
@@ -681,7 +688,7 @@ const PlotEditorOverlay: React.FC<{
         }}
       >
         {/* Resize Handles */}
-        {!hideControls && !isNode && ['nw', 'ne', 'sw', 'se'].map(corner => (
+        {!hideControls && !locked && !isNode && ['nw', 'ne', 'sw', 'se'].map(corner => (
           <div
             key={corner}
             onMouseDown={(e) => startDrag(e, 'resize', corner)}
@@ -705,7 +712,7 @@ const PlotEditorOverlay: React.FC<{
           />
         ))}
         {/* Mid-point width/height handles */}
-        {!hideControls && !isNode && (
+        {!hideControls && !locked && !isNode && (
           <>
             <div onMouseDown={(e) => startDrag(e, 'resize', 'n')} onMouseEnter={handleMouseEnter} onMouseLeave={handleMouseLeave} style={{ position: 'absolute', top: -8, left: '50%', transform: 'translateX(-50%)', width: 16, height: 8, backgroundColor: 'white', border: '2px solid #8b5cf6', borderRadius: '4px', pointerEvents: 'auto', cursor: 'pointer', boxShadow: '0 2px 6px rgba(139,92,246,0.4)' }} />
             <div onMouseDown={(e) => startDrag(e, 'resize', 's')} onMouseEnter={handleMouseEnter} onMouseLeave={handleMouseLeave} style={{ position: 'absolute', bottom: -8, left: '50%', transform: 'translateX(-50%)', width: 16, height: 8, backgroundColor: 'white', border: '2px solid #8b5cf6', borderRadius: '4px', pointerEvents: 'auto', cursor: 'pointer', boxShadow: '0 2px 6px rgba(139,92,246,0.4)' }} />
@@ -715,7 +722,7 @@ const PlotEditorOverlay: React.FC<{
         )}
         
         {/* Rotate Handle */}
-        {!hideControls && (
+        {!hideControls && !locked && (
           <div 
             onMouseDown={(e) => startDrag(e, 'rotate')}
             onMouseEnter={handleMouseEnter}
@@ -744,7 +751,7 @@ const PlotEditorOverlay: React.FC<{
         )}
 
         {/* Delete Handle - Centered at Top */}
-        {!hideControls && onDelete && (
+        {!hideControls && !locked && onDelete && (
           <div
             onClick={(e) => {
               e.stopPropagation();
@@ -794,6 +801,16 @@ const PlotEditorOverlay: React.FC<{
   );
 };
 
+const LOT_TYPE_LAYER: Record<string, EditableLayer> = {
+  standard: 'plots', apartment: 'plots', ground: 'plots', family: 'plots', block: 'plots',
+  border: 'polygon',
+  entrance: 'pathing', point: 'pathing', path: 'pathing',
+};
+
+function lotTypeToLayer(lotType: string): EditableLayer {
+  return LOT_TYPE_LAYER[lotType] || 'plots';
+}
+
 const MultiSelectOverlay: React.FC<{
   plots: Plot[];
   map: L.Map | null;
@@ -802,7 +819,8 @@ const MultiSelectOverlay: React.FC<{
   onDelete: () => void;
   onUpdate: (id: string, updates: any) => void;
   editorDragRef?: React.MutableRefObject<boolean>;
-}> = ({ plots, map, zoomLevel, ignoreMapClickRef, onDelete, onUpdate, editorDragRef }) => {
+  lockedPlotIds?: Set<string>;
+}> = ({ plots, map, zoomLevel, ignoreMapClickRef, onDelete, onUpdate, editorDragRef, lockedPlotIds }) => {
   const isRotatingRef = useRef(false);
   const rotationRef = useRef(0);
   const baseBoundsRef = useRef<{ x: number; y: number; w: number; h: number } | null>(null);
@@ -816,6 +834,8 @@ const MultiSelectOverlay: React.FC<{
   }, [selectionKey]);
 
   if (!map || plots.length < 2) return null;
+
+  const allLocked = lockedPlotIds != null && lockedPlotIds.size > 0 && plots.every((p) => lockedPlotIds.has(p.id));
 
   const PAD = 6;
 
@@ -902,7 +922,7 @@ const MultiSelectOverlay: React.FC<{
       const angle = Math.atan2(me.clientY - centerY, me.clientX - centerX);
       const startAngle = Math.atan2(startY - centerY, startX - centerX);
       const delta = (angle - startAngle) * 180 / Math.PI;
-      currentRotation = startR + delta;
+      currentRotation = ((startR + delta) % 360 + 360) % 360;
       rotationRef.current = delta;
       onUpdate(anchorId, { rotation: currentRotation });
     };
@@ -949,75 +969,79 @@ const MultiSelectOverlay: React.FC<{
         }}
       />
 
-      <div
-        onMouseDown={startRotate}
-        onMouseEnter={handleMouseEnter}
-        onMouseLeave={handleMouseLeave}
-        style={{
-          position: 'absolute',
-          left: rotateBtnPos.x,
-          top: rotateBtnPos.y,
-          transform: 'translate(-50%, -50%)',
-          width: 28,
-          height: 28,
-          backgroundColor: 'white',
-          border: '2px solid #8b5cf6',
-          borderRadius: '50%',
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'center',
-          pointerEvents: 'auto',
-          cursor: 'grab',
-          boxShadow: '0 2px 6px rgba(0,0,0,0.15)',
-        }}
-        title="Rotate selection"
-      >
-        <RotateCw size={15} className="text-violet-700" />
-      </div>
+      {!allLocked && (
+        <div
+          onMouseDown={startRotate}
+          onMouseEnter={handleMouseEnter}
+          onMouseLeave={handleMouseLeave}
+          style={{
+            position: 'absolute',
+            left: rotateBtnPos.x,
+            top: rotateBtnPos.y,
+            transform: 'translate(-50%, -50%)',
+            width: 28,
+            height: 28,
+            backgroundColor: 'white',
+            border: '2px solid #8b5cf6',
+            borderRadius: '50%',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            pointerEvents: 'auto',
+            cursor: 'grab',
+            boxShadow: '0 2px 6px rgba(0,0,0,0.15)',
+          }}
+          title="Rotate selection"
+        >
+          <RotateCw size={15} className="text-violet-700" />
+        </div>
+      )}
 
-      <div
-        onClick={(e) => {
-          e.stopPropagation();
-          e.preventDefault();
-          if (ignoreMapClickRef) ignoreMapClickRef.current = true;
-          onDelete();
-        }}
-        onMouseDown={(e) => {
-          e.stopPropagation();
-          if (ignoreMapClickRef) ignoreMapClickRef.current = true;
-        }}
-        onMouseUp={(e) => {
-          e.stopPropagation();
-          if (ignoreMapClickRef) ignoreMapClickRef.current = true;
-        }}
-        onPointerDown={(e) => {
-          e.stopPropagation();
-          if (ignoreMapClickRef) ignoreMapClickRef.current = true;
-        }}
-        onMouseEnter={handleMouseEnter}
-        onMouseLeave={handleMouseLeave}
-        style={{
-          position: 'absolute',
-          left: deleteBtnPos.x,
-          top: deleteBtnPos.y,
-          transform: 'translate(-50%, -50%)',
-          width: 30,
-          height: 30,
-          backgroundColor: '#ef4444',
-          color: 'white',
-          borderRadius: '50%',
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'center',
-          pointerEvents: 'auto',
-          cursor: 'pointer',
-          boxShadow: '0 2px 6px rgba(0,0,0,0.3)',
-          zIndex: 10001,
-        }}
-        title="Delete selection"
-      >
-        <Trash2 size={15} className="text-white" />
-      </div>
+      {!allLocked && (
+        <div
+          onClick={(e) => {
+            e.stopPropagation();
+            e.preventDefault();
+            if (ignoreMapClickRef) ignoreMapClickRef.current = true;
+            onDelete();
+          }}
+          onMouseDown={(e) => {
+            e.stopPropagation();
+            if (ignoreMapClickRef) ignoreMapClickRef.current = true;
+          }}
+          onMouseUp={(e) => {
+            e.stopPropagation();
+            if (ignoreMapClickRef) ignoreMapClickRef.current = true;
+          }}
+          onPointerDown={(e) => {
+            e.stopPropagation();
+            if (ignoreMapClickRef) ignoreMapClickRef.current = true;
+          }}
+          onMouseEnter={handleMouseEnter}
+          onMouseLeave={handleMouseLeave}
+          style={{
+            position: 'absolute',
+            left: deleteBtnPos.x,
+            top: deleteBtnPos.y,
+            transform: 'translate(-50%, -50%)',
+            width: 30,
+            height: 30,
+            backgroundColor: '#ef4444',
+            color: 'white',
+            borderRadius: '50%',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            pointerEvents: 'auto',
+            cursor: 'pointer',
+            boxShadow: '0 2px 6px rgba(0,0,0,0.3)',
+            zIndex: 10001,
+          }}
+          title="Delete selection"
+        >
+          <Trash2 size={15} className="text-white" />
+        </div>
+      )}
     </div>
   );
 };
@@ -1042,7 +1066,7 @@ const createPlotIcon = (
   showOccupied: boolean = true
 ) => {
   const { id, status, lot_type: lotType, rotation, color: customColor, capacity } = plot;
-  const key = `${id}_${status}_${lotType}_${plot.width}_${plot.height}_${rotation}_${customColor || ''}_${isSelected ? 1 : 0}_${zoomLevel}_${capacity}_${isEntrance ? 1 : 0}_${showAvailable ? 1 : 0}_${showReserved ? 1 : 0}_${showOccupied ? 1 : 0}`;
+  const key = `${id}_${status}_${lotType}_${plot.width}_${plot.height}_${rotation}_${customColor || ''}_${isSelected ? 1 : 0}_${zoomLevel}_${capacity}_${plot.stacks_count ?? ''}_${isEntrance ? 1 : 0}_${showAvailable ? 1 : 0}_${showReserved ? 1 : 0}_${showOccupied ? 1 : 0}`;
   if (iconCache.has(key)) {
     return iconCache.get(key)!;
   }
@@ -1113,9 +1137,11 @@ const createPlotIcon = (
       iconAnchor: [w / 2, h / 2],
     });
   } else if (lotType === 'apartment') {
+    // Show the number of stack positions, not deceased capacity.
+    const stackLabel = plot.stacks_count != null ? String(plot.stacks_count) : '';
     icon = L.divIcon({
       className: 'custom-engineer-plot-marker',
-      html: `<div style="background-color: ${color}; border: 2px solid white; border-radius: 3px; display: flex; align-items: center; justify-content: center; font-weight: bold; font-size: 10px; color: white; box-shadow: 0 0 8px ${color}; cursor: pointer; ${styleStr}">${capacity || 2}</div>`,
+      html: `<div style="background-color: ${color}; border: 2px solid white; border-radius: 3px; display: flex; align-items: center; justify-content: center; font-weight: bold; font-size: 10px; color: white; box-shadow: 0 0 8px ${color}; cursor: pointer; ${styleStr}">${stackLabel}</div>`,
       iconSize: [w, h],
       iconAnchor: [w / 2, h / 2],
     });
@@ -1379,14 +1405,12 @@ const MapEventsCapture: React.FC<{
       const maxY = Math.max(relativeStartY, relativeEndY);
 
       if (activeGisTool === 'block' && onAddPlot) {
-        const currentZoom = map.getZoom();
-        // Normalize the captured on-screen pixels back to the zoom-16 baseline
-        // so the 2x/zoom rendering scale does not double-apply.
-        const normFactor = Math.pow(2, Math.max(0, currentZoom - 16));
+        // Marquee pixels -> real-world meters so the drawn block keeps its
+        // geographic footprint at every zoom level.
         const centerPoint = map.containerPointToLatLng([(minX + maxX) / 2, (minY + maxY) / 2]);
-        const widthPx = Math.max(30, maxX - minX) / normFactor;
-        const heightPx = Math.max(20, maxY - minY) / normFactor;
-        onAddPlot('block', centerPoint, widthPx, heightPx);
+        const widthPx = Math.max(30, maxX - minX);
+        const heightPx = Math.max(20, maxY - minY);
+        onAddPlot('block', centerPoint, pixelsToMeters(widthPx, centerPoint.lat, map.getZoom()), pixelsToMeters(heightPx, centerPoint.lat, map.getZoom()));
         return;
       }
 
@@ -1398,7 +1422,7 @@ const MapEventsCapture: React.FC<{
         return point.x >= minX && point.x <= maxX && point.y >= minY && point.y <= maxY;
       });
 
-      onPlotsSelected(selected, e.shiftKey || activeGisTool === 'select');
+      onPlotsSelected(selected, e.shiftKey);
     };
 
     // Capture and prevent trailing click from triggering click handler on map
@@ -1454,9 +1478,19 @@ export default function EngineerWorkspacePage() {
     } else if (ws.mode === 'pan') {
       setActiveGisTool('pan');
     } else {
+      // 'place' mode — sync from activePlacementTool
       setActiveGisTool(ws.activePlacementTool as any);
     }
   }, [ws.mode, ws.activePlacementTool]);
+
+  // Guardrail: if active placement tool becomes hidden (via toolVisibility or parent layer),
+  // fallback to select mode so the user is never stuck on an invisible tool.
+  useEffect(() => {
+    if (ws.mode === 'place' && !ws.isToolVisible(ws.activePlacementTool)) {
+      ws.setSelectMode();
+      setActiveGisTool('select');
+    }
+  }, [ws.mode, ws.activePlacementTool, ws.toolVisibility, ws.layerVisibility]);
 
   // Map Tile & Panel State
   const [activeTile, setActiveTile] = useState<TileProvider>('osm');
@@ -1594,25 +1628,33 @@ export default function EngineerWorkspacePage() {
       await Promise.all([
         ...toDelete.map(async (p) => {
           try {
-            await window.axios.delete('/api/plots/' + p.id);
+            if (isGisMarker(p.lot_type)) {
+              await deleteGisMarker(p.id, p.lot_type);
+            } else {
+              await window.axios.delete('/api/plots/' + p.id);
+            }
           } catch (err: any) {
             console.error(`Undo error deleting plot ${p.id}:`, err);
           }
         }),
         ...toRestore.map(async (p) => {
           try {
-            await window.axios.post('/api/plots', {
-              id: p.id,
-              plot_number: p.plot_number,
-              section: p.section,
-              lot_type: p.lot_type,
-              capacity: p.capacity,
-              price: p.price,
-              status: p.status,
-              lat: p.lat,
-              lng: p.lng,
-              notes: p.notes || 'Restored via Undo.'
-            });
+            if (isGisMarker(p.lot_type)) {
+              await createGisMarker(p);
+            } else {
+              await window.axios.post('/api/plots', {
+                id: p.id,
+                plot_number: p.plot_number,
+                section: p.section,
+                lot_type: p.lot_type,
+                capacity: p.capacity,
+                price: p.price,
+                status: p.status,
+                lat: p.lat,
+                lng: p.lng,
+                notes: p.notes || 'Restored via Undo.'
+              });
+            }
           } catch (err: any) {
             console.error(`Undo error restoring plot ${p.plot_number}:`, err);
           }
@@ -1620,14 +1662,17 @@ export default function EngineerWorkspacePage() {
         ...toUpdate.map(async (p) => {
           try {
             if (!p.id.startsWith('plot-new-')) {
-              await window.axios.put('/api/plots/' + p.id, {
-                lat: p.lat,
-                lng: p.lng,
-                status: p.status,
-                lot_type: p.lot_type,
-                capacity: p.capacity,
-                price: p.price,
-              });
+              if (isGisMarker(p.lot_type)) {
+                await updateGisMarker(p, { lat: p.lat, lng: p.lng, rotation: p.rotation });
+              } else {
+                await window.axios.put('/api/plots/' + p.id, {
+                  lat: p.lat,
+                  lng: p.lng,
+                  lot_type: p.lot_type,
+                  capacity: p.capacity,
+                  price: p.price,
+                });
+              }
             }
           } catch (err: any) {
             console.error(`Undo failed for plot ${p.id}:`, err?.response?.data || err);
@@ -1669,25 +1714,33 @@ export default function EngineerWorkspacePage() {
       await Promise.all([
         ...toDelete.map(async (p) => {
           try {
-            await window.axios.delete('/api/plots/' + p.id);
+            if (isGisMarker(p.lot_type)) {
+              await deleteGisMarker(p.id, p.lot_type);
+            } else {
+              await window.axios.delete('/api/plots/' + p.id);
+            }
           } catch (err: any) {
             console.error(`Redo error deleting plot ${p.id}:`, err);
           }
         }),
         ...toRestore.map(async (p) => {
           try {
-            await window.axios.post('/api/plots', {
-              id: p.id,
-              plot_number: p.plot_number,
-              section: p.section,
-              lot_type: p.lot_type,
-              capacity: p.capacity,
-              price: p.price,
-              status: p.status,
-              lat: p.lat,
-              lng: p.lng,
-              notes: p.notes || 'Restored via Redo.'
-            });
+            if (isGisMarker(p.lot_type)) {
+              await createGisMarker(p);
+            } else {
+              await window.axios.post('/api/plots', {
+                id: p.id,
+                plot_number: p.plot_number,
+                section: p.section,
+                lot_type: p.lot_type,
+                capacity: p.capacity,
+                price: p.price,
+                status: p.status,
+                lat: p.lat,
+                lng: p.lng,
+                notes: p.notes || 'Restored via Redo.'
+              });
+            }
           } catch (err: any) {
             console.error(`Redo failed restoring plot ${p.plot_number}:`, err?.response?.data || err);
           }
@@ -1731,20 +1784,27 @@ export default function EngineerWorkspacePage() {
       if (isTyping) return;
 
       // Tool equipment shortcut commands (1-7 for placement, A/W for mode)
-      if (e.key === '1' && isToolEnabled('standard')) {
+      if (e.key === '1' && isToolEnabled('standard') && ws.isToolVisible('standard')) {
         ws.setActivePlacementTool('standard');
-      } else if (e.key === '2' && isToolEnabled('apartment')) {
+        ws.setPlaceMode();
+      } else if (e.key === '2' && isToolEnabled('apartment') && ws.isToolVisible('apartment')) {
         ws.setActivePlacementTool('apartment');
-      } else if (e.key === '3' && isToolEnabled('ground')) {
+        ws.setPlaceMode();
+      } else if (e.key === '3' && isToolEnabled('ground') && ws.isToolVisible('ground')) {
         ws.setActivePlacementTool('ground');
-      } else if (e.key === '4' && isToolEnabled('block')) {
+        ws.setPlaceMode();
+      } else if (e.key === '4' && isToolEnabled('block') && ws.isToolVisible('block')) {
         ws.setActivePlacementTool('block');
-      } else if (e.key === '5' && isToolEnabled('entrance')) {
+        ws.setPlaceMode();
+      } else if (e.key === '5' && isToolEnabled('entrance') && ws.isToolVisible('entrance')) {
         ws.setActivePlacementTool('entrance');
-      } else if (e.key === '6' && isToolEnabled('point')) {
+        ws.setPlaceMode();
+      } else if (e.key === '6' && isToolEnabled('point') && ws.isToolVisible('point')) {
         ws.setActivePlacementTool('point');
-      } else if (e.key === '7' && isToolEnabled('border')) {
+        ws.setPlaceMode();
+      } else if (e.key === '7' && isToolEnabled('border') && ws.isToolVisible('border')) {
         ws.setActivePlacementTool('border');
+        ws.setPlaceMode();
       } else if (e.key.toLowerCase() === 'a') {
         ws.setSelectMode();
       } else if (e.key.toLowerCase() === 'w') {
@@ -1752,11 +1812,27 @@ export default function EngineerWorkspacePage() {
       }
 
       if (e.key === 'Delete' || e.key === 'Backspace') {
+        // Only delete if at least one selected plot is in an unlocked layer
+        const hasUnlocked = [...selectedPlots, ...(selectedPlot ? [selectedPlot] : [])].some(
+          (p) => !ws.isLayerLocked[lotTypeToLayer(p.lot_type)]
+        );
+        if (!hasUnlocked) return;
         if (selectedPlots.length > 0) {
-          removeMultiplePlots(selectedPlots);
-        } else if (selectedPlot) {
+          removeMultiplePlots(selectedPlots.filter((p) => !ws.isLayerLocked[lotTypeToLayer(p.lot_type)]));
+        } else if (selectedPlot && !ws.isLayerLocked[lotTypeToLayer(selectedPlot.lot_type)]) {
           removePlot(selectedPlot);
         }
+      }
+
+      // Ctrl/Cmd + D: duplicate the selection (CAD-style), duplicates stay selected.
+      if (isCmdOrCtrl && e.key.toLowerCase() === 'd') {
+        e.preventDefault();
+        if (isTyping) return;
+        const targets = selectedPlots.length > 0 ? selectedPlots : (selectedPlot ? [selectedPlot] : []);
+        if (targets.length > 0 && targets.some((p) => !ws.isLayerLocked[lotTypeToLayer(p.lot_type)])) {
+          duplicatePlots(targets);
+        }
+        return;
       }
     };
     const handleKeyUp = (e: KeyboardEvent) => {
@@ -1789,14 +1865,86 @@ export default function EngineerWorkspacePage() {
 
   const [editingPlotDetails, setEditingPlotDetails] = useState<Plot | null>(null);
   const [ordinanceNewLotFee, setOrdinanceNewLotFee] = useState<number | null>(null);
+  /** Active ordinance rates for live price previews in the details modal. */
+  const [ordinanceFees, setOrdinanceFees] = useState<{ individualFixed: number; familyPerSqm: number; contractYears: number }>({
+    individualFixed: 2000,
+    familyPerSqm: 80,
+    contractYears: 10,
+  });
+  const [isApplyingOrdinance, setIsApplyingOrdinance] = useState(false);
+  /** Editor model for an apartment's stack positions (1..8 numbered spaces,
+   * each holding up to `caps[i]` deceased). */
+  const [apartmentStacks, setApartmentStacks] = useState<{
+    plotId: string;
+    count: number;
+    names: string[][];
+    caps: number[];
+    spaceNumbers: string[];
+  } | null>(null);
+
+  /** Known deceased names (burials/contracts/old stacks) for slot autocomplete. */
+  const [deceasedOptions, setDeceasedOptions] = useState<string[]>([]);
+
+  // Load (or lazily synthesize) the stack editor whenever an apartment is opened.
+  useEffect(() => {
+    const pd = editingPlotDetails;
+    if (!pd || (pd.lot_view ?? pd.lot_type) !== 'apartment') {
+      return;
+    }
+    window.axios.get('/api/plots/deceased-records?limit=500')
+      .then((res) => {
+        const list: string[] = res.data?.data ?? [];
+        setDeceasedOptions(list);
+      })
+      .catch(() => { /* autocomplete is optional */ });
+    const synthesize = () => {
+      const count = Math.max(1, Math.min(MAX_STACKS, pd.capacity && pd.capacity <= MAX_STACKS ? pd.capacity : 8));
+      setApartmentStacks({
+        plotId: pd.id,
+        count,
+        names: Array.from({ length: count }, () => []),
+        caps: Array.from({ length: count }, () => MAX_STACKS),
+        spaceNumbers: Array.from({ length: count }, (_, i) => `${pd.plot_number}-${String(i + 1).padStart(2, '0')}`),
+      });
+    };
+    let cancelled = false;
+    window.axios.get(`/api/plots/${pd.id}/stacks`).then((res) => {
+      if (cancelled) return;
+      const rows: Array<{ stack_number: number; space_number: string; capacity?: number; deceased_name: string | null; deceased_names?: string[] | null }> = res.data?.data ?? [];
+      if (rows.length > 0) {
+        setApartmentStacks({
+          plotId: pd.id,
+          count: Math.max(1, Math.min(MAX_STACKS, rows.length)),
+          names: rows.map((r) => (Array.isArray(r.deceased_names) && r.deceased_names.length > 0 ? r.deceased_names : [r.deceased_name ?? ''])),
+          caps: rows.map((r) => Math.max(1, Math.min(MAX_STACKS, r.capacity ?? 8))),
+          spaceNumbers: rows.map((r) => r.space_number),
+        });
+        return;
+      }
+      synthesize();
+    }).catch(() => {
+      if (!cancelled) synthesize();
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [editingPlotDetails?.id, editingPlotDetails?.lot_view, editingPlotDetails?.lot_type]);
 
   useEffect(() => {
     let cancelled = false;
     window.axios
       .get('/api/ordinance')
       .then((res) => {
-        if (!cancelled && res.data?.success && res.data.data?.new_lot_fee != null) {
-          setOrdinanceNewLotFee(Number(res.data.data.new_lot_fee));
+        if (!cancelled && res.data?.success && res.data.data) {
+          const fees = res.data.data;
+          setOrdinanceNewLotFee(Number(fees.new_lot_fee));
+          const familyRates: Array<{ annual: number }> = fees.family_rates ?? [];
+          const currentRate = familyRates.length > 0 ? Number(familyRates[familyRates.length - 1].annual) : 80;
+          setOrdinanceFees({
+            individualFixed: Number(fees.new_lot_fee),
+            familyPerSqm: currentRate,
+            contractYears: Number(fees.default_contract_years ?? 10),
+          });
         }
       })
       .catch(() => {
@@ -1806,6 +1954,43 @@ export default function EngineerWorkspacePage() {
       cancelled = true;
     };
   }, []);
+
+  // Live ordinance pricing — recalculates immediately from Lot Kind + actual
+  // dimensions so the engineer always sees the current amount before saving.
+  useEffect(() => {
+    const pd = editingPlotDetails;
+    if (!pd) return;
+    const w = Number(pd.actual_width_m ?? 0);
+    const l = Number(pd.actual_length_m ?? 0);
+    if (!(w > 0) || !(l > 0)) return;
+    const area = Math.round(w * l * 100) / 100;
+    const isFamily = (pd.lot_kind || 'individual') === 'family';
+    const price = isFamily
+      ? Math.round(area * ordinanceFees.contractYears * ordinanceFees.familyPerSqm * 100) / 100
+      : ordinanceFees.individualFixed;
+    const ref = isFamily
+      ? `ordinance: family ${area.toFixed(2)} sqm x ${ordinanceFees.contractYears} yrs x ${ordinanceFees.familyPerSqm.toFixed(2)}/sqm/yr`
+      : 'ordinance: individual fixed new-lot fee';
+
+    setEditingPlotDetails((cur) => {
+      if (!cur || cur.id !== pd.id) return cur;
+      if (
+        cur.price === price &&
+        cur.ordinance_price === price &&
+        cur.ordinance_reference === ref &&
+        Number(cur.actual_area_sqm ?? -1) === area
+      ) {
+        return cur;
+      }
+      return { ...cur, actual_area_sqm: area, price, ordinance_price: price, ordinance_reference: ref };
+    });
+  }, [
+    editingPlotDetails?.id,
+    editingPlotDetails?.actual_width_m,
+    editingPlotDetails?.actual_length_m,
+    editingPlotDetails?.lot_kind,
+    ordinanceFees,
+  ]);
 
   useEffect(() => {
     const handleCloseContextMenu = () => {
@@ -1817,50 +2002,99 @@ export default function EngineerWorkspacePage() {
     };
   }, []);
 
-  const duplicatePlot = async (plot: Plot) => {
+  /** Screen-space gap between an original and its duplicate (CAD-style nudge). */
+  const DUPLICATE_GAP_PX = 16;
+
+  /**
+   * Duplicate the given plots (1..n) with full property fidelity — width,
+   * height, rotation, color, capacity, price, notes — offset to the right of
+   * the source bounding box so the copies are immediately visible. Locked
+   * layers are skipped. The duplicates become the active selection.
+   */
+  const duplicatePlots = async (sources: Plot[]) => {
+    const unlocked = sources.filter((p) => !ws.isLayerLocked[lotTypeToLayer(p.lot_type)]);
+    if (unlocked.length === 0) return;
     saveToUndoStack();
-    // Place the duplicate beside the original (to its right) instead of a fixed degree offset,
-    // so it stays near the source regardless of zoom level or border shape.
-    const srcLat = plot.lat || DEFAULT_MAP_CENTER[0];
-    const srcLng = plot.lng || DEFAULT_MAP_CENTER[1];
-    let offsetLat = srcLat;
-    let offsetLng = srcLng;
+
+    const srcLat = (p: Plot) => p.lat || DEFAULT_MAP_CENTER[0];
+    const srcLng = (p: Plot) => p.lng || DEFAULT_MAP_CENTER[1];
+
+    // Shared screen-space offset: clear the widest extent plus a small gap.
+    let deltaX = DUPLICATE_GAP_PX;
     if (map) {
-      const { w } = calcPlotDimensions(plot, zoomLevel);
-      const srcPt = map.latLngToContainerPoint(L.latLng(srcLat, srcLng));
-      const dupPt = map.containerPointToLatLng(L.point(srcPt.x + Math.max(w + 10, 24), srcPt.y));
-      offsetLat = dupPt.lat;
-      offsetLng = dupPt.lng;
+      const xs = unlocked.map((p) => map.latLngToContainerPoint(L.latLng(srcLat(p), srcLng(p))).x);
+      deltaX = Math.max(...xs) - Math.min(...xs) + DUPLICATE_GAP_PX;
     }
 
+    const targets = unlocked.map((p) => {
+      if (!map) return { lat: srcLat(p) + DUPLICATE_SINGLE_OFFSET, lng: srcLng(p) };
+      const pt = map.latLngToContainerPoint(L.latLng(srcLat(p), srcLng(p)));
+      const dup = map.containerPointToLatLng(L.point(pt.x + deltaX, pt.y));
+      return { lat: dup.lat, lng: dup.lng };
+    });
+
     const boundary = getActiveBoundaryPolygon(plots, activeCemeteryId, polygonCoords);
-    if (boundary.length >= 3 && !isPointInPolygon([offsetLat, offsetLng], boundary)) {
+    if (boundary.length >= 3 && targets.some((t) => !isPointInPolygon([t.lat, t.lng], boundary))) {
       alert('Cannot place duplicate outside the cemetery boundary.');
       return;
     }
 
-    const nextPlotNumber = `${plot.section}-${plots.length + PLOT_NUMBER_BASE}`;
-    const targetLotType = plot.lot_type === 'border' ? 'path' : plot.lot_type;
     try {
-      const res = await window.axios.post('/api/plots', {
-        plot_number: nextPlotNumber,
-        section: plot.section,
-        lot_type: targetLotType,
-        capacity: plot.capacity,
-        price: plot.price,
-        status: plot.status,
-        lat: offsetLat,
-        lng: offsetLng,
-        cemetery_id: plot.cemetery_id || activeCemeteryId,
-        notes: `Duplicated from Lot #${plot.plot_number}`
-      });
-      if (res.data?.success && res.data.data) {
-        setPlots((prev) => [res.data.data, ...prev]);
-        setSelectedPlot(res.data.data);
+      const created: Plot[] = [];
+      for (let i = 0; i < unlocked.length; i++) {
+        const plot = unlocked[i];
+        const pos = targets[i];
+        const nextPlotNumber = `${plot.section}-${plots.length + PLOT_NUMBER_BASE + i}`;
+        // Border perimeter markers duplicate as walkway points; everything else keeps its type.
+        const targetLotType = plot.lot_type === 'border' ? 'path' : plot.lot_type;
+
+        if (isGisMarker(targetLotType)) {
+          const saved = await createGisMarker({
+            ...plot,
+            id: undefined as unknown as string,
+            plot_number: nextPlotNumber,
+            lot_type: targetLotType,
+            lat: pos.lat,
+            lng: pos.lng,
+            cemetery_id: plot.cemetery_id || activeCemeteryId,
+          });
+          if (saved) created.push(saved);
+        } else {
+          const res = await window.axios.post('/api/plots', {
+            plot_number: nextPlotNumber,
+            name: plot.name,
+            section: plot.section,
+            lot_type: targetLotType,
+            capacity: plot.capacity,
+            price: plot.price,
+            status: plot.status,
+            lat: pos.lat,
+            lng: pos.lng,
+            width: plot.width,
+            height: plot.height,
+            rotation: plot.rotation,
+            color: plot.color,
+            cemetery_id: plot.cemetery_id || activeCemeteryId,
+            notes: `Duplicated from Lot #${plot.plot_number}`,
+          });
+          if (res.data?.success && res.data.data) {
+            created.push(res.data.data as Plot);
+          }
+        }
       }
+
+      if (created.length === 0) return;
+
+      setPlots((prev) => [...created, ...prev]);
+      setSelectedPlots(created);
+      setSelectedPlot(created[0]);
     } catch (err: any) {
-      console.error('Failed to duplicate plot:', err?.response?.data || err);
+      console.error('Failed to duplicate selection:', err?.response?.data || err);
     }
+  };
+
+  const duplicatePlot = async (plot: Plot) => {
+    await duplicatePlots([plot]);
   };
 
   const executeDeletePlotsDirectly = async (plotsToRemove: Plot[]) => {
@@ -1925,6 +2159,10 @@ export default function EngineerWorkspacePage() {
             return;
           }
           try {
+            if (isGisMarker(plot.lot_type)) {
+              await deleteGisMarker(plot.id, plot.lot_type);
+              return;
+            }
             await window.axios.delete('/api/plots/' + plot.id);
           } catch (err: any) {
             if (err?.response?.status === 404) {
@@ -1941,6 +2179,7 @@ export default function EngineerWorkspacePage() {
   };
 
   const removePlot = (plot: Plot) => {
+    if (ws.isLayerLocked[lotTypeToLayer(plot.lot_type)]) return;
     ignoreMapClickRef.current = true;
     if (selectedPlots.length > 1 && selectedPlots.some((p) => p.id === plot.id)) {
       removeMultiplePlots(selectedPlots);
@@ -1953,18 +2192,19 @@ export default function EngineerWorkspacePage() {
 
   const removeMultiplePlots = (plotsToRemove: Plot[]) => {
     ignoreMapClickRef.current = true;
-    if (plotsToRemove.length === 0) return;
-
-    if (plotsToRemove.length === 1) {
-      executeDeletePlotsDirectly(plotsToRemove);
+    // Filter out locked-layer plots
+    const unlocked = plotsToRemove.filter((p) => !ws.isLayerLocked[lotTypeToLayer(p.lot_type)]);
+    if (unlocked.length === 0) return;
+    if (unlocked.length === 1) {
+      executeDeletePlotsDirectly(unlocked);
       return;
     }
 
     // Multiple items deletion: show confirmation modal dialog
     setDeleteConfirmState({
       isOpen: true,
-      plotsToDelete: plotsToRemove,
-      message: `Would you really like to delete these ${plotsToRemove.length} items?`,
+      plotsToDelete: unlocked,
+      message: `Would you really like to delete these ${unlocked.length} items?`,
     });
     setDeletePlotsConfirmWord('');
   };
@@ -2003,23 +2243,37 @@ export default function EngineerWorkspacePage() {
         }
 
         const nextPlotNumber = plot.lot_type === 'border' ? `Border-${Date.now().toString().slice(-4)}-${index}` : `${plot.section}-${plots.length + PLOT_NUMBER_BASE + index}`;
-        const res = await window.axios.post('/api/plots', {
+        const dupSource: Plot = {
+          ...plot,
           plot_number: nextPlotNumber,
-          section: plot.section,
-          lot_type: plot.lot_type,
-          capacity: plot.capacity,
-          price: plot.price,
-          status: plot.status,
           lat: offsetLat,
           lng: offsetLng,
-          rotation: plot.rotation,
-          width: plot.width,
-          height: plot.height,
           cemetery_id: plot.cemetery_id || activeCemeteryId,
-          notes: plot.lot_type === 'border' ? 'Independent border node' : `Duplicated from Lot #${plot.plot_number}`
-        });
-        if (res.data?.success && res.data.data) {
-          const newPlot = res.data.data;
+        };
+        let newPlot: Plot | null = null;
+        if (isGisMarker(plot.lot_type)) {
+          newPlot = await createGisMarker(dupSource);
+        } else {
+          const res = await window.axios.post('/api/plots', {
+            plot_number: nextPlotNumber,
+            section: plot.section,
+            lot_type: plot.lot_type,
+            capacity: plot.capacity,
+            price: plot.price,
+            status: plot.status,
+            lat: offsetLat,
+            lng: offsetLng,
+            rotation: plot.rotation,
+            width: plot.width,
+            height: plot.height,
+            cemetery_id: plot.cemetery_id || activeCemeteryId,
+            notes: `Duplicated from Lot #${plot.plot_number}`
+          });
+          if (res.data?.success && res.data.data) {
+            newPlot = res.data.data as Plot;
+          }
+        }
+        if (newPlot) {
           idMap.set(plot.id, newPlot.id);
           return newPlot;
         }
@@ -2075,16 +2329,24 @@ export default function EngineerWorkspacePage() {
   };
 
   const updatePlotField = async (plotId: string, fields: Partial<Plot>) => {
+    const resolvedId = tempIdSwapRef.current.get(plotId) || plotId;
+    if (resolvedId.startsWith('plot-new-')) return;
+    const current = plots.find((p) => p.id === plotId || p.id === resolvedId);
     try {
       saveToUndoStack();
-      const res = await window.axios.put('/api/plots/' + plotId, fields);
+      // GIS markers persist in border_nodes / path_nodes, not plots.
+      if (current && isGisMarker(current.lot_type)) {
+        await updateGisMarker({ ...current, id: resolvedId }, fields);
+        return;
+      }
+      const res = await window.axios.put('/api/plots/' + resolvedId, fields);
       if (res.data?.success && res.data.data) {
         const updated = res.data.data;
-        setPlots((prev) => prev.map((p) => p.id === plotId ? updated : p));
-        if (selectedPlot?.id === plotId) {
+        setPlots((prev) => prev.map((p) => (p.id === plotId || p.id === resolvedId) ? updated : p));
+        if (selectedPlot?.id === plotId || selectedPlot?.id === resolvedId) {
           setSelectedPlot(updated);
         }
-        if (editingPlotDetails?.id === plotId) {
+        if (editingPlotDetails?.id === plotId || editingPlotDetails?.id === resolvedId) {
           setEditingPlotDetails(updated);
         }
       }
@@ -2179,37 +2441,64 @@ export default function EngineerWorkspacePage() {
     let lotType: Plot['lot_type'] = 'single';
     let capacity = 1;
     let price = 85000;
-    
+    // Business classification + authoritative burial dimensions (meters).
+    let lotKind: 'individual' | 'family' = 'individual';
+    let lotView: 'single' | 'ground' | 'apartment' = 'single';
+    let actualW: number | undefined = 1;
+    let actualL: number | undefined = 2;
+
     if (tool === 'block') {
       sec = defaultBlockName;
       lotType = 'block';
       capacity = 100;
       price = 0;
+      lotKind = 'individual';
+      actualW = undefined;
+      actualL = undefined;
     } else if (tool === 'apartment') {
+      // The structure is a visual container; each stack inside it is an
+      // individual burial space (priced per stack by the ordinance).
       sec = 'C';
       lotType = 'apartment';
       capacity = 8;
-      price = 60000;
+      price = 0;
+      lotKind = 'individual';
+      lotView = 'apartment';
+      actualW = undefined;
+      actualL = undefined;
     } else if (tool === 'ground') {
       sec = 'B';
       lotType = 'family';
-      capacity = 4;
+      capacity = 8;
       price = 35000;
+      lotKind = 'family';
+      lotView = 'ground';
+      actualW = 2;
+      actualL = 3;
     } else if (tool === 'entrance') {
       sec = 'ENT';
       lotType = 'entrance';
       capacity = 1;
       price = 0;
+      actualW = undefined;
+      actualL = undefined;
     } else if (tool === 'point') {
       sec = 'D';
       lotType = 'path';
       capacity = 1;
       price = 15000;
+      actualW = undefined;
+      actualL = undefined;
     } else if (tool === 'border') {
       sec = 'E';
       lotType = 'border';
       capacity = 1;
       price = 20000;
+      actualW = undefined;
+      actualL = undefined;
+    } else if (tool === 'standard') {
+      capacity = 5;
+      price = 2000;
     }
 
     let finalSec = sec;
@@ -2235,14 +2524,18 @@ export default function EngineerWorkspacePage() {
       name: lotType === 'entrance' ? 'Main Entrance' : undefined,
       section: finalSec,
       lot_type: lotType,
+      lot_kind: isGisMarker(lotType) ? undefined : lotKind,
+      lot_view: isGisMarker(lotType) ? undefined : lotView,
+      actual_width_m: actualW,
+      actual_length_m: actualL,
       capacity,
       current_occupants: 0,
       status: 'available',
       price,
       lat: latlng.lat,
       lng: latlng.lng,
-      width: customW || (tool === 'block' ? 60 : undefined),
-      height: customH || (tool === 'block' ? 40 : undefined),
+      width: customW || defaultPlotSize(lotType).w,
+      height: customH || defaultPlotSize(lotType).h,
       color: tool === 'block' ? assignedColor : undefined,
       cemetery_id: activeCemeteryId,
       notes: tool === 'block' ? `Block Border Box ${defaultBlockName}` : `Created via GIS ${tool} tool.`
@@ -2348,21 +2641,105 @@ export default function EngineerWorkspacePage() {
     }
 
     // Sync with server in background
-    window.axios.post('/api/plots', {
+    const markerDraft: Plot = {
+      id: tempId,
       plot_number: finalPlotNumber,
       name: lotType === 'entrance' ? 'Main Entrance' : undefined,
       section: finalSec,
       lot_type: lotType,
       capacity,
+      current_occupants: 0,
       price,
       status: 'available',
       lat: latlng.lat,
       lng: latlng.lng,
-      width: customW || (tool === 'block' ? 60 : undefined),
-      height: customH || (tool === 'block' ? 40 : undefined),
+      width: customW || defaultPlotSize(lotType).w,
+      height: customH || defaultPlotSize(lotType).h,
       color: tool === 'block' ? assignedColor : undefined,
       cemetery_id: activeCemeteryId,
-      notes: tool === 'block' ? `Block Border Box ${defaultBlockName}` : `Created via GIS ${tool} tool.`
+    };
+
+    // GIS markers (border / block / path / entrance) persist in their own tables.
+    if (isGisMarker(lotType)) {
+      createGisMarker(markerDraft).then((saved) => {
+        if (!saved) return;
+        tempIdSwapRef.current.set(tempId, saved.id);
+        pendingTempIdsRef.current.delete(tempId);
+        setPlots((prev) => {
+          if (!prev.some((p) => p.id === tempId)) {
+            // Deleted by the user before the background save finished; clean up.
+            deleteGisMarker(saved.id, saved.lot_type).catch(() => {});
+            return prev;
+          }
+          const local = prev.find((p) => p.id === tempId)!;
+          const merged: Plot = {
+            ...saved,
+            width: local.width != null ? local.width : saved.width,
+            height: local.height != null ? local.height : saved.height,
+            lat: local.lat != null ? local.lat : saved.lat,
+            lng: local.lng != null ? local.lng : saved.lng,
+            rotation: local.rotation != null ? local.rotation : saved.rotation,
+          };
+          if (
+            local.width !== saved.width ||
+            local.height !== saved.height ||
+            local.lat !== saved.lat ||
+            local.lng !== saved.lng ||
+            local.rotation !== saved.rotation
+          ) {
+            updatePlotField(saved.id, {
+              width: local.width ?? undefined,
+              height: local.height ?? undefined,
+              lat: local.lat ?? undefined,
+              lng: local.lng ?? undefined,
+              rotation: local.rotation ?? undefined,
+            });
+          }
+          return prev.map((p) => p.id === tempId ? merged : p);
+        });
+        setSelectedPlot((prev) => prev && prev.id === tempId ? {
+          ...saved,
+          width: prev.width != null ? prev.width : saved.width,
+          height: prev.height != null ? prev.height : saved.height,
+          lat: prev.lat != null ? prev.lat : saved.lat,
+          lng: prev.lng != null ? prev.lng : saved.lng,
+          rotation: prev.rotation != null ? prev.rotation : saved.rotation,
+        } : prev);
+        setConnections((prev) =>
+          prev.map((c) => ({
+            ...c,
+            fromId: c.fromId === tempId ? saved.id : c.fromId,
+            toId: c.toId === tempId ? saved.id : c.toId,
+          }))
+        );
+      }).catch((err: any) => {
+        console.error('Failed to save GIS marker to server:', err?.response?.data || err);
+        pendingTempIdsRef.current.delete(tempId);
+        setPlots((prev) => prev.filter((p) => p.id !== tempId));
+        setSelectedPlot((prev) => prev && prev.id === tempId ? null : prev);
+      });
+      return;
+    }
+
+    window.axios.post('/api/plots', {
+      plot_number: finalPlotNumber,
+      name: lotType === 'entrance' ? 'Main Entrance' : undefined,
+      section: finalSec,
+      lot_type: lotType,
+      lot_kind: lotKind,
+      lot_view: lotView,
+      actual_width_m: actualW ?? null,
+      actual_length_m: actualL ?? null,
+      capacity,
+      price,
+      status: 'available',
+      lat: latlng.lat,
+      lng: latlng.lng,
+      width: customW || defaultPlotSize(lotType).w,
+      height: customH || defaultPlotSize(lotType).h,
+      color: tool === 'block' ? assignedColor : undefined,
+      cemetery_id: activeCemeteryId,
+      notes: `Created via GIS ${tool} tool.`
     }).then((res) => {
       if (res.data?.success && res.data.data) {
         const savedPlot = res.data.data as Plot;
@@ -2516,6 +2893,7 @@ export default function EngineerWorkspacePage() {
     if (!map) return;
     const tool = e.dataTransfer.getData('text/plain');
     if (!['standard', 'apartment', 'ground', 'block', 'entrance', 'point', 'border'].includes(tool)) return;
+    if (!ws.isToolVisible(tool as any)) return;
 
     const mapContainer = map.getContainer();
     const rect = mapContainer.getBoundingClientRect();
@@ -2532,10 +2910,10 @@ export default function EngineerWorkspacePage() {
       return;
     }
     setPlotContextMenu(null);
-    // Blocks are drag-to-create only (shape drawn with the marquee), so a plain
-    // click with the Block tool equipped should not place a default box.
-    if (['standard', 'apartment', 'ground', 'entrance', 'point', 'border'].includes(activeGisTool)) {
-      await addPlotAtLocation(activeGisTool as any, latlng);
+    // Only place a plot if a placement tool is active AND we're not in select/pan mode
+    const tool = ws.activePlacementTool;
+    if (ws.mode === 'place' && ['standard', 'apartment', 'ground', 'entrance', 'point', 'border'].includes(tool) && ws.isToolVisible(tool)) {
+      await addPlotAtLocation(tool, latlng);
     } else {
       setSelectedPlot(null);
       setSelectedPlots([]);
@@ -2576,22 +2954,24 @@ export default function EngineerWorkspacePage() {
 
       // 3. Build connection list using resolved IDs (swap any remaining temp IDs)
       const activePlotIds = new Set(plots.map((p) => p.id));
-      const activeConnections = connections
+      const kindFor = (id: string) => gisKindOf(plots.find((p) => p.id === id)?.lot_type);
+      const resolvedConnections = connections
         .filter((c) => !c.cemetery_id || c.cemetery_id === activeCemeteryId)
-        .filter((c) => {
-          const fromId = tempIdSwapRef.current.get(c.fromId) || c.fromId;
-          const toId = tempIdSwapRef.current.get(c.toId) || c.toId;
-          return !fromId.startsWith('plot-new-') && !toId.startsWith('plot-new-') && activePlotIds.has(fromId) && activePlotIds.has(toId);
-        })
         .map((c) => ({
           fromId: tempIdSwapRef.current.get(c.fromId) || c.fromId,
           toId: tempIdSwapRef.current.get(c.toId) || c.toId,
-        }));
+        }))
+        .filter((c) => !c.fromId.startsWith('plot-new-') && !c.toId.startsWith('plot-new-') && activePlotIds.has(c.fromId) && activePlotIds.has(c.toId));
+      const { plotConnections, pathConnections } = splitConnections(resolvedConnections, kindFor);
 
       try {
         await window.axios.post('/api/plot-connections/sync', {
           cemetery_id: activeCemeteryId,
-          connections: activeConnections,
+          connections: plotConnections,
+        });
+        await window.axios.post('/api/path-connections/sync', {
+          cemetery_id: activeCemeteryId,
+          connections: pathConnections,
         });
       } catch (connErr: any) {
         console.error('Failed to sync plot connections:', connErr?.response?.data || connErr);
@@ -2621,8 +3001,73 @@ export default function EngineerWorkspacePage() {
     }
   };
 
-  const handleDownloadCemetery = (cemeteryId: string) => {
-    const cemetery = cemeteries.find((c) => c.id === cemeteryId);
+  // ---- Full data export / import (backup & restore across environments) ----
+  const [isTransferring, setIsTransferring] = useState(false);
+  const importFileInputRef = useRef<HTMLInputElement | null>(null);
+
+  const handleExportAllData = async () => {
+    try {
+      setIsTransferring(true);
+      const res = await window.axios.get('/api/cemetery-data/export');
+      const bundle = res.data?.data;
+      if (!bundle) throw new Error('Empty export payload');
+      const blob = new Blob([JSON.stringify(bundle, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const anchor = document.createElement('a');
+      anchor.href = url;
+      anchor.download = `himlayan-map-data-${new Date().toISOString().slice(0, 10)}.json`;
+      document.body.appendChild(anchor);
+      anchor.click();
+      anchor.remove();
+      URL.revokeObjectURL(url);
+    } catch (err: any) {
+      console.error('Failed to export map data:', err?.response?.data || err);
+      alert('Failed to export map data. See console for details.');
+    } finally {
+      setIsTransferring(false);
+    }
+  };
+
+  const handleImportFilePicked = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(await file.text());
+    } catch {
+      alert('Invalid file — expected a Himlayan map-data export (.json).');
+      return;
+    }
+
+    if (!parsed || typeof parsed !== 'object' || !Array.isArray((parsed as { plots?: unknown }).plots)) {
+      alert('Invalid file — this does not look like a Himlayan map-data export.');
+      return;
+    }
+
+    const confirmed = window.confirm(
+      'Import map data backup?\n\nRecords with matching IDs are overwritten; connections are replaced with the backup\'s sets. This cannot be undone.'
+    );
+    if (!confirmed) return;
+
+    try {
+      setIsTransferring(true);
+      const res = await window.axios.post('/api/cemetery-data/import', { data: parsed });
+      if (res.data?.success) {
+        window.location.reload();
+      } else {
+        alert('Import failed. See console for details.');
+      }
+    } catch (err: any) {
+      console.error('Failed to import map data:', err?.response?.data || err);
+      alert('Failed to import map data. See console for details.');
+    } finally {
+      setIsTransferring(false);
+    }
+  };
+
+  const handleDownloadCemetery = (cemeteryId: string) => {    const cemetery = cemeteries.find((c) => c.id === cemeteryId);
     if (!cemetery) {
       console.error('Cemetery not found:', cemeteryId);
       return;
@@ -2639,11 +3084,14 @@ export default function EngineerWorkspacePage() {
     const plotToFeature = (p: Plot) => {
       const lat = p.lat ?? FALLBACK_PLOT_LAT;
       const lng = p.lng ?? FALLBACK_PLOT_LNG;
-      const w = p.width || 14;
-      const h = p.height || 18;
+      // Width/height are real-world meters; convert half-extents to degrees.
+      const w = p.width || defaultPlotSize(p.lot_type).w;
+      const h = p.height || defaultPlotSize(p.lot_type).h;
       const rot = ((p.rotation || 0) * Math.PI) / 180;
-      const dx = (w / 2) * 0.0000035;
-      const dy = (h / 2) * 0.0000035;
+      const metersPerDegLat = 111320;
+      const metersPerDegLng = metersPerDegLat * Math.cos((lat * Math.PI) / 180);
+      const dx = (w / 2) / metersPerDegLng;
+      const dy = (h / 2) / metersPerDegLat;
       const c = Math.cos(rot);
       const s = Math.sin(rot);
       const local: Array<[number, number]> = [
@@ -2911,11 +3359,22 @@ export default function EngineerWorkspacePage() {
 
     const fetchMapAndPlots = async () => {
       try {
-        const [mapRes, plotsRes, connRes] = await Promise.all([
+        const [mapRes, plotsRes, connRes, bordersRes, pathNodesRes, pathConnsRes] = await Promise.all([
           window.axios.get('/api/cemetery-map'),
           window.axios.get('/api/plots', { params: { limit: 10000 } }),
           window.axios.get('/api/plot-connections').catch(() => ({ data: { success: false, data: [] } })),
+          window.axios.get('/api/border-nodes').catch(() => ({ data: { success: false, data: [] } })),
+          window.axios.get('/api/path-nodes').catch(() => ({ data: { success: false, data: [] } })),
+          window.axios.get('/api/path-connections').catch(() => ({ data: { success: false, data: [] } })),
         ]);
+
+        // GIS markers live in their own tables; normalize into the unified
+        // editor shape and merge with burial plots for local state.
+        const gisMarkers: Plot[] = [
+          ...((bordersRes.data?.data ?? []) as BorderNode[]).map((row) => normalizeBorderNode(row as BorderNode)),
+          ...((pathNodesRes.data?.data ?? []) as PathNode[]).map((row) => normalizePathNode(row as PathNode)),
+        ];
+        const allMarkers = [...((plotsRes.data?.data ?? []) as Plot[]), ...gisMarkers];
 
         if (mapRes.data?.success && Array.isArray(mapRes.data.data) && mapRes.data.data.length > 0) {
           const maps = mapRes.data.data;
@@ -3022,7 +3481,7 @@ export default function EngineerWorkspacePage() {
                   .map((p) => p.id)
               );
               if (activeIds.size === 0) return prev;
-              const remote = (plotsRes.data.data || []) as Plot[];
+              const remote = allMarkers as Plot[];
               const remoteActive = remote.filter(
                 (p) => (p.cemetery_id || DEFAULT_CEMETERY_ID) === activeCemeteryId
               );
@@ -3042,7 +3501,7 @@ export default function EngineerWorkspacePage() {
             // vanish (and get deleted by the POST callback) during a remote
             // update.
             setPlots((prev) => {
-              const serverPlots = (plotsRes.data.data || []) as Plot[];
+              const serverPlots = allMarkers as Plot[];
               const serverIds = new Set(serverPlots.map((p) => p.id));
               const pendingLocals = prev.filter(
                 (p) => pendingTempIdsRef.current.has(p.id) && !serverIds.has(p.id)
@@ -3063,6 +3522,19 @@ export default function EngineerWorkspacePage() {
           setConnections((prev) => {
             const existingIds = new Set(prev.map((c) => c.id));
             const newConns = loadedConnections.filter((c: any) => !existingIds.has(c.id));
+            return [...prev, ...newConns];
+          });
+        }
+
+        if (pathConnsRes.data?.success && Array.isArray(pathConnsRes.data.data)) {
+          const loadedPathConnections = pathConnsRes.data.data.map((conn: any) => ({
+            id: conn.id,
+            fromId: conn.from_node_id,
+            toId: conn.to_node_id,
+          }));
+          setConnections((prev) => {
+            const existingIds = new Set(prev.map((c) => c.id));
+            const newConns = loadedPathConnections.filter((c: any) => !existingIds.has(c.id));
             return [...prev, ...newConns];
           });
         }
@@ -3092,12 +3564,19 @@ export default function EngineerWorkspacePage() {
     const sync = async () => {
       if (isDraggingRef.current || editorDragRef.current) return;
       try {
-        const [plotsRes, connRes] = await Promise.all([
+        const [plotsRes, connRes, bordersRes, pathNodesRes, pathConnsRes] = await Promise.all([
           window.axios.get('/api/plots', { params: { limit: 10000 } }),
           window.axios.get('/api/plot-connections').catch(() => ({ data: { success: false, data: [] } })),
+          window.axios.get('/api/border-nodes').catch(() => ({ data: { success: false, data: [] } })),
+          window.axios.get('/api/path-nodes').catch(() => ({ data: { success: false, data: [] } })),
+          window.axios.get('/api/path-connections').catch(() => ({ data: { success: false, data: [] } })),
         ]);
-        if (plotsRes.data?.success) {
-          const incoming = (plotsRes.data.data || []) as Plot[];
+        const gisMarkersSync: Plot[] = [
+          ...((bordersRes.data?.data ?? []) as BorderNode[]).map((row) => normalizeBorderNode(row as BorderNode)),
+          ...((pathNodesRes.data?.data ?? []) as PathNode[]).map((row) => normalizePathNode(row as PathNode)),
+        ];
+        if (plotsRes.data?.success || gisMarkersSync.length > 0) {
+          const incoming = [...((plotsRes.data?.data ?? []) as Plot[]), ...gisMarkersSync];
           const incomingForCemetery = incoming.filter(
             (p) => (p.cemetery_id || DEFAULT_CEMETERY_ID) === activeCemeteryId
           );
@@ -3146,6 +3625,16 @@ export default function EngineerWorkspacePage() {
             }))];
           });
         }
+        if (pathConnsRes.data?.success && Array.isArray(pathConnsRes.data.data)) {
+          setConnections((prev) => {
+            const server = new Set((pathConnsRes.data.data as any[]).map((c) => c.id));
+            return [...prev.filter((c) => !server.has(c.id)), ...pathConnsRes.data.data.map((c: any) => ({
+              id: c.id,
+              fromId: c.from_node_id,
+              toId: c.to_node_id,
+            }))];
+          });
+        }
       } catch {
         // Silent: a transient network error should not interrupt the session.
       }
@@ -3178,6 +3667,10 @@ export default function EngineerWorkspacePage() {
 
     for (const p of targetPlots) {
       try {
+        if (isGisMarker(p.lot_type)) {
+          await deleteGisMarker(p.id, p.lot_type);
+          continue;
+        }
         await window.axios.delete('/api/plots/' + p.id);
       } catch (err: any) {
         console.error('Failed to delete plot:', err?.response?.data || err);
@@ -3328,6 +3821,82 @@ export default function EngineerWorkspacePage() {
       setSaving(false);
     }
   };
+
+  // Auto-save the boundary whenever polygonCoords change (e.g. border-node drags,
+  // CAD import, node add/remove). Debounced; skips the baseline snapshot taken on
+  // cemetery load/switch so we never re-save identical data on mount.
+  const boundarySaveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const lastBoundaryKeyRef = useRef<string>('');
+  const boundaryCemeteryRef = useRef<string | null>(null);
+  useEffect(() => {
+    const key = activeCemeteryId + ':' + JSON.stringify(polygonCoords);
+    if (boundaryCemeteryRef.current !== activeCemeteryId) {
+      boundaryCemeteryRef.current = activeCemeteryId;
+      lastBoundaryKeyRef.current = key;
+      return;
+    }
+    if (key === lastBoundaryKeyRef.current) return;
+    lastBoundaryKeyRef.current = key;
+    if (polygonCoords.length < 3) return;
+    if (boundarySaveTimerRef.current) clearTimeout(boundarySaveTimerRef.current);
+    boundarySaveTimerRef.current = setTimeout(() => { handleSaveBoundary(); }, 1200);
+    return () => {
+      if (boundarySaveTimerRef.current) clearTimeout(boundarySaveTimerRef.current);
+    };
+  }, [polygonCoords, activeCemeteryId]);
+
+  // Real-time connection sync: any connect/disconnect (drag-connect tool, node
+  // deletion cascade, border rebuild, temp-id resolution) is persisted shortly
+  // after the change settles — no manual save required.
+  const connectionSyncTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const plotsConnSyncRef = useRef<Plot[]>([]);
+  useEffect(() => { plotsConnSyncRef.current = plots; }, [plots]);
+  const lastConnectionsKeyRef = useRef<string>('');
+  const connectionsCemeteryRef = useRef<string | null>(null);
+  useEffect(() => {
+    const key = activeCemeteryId + ':' + connections.map((c) => `${c.fromId}>${c.toId}`).sort().join('|');
+    if (connectionsCemeteryRef.current !== activeCemeteryId) {
+      connectionsCemeteryRef.current = activeCemeteryId;
+      lastConnectionsKeyRef.current = key;
+      return;
+    }
+    if (key === lastConnectionsKeyRef.current) return;
+    lastConnectionsKeyRef.current = key;
+    if (connectionSyncTimerRef.current) clearTimeout(connectionSyncTimerRef.current);
+    connectionSyncTimerRef.current = setTimeout(async () => {
+      try {
+        const kindFor = (id: string) => {
+          const p = plotsConnSyncRef.current.find((m) => m.id === id);
+          return gisKindOf(p?.lot_type);
+        };
+        const resolved = connections
+          .filter((c) => !c.cemetery_id || c.cemetery_id === activeCemeteryId)
+          .map((c) => ({
+            fromId: tempIdSwapRef.current.get(c.fromId) || c.fromId,
+            toId: tempIdSwapRef.current.get(c.toId) || c.toId,
+          }))
+          .filter((c) => !c.fromId.startsWith('plot-new-') && !c.toId.startsWith('plot-new-'));
+        const { plotConnections, pathConnections } = splitConnections(resolved, kindFor);
+        await Promise.all([
+          window.axios.post('/api/plot-connections/sync', {
+            cemetery_id: activeCemeteryId,
+            connections: plotConnections,
+          }),
+          window.axios.post('/api/path-connections/sync', {
+            cemetery_id: activeCemeteryId,
+            connections: pathConnections,
+          }).catch((err: any) => {
+            console.error('Failed to sync path connections:', err?.response?.data || err);
+          }),
+        ]);
+      } catch (err: any) {
+        console.error('Failed to sync plot connections:', err?.response?.data || err);
+      }
+    }, 800);
+    return () => {
+      if (connectionSyncTimerRef.current) clearTimeout(connectionSyncTimerRef.current);
+    };
+  }, [connections, activeCemeteryId]);
 
   const handleAddCemeteryImageUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -3513,10 +4082,14 @@ export default function EngineerWorkspacePage() {
     const targetId = tempIdSwapRef.current.get(id) || id;
     const isMulti = selectedPlots.length > 1 && selectedPlots.some((item) => item.id === targetId);
     if (isMulti) {
+      // Filter out locked-layer plots — they cannot be rotated or moved
+      const unlockedPlots = selectedPlots.filter((item) => !ws.isLayerLocked[lotTypeToLayer(item.lot_type)]);
+      if (unlockedPlots.length === 0) return;
+
       if (Object.keys(dragStartRotationsRef.current).length === 0) {
         const initialRotations: Record<string, number> = {};
         const initialPositions: Record<string, { lat: number; lng: number }> = {};
-        selectedPlots.forEach((item) => {
+        unlockedPlots.forEach((item) => {
           initialRotations[item.id] = item.rotation || 0;
           initialPositions[item.id] = { lat: item.lat || FALLBACK_PLOT_LAT, lng: item.lng || FALLBACK_PLOT_LNG };
         });
@@ -3534,13 +4107,13 @@ export default function EngineerWorkspacePage() {
 
       const updatedPositionsMap = new Map<string, { lat: number; lng: number; rotation?: number }>();
 
-      selectedPlots.forEach((item) => {
+      unlockedPlots.forEach((item) => {
         const initPos = dragStartPlotsPositionsRef.current[item.id] || { lat: item.lat || FALLBACK_PLOT_LAT, lng: item.lng || FALLBACK_PLOT_LNG };
         const dLat = initPos.lat - cLat;
         const dLng = initPos.lng - cLng;
         const newLat = cLat + dLat * Math.cos(rad) + dLng * Math.sin(rad);
         const newLng = cLng - dLat * Math.sin(rad) + dLng * Math.cos(rad);
-        const newRot = updates.rotation !== undefined ? ((dragStartRotationsRef.current[item.id] || 0) + deltaRotation) : item.rotation;
+        const newRot = updates.rotation !== undefined ? (((dragStartRotationsRef.current[item.id] || 0) + deltaRotation) % 360 + 360) % 360 : item.rotation;
 
         updatedPositionsMap.set(item.id, { lat: newLat, lng: newLng, rotation: newRot });
 
@@ -3576,7 +4149,7 @@ export default function EngineerWorkspacePage() {
 
       if ((updates as any)._isFinal) {
         const { _isFinal, ...cleanUpdates } = updates as any;
-        selectedPlots.forEach((item) => {
+        unlockedPlots.forEach((item) => {
           const newCoords = updatedPositionsMap.get(item.id);
           const nextClean = { ...cleanUpdates };
           if (newCoords) {
@@ -3648,6 +4221,33 @@ export default function EngineerWorkspacePage() {
           className="absolute top-4 right-4 sm:right-8 z-30 flex flex-col items-end gap-2"
         >
           <div className="flex items-center gap-2">
+            {/* Export / Import full map data (backup & restore) */}
+            <button
+              onClick={handleExportAllData}
+              disabled={isTransferring}
+              title="Download every plot, node, connection, and cemetery boundary as a JSON backup"
+              className="bg-slate-900/90 backdrop-blur-md hover:bg-slate-800 text-sky-300 font-bold text-xs py-2.5 px-3 rounded-xl shadow-xl flex items-center gap-2 border border-slate-700/80 transition-all cursor-pointer active:scale-95 disabled:opacity-50"
+            >
+              <Download className="w-4 h-4 text-sky-400" />
+              <span>{isTransferring ? 'Working…' : 'Export Data'}</span>
+            </button>
+            <button
+              onClick={() => importFileInputRef.current?.click()}
+              disabled={isTransferring}
+              title="Restore plots, nodes, connections, and boundaries from a JSON backup"
+              className="bg-slate-900/90 backdrop-blur-md hover:bg-slate-800 text-amber-300 font-bold text-xs py-2.5 px-3 rounded-xl shadow-xl flex items-center gap-2 border border-slate-700/80 transition-all cursor-pointer active:scale-95 disabled:opacity-50"
+            >
+              <Upload className="w-4 h-4 text-amber-400" />
+              <span>{isTransferring ? 'Working…' : 'Import Data'}</span>
+            </button>
+            <input
+              ref={importFileInputRef}
+              type="file"
+              accept="application/json,.json"
+              className="hidden"
+              onChange={handleImportFilePicked}
+            />
+
             {/* Import CAD Layout Button (left of Save) */}
             <CadLayoutImportButton
               onImport={handleCadImport}
@@ -3661,33 +4261,16 @@ export default function EngineerWorkspacePage() {
                 </>
               }
             />
-
-            {/* Green Save Button (outside header) */}
-            <button
-              onClick={handleSaveAllAssets}
-              disabled={saving}
-              className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs py-2.5 px-4 rounded-xl shadow-xl flex items-center gap-2 border border-emerald-500/50 transition-all cursor-pointer active:scale-95 disabled:opacity-50"
-              title="Save placed assets for currently equipped cemetery tab"
-            >
-              <CheckCircle2 className="w-4 h-4 text-emerald-100" />
-              <span>{saving ? 'Saving...' : 'Save Placed Assets'}</span>
-            </button>
           </div>
-
-          {savedSuccess && (
-            <div className="bg-emerald-500 text-white text-[11px] font-bold px-3 py-1.5 rounded-lg shadow-md flex items-center gap-1.5 animate-in fade-in zoom-in-95">
-              <Check className="w-3.5 h-3.5" />
-              <span>Assets saved for {cemeteryName}!</span>
-            </div>
-          )}
         </div>
-        {/* Floating Top Left Cemetery Selector & Manager Box */}
+        {/* ===== Left Sidebar — single absolutely-positioned column ===== */}
         <div
           onMouseDown={(e) => e.stopPropagation()}
           onMouseUp={(e) => e.stopPropagation()}
           onClick={(e) => e.stopPropagation()}
-          className="absolute top-4 left-4 sm:left-8 z-30 max-w-xs w-full"
+          className="absolute top-4 left-4 sm:left-8 z-30 flex flex-col gap-2 max-w-xs w-full overflow-y-auto max-h-[calc(100vh-2rem)]"
         >
+          {/* Cemetery Tabs */}
           <div className="bg-slate-900/90 backdrop-blur-md border border-slate-700/80 rounded-2xl p-3 shadow-2xl space-y-2 text-white">
             {/* Top Back Link */}
             <div className="flex items-center justify-between pb-2 border-b border-slate-800/80 px-1">
@@ -3764,7 +4347,7 @@ export default function EngineerWorkspacePage() {
               })}
             </div>
 
-            {/* Button 2: Add new cemetery map */}
+            {/* Button: Add new cemetery map */}
             <button
               onClick={() => {
                 setNewCemeteryNameInput('');
@@ -3782,59 +4365,19 @@ export default function EngineerWorkspacePage() {
               </div>
             </button>
           </div>
-        </div>
 
-        {/* Workspace Mode Controls (Select/Pan) — positioned below cemetery tabs */}
-        <div
-          onMouseDown={(e) => e.stopPropagation()}
-          onMouseUp={(e) => e.stopPropagation()}
-          onClick={(e) => e.stopPropagation()}
-        >
-          <WorkspaceModeControls mode={ws.mode} onSetMode={(m) => m === 'select' ? ws.setSelectMode() : ws.setPanMode()} />
-        </div>
-
-        {/* Layer Visibility Panel */}
-        <div
-          onMouseDown={(e) => e.stopPropagation()}
-          onMouseUp={(e) => e.stopPropagation()}
-          onClick={(e) => e.stopPropagation()}
-          className="absolute top-4 left-4 sm:left-8 z-30 mt-[340px]"
-        >
-          <LayerVisibilityPanel
+          {/* Layer Management Panel (visibility + tool + lock) */}
+          <LayerManagementPanel
             visibility={ws.layerVisibility}
             onToggleLayer={ws.toggleLayer}
-            onTogglePolygonSub={ws.togglePolygonSub}
-            onTogglePlotSub={ws.togglePlotSub}
-            onTogglePathSub={ws.togglePathSub}
+            toolVisibility={ws.toolVisibility}
+            onToggleTool={ws.toggleTool}
+            layerLockState={ws.layerLockState}
+            onLockLayer={ws.lockLayer}
+            onUnlockLayer={ws.unlockLayer}
             onShowAll={ws.showAllLayers}
             onHideAll={ws.hideAllLayers}
             onReset={ws.resetLayers}
-          />
-        </div>
-
-        {/* Editable Layer Panel */}
-        <div
-          onMouseDown={(e) => e.stopPropagation()}
-          onMouseUp={(e) => e.stopPropagation()}
-          onClick={(e) => e.stopPropagation()}
-          className="absolute top-4 left-4 sm:left-8 z-30 mt-[620px]"
-        >
-          <EditableLayerPanel
-            editableLayer={ws.editableLayer}
-            onSetEditableLayer={ws.setEditableLayer}
-          />
-        </div>
-
-        {/* Property Inspector */}
-        <div
-          onMouseDown={(e) => e.stopPropagation()}
-          onMouseUp={(e) => e.stopPropagation()}
-          onClick={(e) => e.stopPropagation()}
-          className="absolute top-4 left-4 sm:left-8 z-30 mt-[820px]"
-        >
-          <PropertyInspector
-            selectedPlot={selectedPlot}
-            selectedPlots={selectedPlots}
           />
         </div>
 
@@ -3871,8 +4414,23 @@ export default function EngineerWorkspacePage() {
               activeGisTool={activeGisTool}
               setActiveGisTool={setActiveGisTool}
               plots={useMemo(
-                () => plots.filter((p) => (p.cemetery_id || DEFAULT_CEMETERY_ID) === activeCemeteryId),
-                [plots, activeCemeteryId]
+                () => plots.filter((p) => {
+                  if ((p.cemetery_id || DEFAULT_CEMETERY_ID) !== activeCemeteryId) return false;
+                  // Exclude plots from hidden layers so marquee can't select them
+                  if (p.lot_type === 'path' || p.lot_type === 'entrance') {
+                    if (!ws.layerVisibility.pathing || !ws.layerVisibility.pathSub.nodes) return false;
+                  } else if (p.lot_type === 'border') {
+                    if (!ws.layerVisibility.polygon || !ws.layerVisibility.polygonSub.borderNodes) return false;
+                  } else {
+                    if (!ws.layerVisibility.plots) return false;
+                    if (p.lot_type === 'single' && !ws.layerVisibility.plotSub.single) return false;
+                    if (p.lot_type === 'apartment' && !ws.layerVisibility.plotSub.apartment) return false;
+                    if (p.lot_type === 'family' && !ws.layerVisibility.plotSub.ground) return false;
+                    if (p.lot_type === 'block' && !ws.layerVisibility.plotSub.block) return false;
+                  }
+                  return true;
+                }),
+                [plots, activeCemeteryId, ws.layerVisibility]
               )}
               ignoreMapClickRef={ignoreMapClickRef}
               onPlotsSelected={useCallback((selected: Plot[], isAppend?: boolean) => {
@@ -3902,6 +4460,7 @@ ignoreMapClickRef={ignoreMapClickRef}
                    onDelete={() => removeMultiplePlots(selectedPlots)}
                    onUpdate={handleUpdateSelection}
                    editorDragRef={editorDragRef}
+                   lockedPlotIds={new Set(selectedPlots.filter((p) => ws.isLayerLocked[lotTypeToLayer(p.lot_type)]).map((p) => p.id))}
                  />
               );
             }
@@ -3916,6 +4475,7 @@ ignoreMapClickRef={ignoreMapClickRef}
                 onDelete={selectedPlots.length > 1 ? () => removeMultiplePlots(selectedPlots) : removePlot}
                 ignoreMapClickRef={ignoreMapClickRef}
                 hideControls={selectedPlots.length > 1 && idx !== 0}
+                locked={ws.isLayerLocked[lotTypeToLayer(p.lot_type)]}
                 activeGisTool={activeGisTool}
                 editorDragRef={editorDragRef}
                 onUpdate={handleUpdateSelection}
@@ -3931,8 +4491,10 @@ ignoreMapClickRef={ignoreMapClickRef}
             maxNativeZoom={TILE_URLS[activeTile].maxNativeZoom}
           />
 
-          {/* Master Perimeter Polygon Overlay (Clustered per distinct border group) */}
-          {ws.shouldRender.polygon && (() => {
+          {/* Master Perimeter Polygon Overlay (Clustered per distinct border group) — rendered in a low z-index pane so plots/nodes always sit in front of the boundary */}
+          {ws.shouldRender.polygon && (
+            <Pane name="boundary-pane" style={{ zIndex: 350 }}>
+            {(() => {
             const borderPlots = plots.filter((p) => p.lot_type === 'border' && (p.cemetery_id || DEFAULT_CEMETERY_ID) === activeCemeteryId);
             if (borderPlots.length === 0) {
               if (polygonCoords.length >= 3) {
@@ -4051,12 +4613,16 @@ ignoreMapClickRef={ignoreMapClickRef}
                 })}
               </>
             );
-          })()}
+            })()}
+            </Pane>
+          )}
 
-          {/* User-Established Connections (Polylines) */}
-          {ws.shouldRender.pathing && ws.layerVisibility.pathSub.connections && connections
-            .filter((c) => !c.cemetery_id || c.cemetery_id === activeCemeteryId)
-            .map((conn) => {
+          {/* User-Established Connections (Polylines) — above the boundary, below plot/node markers */}
+          {ws.shouldRender.pathing && ws.layerVisibility.pathSub.connections && (
+            <Pane name="connections-pane" style={{ zIndex: 380 }}>
+              {connections
+              .filter((c) => !c.cemetery_id || c.cemetery_id === activeCemeteryId)
+              .map((conn) => {
               const fromPlot = plots.find((p) => p.id === conn.fromId);
               const toPlot = plots.find((p) => p.id === conn.toId);
               if (!fromPlot || !toPlot) return null;
@@ -4078,6 +4644,8 @@ ignoreMapClickRef={ignoreMapClickRef}
                 />
               );
             })}
+            </Pane>
+          )}
 
           {/* Individual Plot Markers */}
           {(() => {
@@ -4098,6 +4666,11 @@ ignoreMapClickRef={ignoreMapClickRef}
                 if (plot.lot_type === 'family' && !ws.layerVisibility.plotSub.ground) return false;
                 if (plot.lot_type === 'block' && !ws.layerVisibility.plotSub.block) return false;
                 return true;
+              })
+              .sort((a, b) => {
+                // Render order: blocks behind, regular plots middle, path/entrance/border nodes in front
+                const order: Record<string, number> = { block: 0, standard: 1, apartment: 1, family: 1, ground: 1, border: 2, path: 3, entrance: 3, point: 3 };
+                return (order[a.lot_type] ?? 1) - (order[b.lot_type] ?? 1);
               })
               .map((plot) => (
               <Marker
@@ -4120,12 +4693,13 @@ ignoreMapClickRef={ignoreMapClickRef}
                   showReserved,
                   showOccupied
                 )}
-                draggable={!isShiftPressed || selectedPlots.some((p) => p.id === plot.id)}
+                draggable={(!isShiftPressed || selectedPlots.some((p) => p.id === plot.id)) && !ws.isLayerLocked[lotTypeToLayer(plot.lot_type)]}
               eventHandlers={{
                 add: (e) => {
                   (e.target as any).plotId = plot.id;
                 },
                 dragstart: (e) => {
+                  if (ws.isLayerLocked[lotTypeToLayer(plot.lot_type)]) return;
                   isDraggingRef.current = true;
                   saveToUndoStack();
                   const marker = e.target;
@@ -4284,17 +4858,21 @@ ignoreMapClickRef={ignoreMapClickRef}
                   }
 
                   const activeSelection = isPlotSelected && selectedPlots.length > 0 ? selectedPlots : [plot];
-                  
+
+                  // Deterministic final positions computed from the pre-drag snapshot
+                  // plus the drop delta. Never populate this via side effects inside a
+                  // setPlots updater — React defers updaters, which left this map empty
+                  // at save time and silently skipped the server persistence.
                   const finalPositionsMap = new Map<string, { lat: number; lng: number }>();
+                  Object.entries(dragStartPlotsPositionsRef.current).forEach(([pid, initial]) => {
+                    finalPositionsMap.set(pid, { lat: initial.lat + deltaLat, lng: initial.lng + deltaLng });
+                  });
 
                   setPlots((prev) =>
                     prev.map((p) => {
-                      const initial = dragStartPlotsPositionsRef.current[p.id];
-                      if (initial) {
-                        const finalLat = initial.lat + deltaLat;
-                        const finalLng = initial.lng + deltaLng;
-                        finalPositionsMap.set(p.id, { lat: finalLat, lng: finalLng });
-                        return { ...p, lat: finalLat, lng: finalLng };
+                      const coords = finalPositionsMap.get(p.id);
+                      if (coords) {
+                        return { ...p, lat: coords.lat, lng: coords.lng };
                       }
                       return p;
                     })
@@ -4320,14 +4898,20 @@ ignoreMapClickRef={ignoreMapClickRef}
                   try {
                     await Promise.all(
                       activeSelection.map(async (p) => {
-                        if (p.id.startsWith('plot-new-')) return;
                         const coords = finalPositionsMap.get(p.id);
-                        if (coords) {
-                          await window.axios.put('/api/plots/' + p.id, {
-                            lat: coords.lat,
-                            lng: coords.lng,
-                          });
+                        if (!coords) return;
+                        // For temp plots, resolve the real server ID if the background save already completed.
+                        const realId = tempIdSwapRef.current.get(p.id);
+                        const serverId = realId || p.id;
+                        if (!realId && p.id.startsWith('plot-new-')) return;
+                        if (isGisMarker(p.lot_type)) {
+                          await updateGisMarker({ ...p, id: serverId }, { lat: coords.lat, lng: coords.lng });
+                          return;
                         }
+                        await window.axios.put('/api/plots/' + serverId, {
+                          lat: coords.lat,
+                          lng: coords.lng,
+                        });
                       })
                     );
                   } catch (err: any) {
@@ -4344,7 +4928,6 @@ ignoreMapClickRef={ignoreMapClickRef}
                   };
                   const sectionUpdates = new Map<string, string>();
                   activeSelection.forEach((p) => {
-                    if (p.id.startsWith('plot-new-')) return;
                     if (p.lot_type === 'block' || p.lot_type === 'border' || p.lot_type === 'entrance' || p.lot_type === 'path') return;
                     const coords = finalPositionsMap.get(p.id);
                     if (!coords) return;
@@ -4368,7 +4951,8 @@ ignoreMapClickRef={ignoreMapClickRef}
                     try {
                       await Promise.all(
                         Array.from(sectionUpdates).map(async ([pid, section]) => {
-                          await window.axios.put('/api/plots/' + pid, { section });
+                          const resolvedId = tempIdSwapRef.current.get(pid) || pid;
+                          await window.axios.put('/api/plots/' + resolvedId, { section });
                         })
                       );
                     } catch (err: any) {
@@ -4394,7 +4978,7 @@ ignoreMapClickRef={ignoreMapClickRef}
                   ignoreMapClickRef.current = true;
                   if (isDraggingRef.current) return;
                   const originalEvent = (e as any).originalEvent as MouseEvent | undefined;
-                  const shiftDown = isShiftPressed || Boolean(originalEvent?.shiftKey) || activeGisTool === 'select';
+                  const shiftDown = isShiftPressed || Boolean(originalEvent?.shiftKey);
 
                   if (shiftDown) {
                     setSelectedPlots((prev) => {
@@ -4602,18 +5186,47 @@ ignoreMapClickRef={ignoreMapClickRef}
             Drag & drop or press [1-7] to equip tools | A=Select W=Pan
           </div>
 
+          {/* Select Mode (always visible) */}
+          <button
+            onClick={() => ws.setSelectMode()}
+            title="Select (A)"
+            className={`p-2 rounded-xl transition-all duration-200 flex items-center justify-center relative ${
+              ws.mode === 'select'
+                ? 'bg-blue-100/90 shadow-sm scale-105 text-blue-700'
+                : 'hover:bg-slate-50/60 text-slate-600 opacity-80 hover:opacity-100'
+            }`}
+          >
+            <MousePointer2 size={18} className="pointer-events-none" />
+          </button>
+
+          {/* Pan Mode (always visible) */}
+          <button
+            onClick={() => ws.setPanMode()}
+            title="Pan (W)"
+            className={`p-2 rounded-xl transition-all duration-200 flex items-center justify-center relative ${
+              ws.mode === 'pan'
+                ? 'bg-amber-100/90 shadow-sm scale-105 text-amber-700'
+                : 'hover:bg-slate-50/60 text-slate-600 opacity-80 hover:opacity-100'
+            }`}
+          >
+            <Hand size={18} className="pointer-events-none" />
+          </button>
+
+          {/* Vertical Divider */}
+          <div className="w-[1px] h-7 bg-slate-200/90" />
+
           {/* Tool 1: Standard Plot (Rectangle Outline) */}
-          {isToolEnabled('standard') && (
+          {isToolEnabled('standard') && ws.isToolVisible('standard') && (
             <button
               onClick={() => ws.setActivePlacementTool('standard')}
               onDragStart={(e) => handleDragStart(e, 'standard')}
               draggable={true}
               title="Standard Plot Tool (Shortcut: Key [1])"
-              className={`p-2 rounded-xl transition-all duration-200 flex items-center justify-center cursor-grab active:cursor-grabbing relative ${
-                ws.activePlacementTool === 'standard' && ws.mode !== 'select' && ws.mode !== 'pan'
-                  ? 'bg-slate-100/90 shadow-sm scale-105'
-                  : 'hover:bg-slate-50/60 opacity-80 hover:opacity-100'
-              }`}
+                className={`p-2 rounded-xl transition-all duration-200 flex items-center justify-center cursor-grab active:cursor-grabbing relative ${
+                  ws.activePlacementTool === 'standard' && ws.mode === 'place'
+                    ? 'bg-slate-100/90 shadow-sm scale-105'
+                    : 'hover:bg-slate-50/60 opacity-80 hover:opacity-100'
+                }`}
             >
               <div className="w-[18px] h-[30px] border-[1.5px] border-slate-800 rounded-[1.5px] bg-transparent pointer-events-none" />
               <span className="absolute -bottom-1 -right-1 bg-slate-800 text-white font-mono text-[9px] font-extrabold px-1 rounded shadow-2xs border border-slate-700 pointer-events-none">
@@ -4623,17 +5236,17 @@ ignoreMapClickRef={ignoreMapClickRef}
           )}
 
           {/* Tool 2: Apartment Type Plot (Double Box with 2) */}
-          {isToolEnabled('apartment') && (
+          {isToolEnabled('apartment') && ws.isToolVisible('apartment') && (
             <button
               onClick={() => ws.setActivePlacementTool('apartment')}
               onDragStart={(e) => handleDragStart(e, 'apartment')}
               draggable={true}
               title="Apartment Type Plot Tool (Shortcut: Key [2])"
-              className={`p-2 rounded-xl transition-all duration-200 flex items-center justify-center cursor-grab active:cursor-grabbing relative ${
-                ws.activePlacementTool === 'apartment' && ws.mode !== 'select' && ws.mode !== 'pan'
-                  ? 'bg-slate-100/90 shadow-sm scale-105'
-                  : 'hover:bg-slate-50/60 opacity-80 hover:opacity-100'
-              }`}
+                className={`p-2 rounded-xl transition-all duration-200 flex items-center justify-center cursor-grab active:cursor-grabbing relative ${
+                  ws.activePlacementTool === 'apartment' && ws.mode === 'place'
+                    ? 'bg-slate-100/90 shadow-sm scale-105'
+                    : 'hover:bg-slate-50/60 opacity-80 hover:opacity-100'
+                }`}
             >
               <div className="w-[18px] h-[30px] border-[1.5px] border-slate-800 rounded-[1.5px] bg-transparent p-[1.5px] flex items-center justify-center pointer-events-none">
                 <div className="w-full h-full border border-slate-800 rounded-[1px] flex items-center justify-center">
@@ -4647,14 +5260,14 @@ ignoreMapClickRef={ignoreMapClickRef}
           )}
 
           {/* Tool 3: Ground Type Plot (Box with Diamond) */}
-          {isToolEnabled('ground') && (
+          {isToolEnabled('ground') && ws.isToolVisible('ground') && (
             <button
               onClick={() => ws.setActivePlacementTool('ground')}
               onDragStart={(e) => handleDragStart(e, 'ground')}
               draggable={true}
               title="Ground Type Plot Tool (Shortcut: Key [3])"
               className={`p-2 rounded-xl transition-all duration-200 flex items-center justify-center cursor-grab active:cursor-grabbing relative ${
-                ws.activePlacementTool === 'ground' && ws.mode !== 'select' && ws.mode !== 'pan'
+                ws.activePlacementTool === 'ground' && ws.mode === 'place'
                   ? 'bg-slate-100/90 shadow-sm scale-105'
                   : 'hover:bg-slate-50/60 opacity-80 hover:opacity-100'
               }`}
@@ -4669,14 +5282,14 @@ ignoreMapClickRef={ignoreMapClickRef}
           )}
 
           {/* Tool 4: Block Border Tool */}
-          {isToolEnabled('block') && (
+          {isToolEnabled('block') && ws.isToolVisible('block') && (
             <button
               onClick={() => ws.setActivePlacementTool('block')}
               onDragStart={(e) => handleDragStart(e, 'block')}
               draggable={true}
               title="Block Border Tool (Click & drag or click map to create Block Box) (Shortcut: Key [4])"
               className={`p-2 rounded-xl transition-all duration-200 flex items-center justify-center cursor-grab active:cursor-grabbing relative ${
-                ws.activePlacementTool === 'block' && ws.mode !== 'select' && ws.mode !== 'pan'
+                ws.activePlacementTool === 'block' && ws.mode === 'place'
                   ? 'bg-amber-100/90 ring-2 ring-amber-500 shadow-sm scale-105'
                   : 'hover:bg-slate-50/60 opacity-80 hover:opacity-100'
               }`}
@@ -4691,14 +5304,14 @@ ignoreMapClickRef={ignoreMapClickRef}
           )}
 
           {/* Tool 5: Entrance Node Circle */}
-          {isToolEnabled('entrance') && (
+          {isToolEnabled('entrance') && ws.isToolVisible('entrance') && (
             <button
               onClick={() => ws.setActivePlacementTool('entrance')}
               onDragStart={(e) => handleDragStart(e, 'entrance')}
               draggable={true}
               title="Entrance Node Tool (Shortcut: Key [5])"
               className={`p-2 rounded-xl transition-all duration-200 flex items-center justify-center cursor-grab active:cursor-grabbing relative ${
-                ws.activePlacementTool === 'entrance' && ws.mode !== 'select' && ws.mode !== 'pan'
+                ws.activePlacementTool === 'entrance' && ws.mode === 'place'
                   ? 'bg-slate-100/90 shadow-sm scale-105'
                   : 'hover:bg-slate-50/60 opacity-80 hover:opacity-100'
               }`}
@@ -4715,14 +5328,14 @@ ignoreMapClickRef={ignoreMapClickRef}
           )}
 
           {/* Tool 6: Path / Point Circle */}
-          {isToolEnabled('point') && (
+          {isToolEnabled('point') && ws.isToolVisible('point') && (
             <button
               onClick={() => ws.setActivePlacementTool('point')}
               onDragStart={(e) => handleDragStart(e, 'point')}
               draggable={true}
               title="Path Tool (Shortcut: Key [6])"
               className={`p-2 rounded-xl transition-all duration-200 flex items-center justify-center cursor-grab active:cursor-grabbing relative ${
-                ws.activePlacementTool === 'point' && ws.mode !== 'select' && ws.mode !== 'pan'
+                ws.activePlacementTool === 'point' && ws.mode === 'place'
                   ? 'bg-slate-100/90 shadow-sm scale-105'
                   : 'hover:bg-slate-50/60 opacity-80 hover:opacity-100'
               }`}
@@ -4737,14 +5350,14 @@ ignoreMapClickRef={ignoreMapClickRef}
           )}
 
           {/* Tool 7: Border Point Tool */}
-          {isToolEnabled('border') && (
+          {isToolEnabled('border') && ws.isToolVisible('border') && (
             <button
               onClick={() => ws.setActivePlacementTool('border')}
               onDragStart={(e) => handleDragStart(e, 'border')}
               draggable={true}
               title="Border Tool (Shortcut: Key [7])"
               className={`p-2 rounded-xl transition-all duration-200 flex items-center justify-center cursor-grab active:cursor-grabbing relative ${
-                ws.activePlacementTool === 'border' && ws.mode !== 'select' && ws.mode !== 'pan'
+                ws.activePlacementTool === 'border' && ws.mode === 'place'
                   ? 'bg-slate-100/90 shadow-sm scale-105'
                   : 'hover:bg-slate-50/60 opacity-80 hover:opacity-100'
               }`}
@@ -5148,49 +5761,19 @@ ignoreMapClickRef={ignoreMapClickRef}
                 </div>
               </div>
 
-              {/* Quick Status Control */}
+              {/* Status (read-only — transitions are driven by RCC contracts/burials) */}
               <div className="pt-1 border-t border-slate-100">
-                <div className="text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1">
-                  Status
-                </div>
-                <div className={`grid gap-1.5 ${showAvailable && showReserved && showOccupied ? 'grid-cols-3' : 'grid-cols-2'}`}>
-                  <button
-                    onClick={() => updatePlotField(activePlot.id, { status: 'available' })}
-                    className={`py-1 rounded-lg border text-[10px] font-semibold flex items-center justify-center gap-1 transition-all cursor-pointer ${
-                      activePlot.status === 'available'
-                        ? 'border-emerald-500 bg-emerald-50 text-emerald-800 font-bold'
-                        : 'border-slate-200 hover:bg-slate-50 text-slate-600'
-                    }`}
-                  >
-                    <span className="w-2 h-2 rounded-full bg-[#00c853]" />
-                    <span>Available</span>
-                  </button>
-
-                  {showReserved && (
-                    <button
-                      onClick={() => updatePlotField(activePlot.id, { status: 'reserved' })}
-                      className={`py-1 rounded-lg border text-[10px] font-semibold flex items-center justify-center gap-1 transition-all cursor-pointer ${
-                        activePlot.status === 'reserved'
-                          ? 'border-amber-500 bg-amber-50 text-amber-800 font-bold'
-                          : 'border-slate-200 hover:bg-slate-50 text-slate-600'
-                      }`}
-                    >
-                      <span className="w-2 h-2 rounded-full bg-[#f59e0b]" />
-                      <span>Reserved</span>
-                    </button>
-                  )}
-
-                  <button
-                    onClick={() => updatePlotField(activePlot.id, { status: 'occupied' })}
-                    className={`py-1 rounded-lg border text-[10px] font-semibold flex items-center justify-center gap-1 transition-all cursor-pointer ${
-                      activePlot.status === 'occupied' || activePlot.status === 'full'
-                        ? 'border-red-500 bg-red-50 text-red-800 font-bold'
-                        : 'border-slate-200 hover:bg-slate-50 text-slate-600'
-                    }`}
-                  >
-                    <span className="w-2 h-2 rounded-full bg-[#ff1744]" />
-                    <span>Occupied</span>
-                  </button>
+                <div className="flex justify-between items-center">
+                  <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Status</span>
+                  <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
+                    activePlot.status === 'available'
+                      ? 'bg-emerald-100 text-emerald-800'
+                      : activePlot.status === 'reserved'
+                        ? 'bg-amber-100 text-amber-800'
+                        : 'bg-red-100 text-red-800'
+                  }`}>
+                    {activePlot.status === 'full' ? 'Full' : activePlot.status.charAt(0).toUpperCase() + activePlot.status.slice(1)}
+                  </span>
                 </div>
               </div>
 
@@ -5878,15 +6461,15 @@ ignoreMapClickRef={ignoreMapClickRef}
         {/* Enter Details Dialog Modal */}
         {editingPlotDetails && (
           <div className="fixed inset-0 z-50 bg-slate-950/75 backdrop-blur-sm flex items-center justify-center p-4">
-            <div className="bg-white rounded-3xl max-w-md w-full p-6 shadow-2xl border border-slate-200 relative animate-in fade-in zoom-in-95 duration-200">
+            <div className="bg-white rounded-3xl w-[95vw] max-w-[940px] h-fit max-h-[90vh] flex flex-col shadow-2xl border border-slate-200 relative animate-in fade-in zoom-in-95 duration-200">
               <button
                 onClick={() => setEditingPlotDetails(null)}
-                className="absolute top-4 right-4 p-2 text-slate-400 hover:text-slate-700 rounded-full hover:bg-slate-100 transition-colors cursor-pointer"
+                className="absolute top-4 right-4 p-2 text-slate-400 hover:text-slate-700 rounded-full hover:bg-slate-100 transition-colors cursor-pointer z-10"
               >
                 <X className="w-5 h-5" />
               </button>
 
-              <div className="flex items-center gap-3 mb-5 border-b border-slate-100 pb-3">
+              <div className="flex items-center gap-3 px-6 pt-5 pb-3 border-b border-slate-100 shrink-0">
                 <div className="w-10 h-10 rounded-2xl bg-emerald-50 text-emerald-700 flex items-center justify-center shadow-xs">
                   <Settings className="w-5 h-5 stroke-[2]" />
                 </div>
@@ -5900,7 +6483,8 @@ ignoreMapClickRef={ignoreMapClickRef}
                 </div>
               </div>
 
-              <div className="grid grid-cols-2 gap-3.5 text-xs font-body">
+              <div className="flex-1 overflow-y-auto px-6 py-4">
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-x-5 gap-y-3.5 text-xs font-body">
                 <div>
                   <label className="block font-bold text-slate-700 mb-1">
                     Plot Number *
@@ -5960,154 +6544,326 @@ ignoreMapClickRef={ignoreMapClickRef}
 
                 <div>
                   <label className="block font-bold text-slate-700 mb-1">
-                    Lot Price (₱)
+                    Lot Kind <span className="font-normal text-slate-400">(business)</span>
                   </label>
-                  <input
-                    type="number"
-                    value={ordinanceNewLotFee != null ? ordinanceNewLotFee : (editingPlotDetails.price || 0)}
-                    onChange={(e) =>
-                      setEditingPlotDetails({
-                        ...editingPlotDetails,
-                        price: Number(e.target.value),
-                      })
-                    }
-                    disabled={ordinanceNewLotFee != null}
-                    className="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-slate-900 focus:outline-none focus:border-emerald-600 focus:bg-white transition-all disabled:bg-slate-100 disabled:text-slate-400 disabled:cursor-not-allowed"
-                  />
-                  {ordinanceNewLotFee != null && (
-                    <p className="text-[10px] text-slate-400 mt-1">
-                      Lot price adopts the municipal ordinance new-lot fee (₱{ordinanceNewLotFee.toLocaleString()}). Contact the RCC to update the fee.
-                    </p>
-                  )}
+                  <div className="grid grid-cols-2 gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setEditingPlotDetails({
+                          ...editingPlotDetails,
+                          lot_kind: 'individual',
+                          actual_width_m: editingPlotDetails.actual_width_m ?? 1,
+                          actual_length_m: editingPlotDetails.actual_length_m ?? 2,
+                        })
+                      }
+                      className={`py-2 rounded-xl border text-xs font-semibold flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
+                        (editingPlotDetails.lot_kind || 'individual') === 'individual'
+                          ? 'border-slate-900 bg-slate-100 text-slate-900 font-bold'
+                          : 'border-slate-300 hover:bg-slate-50 text-slate-600'
+                      }`}
+                    >
+                      <span className="w-2 h-2 rounded-sm bg-[#00c853]" />
+                      <span>Individual</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setEditingPlotDetails({ ...editingPlotDetails, lot_kind: 'family' })
+                      }
+                      className={`py-2 rounded-xl border text-xs font-semibold flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
+                        editingPlotDetails.lot_kind === 'family'
+                          ? 'border-slate-900 bg-slate-100 text-slate-900 font-bold'
+                          : 'border-slate-300 hover:bg-slate-50 text-slate-600'
+                      }`}
+                    >
+                      <span className="w-2 h-2 rounded-sm bg-[#00c853]" />
+                      <span>Family</span>
+                    </button>
+                  </div>
                 </div>
 
                 <div>
                   <label className="block font-bold text-slate-700 mb-1">
-                    Capacity (Max Occupants)
-                  </label>
-                  <input
-                    type="number"
-                    value={editingPlotDetails.lot_type === 'single' ? 1 : editingPlotDetails.capacity}
-                    onChange={(e) =>
-                      setEditingPlotDetails({
-                        ...editingPlotDetails,
-                        capacity: Number(e.target.value),
-                      })
-                    }
-                    disabled={editingPlotDetails.lot_type === 'single'}
-                    className="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-slate-900 focus:outline-none focus:border-emerald-600 focus:bg-white transition-all disabled:bg-slate-100 disabled:text-slate-400 disabled:cursor-not-allowed"
-                  />
-                  {editingPlotDetails.lot_type === 'single' && (
-                    <p className="text-[10px] text-slate-400 mt-1">
-                      Single lawn capacity is fixed at 1. Switch to Family to adjust.
-                    </p>
-                  )}
-                </div>
-
-                <div>
-                  <label className="block font-bold text-slate-700 mb-1">
-                    Current Occupants
-                  </label>
-                  <input
-                    type="number"
-                    value={editingPlotDetails.current_occupants}
-                    onChange={(e) =>
-                      setEditingPlotDetails({
-                        ...editingPlotDetails,
-                        current_occupants: Number(e.target.value),
-                      })
-                    }
-                    className="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-slate-900 focus:outline-none focus:border-emerald-600 focus:bg-white transition-all"
-                  />
-                </div>
-
-                <div>
-                  <label className="block font-bold text-slate-700 mb-1">
-                    Lot Type
+                    Lot View / Structure
                   </label>
                   <select
-                    value={editingPlotDetails.lot_type}
+                    value={editingPlotDetails.lot_view || editingPlotDetails.lot_type}
                     onChange={(e) => {
-                      const nextType = e.target.value as any;
+                      const view = e.target.value as 'single' | 'ground' | 'apartment';
+                      // Keep the legacy lot_type mirror in sync for existing filters.
+                      // Lot Kind is NEVER touched here — business class stays put.
+                      const legacyType = view === 'ground' ? 'family' : view;
                       setEditingPlotDetails({
                         ...editingPlotDetails,
-                        lot_type: nextType,
-                        capacity: nextType === 'single' ? 1 : editingPlotDetails.capacity,
+                        lot_view: view,
+                        lot_type: legacyType,
                       });
                     }}
                     className="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-slate-900 focus:outline-none focus:border-emerald-600 focus:bg-white transition-all"
                   >
                     <option value="single">Single Lawn</option>
-                    <option value="family">Family Ground</option>
+                    <option value="ground">Ground</option>
                     <option value="apartment">Apartment</option>
                   </select>
                 </div>
+
+                {(() => {
+                  const view = editingPlotDetails.lot_view ?? editingPlotDetails.lot_type;
+                  if (view === 'apartment') {
+                    // Capacity is owned by the Stack Manager (per-stack x spaces).
+                    const st = apartmentStacks && apartmentStacks.plotId === editingPlotDetails.id ? apartmentStacks : null;
+                    const total = st ? st.count * (st.caps[0] ?? 8) : null;
+                    return (
+                      <div className="md:col-span-2 grid grid-cols-3 gap-3">
+                        <div className="bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-center">
+                          <p className="text-[9px] uppercase tracking-wider text-slate-400 font-bold">Spaces</p>
+                          <p className="text-sm font-bold text-slate-900">{st?.count ?? '—'}</p>
+                        </div>
+                        <div className="bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-center">
+                          <p className="text-[9px] uppercase tracking-wider text-slate-400 font-bold">Cap / Stack</p>
+                          <p className="text-sm font-bold text-slate-900">{st?.caps[0] ?? 8}</p>
+                        </div>
+                        <div className="bg-emerald-50 border border-emerald-200 rounded-xl px-3 py-2 text-center">
+                          <p className="text-[9px] uppercase tracking-wider text-emerald-600 font-bold">Total Cap.</p>
+                          <p className="text-sm font-bold text-emerald-800">{total ?? '—'}</p>
+                        </div>
+                      </div>
+                    );
+                  }
+                  return (
+                    <>
+                      <div>
+                        <label className="block font-bold text-slate-700 mb-1">
+                          Capacity (Max Deceased)
+                        </label>
+                        <input
+                          type="number"
+                          min={1}
+                          value={editingPlotDetails.capacity}
+                          onChange={(e) =>
+                            setEditingPlotDetails({
+                              ...editingPlotDetails,
+                              capacity: Number(e.target.value),
+                            })
+                          }
+                          className="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-slate-900 focus:outline-none focus:border-emerald-600 focus:bg-white transition-all"
+                        />
+                        <p className="text-[10px] text-slate-400 mt-1">
+                          Policy default 5–8. Current occupancy tracked against this cap.
+                        </p>
+                      </div>
+                      <div>
+                        <label className="block font-bold text-slate-700 mb-1">
+                          Current Occupants
+                        </label>
+                        <input
+                          type="number"
+                          value={editingPlotDetails.current_occupants}
+                          onChange={(e) =>
+                            setEditingPlotDetails({
+                              ...editingPlotDetails,
+                              current_occupants: Number(e.target.value),
+                            })
+                          }
+                          className="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-slate-900 focus:outline-none focus:border-emerald-600 focus:bg-white transition-all"
+                        />
+                      </div>
+                    </>
+                  );
+                })()}
 
                 <div className="col-span-2">
                   <label className="block font-bold text-slate-700 mb-1">
                     Status
                   </label>
-                  <div className={`grid gap-1.5 ${showAvailable && showReserved ? 'grid-cols-3' : 'grid-cols-2'}`}>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setEditingPlotDetails({
-                          ...editingPlotDetails,
-                          status: 'available',
-                        })
-                      }
-                      className={`py-2 rounded-xl border text-xs font-semibold flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
-                        editingPlotDetails.status === 'available'
-                          ? 'border-emerald-500 bg-emerald-50 text-emerald-800 font-bold'
-                          : 'border-slate-300 hover:bg-slate-50 text-slate-600'
-                      }`}
-                    >
-                      <span className="w-2 h-2 rounded-full bg-[#00c853]" />
-                      <span>Available</span>
-                    </button>
-
-                    {showReserved && (
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setEditingPlotDetails({
-                            ...editingPlotDetails,
-                            status: 'reserved',
-                          })
-                        }
-                        className={`py-2 rounded-xl border text-xs font-semibold flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
-                          editingPlotDetails.status === 'reserved'
-                            ? 'border-amber-500 bg-amber-50 text-amber-800 font-bold'
-                            : 'border-slate-300 hover:bg-slate-50 text-slate-600'
-                        }`}
-                      >
-                        <span className="w-2 h-2 rounded-full bg-[#f59e0b]" />
-                        <span>Reserved</span>
-                      </button>
-                    )}
-
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setEditingPlotDetails({
-                          ...editingPlotDetails,
-                          status: editingPlotDetails.status === 'full' ? 'occupied' : 'full',
-                        })
-                      }
-                      className={`py-2 rounded-xl border text-xs font-semibold flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
-                        editingPlotDetails.status === 'occupied' || editingPlotDetails.status === 'full'
-                          ? 'border-red-500 bg-red-50 text-red-800 font-bold'
-                          : 'border-slate-300 hover:bg-slate-50 text-slate-600'
-                      }`}
-                    >
-                      <span className="w-2 h-2 rounded-full bg-[#ff1744]" />
-                      <span>{editingPlotDetails.status === 'full' ? 'Full' : 'Occupied'}</span>
-                    </button>
+                  {/* Read-only — plot availability is driven by RCC contracts/burials, not the map editor */}
+                  <div className="flex items-center justify-between bg-slate-50 border border-slate-200 rounded-xl px-3 py-2">
+                    <span className={`text-xs font-bold px-2 py-0.5 rounded-full ${
+                      editingPlotDetails.status === 'available'
+                        ? 'bg-emerald-100 text-emerald-800'
+                        : editingPlotDetails.status === 'reserved'
+                          ? 'bg-amber-100 text-amber-800'
+                          : 'bg-red-100 text-red-800'
+                    }`}>
+                      {editingPlotDetails.status === 'full' ? 'Full' : editingPlotDetails.status.charAt(0).toUpperCase() + editingPlotDetails.status.slice(1)}
+                    </span>
+                    <span className="text-[10px] text-slate-400">Managed by contracts &amp; burials</span>
                   </div>
                 </div>
 
-                {editingPlotDetails.status !== 'available' && (() => {
-                  const isApartment = editingPlotDetails.lot_type === 'apartment';
+                {(() => {
+                  const view = editingPlotDetails.lot_view ?? editingPlotDetails.lot_type;
+                  if (view === 'apartment') {
+                    const st = apartmentStacks && apartmentStacks.plotId === editingPlotDetails.id
+                      ? apartmentStacks
+                      : null;
+                    if (!st) return null;
+
+                    const cap0 = st.caps[0] ?? 8;
+                    const setCount = (n: number) => {
+                      const count = Math.max(1, Math.min(MAX_STACKS, n || 1));
+                      setApartmentStacks({
+                        ...st,
+                        count,
+                        names: Array.from({ length: count }, (_, i) => st.names[i] ?? []),
+                        caps: Array.from({ length: count }, (_, i) => st.caps[i] ?? 8),
+                        spaceNumbers: Array.from({ length: count }, (_, i) =>
+                          st.spaceNumbers[i] ?? `${editingPlotDetails.plot_number}-${String(i + 1).padStart(2, '0')}`),
+                      });
+                    };
+                    const setAllCaps = (c: number) => {
+                      const cap = Math.max(1, Math.min(MAX_STACKS, c || 8));
+                      setApartmentStacks({ ...st, caps: Array.from({ length: st.count }, () => cap) });
+                    };
+                    // Write one deceased slot; grow the stack's capacity if needed.
+                    const setSlot = (idx: number, slot: number, value: string) => {
+                      const names = st.names.map((arr, i) => [...(i === idx ? (arr ?? []) : (arr ?? []))]);
+                      while (names[idx].length <= slot) names[idx].push('');
+                      names[idx][slot] = value;
+                      const caps = [...st.caps];
+                      caps[idx] = Math.max(caps[idx] ?? 8, Math.min(MAX_STACKS, slot + 1));
+                      setApartmentStacks({ ...st, names, caps });
+                    };
+                    const totalOccupied = st.names.reduce(
+                      (sum, arr) => sum + (arr ?? []).filter((n) => n.trim() !== '').length, 0);
+                    // Names may ONLY come from existing records — never typed.
+                    const usedNames = new Set(
+                      st.names.flatMap((arr) => (arr ?? []).filter((n) => n.trim() !== ''))
+                    );
+                    const availableRecords = deceasedOptions.filter((n) => !usedNames.has(n));
+
+                    return (
+                      <div className="md:col-span-2 bg-emerald-50/60 border border-emerald-200 rounded-xl p-3.5 space-y-3 text-xs">
+                        <div className="flex items-center justify-between flex-wrap gap-2">
+                          <span className="font-bold text-[11px] uppercase tracking-wider text-emerald-800 flex items-center gap-1">
+                            <User className="w-3.5 h-3.5 text-emerald-600" />
+                            Apartment Stack Positions
+                          </span>
+                          <div className="flex items-center gap-4">
+                            <label className="flex items-center gap-1.5 text-[10px] font-bold text-slate-600 uppercase">
+                              Spaces / Stacks
+                              <input
+                                type="number"
+                                min={1}
+                                max={MAX_STACKS}
+                                value={st.count}
+                                onChange={(e) => setCount(Number(e.target.value))}
+                                className="w-16 bg-white border border-slate-300 rounded-lg px-2 py-1 text-xs text-slate-900 focus:outline-none focus:border-emerald-600"
+                              />
+                            </label>
+                            <label className="flex items-center gap-1.5 text-[10px] font-bold text-slate-600 uppercase">
+                              Capacity per Stack
+                              <input
+                                type="number"
+                                min={1}
+                                max={MAX_STACKS}
+                                value={cap0}
+                                onChange={(e) => setAllCaps(Number(e.target.value))}
+                                className="w-16 bg-white border border-slate-300 rounded-lg px-2 py-1 text-xs text-slate-900 focus:outline-none focus:border-emerald-600"
+                              />
+                              <span className="normal-case font-medium text-slate-400">deceased</span>
+                            </label>
+                          </div>
+                        </div>
+
+                        <p className="text-[10px] text-emerald-700/80 leading-snug">
+                          Each stack is its own numbered, assignable space — priced as an individual lot by the ordinance.
+                          One field per deceased; typing suggests existing records (burials, contracts, old stacks). Existing space numbers are never regenerated.
+                        </p>
+
+                        <div className="bg-white border border-emerald-200/80 rounded-xl divide-y divide-slate-100 max-h-56 overflow-y-auto">
+                          {Array.from({ length: st.count }, (_, idx) => {
+                            const spaceNo = st.spaceNumbers[idx]
+                              ?? `${editingPlotDetails.plot_number}-${String(idx + 1).padStart(2, '0')}`;
+                            const namesArr = st.names[idx] ?? [];
+                            const occ = namesArr.filter((n) => (n ?? '').trim() !== '').length;
+                            const cap = st.caps[idx] ?? 8;
+                            const isOcc = occ > 0;
+                            // One input per deceased; an extra blank slot is
+                            // always ready. Widths follow their content.
+                            const slotCount = Math.min(cap, Math.max(occ + 1, 1));
+                            return (
+                              <div key={spaceNo} className="px-3 py-2 space-y-1.5">
+                                <div className="flex items-center gap-2 flex-wrap">
+                                  <span className="shrink-0 font-mono font-bold text-[11px] text-emerald-900 w-24" title={`Stack ${idx + 1}`}>
+                                    {spaceNo}
+                                  </span>
+                                  <div className="min-w-0 flex-1 flex flex-wrap items-center gap-1.5">
+                                    {Array.from({ length: slotCount }, (_, si) => {
+                                      const val = (namesArr[si] ?? '').trim();
+                                      // Assigned record -> read-only chip.
+                                      if (val !== '') {
+                                        return (
+                                          <span key={si} className="inline-flex items-center gap-1 h-8 max-w-full bg-emerald-100 border border-emerald-300 rounded-lg px-2 text-xs text-emerald-900">
+                                            <span className="truncate" title={val}>{val}</span>
+                                            <button
+                                              type="button"
+                                              title="Remove this deceased from the stack"
+                                              onClick={() => setSlot(idx, si, '')}
+                                              className="text-emerald-500 hover:text-rose-600 transition-colors cursor-pointer shrink-0"
+                                            >
+                                              <X className="w-3 h-3" />
+                                            </button>
+                                          </span>
+                                        );
+                                      }
+                                      // Empty slot -> pick ONLY from existing records.
+                                      return (
+                                        <select
+                                          key={si}
+                                          value=""
+                                          disabled={availableRecords.length === 0}
+                                          onChange={(e) => {
+                                            if (e.target.value !== '') setSlot(idx, si, e.target.value);
+                                          }}
+                                          className={`h-8 rounded-lg border px-2 text-xs focus:outline-none focus:border-emerald-600 transition-all ${
+                                            availableRecords.length === 0
+                                              ? 'bg-slate-100 border-slate-200 text-slate-400 cursor-not-allowed'
+                                              : 'bg-slate-50 border-slate-200 text-slate-600 cursor-pointer'
+                                          }`}
+                                        >
+                                          <option value="">
+                                            {availableRecords.length === 0 ? 'No records available' : '+ Select deceased record…'}
+                                          </option>
+                                          {availableRecords.map((n) => (
+                                            <option key={n} value={n}>{n}</option>
+                                          ))}
+                                        </select>
+                                      );
+                                    })}
+                                    {occ >= cap && (
+                                      <span className="text-[9px] text-slate-400 italic">stack full</span>
+                                    )}
+                                  </div>
+                                  <span className={`shrink-0 text-[10px] font-bold tabular-nums ${occ >= cap ? 'text-rose-600' : 'text-slate-500'}`}>
+                                    {occ} / {cap}
+                                  </span>
+                                  {isOcc ? (
+                                    <span className="shrink-0 text-[9px] font-bold text-white bg-rose-500 px-2 py-0.5 rounded-full">OCCUPIED</span>
+                                  ) : (
+                                    <span className="shrink-0 text-[9px] font-bold text-emerald-700 bg-emerald-100 px-2 py-0.5 rounded-full">OPEN</span>
+                                  )}
+                                </div>
+                                {namesArr.some((n) => (n ?? '').trim() !== '') && (
+                                  <p className="pl-[6.5rem] text-[9px] text-slate-400 truncate" title={namesArr.filter((n) => n.trim() !== '').join(', ')}>
+                                    {namesArr.filter((n) => n.trim() !== '').join(', ')}
+                                  </p>
+                                )}
+                              </div>
+                            );
+                          })}
+                        </div>
+
+                        <div className="flex flex-wrap justify-between gap-x-6 gap-y-1 text-[10px] text-slate-500 pt-0.5">
+                          <span>Total capacity: <b className="text-slate-700">{st.count * cap0}</b> deceased ({st.count} spaces × {cap0})</span>
+                          <span>Total occupied: <b className={totalOccupied > 0 ? 'text-rose-600' : 'text-slate-700'}>{totalOccupied}</b></span>
+                        </div>
+                      </div>
+                    );
+                  }
+
+                  // Non-apartment views keep the simple deceased-name field.
                   let currentDeceased = editingPlotDetails.deceased_names && Array.isArray(editingPlotDetails.deceased_names)
                     ? editingPlotDetails.deceased_names
                     : getPlotDeceasedNames(editingPlotDetails);
@@ -6124,34 +6880,12 @@ ignoreMapClickRef={ignoreMapClickRef}
                   };
                   return (
                     <div className="col-span-2 bg-slate-50 border border-slate-200/90 rounded-xl p-2.5 space-y-2 text-xs">
-                      <div className="flex items-center justify-between">
-                        <span className="font-bold text-slate-800 text-[11px] uppercase tracking-wider flex items-center gap-1">
-                          <User className="w-3.5 h-3.5 text-emerald-600" />
-                          <span>Deceased {isApartment ? `Names (${currentDeceased.length} Stacks)` : 'Names'}</span>
-                        </span>
-                        {isApartment && (
-                          <button
-                            type="button"
-                            onClick={() => {
-                              if (currentDeceased.length >= MAX_STACKS) return;
-                              updateDeceased([...currentDeceased, '']);
-                            }}
-                            disabled={currentDeceased.length >= MAX_STACKS}
-                            className={`text-[10px] font-bold text-white px-2 py-0.5 rounded-lg transition-all cursor-pointer flex items-center gap-1 shadow-2xs ${
-                              currentDeceased.length >= MAX_STACKS
-                                ? 'bg-slate-300 cursor-not-allowed'
-                                : 'bg-emerald-600 hover:bg-emerald-700'
-                            }`}
-                            title={currentDeceased.length >= MAX_STACKS ? `Maximum ${MAX_STACKS} stacks` : 'Add Stack Level'}
-                          >
-                            <Plus className="w-3 h-3" />
-                            <span>Add Stack</span>
-                          </button>
-                        )}
-                      </div>
-
+                      <span className="font-bold text-slate-800 text-[11px] uppercase tracking-wider flex items-center gap-1">
+                        <User className="w-3.5 h-3.5 text-emerald-600" />
+                        <span>Deceased Names</span>
+                      </span>
                       <div className="space-y-1.5 max-h-36 overflow-y-auto pr-1">
-                        {currentDeceased.map((name, idx) => (
+                        {(currentDeceased.length > 0 ? currentDeceased : ['']).map((name, idx) => (
                           <div key={idx} className="flex items-center gap-1.5">
                             <span className="w-10 shrink-0 font-bold text-[10px] text-slate-600 bg-slate-200/80 px-1 py-1 rounded text-center">
                               #{idx + 1}
@@ -6167,19 +6901,6 @@ ignoreMapClickRef={ignoreMapClickRef}
                               }}
                               className="min-w-0 flex-1 bg-white border border-slate-300 rounded-lg px-2 py-1 text-xs text-slate-900 focus:outline-none focus:border-emerald-600 focus:ring-1 focus:ring-emerald-500"
                             />
-                            {currentDeceased.length > 1 && (
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  const nextNames = currentDeceased.filter((_, i) => i !== idx);
-                                  updateDeceased(nextNames);
-                                }}
-                                className="p-1 text-slate-400 hover:text-rose-600 rounded cursor-pointer"
-                                title="Remove Level"
-                              >
-                                <X className="w-3 h-3" />
-                              </button>
-                            )}
                           </div>
                         ))}
                       </div>
@@ -6187,46 +6908,103 @@ ignoreMapClickRef={ignoreMapClickRef}
                   );
                 })()}
 
-                <div className="col-span-2">
-                  <label className="block font-bold text-slate-700 mb-1">
-                    Type
-                  </label>
-                  <div className="grid grid-cols-2 gap-1.5">
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setEditingPlotDetails({
-                          ...editingPlotDetails,
-                          lot_type: 'single',
-                        })
-                      }
-                      className={`py-2 rounded-xl border text-xs font-semibold flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
-                        editingPlotDetails.lot_type === 'single'
-                          ? 'border-slate-900 bg-slate-100 text-slate-900 font-bold'
-                          : 'border-slate-300 hover:bg-slate-50 text-slate-600'
-                      }`}
-                    >
-                      <span className="w-2 h-2 rounded-sm bg-[#00c853]" />
-                      <span>Single</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setEditingPlotDetails({
-                          ...editingPlotDetails,
-                          lot_type: 'family',
-                        })
-                      }
-                      className={`py-2 rounded-xl border text-xs font-semibold flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
-                        editingPlotDetails.lot_type === 'family'
-                          ? 'border-slate-900 bg-slate-100 text-slate-900 font-bold'
-                          : 'border-slate-300 hover:bg-slate-50 text-slate-600'
-                      }`}
-                    >
-                      <span className="w-2 h-2 rounded-sm bg-[#00c853]" />
-                      <span>Family</span>
-                    </button>
+                {/* Authoritative burial dimensions — independent of the map footprint */}
+                <div className="md:col-span-2 bg-emerald-50/60 border border-emerald-200 rounded-xl p-3 space-y-2.5">
+                  <div className="flex items-center justify-between">
+                    <span className="font-bold text-[11px] uppercase tracking-wider text-emerald-800">
+                      Actual Burial Lot Dimensions
+                    </span>
+                    <span className="text-[10px] text-emerald-700 font-semibold">
+                      Area: {(
+                        Number(editingPlotDetails.actual_width_m || 0) *
+                        Number(editingPlotDetails.actual_length_m || 0)
+                      ).toFixed(2)} sq m
+                    </span>
                   </div>
+                  <div className="grid grid-cols-2 md:grid-cols-4 gap-2.5 text-xs">
+                    <div>
+                      <label className="block font-bold text-slate-700 mb-1">Width (m)</label>
+                      <input
+                        type="number"
+                        step="0.1"
+                        min="0"
+                        value={editingPlotDetails.actual_width_m ?? ''}
+                        placeholder="e.g. 1"
+                        onChange={(e) =>
+                          setEditingPlotDetails({ ...editingPlotDetails, actual_width_m: e.target.value === '' ? undefined : Number(e.target.value) })
+                        }
+                        className="w-full bg-white border border-slate-300 rounded-xl px-3 py-2 text-slate-900 focus:outline-none focus:border-emerald-600 transition-all"
+                      />
+                    </div>
+                    <div>
+                      <label className="block font-bold text-slate-700 mb-1">Length (m)</label>
+                      <input
+                        type="number"
+                        step="0.1"
+                        min="0"
+                        value={editingPlotDetails.actual_length_m ?? ''}
+                        placeholder="e.g. 2"
+                        onChange={(e) =>
+                          setEditingPlotDetails({ ...editingPlotDetails, actual_length_m: e.target.value === '' ? undefined : Number(e.target.value) })
+                        }
+                        className="w-full bg-white border border-slate-300 rounded-xl px-3 py-2 text-slate-900 focus:outline-none focus:border-emerald-600 transition-all"
+                      />
+                    </div>
+                    <div>
+                      <label className="block font-bold text-slate-700 mb-1">Area (sq m)</label>
+                      <div className="w-full bg-slate-100/80 border border-slate-200 rounded-xl px-3 py-2 text-slate-600 font-semibold">
+                        {editingPlotDetails.actual_area_sqm != null ? Number(editingPlotDetails.actual_area_sqm).toFixed(2) : '—'}
+                      </div>
+                    </div>
+                    <div>
+                      <label className="block font-bold text-slate-700 mb-1">Ordinance Price</label>
+                      <div className={`w-full border rounded-xl px-3 py-2 font-bold ${editingPlotDetails.ordinance_price ? 'bg-white border-emerald-300 text-emerald-800' : 'bg-slate-100/80 border-slate-200 text-slate-500'}`}>
+                        {editingPlotDetails.ordinance_price ? `₱${Number(editingPlotDetails.ordinance_price).toLocaleString()}` : '—'}
+                      </div>
+                      {editingPlotDetails.lot_kind === 'family' && (
+                        <p className="text-[9px] text-slate-400 mt-1">Area × {ordinanceFees.contractYears} yrs × ₱{ordinanceFees.familyPerSqm}/sqm</p>
+                      )}
+                    </div>
+                  </div>
+                  <p className="text-[10px] text-emerald-700/80 leading-snug">
+                    Business records for pricing, contracts &amp; permits. Resizing the plot on the map never changes these — price recalculates automatically from Kind + dimensions.
+                  </p>
+
+                  {editingPlotDetails.ordinance_reference && (
+                    <p className="text-[10px] text-slate-500 italic">Ordinance snapshot: ₱{(editingPlotDetails.ordinance_price ?? 0).toLocaleString()} — {editingPlotDetails.ordinance_reference}</p>
+                  )}
+
+                  <button
+                    type="button"
+                    disabled={isApplyingOrdinance}
+                    onClick={async () => {
+                      setIsApplyingOrdinance(true);
+                      try {
+                        const res = await window.axios.post('/api/plots/ordinance-price', {
+                          lot_kind: editingPlotDetails.lot_kind || 'individual',
+                          actual_width_m: editingPlotDetails.actual_width_m ?? null,
+                          actual_length_m: editingPlotDetails.actual_length_m ?? null,
+                        });
+                        if (res.data?.success && res.data.data) {
+                          const { price, reference, ordinance_id } = res.data.data;
+                          setEditingPlotDetails((prev) => prev ? {
+                            ...prev,
+                            price,
+                            ordinance_price: price,
+                            ordinance_reference: reference,
+                            ordinance_id: ordinance_id ?? null,
+                          } : prev);
+                        }
+                      } catch (err: any) {
+                        console.error('Failed to apply ordinance price:', err?.response?.data || err);
+                      } finally {
+                        setIsApplyingOrdinance(false);
+                      }
+                    }}
+                    className="w-full py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:bg-slate-300 text-white text-[11px] font-bold shadow-sm transition-colors cursor-pointer"
+                  >
+                    {isApplyingOrdinance ? 'Computing…' : 'Confirm Ordinance Snapshot'}
+                  </button>
                 </div>
 
                 <div className="col-span-2">
@@ -6247,8 +7025,9 @@ ignoreMapClickRef={ignoreMapClickRef}
                   />
                 </div>
               </div>
+              </div>
 
-              <div className="flex items-center justify-end gap-2 pt-4 mt-4 border-t border-slate-100">
+              <div className="flex items-center justify-end gap-2 px-6 py-4 border-t border-slate-100 shrink-0 bg-white rounded-b-3xl">
                 <button
                   onClick={() => setEditingPlotDetails(null)}
                   className="px-4 py-2 rounded-xl text-xs font-semibold text-slate-600 hover:bg-slate-100 transition-colors cursor-pointer"
@@ -6256,12 +7035,46 @@ ignoreMapClickRef={ignoreMapClickRef}
                   Cancel
                 </button>
                 <button
-                  onClick={() => {
-                    const payload = ordinanceNewLotFee != null
-                      ? { ...editingPlotDetails, price: ordinanceNewLotFee }
-                      : editingPlotDetails;
-                    updatePlotField(editingPlotDetails.id, payload);
-                    setEditingPlotDetails(null);
+                  onClick={async () => {
+                    const isApartment = (editingPlotDetails.lot_view ?? editingPlotDetails.lot_type) === 'apartment';
+                    try {
+                      // Apartments: persist stack positions + per-stack deceased lists first.
+                      if (isApartment && apartmentStacks && apartmentStacks.plotId === editingPlotDetails.id) {
+                        await window.axios.post(`/api/plots/${editingPlotDetails.id}/stacks/sync`, {
+                          count: apartmentStacks.count,
+                          stacks: apartmentStacks.names.map((names, i) => ({
+                            stack_number: i + 1,
+                            capacity: apartmentStacks.caps[i] ?? 8,
+                            deceased_names: (names ?? [])
+                              .filter((n): n is string => typeof n === 'string' && n.trim() !== '')
+                              .map((n) => n.trim()),
+                          })),
+                        });
+                      }
+
+                      // Status is contract/burial-driven — never sent from the editor.
+                      // Price comes from the applied ordinance snapshot (per kind).
+                      const { status: _ignoredStatus, ...rawPayload } = editingPlotDetails;
+                      // Null means "unchanged" — strip so `sometimes` rules don't
+                      // reject absent-string fields (name/color/etc.) with null.
+                      const payload: Record<string, unknown> = {};
+                      Object.entries(rawPayload).forEach(([k, v]) => {
+                        if (v !== null && v !== undefined) payload[k] = v;
+                      });
+                      if (isApartment) {
+                        // Stack sync owns these mirrored fields for apartments.
+                        const rest = payload as Partial<Record<'deceased_names' | 'current_occupants' | 'capacity' | 'notes', unknown>>;
+                        delete rest.deceased_names;
+                        delete rest.current_occupants;
+                        delete rest.capacity;
+                        delete rest.notes;
+                      }
+                      await updatePlotField(editingPlotDetails.id, payload as unknown as Plot);
+                      setEditingPlotDetails(null);
+                    } catch (err: any) {
+                      console.error('Failed to save lot details:', err?.response?.data || err);
+                      alert(err?.response?.data?.error || 'Failed to save lot details.');
+                    }
                   }}
                   className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold px-4 py-2 rounded-xl text-xs shadow-sm transition-colors cursor-pointer"
                 >

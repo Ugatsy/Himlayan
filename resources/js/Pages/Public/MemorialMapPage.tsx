@@ -6,11 +6,12 @@ import { Navbar } from '@/Components/Public/Navbar';
 import { Plot, PathStep, Burial, PlotConnection } from '@/types';
 import { incrementMapUsageCount } from '@/utils/mapUsageTracker';
 import {
-  DEFAULT_CEMETERY_ID,
-  DEFAULT_MAP_CENTER,
-  FALLBACK_PLOT_LAT,
-  FALLBACK_PLOT_LNG,
-  DEFAULT_MAP_ZOOM,
+    DEFAULT_CEMETERY_ID,
+    DEFAULT_MAP_CENTER,
+    FALLBACK_PLOT_LAT,
+    FALLBACK_PLOT_LNG,
+    DEFAULT_MAP_ZOOM,
+    pixelsPerMeter,
 } from '@/constants/geo';
 import {
     MapPin,
@@ -40,6 +41,15 @@ const MapFlyToController = ({ center, zoom }: { center: [number, number] | null;
     return null;
 };
 
+// Default real-world footprint (meters) per lot type, mirroring the engineer workspace.
+const defaultMeterSize = (lotType: Plot['lot_type']): { w: number; h: number } => {
+    if (lotType === 'single') return { w: 2.5, h: 3 };
+    if (lotType === 'path' || lotType === 'border' || lotType === 'entrance') return { w: 2, h: 2 };
+    if (lotType === 'block') return { w: 30, h: 20 };
+    if (lotType === 'apartment') return { w: 6, h: 10 };
+    return { w: 4, h: 5 };
+};
+
 // Custom Colored Markers / DivIcons for plots matching legend box
 const createPlotIcon = (plot: Plot, zoomLevel: number = 16, showAvailable: boolean = true, showReserved: boolean = true, showOccupied: boolean = true) => {
     const { status, lot_type: lotType, width, height, rotation, capacity } = plot;
@@ -47,22 +57,21 @@ const createPlotIcon = (plot: Plot, zoomLevel: number = 16, showAvailable: boole
     if (status === 'reserved' && showReserved) color = '#f59e0b'; // Amber
     if ((status === 'occupied' || status === 'full') && showOccupied) color = '#ff1744'; // Red
 
-    const scale = Math.pow(1.22, Math.max(0, zoomLevel - 16));
+    // Width/height are real-world meters; scale to screen px at the plot's
+    // latitude so the footprint stays geographically accurate when zooming.
+    const scale = pixelsPerMeter(plot.lat ?? FALLBACK_PLOT_LAT, zoomLevel);
 
-    const baseW =
-        width ||
-        (lotType === 'single' ? 14 : lotType === 'path' || lotType === 'border' || lotType === 'entrance' ? 12 : 18);
-    const baseH =
-        height ||
-        (lotType === 'single' ? 18 : lotType === 'path' || lotType === 'border' || lotType === 'entrance' ? 12 : 24);
+    const baseW = width || defaultMeterSize(lotType).w;
+    const baseH = height || defaultMeterSize(lotType).h;
     const r = rotation || 0;
 
     let w = baseW * scale;
     let h = baseH * scale;
 
+    // Keep path, border, and entrance nodes tappable on small screens.
     if (lotType === 'path' || lotType === 'border' || lotType === 'entrance') {
-        w = Math.min(w, 20);
-        h = Math.min(h, 20);
+        w = Math.max(w, 10);
+        h = Math.max(h, 10);
     }
 
     const styleStr = `width: ${w}px; height: ${h}px; transform: rotate(${r}deg);`;
@@ -105,9 +114,11 @@ const createPlotIcon = (plot: Plot, zoomLevel: number = 16, showAvailable: boole
             iconAnchor: [w / 2, h / 2],
         });
     } else if (lotType === 'apartment') {
+        // Show the number of stack positions, not deceased capacity.
+        const stackLabel = plot.stacks_count != null ? String(plot.stacks_count) : '';
         return L.divIcon({
             className: 'custom-plot-marker',
-            html: `<div style="background-color: ${color}; border: 2px solid white; border-radius: 3px; display: flex; align-items: center; justify-content: center; font-weight: bold; font-size: 10px; color: white; box-shadow: 0 0 8px ${color}; cursor: pointer; ${styleStr}">${capacity || 2}</div>`,
+            html: `<div style="background-color: ${color}; border: 2px solid white; border-radius: 3px; display: flex; align-items: center; justify-content: center; font-weight: bold; font-size: 10px; color: white; box-shadow: 0 0 8px ${color}; cursor: pointer; ${styleStr}">${stackLabel}</div>`,
             iconSize: [w, h],
             iconAnchor: [w / 2, h / 2],
         });
