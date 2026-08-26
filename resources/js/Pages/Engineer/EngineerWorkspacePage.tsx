@@ -4275,7 +4275,7 @@ export default function EngineerWorkspacePage() {
             {/* Top Back Link */}
             <div className="flex items-center justify-between pb-2 border-b border-slate-800/80 px-1">
               <button
-                onClick={() => router.visit('/engineer/home')}
+                onClick={() => router.visit('/engineer')}
                 className="text-xs font-bold text-emerald-400 hover:text-emerald-300 flex items-center gap-1.5 transition-colors group/back cursor-pointer"
               >
                 <ArrowLeft className="w-3.5 h-3.5 group-hover/back:-translate-x-1 transition-transform" />

@@ -131,11 +131,12 @@ export const Navbar: React.FC = () => {
                 <div className="flex items-center gap-3">
                     {user ? (
                         <Link
-                            href="/admin/dashboard"
+                            // RBAC: engineers go to their own portal, staff to the admin dashboard.
+                            href={user.role === 'engineer' ? '/engineer' : '/admin/dashboard'}
                             className="bg-emerald-700 hover:bg-emerald-800 text-white rounded-full px-5 py-2.5 text-xs font-semibold flex items-center gap-2 shadow-sm transition-all"
                         >
                             <LayoutDashboard className="w-3.5 h-3.5" />
-                            <span>Dashboard</span>
+                            <span>{user.role === 'engineer' ? 'My Workspace' : 'Dashboard'}</span>
                         </Link>
                     ) : (
                         <Link

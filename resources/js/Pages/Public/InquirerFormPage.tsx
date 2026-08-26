@@ -14,12 +14,24 @@ import {
     X,
     ClipboardList,
     Info,
+    Calculator,
+    AlertTriangle,
 } from 'lucide-react';
 import { Navbar } from '@/Components/Public/Navbar';
 
 interface CemeteryOption {
     id: string;
     name: string;
+}
+
+interface LotQuote {
+    lot_type: 'single' | 'family';
+    lot_count: number;
+    area_sqm: number;
+    contract_years: number | null;
+    rate_per_sqm_year: number | null;
+    price: number;
+    reference: string;
 }
 
 export const InquirerFormPage: React.FC = () => {
@@ -46,10 +58,12 @@ export const InquirerFormPage: React.FC = () => {
     const [cemeteryLoading, setCemeteryLoading] = useState(true);
 
     const [certificateFile, setCertificateFile] = useState<File | null>(null);
+    const [lotQuote, setLotQuote] = useState<LotQuote | null>(null);
 
     const [submitting, setSubmitting] = useState(false);
     const [error, setError] = useState<string | null>(null);
     const [submittedInquiryId, setSubmittedInquiryId] = useState<string | null>(null);
+    const [showHeadsUpModal, setShowHeadsUpModal] = useState(false);
 
     const dropdownRef = useRef<HTMLDivElement>(null);
 
@@ -70,6 +84,30 @@ export const InquirerFormPage: React.FC = () => {
     }, []);
 
     useEffect(() => {
+        let cancelled = false;
+        const fetchQuote = async () => {
+            try {
+                const res = await window.axios.get('/api/inquirer/lot-quote', {
+                    params: {
+                        lot_type: lotType,
+                        lot_count: lotType === 'family' ? lotCount : 1,
+                    },
+                });
+                if (!cancelled && res.data?.success) {
+                    setLotQuote(res.data.data as LotQuote);
+                }
+            } catch (err) {
+                console.error('Error fetching lot quote:', err);
+                if (!cancelled) setLotQuote(null);
+            }
+        };
+        fetchQuote();
+        return () => {
+            cancelled = true;
+        };
+    }, [lotType, lotCount]);
+
+    useEffect(() => {
         const handleClickOutside = (e: MouseEvent) => {
             if (dropdownRef.current && !dropdownRef.current.contains(e.target as Node)) {
                 setDropdownOpen(false);
@@ -82,6 +120,14 @@ export const InquirerFormPage: React.FC = () => {
     const filteredCemeteries = cemeteries.filter((c) =>
         c.name.toLowerCase().includes(cemeterySearch.trim().toLowerCase()),
     );
+
+    const formatPeso = (value: number): string =>
+        `₱${value.toLocaleString('en-PH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+
+    const lotChoiceLabel = lotType === 'family'
+        ? `Family Lot × ${lotCount} (${lotCount * 2} sq m)`
+        : 'Individual Lot (2 sq m)';
+    const lotPriceLabel = lotQuote ? ` — ${formatPeso(lotQuote.price)}` : '';
 
     const handleSelectCemetery = (cemetery: CemeteryOption) => {
         setSelectedCemetery(cemetery);
@@ -176,6 +222,7 @@ export const InquirerFormPage: React.FC = () => {
             const res = await window.axios.post('/api/inquirer-inquiries', formData);
             if (res.data?.success) {
                 setSubmittedInquiryId(res.data.data.id);
+                setShowHeadsUpModal(true);
             } else {
                 setError('Something went wrong while submitting. Please try again.');
             }
@@ -242,6 +289,15 @@ export const InquirerFormPage: React.FC = () => {
                             )}
                             . Our RCC Memorial Clerk will contact you via {contactNumbers[0]?.trim() || ''}.
                         </p>
+                        <div className="mx-auto max-w-md bg-amber-50 border-2 border-amber-300 rounded-xl px-4 py-3.5 flex items-start gap-2.5 text-left">
+                            <AlertTriangle className="w-5 h-5 text-amber-600 shrink-0 mt-0.5" />
+                            <p className="text-xs text-amber-800 font-semibold leading-relaxed">
+                                Heads up: please visit the Himlayan office carrying the{' '}
+                                <span className="font-bold">Death Certificate</span> and payment for your chosen{' '}
+                                <span className="font-bold">{lotChoiceLabel}{lotPriceLabel}</span> for approval. Your
+                                actual lot will be assigned by the RCC Memorial Clerk.
+                            </p>
+                        </div>
                         <div className="pt-4 flex justify-center gap-3">
                             <button
                                 onClick={() => router.visit('/inquirer-form')}
@@ -414,7 +470,7 @@ export const InquirerFormPage: React.FC = () => {
                                         onChange={() => { setLotType('single'); setLotCount(1); }}
                                         className="accent-emerald-600"
                                     />
-                                    Single Lot
+                                    Individual Lot
                                 </label>
                                 <label className={`flex items-center gap-2 px-4 py-2.5 rounded-xl border-2 cursor-pointer transition-all text-xs font-bold ${
                                     lotType === 'family'
@@ -433,10 +489,29 @@ export const InquirerFormPage: React.FC = () => {
                                 </label>
                             </div>
 
-                            {lotType === 'family' && (
+                            {lotType === 'single' ? (
+                                <div className="bg-emerald-50/70 p-3.5 rounded-2xl border border-emerald-100">
+                                    <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+                                        <span className="text-[11px] font-bold text-slate-700">
+                                            Individual Lot — 1 slot (fixed)
+                                        </span>
+                                        {lotQuote && (
+                                            <span className="text-base font-heading font-bold text-emerald-800">
+                                                {formatPeso(lotQuote.price)}
+                                            </span>
+                                        )}
+                                    </div>
+                                    <p className="mt-1 text-[10px] font-medium text-slate-500 leading-relaxed">
+                                        Standard lot size: 1 m × 2 m (2 sq m).
+                                        {lotQuote
+                                            ? ` Current price per the active municipal ordinance (${lotQuote.reference}).`
+                                            : ' Current price per the active municipal ordinance.'}
+                                    </p>
+                                </div>
+                            ) : (
                                 <div className="bg-slate-50 p-3.5 rounded-2xl border border-slate-150">
                                     <label className="block text-[11px] font-bold text-slate-600 mb-1.5">
-                                        I am applying to rent a ... lots <span className="text-slate-400 font-medium">(1 lot = 2 sq m)</span>
+                                        I am applying to rent a ... lots <span className="text-slate-400 font-medium">(size basis · 1 lot = 2 sq m)</span>
                                     </label>
                                     <div className="flex flex-wrap gap-1.5">
                                         {['one', 'two', 'three', 'four', 'five'].map((word, i) => {
@@ -458,8 +533,46 @@ export const InquirerFormPage: React.FC = () => {
                                             );
                                         })}
                                     </div>
+
+                                    <div className="mt-3 bg-white border border-slate-200 rounded-xl px-3.5 py-3">
+                                        <div className="flex items-center gap-1.5 mb-1.5">
+                                            <Calculator className="w-3.5 h-3.5 text-emerald-700" />
+                                            <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
+                                                Ordinance Computation
+                                            </span>
+                                        </div>
+                                        <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 text-[11px] font-semibold text-slate-600">
+                                            <span>{lotCount} {lotCount === 1 ? 'lot' : 'lots'} × 2 sq m = {(lotCount * 2)} sq m</span>
+                                            {lotQuote && (
+                                                <>
+                                                    <span className="text-slate-300">·</span>
+                                                    <span>
+                                                        × {formatPeso(lotQuote.rate_per_sqm_year ?? 0)}/sq m/yr × {lotQuote.contract_years ?? 10} yrs =
+                                                    </span>
+                                                    <span className="ml-auto text-sm font-heading font-bold text-emerald-800">
+                                                        {formatPeso(lotQuote.price)}
+                                                    </span>
+                                                </>
+                                            )}
+                                        </div>
+                                    </div>
                                 </div>
                             )}
+
+                            <p className="mt-3 flex items-start gap-1.5 text-[10px] font-medium text-slate-500 leading-relaxed">
+                                <Info className="w-3.5 h-3.5 shrink-0 mt-px text-slate-400" />
+                                The next available lot will be assigned by the RCC Memorial Clerk based on availability.
+                            </p>
+
+                            <div className="mt-2 bg-amber-50 border border-amber-200 rounded-xl px-3.5 py-2.5 flex items-start gap-2">
+                                <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+                                <p className="text-[10px] font-semibold text-amber-800 leading-relaxed">
+                                    Heads up: after submitting this form, please proceed to the Himlayan office carrying
+                                    the <span className="font-bold">Death Certificate</span> and payment for your chosen{' '}
+                                    <span className="font-bold">{lotChoiceLabel}{lotPriceLabel}</span>. These are required
+                                    before your request can be reviewed and approved by the RCC Memorial Clerk.
+                                </p>
+                            </div>
                         </div>
 
                         {/* Cemetery search dropdown */}
@@ -598,6 +711,45 @@ export const InquirerFormPage: React.FC = () => {
                     </motion.form>
                 )}
             </div>
+
+            {showHeadsUpModal && (
+                <div
+                    className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center px-4"
+                    role="dialog"
+                    aria-modal="true"
+                    aria-labelledby="heads-up-title"
+                >
+                    <motion.div
+                        initial={{ opacity: 0, scale: 0.95, y: 8 }}
+                        animate={{ opacity: 1, scale: 1, y: 0 }}
+                        className="bg-white rounded-2xl border-2 border-amber-300 shadow-xl max-w-md w-full p-6 sm:p-7 space-y-4 text-center"
+                    >
+                        <div className="w-14 h-14 bg-amber-100 border border-amber-300 text-amber-700 rounded-full flex items-center justify-center mx-auto">
+                            <AlertTriangle className="w-7 h-7" />
+                        </div>
+                        <h3 id="heads-up-title" className="text-xl font-heading italic font-bold text-slate-900">
+                            Heads Up!
+                        </h3>
+                        <p className="text-xs text-slate-600 leading-relaxed">
+                            Please proceed to the <span className="font-bold text-slate-900">Himlayan office</span> carrying
+                            the <span className="font-bold text-amber-700">Death Certificate</span> and payment for your
+                            chosen{' '}
+                            <span className="font-bold text-amber-700">{lotChoiceLabel}{lotPriceLabel}</span>. These are
+                            required before your request can be reviewed and approved by the RCC Memorial Clerk.
+                        </p>
+                        <p className="text-[11px] font-semibold text-slate-500">
+                            The next available lot will be assigned by the RCC Memorial Clerk based on availability.
+                        </p>
+                        <button
+                            type="button"
+                            onClick={() => setShowHeadsUpModal(false)}
+                            className="w-full bg-amber-500 hover:bg-amber-600 text-white font-bold py-3 rounded-xl text-xs flex items-center justify-center gap-2 transition-colors cursor-pointer"
+                        >
+                            I Understand
+                        </button>
+                    </motion.div>
+                </div>
+            )}
         </div>
     );
 };

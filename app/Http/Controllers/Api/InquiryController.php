@@ -10,6 +10,7 @@ use App\Models\Contract;
 use App\Models\Plot;
 use App\Models\Inquiry;
 use App\Models\User;
+use App\Services\RentalComputationService;
 use App\Services\UserNotifier;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -138,6 +139,62 @@ class InquiryController extends Controller
     }
 
     /**
+     * Public ordinance price quote for the Inquirer Form. Individual lots
+     * are the fixed new-lot fee on the standard 1 m x 2 m (2 sq m) lot;
+     * family lots follow the active ordinance schedule over the default
+     * 10-year term: lots x 2 sq m x years x per-sqm/yr family rate.
+     *
+     * @return array{lot_type: string, lot_count: int, area_sqm: float, contract_years: int|null, rate_per_sqm_year: float|null, price: float, reference: string}
+     */
+    private static function quoteLot(string $lotType, int $lotCount): array
+    {
+        $areaSqm = $lotCount * 2.0;
+
+        if ($lotType === 'family') {
+            $quote = RentalComputationService::computeLotPrice('family', 2.0, (float) $lotCount);
+
+            return [
+                'lot_type' => 'family',
+                'lot_count' => $lotCount,
+                'area_sqm' => $areaSqm,
+                'contract_years' => RentalComputationService::DEFAULT_CONTRACT_YEARS,
+                'rate_per_sqm_year' => RentalComputationService::familyLotRatePerSqm(),
+                'price' => $quote['price'],
+                'reference' => $quote['reference'],
+            ];
+        }
+
+        $quote = RentalComputationService::computeLotPrice('individual');
+
+        return [
+            'lot_type' => 'single',
+            'lot_count' => 1,
+            'area_sqm' => $areaSqm,
+            'contract_years' => null,
+            'rate_per_sqm_year' => null,
+            'price' => $quote['price'],
+            'reference' => $quote['reference'],
+        ];
+    }
+
+    /**
+     * Ordinance price quote consumed by the public Inquirer Form so the
+     * displayed price always matches the active ordinance schedule.
+     */
+    public function publicLotQuote(Request $request): JsonResponse
+    {
+        $data = $request->validate([
+            'lot_type' => ['required', 'string', 'in:single,family'],
+            'lot_count' => ['nullable', 'integer', 'min:1', 'max:5'],
+        ]);
+
+        return response()->json([
+            'success' => true,
+            'data' => self::quoteLot($data['lot_type'], max(1, (int) ($data['lot_count'] ?? 1))),
+        ]);
+    }
+
+    /**
      * Public inquirer form submission. Accepts the certificate of death as a
      * multipart upload plus the engineer-created cemetery the inquirer picked.
      */
@@ -153,6 +210,8 @@ class InquiryController extends Controller
             'email' => ['nullable', 'email', 'max:255'],
             'cemetery_id' => ['required', 'string', 'max:255'],
             'cemetery_name' => ['nullable', 'string', 'max:255'],
+            'lot_type' => ['nullable', 'string', 'in:single,family'],
+            'lot_count' => ['nullable', 'integer', 'min:1', 'max:5'],
             'deceased_first_name' => ['required', 'string', 'max:255'],
             'deceased_last_name' => ['required', 'string', 'max:255'],
             'deceased_middle_initial' => ['nullable', 'string', 'max:10'],
@@ -169,6 +228,13 @@ class InquiryController extends Controller
 
         $combinedFullName = self::combineName($data);
         $combinedDeceasedName = self::combineDeceasedName($data);
+
+        $lotType = $data['lot_type'] ?? 'single';
+        $lotCount = max(1, (int) ($data['lot_count'] ?? 1));
+        if ($lotType !== 'family') {
+            $lotCount = 1;
+        }
+        $quote = self::quoteLot($lotType, $lotCount);
 
         $certificatePath = null;
         if ($request->hasFile('certificate_of_death')) {
@@ -199,6 +265,9 @@ class InquiryController extends Controller
             'client_id' => $client->id,
             'cemetery_id' => $data['cemetery_id'],
             'cemetery_name' => $data['cemetery_name'] ?? null,
+            'lot_type' => $lotType,
+            'lot_count' => $lotCount,
+            'quoted_price' => $quote['price'],
             'certificate_of_death' => $certificatePath,
             'full_name' => $combinedFullName,
             'inquirer_first_name' => $data['inquirer_first_name'],
@@ -223,13 +292,19 @@ class InquiryController extends Controller
 
         $activityCemetery = $data['cemetery_name'] ?? $data['cemetery_id'];
 
-        ActivityLog::record('SUBMIT_INQUIRY', 'Inquiries', "Inquirer form submission from {$combinedFullName} for cemetery {$activityCemetery}");
+        $lotSummary = $lotType === 'family'
+            ? sprintf('Family lot × %d (%.0f sq m), quoted ₱%s', $lotCount, $quote['area_sqm'], number_format($quote['price'], 2))
+            : sprintf('Individual lot (1 slot, %.0f sq m), quoted ₱%s', $quote['area_sqm'], number_format($quote['price'], 2));
+
+        ActivityLog::record('SUBMIT_INQUIRY', 'Inquiries', "Inquirer form submission from {$combinedFullName} for cemetery {$activityCemetery} — {$lotSummary}");
 
         UserNotifier::notifyRole(
             User::ROLE_RCC,
             'inquiry',
             'New Inquirer Form Submission',
-            "{$combinedFullName} submitted the Inquirer Form for cemetery {$activityCemetery}".($combinedDeceasedName ? " ({$combinedDeceasedName})" : '').'.',
+            "{$combinedFullName} submitted the Inquirer Form for cemetery {$activityCemetery}".($combinedDeceasedName ? " ({$combinedDeceasedName})" : '').'. '
+                ."Requested lot: {$lotSummary}. Heads up: the inquirer must visit the office bringing the Certificate of Death and payment for the lot for approval. "
+                .'The specific lot will be assigned by the RCC based on availability.',
             '/admin/inquiries'
         );
 

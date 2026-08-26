@@ -11,6 +11,7 @@ use App\Notifications\BurialScheduled;
 use App\Services\UserNotifier;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
 class BurialController extends Controller
@@ -52,8 +53,14 @@ class BurialController extends Controller
     public function index(): JsonResponse
     {
         $burials = Burial::with(['plot', 'contract'])
-            ->orderByRaw('coalesce(section, \'\') asc')
-            ->orderByRaw('nullif(ledger_number, \'\')::integer asc')
+            ->orderByRaw("coalesce(section, '') asc")
+            // Numeric-ish ledger ordering is driver-aware: Postgres uses the
+            // ::integer cast, MySQL/MariaDB/SQLite use CAST(... AS UNSIGNED).
+            ->orderByRaw(
+                DB::getDriverName() === 'pgsql'
+                    ? "nullif(ledger_number, '')::integer asc"
+                    : "CAST(nullif(ledger_number, '') AS UNSIGNED) asc"
+            )
             ->orderBy('created_at')
             ->get();
 

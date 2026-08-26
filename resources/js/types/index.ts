@@ -301,6 +301,9 @@ export interface Inquiry {
     contract?: Contract;
     cemetery_id?: string;
     cemetery_name?: string;
+    lot_type?: 'single' | 'family';
+    lot_count?: number;
+    quoted_price?: number;
     certificate_of_death?: string;
     inquiry_date: string;
     requested_burial_date?: string;
@@ -462,6 +465,9 @@ export interface ActivityLog {
     module: string;
     description: string;
     ip_address?: string;
+    /** 'high' for blocked route-access attempts (security events). */
+    risk_level?: 'high' | 'low' | null;
+    attempted_url?: string | null;
     createdAt: string;
     created_at?: string;
 }

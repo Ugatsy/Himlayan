@@ -1046,6 +1046,8 @@ export const Navbar: React.FC<NavbarProps> = ({
               </div>
             ) : (
               <Link
+                // This branch only renders for staff (rcc/super_admin) —
+                // engineers get the profile/logout cluster above instead.
                 href="/admin/dashboard"
                 className="bg-emerald-700 hover:bg-emerald-800 text-white rounded-full px-5 py-2.5 text-xs font-semibold flex items-center gap-2 shadow-sm transition-all"
               >

@@ -21,6 +21,9 @@ class Inquiry extends Model
         'plot_id',
         'cemetery_id',
         'cemetery_name',
+        'lot_type',
+        'lot_count',
+        'quoted_price',
         'certificate_of_death',
         'full_name',
         'inquirer_first_name',
@@ -51,6 +54,8 @@ class Inquiry extends Model
         return [
             'inquiry_date' => 'date',
             'requested_burial_date' => 'datetime',
+            'lot_count' => 'integer',
+            'quoted_price' => 'float',
             'deceased_date_of_birth' => 'date',
             'deceased_date_of_death' => 'date',
             'processed_at' => 'datetime',

@@ -46,12 +46,14 @@ export default function AuditPage() {
         const logins = logs.filter((l) => l.action === 'USER_LOGIN');
         const adminLogins = logins.filter((l) => l.user_email?.includes('admin@')).length;
         const failedLogins = logs.filter((l) => l.action === 'FAILED_LOGIN').length;
+        const deniedAttempts = logs.filter((l) => l.action === 'ACCESS_DENIED').length;
 
         return {
             totalLogs,
             totalLogins: logins.length,
             adminLogins,
             failedLogins,
+            deniedAttempts,
         };
     }, [logs]);
 
@@ -66,7 +68,8 @@ export default function AuditPage() {
             // Action filter
             if (actionFilter === 'LOGIN' && l.action !== 'USER_LOGIN') return false;
             if (actionFilter === 'FAILED' && l.action !== 'FAILED_LOGIN') return false;
-            if (actionFilter === 'SYSTEM' && l.action === 'USER_LOGIN') return false;
+            if (actionFilter === 'RISK' && l.action !== 'ACCESS_DENIED') return false;
+            if (actionFilter === 'SYSTEM' && (l.action === 'USER_LOGIN' || l.action === 'ACCESS_DENIED')) return false;
 
             // Search query
             if (search.trim()) {
@@ -118,6 +121,13 @@ export default function AuditPage() {
                 </span>
             );
         }
+        if (action === 'ACCESS_DENIED') {
+            return (
+                <span className="inline-flex items-center gap-1 bg-rose-600 text-white border border-rose-700 px-2 py-0.5 rounded text-[10px] font-bold">
+                    <ShieldAlert className="w-3 h-3" /> ACCESS DENIED
+                </span>
+            );
+        }
         return (
             <span className="bg-slate-100 text-slate-800 border border-slate-200 px-2 py-0.5 rounded text-[10px] font-bold">
                 {action}
@@ -153,7 +163,7 @@ export default function AuditPage() {
             </div>
 
             {/* Login Monitoring Summary Metrics */}
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+            <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4">
                 <div className="bg-white border border-slate-200/80 rounded-2xl p-4 shadow-xs">
                     <div className="flex items-center justify-between">
                         <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
@@ -174,6 +184,32 @@ export default function AuditPage() {
                     </div>
                     <div className="text-2xl font-bold text-slate-900 mt-2">{stats.totalLogs}</div>
                     <span className="text-[11px] text-slate-500 font-medium">Recorded Session Logs</span>
+                </div>
+
+                <div className={`rounded-2xl p-4 shadow-xs border ${stats.deniedAttempts > 0 ? 'bg-rose-50/70 border-rose-200' : 'bg-white border-slate-200/80'}`}>
+                    <div className="flex items-center justify-between">
+                        <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
+                            Blocked Access Attempts
+                        </span>
+                        <ShieldAlert className={`w-4 h-4 ${stats.deniedAttempts > 0 ? 'text-rose-600' : 'text-slate-400'}`} />
+                    </div>
+                    <div className={`text-2xl font-bold mt-2 ${stats.deniedAttempts > 0 ? 'text-rose-700' : 'text-slate-900'}`}>
+                        {stats.deniedAttempts}
+                    </div>
+                    <span className={`text-[11px] font-medium ${stats.deniedAttempts > 0 ? 'text-rose-600' : 'text-slate-500'}`}>
+                        {stats.deniedAttempts > 0 ? '⚠ Risk — review below' : 'No risk events'}
+                    </span>
+                </div>
+
+                <div className="bg-white border border-slate-200/80 rounded-2xl p-4 shadow-xs">
+                    <div className="flex items-center justify-between">
+                        <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
+                            Failed Logins
+                        </span>
+                        <AlertTriangle className="w-4 h-4 text-amber-500" />
+                    </div>
+                    <div className="text-2xl font-bold text-slate-900 mt-2">{stats.failedLogins}</div>
+                    <span className="text-[11px] text-slate-500 font-medium">Invalid credential attempts</span>
                 </div>
             </div>
 
@@ -212,7 +248,8 @@ export default function AuditPage() {
                         <option value="ALL">All Actions</option>
                         <option value="LOGIN">User Logins Only</option>
                         <option value="FAILED">Failed Logins</option>
-                        <option value="SYSTEM">System & Operations</option>
+                        <option value="RISK">⚠ Blocked Access (Risk)</option>
+                        <option value="SYSTEM">System &amp; Operations</option>
                     </select>
                 </div>
             </div>
@@ -236,11 +273,13 @@ export default function AuditPage() {
                                         <th className="p-4">Action</th>
                                         <th className="p-4">User Account</th>
                                         <th className="p-4">Description</th>
+                                        <th className="p-4">Attempted URL</th>
+                                        <th className="p-4">Risk</th>
                                     </tr>
                                 </thead>
                                 <tbody className="divide-y divide-slate-100">
                                     {paginatedLogs.map((l) => (
-                                        <tr key={l.id} className="hover:bg-slate-50/80 transition-colors">
+                                        <tr key={l.id} className={`transition-colors ${l.action === 'ACCESS_DENIED' ? 'bg-rose-50/50 hover:bg-rose-50' : 'hover:bg-slate-50/80'}`}>
                                             <td className="p-4 font-mono text-slate-500 whitespace-nowrap">
                                                 {l.created_at
                                                     ? new Date(l.created_at).toLocaleString()
@@ -253,6 +292,18 @@ export default function AuditPage() {
                                             <td className="p-4 whitespace-nowrap">{getRoleBadge(l.user_email)}</td>
                                             <td className="p-4 text-slate-700 font-medium leading-relaxed">
                                                 {l.description}
+                                            </td>
+                                            <td className="p-4 font-mono text-[11px] text-slate-500 whitespace-nowrap">
+                                                {l.attempted_url ?? '—'}
+                                            </td>
+                                            <td className="p-4 whitespace-nowrap">
+                                                {l.risk_level === 'high' ? (
+                                                    <span className="inline-flex items-center gap-1 bg-rose-600 text-white px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wide">
+                                                        ⚠ High
+                                                    </span>
+                                                ) : (
+                                                    <span className="text-slate-300">—</span>
+                                                )}
                                             </td>
                                         </tr>
                                     ))}

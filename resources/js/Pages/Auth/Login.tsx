@@ -115,7 +115,15 @@ export default function Login({
                             </div>
 
                             {status && (
-                                <div className="mb-4 text-sm font-medium text-green-600">{status}</div>
+                                <div
+                                    className={`mb-4 text-sm font-medium rounded-xl border px-4 py-3 ${
+                                        status.toLowerCase().includes('suspended')
+                                            ? 'bg-rose-50 border-rose-200 text-rose-700'
+                                            : 'bg-emerald-50 border-emerald-200 text-green-700'
+                                    }`}
+                                >
+                                    {status}
+                                </div>
                             )}
 
                             {(errors.email || errors.password) && (

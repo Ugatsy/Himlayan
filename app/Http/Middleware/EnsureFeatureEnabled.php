@@ -13,6 +13,21 @@ class EnsureFeatureEnabled
     {
         foreach ($features as $feature) {
             if (! FeatureService::isEnabled("feature.{$feature}")) {
+                $user = $request->user();
+                \App\Models\ActivityLog::record(
+                    'ACCESS_DENIED',
+                    'RBAC',
+                    sprintf(
+                        'Blocked %s (%s) from %s — feature "%s" is disabled',
+                        $user?->email ?? 'guest',
+                        $user?->role ?? 'unauthenticated',
+                        $request->getPathInfo(),
+                        $feature
+                    ),
+                    $request,
+                    'high'
+                );
+
                 abort(404);
             }
         }

@@ -22,15 +22,24 @@ class ActivityLog extends Model
         'module',
         'description',
         'ip_address',
+        'risk_level',
+        'attempted_url',
     ];
 
     public const MAX_RECORDS = 500;
 
     /**
      * Persist an activity log entry, trimming old records beyond the cap.
+     *
+     * @param  string|null  $riskLevel  e.g. 'high' for blocked access attempts.
      */
-    public static function record(string $action, string $module, string $description, ?\Illuminate\Http\Request $request = null): void
-    {
+    public static function record(
+        string $action,
+        string $module,
+        string $description,
+        ?\Illuminate\Http\Request $request = null,
+        ?string $riskLevel = null,
+    ): void {
         $user = $request?->user();
 
         static::create([
@@ -41,6 +50,10 @@ class ActivityLog extends Model
             'module' => $module,
             'description' => $description,
             'ip_address' => $request?->ip() ?? Request::ip() ?? '127.0.0.1',
+            'risk_level' => $riskLevel,
+            'attempted_url' => $request !== null
+                ? substr($request->method().' '.$request->getRequestUri(), 0, 255)
+                : null,
         ]);
 
         if (static::count() > self::MAX_RECORDS) {

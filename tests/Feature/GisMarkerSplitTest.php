@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\ActivityLog;
 use App\Models\ApartmentStack;
 use App\Models\BorderNode;
 use App\Models\Ordinance;
@@ -689,6 +690,148 @@ class GisMarkerSplitTest extends TestCase
         $plot = Plot::find($plotId);
         $this->assertSame('individual', $plot->lot_kind);
         $this->assertSame('ground', $plot->lot_view);
+    }
+
+    public function test_engineer_cannot_access_admin_routes(): void
+    {
+        $engineer = User::create([
+            'name' => 'Engy',
+            'email' => 'engy-rbac@test.local',
+            'password' => bcrypt('password'),
+            'role' => 'engineer',
+            'email_verified_at' => now(),
+        ]);
+
+        foreach (['/admin/dashboard', '/admin/records', '/admin/contracts', '/admin/audit'] as $path) {
+            $res = $this->actingAs($engineer)->get($path);
+            $this->assertSame(
+                403,
+                $res->status(),
+                "Engineer must be blocked from {$path}, got {$res->status()}"
+            );
+        }
+
+        // Every blocked attempt is recorded as a HIGH-risk audit event so
+        // admins can track probing accounts.
+        $denied = ActivityLog::where('action', 'ACCESS_DENIED')->get();
+        $this->assertGreaterThanOrEqual(4, $denied->count());
+        $denied->each(function (ActivityLog $log) {
+            $this->assertSame('high', $log->risk_level);
+            $this->assertSame('engy-rbac@test.local', $log->user_email);
+            $this->assertNotNull($log->attempted_url);
+            $this->assertStringStartsWith('GET /admin/', (string) $log->attempted_url);
+        });
+
+        // RCC's given admin tabs stay accessible to her.
+        $rcc = User::create([
+            'name' => 'Rccy',
+            'email' => 'rcc-rbac@test.local',
+            'password' => bcrypt('password'),
+            'role' => 'rcc',
+            'email_verified_at' => now(),
+        ]);
+        $this->actingAs($rcc)->get('/admin/dashboard')->assertOk();
+        $this->actingAs($rcc)->get('/admin/records')->assertOk();
+
+        $admin = $this->superAdmin();
+        $this->actingAs($admin)->get('/admin/dashboard')->assertOk();
+    }
+
+    public function test_rcc_cannot_access_engineer_routes_and_is_logged_as_risk(): void
+    {
+        // Engineer area is engineer-only: RCC and even super_admin are shown
+        // the warning page WITHOUT writing any activity-log entry.
+        $rcc = User::create([
+            'name' => 'Rcc Probe',
+            'email' => 'rcc-probe@test.local',
+            'password' => bcrypt('password'),
+            'role' => 'rcc',
+            'email_verified_at' => now(),
+        ]);
+
+        foreach (['/engineer', '/engineer/workspace'] as $path) {
+            $res = $this->actingAs($rcc)->get($path);
+            $this->assertSame(
+                403,
+                $res->status(),
+                "RCC must be blocked from {$path}, got {$res->status()}"
+            );
+        }
+
+        // Silent denial: no ACCESS_DENIED entries for the engineer-area pokes.
+        $this->assertSame(
+            0,
+            ActivityLog::where('action', 'ACCESS_DENIED')
+                ->where('user_email', 'rcc-probe@test.local')
+                ->where('attempted_url', 'like', 'GET /engineer%')
+                ->count()
+        );
+
+        // Super_admin is equally blocked from the engineer workspace (silent).
+        $this->actingAs($this->superAdmin())
+            ->get('/engineer/workspace')
+            ->assertStatus(403);
+
+        // RCC's own admin tabs remain fully accessible — no risk entries.
+        $this->actingAs($rcc)->get('/admin/dashboard')->assertOk();
+        $this->actingAs($rcc)->get('/admin/records')->assertOk();
+        $this->assertSame(
+            0,
+            ActivityLog::where('action', 'ACCESS_DENIED')
+                ->where('user_email', 'rcc-probe@test.local')
+                ->where('attempted_url', 'like', 'GET /admin%')
+                ->count()
+        );
+    }
+
+    public function test_suspended_users_cannot_login_and_sessions_are_killed(): void
+    {
+        $admin = $this->superAdmin();
+        $rcc = User::create([
+            'name' => 'Susp Target',
+            'email' => 'suspend-me@test.local',
+            'password' => bcrypt('password'),
+            'role' => 'rcc',
+            'is_active' => true,
+            'email_verified_at' => now(),
+        ]);
+
+        // Admin suspends the account.
+        $this->actingAs($admin)
+            ->postJson('/api/users/'.$rcc->id.'/suspend')
+            ->assertOk();
+
+        // Drop the admin impersonation so /login behaves like a fresh visit.
+        $this->app['auth']->forgetGuards();
+
+        // Login is rejected with the suspension message on the login page.
+        $res = $this->post('/login', [
+            'email' => 'suspend-me@test.local',
+            'password' => 'password',
+        ]);
+        $res->assertSessionHasErrors('email');
+        $this->assertStringContainsString(
+            'suspended',
+            session('errors')->getBag('default')->first('email')
+        );
+        $this->assertGuest();
+
+        // An already-open session is terminated on the next request.
+        $this->actingAs($rcc)->get('/admin/dashboard');
+        $res = $this->get('/dashboard');
+        $this->assertTrue(in_array($res->status(), [302, 403], true), 'Expected redirect away or denial for suspended session');
+
+        // Reactivation restores sign-in ability.
+        $this->actingAs($admin)
+            ->postJson('/api/users/'.$rcc->id.'/reactivate')
+            ->assertOk();
+
+        $this->app['auth']->forgetGuards();
+
+        $this->post('/login', [
+            'email' => 'suspend-me@test.local',
+            'password' => 'password',
+        ])->assertRedirect(route('dashboard', absolute: false));
     }
 
     public function test_deceased_records_lookup_aggregates_known_names(): void

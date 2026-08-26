@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Users, Plus, ShieldCheck, X, Eye, Pencil, Trash2, UserCheck } from 'lucide-react';
+import { Users, Plus, ShieldCheck, X, Eye, Pencil, Trash2, UserCheck, Ban } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { User, UserRole } from '@/types';
 import AdminLayout from '@/Layouts/AdminLayout';
@@ -55,6 +55,21 @@ export default function UsersPage() {
       console.error('Error fetching default department:', err);
     }
   };
+
+  /** Suspend / reactivate an account (super admin only, server-enforced). */
+  const toggleSuspend = async (target: User) => {
+    const action = target.is_active ? 'suspend' : 'reactivate';
+    try {
+      const res = await window.axios.post(`/api/users/${target.id}/${action}`);
+      if (res.data?.success && res.data.data) {
+        setUsers((prev) => prev.map((u) => (u.id === target.id ? res.data.data : u)));
+      }
+    } catch (err: any) {
+      console.error(`Error trying to ${action} user:`, err?.response?.data || err);
+      alert(err?.response?.data?.error || `Failed to ${action} account.`);
+    }
+  };
+
 
   const loadDefaultAddress = async () => {
     try {
@@ -278,6 +293,11 @@ export default function UsersPage() {
                         <span className={`px-2.5 py-1 rounded-full text-[10px] font-bold uppercase border ${roleBadgeColor(u.role)}`}>
                           {u.role.replace('_', ' ')}
                         </span>
+                        {u.is_active === false && (
+                          <span className="ml-1.5 inline-flex items-center px-2 py-1 rounded-full text-[9px] font-bold uppercase bg-rose-100 text-rose-700 border border-rose-200 align-middle">
+                            Suspended
+                          </span>
+                        )}
                       </td>
                       <td className="p-4 text-slate-500">{u.department || 'Himlayan Admin'}</td>
                       <td className="p-4">
@@ -296,6 +316,19 @@ export default function UsersPage() {
                           >
                             <Pencil className="w-4 h-4" />
                           </button>
+                          {u.role !== 'super_admin' && (
+                            <button
+                              onClick={() => toggleSuspend(u)}
+                              title={u.is_active === false ? 'Reactivate account' : 'Suspend account — blocks sign-in'}
+                              className={`p-2 rounded-lg transition-colors cursor-pointer ${
+                                u.is_active === false
+                                  ? 'text-slate-400 hover:text-emerald-600 hover:bg-emerald-50'
+                                  : 'text-slate-500 hover:text-amber-600 hover:bg-amber-50'
+                              }`}
+                            >
+                              {u.is_active === false ? <UserCheck className="w-4 h-4" /> : <Ban className="w-4 h-4" />}
+                            </button>
+                          )}
                           <button
                             onClick={() => openDelete(u)}
                             title="Delete"

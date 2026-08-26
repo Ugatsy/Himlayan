@@ -383,6 +383,17 @@ export default function InquiriesPage() {
                         <div className="text-slate-400 italic">No Plot Selected</div>
                       )}
 
+                      {inq.lot_type && (
+                        <div className="text-[10px] font-bold text-slate-600">
+                          {inq.lot_type === 'family'
+                            ? `Family Lot × ${inq.lot_count ?? 1} (${(inq.lot_count ?? 1) * 2} sq m)`
+                            : 'Individual Lot (2 sq m)'}
+                          {inq.quoted_price != null && (
+                            <span className="text-emerald-700"> · ₱{inq.quoted_price.toLocaleString('en-PH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
+                          )}
+                        </div>
+                      )}
+
                       {inq.deceased_name && (
                         <div className="text-[10px] text-slate-500 font-medium">
                           Deceased: <span className="font-bold text-slate-700">{inq.deceased_name}</span>

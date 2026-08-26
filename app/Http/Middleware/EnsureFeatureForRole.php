@@ -14,6 +14,20 @@ class EnsureFeatureForRole
         $user = $request->user();
 
         if (! $user || ! FeatureService::roleCan($user->role, $module)) {
+            \App\Models\ActivityLog::record(
+                'ACCESS_DENIED',
+                'RBAC',
+                sprintf(
+                    'Blocked %s (%s) from %s — module "%s" not permitted for role',
+                    $user?->email ?? 'guest',
+                    $user?->role ?? 'unauthenticated',
+                    $request->getPathInfo(),
+                    $module
+                ),
+                $request,
+                'high'
+            );
+
             abort(403);
         }
 

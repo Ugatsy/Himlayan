@@ -14,6 +14,7 @@ return Application::configure(basePath: dirname(__DIR__))
     ->withMiddleware(function (Middleware $middleware): void {
         $middleware->web(append: [
             \App\Http\Middleware\HandleInertiaRequests::class,
+            \App\Http\Middleware\EnsureUserIsActive::class,
             \Illuminate\Http\Middleware\AddLinkHeadersForPreloadedAssets::class,
         ]);
 
@@ -33,4 +34,27 @@ return Application::configure(basePath: dirname(__DIR__))
         $exceptions->shouldRenderJsonWhen(
             fn (Request $request) => $request->is('api/*'),
         );
+
+        // Friendly branded pages for HTTP errors instead of raw Laravel views.
+        // API routes keep their JSON error payloads.
+        $exceptions->respond(function (
+            \Illuminate\Http\Response|\Symfony\Component\HttpFoundation\Response $response,
+            \Throwable $exception,
+            \Illuminate\Http\Request $request,
+        ) {
+            $status = $response->getStatusCode();
+
+            if (! $request->is('api/*') && in_array($status, [403, 404, 500, 503], true)) {
+                return Inertia\Inertia::render('Public/ErrorPage', ['status' => $status])
+                ->toResponse($request)
+                ->setStatusCode($status);
+            }
+
+            if ($status === 419) {
+                return redirect()->back()
+                    ->with('message', 'The page expired — please try again.');
+            }
+
+            return $response;
+        });
     })->create();

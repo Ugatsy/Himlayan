@@ -50,6 +50,18 @@ class LoginRequest extends FormRequest
             ]);
         }
 
+        $user = Auth::user();
+
+        // Suspended accounts may not sign in at all.
+        // Only an explicit false suspends; legacy NULL rows stay active.
+        if ($user && $user->is_active === false) {
+            Auth::guard('web')->logout();
+
+            throw ValidationException::withMessages([
+                'email' => 'Your account has been suspended. Please talk to the administrator.',
+            ]);
+        }
+
         RateLimiter::clear($this->throttleKey());
     }
 

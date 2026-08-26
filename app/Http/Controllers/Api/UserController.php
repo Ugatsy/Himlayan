@@ -122,4 +122,49 @@ class UserController extends Controller
 
         return response()->json(['success' => true]);
     }
+
+    /**
+     * Suspend an account: it can no longer sign in, and any open session is
+     * terminated on the account's next request.
+     */
+    public function suspend(Request $request, string $id): JsonResponse
+    {
+        $user = User::find($id);
+
+        if (! $user) {
+            return response()->json(['success' => false, 'error' => 'User not found'], 404);
+        }
+
+        if ($request->user()?->id === $user->id) {
+            return response()->json(['success' => false, 'error' => 'You cannot suspend your own account'], 422);
+        }
+
+        if ($user->role === User::ROLE_SUPER_ADMIN) {
+            return response()->json(['success' => false, 'error' => 'Super Admin accounts cannot be suspended'], 422);
+        }
+
+        $user->is_active = false;
+        $user->save();
+
+        ActivityLog::record('SUSPEND_USER', 'Users', "Super Admin suspended account {$user->email} ({$user->role})", $request, 'high');
+
+        return response()->json(['success' => true, 'data' => $user]);
+    }
+
+    /** Lift a suspension so the account can sign in again. */
+    public function reactivate(Request $request, string $id): JsonResponse
+    {
+        $user = User::find($id);
+
+        if (! $user) {
+            return response()->json(['success' => false, 'error' => 'User not found'], 404);
+        }
+
+        $user->is_active = true;
+        $user->save();
+
+        ActivityLog::record('REACTIVATE_USER', 'Users', "Super Admin reactivated account {$user->email} ({$user->role})", $request);
+
+        return response()->json(['success' => true, 'data' => $user]);
+    }
 }
