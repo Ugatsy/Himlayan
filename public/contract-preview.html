@@ -1,0 +1,225 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>MTO.F.004 — Application for Municipal Cemetery Lot Rental Contract</title>
+<style>
+    @page { size: 8.5in 11in; margin: 0.5in; }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+        font-family: 'Times New Roman', Times, serif;
+        color: #1f2d5c;
+        font-size: 11.5pt;
+        line-height: 1.4;
+        background: #e5e7eb;
+        padding: 0.5in;
+    }
+    @media print {
+        body { background: #fff; padding: 0; }
+        #page { box-shadow: none; border: none; }
+        #print-toolbar { display: none !important; }
+    }
+
+    #print-toolbar {
+        position: fixed; top: 0; left: 0; right: 0; z-index: 9999;
+        background: #1f2d5c; color: #fff; padding: 10px 24px;
+        display: flex; align-items: center; justify-content: space-between;
+        font-family: system-ui; font-size: 14px;
+        box-shadow: 0 2px 8px rgba(0,0,0,.25);
+    }
+    #print-toolbar button {
+        border: none; padding: 8px 20px; border-radius: 8px;
+        font-weight: 700; cursor: pointer; font-size: 13px;
+    }
+    #page {
+        background: #fff;
+        width: 8.5in;
+        min-height: 11in;
+        margin: 48px auto 24px;
+        padding: 0.5in;
+        box-shadow: 0 4px 24px rgba(0,0,0,.15);
+        overflow: hidden;
+    }
+
+    .hdr-table { width: 100%; border-collapse: collapse; margin-bottom: 2px; }
+    .hdr-table td { vertical-align: middle; padding: 0; }
+    .hdr-left { width: 170px; text-align: center; white-space: nowrap; }
+    .hdr-center { text-align: center; }
+    .hdr-right { width: 130px; text-align: right; white-space: nowrap; }
+    .hdr-center p { margin: 0; font-size: 10pt; line-height: 1.2; }
+    .hdr-center h1 { font-size: 15pt; margin: 2px 0; letter-spacing: .5px; }
+
+    .off {
+        text-align: center; font-size: 14pt; font-family: Arial, Helvetica, sans-serif;
+        font-weight: bold; text-transform: uppercase;
+        border-bottom: 2px solid #1f2d5c; padding-bottom: 5px; margin: 8px 0 3px;
+    }
+    .meta { text-align: right; font-size: 9.5pt; margin-bottom: 4px; }
+    .meta b { color: #111; }
+    .ttl {
+        text-align: center; font-weight: bold; font-size: 13.5pt; margin: 12px 0;
+        text-transform: uppercase; letter-spacing: .5px;
+        font-family: Arial, Helvetica, sans-serif;
+    }
+    .f { font-weight: bold; color: #111; font-family: 'Courier New', Courier, monospace; }
+    .cb { font-family: 'Courier New', Courier, monospace; font-weight: bold; }
+    .j { text-align: justify; }
+
+    .sig { margin-top: 18px; }
+    .sig .nm { font-weight: bold; text-transform: uppercase; margin-bottom: 0; }
+    .sig .ps { margin-top: 0; }
+
+    .ft { margin-top: 24px; border-top: 1px solid #999; padding-top: 5px; font-size: 8.5pt; color: #333; }
+    .ft table { width: 100%; border-collapse: collapse; }
+    .ft td { vertical-align: middle; }
+
+    .deceased-table { width: 100%; border-collapse: collapse; margin: 8px 0 8px 130px; }
+    .deceased-table td { vertical-align: top; padding: 1px 0; font-size: 11.5pt; }
+    .deceased-col-left { width: 50%; padding-right: 12px; }
+    .deceased-col-right { width: 50%; }
+    .deceased-label { display: inline-block; width: 145px; }
+</style>
+</head>
+<body>
+
+<div id="print-toolbar">
+  <span style="font-weight:600;">Print Preview — MTO.F.004</span>
+  <div style="display:flex;gap:12px;">
+    <button onclick="window.print()" style="background:#22c55e;color:#fff;">Print</button>
+    <button onclick="window.close()" style="background:#ef4444;color:#fff;">Close</button>
+  </div>
+</div>
+
+<div id="page">
+
+<!-- HEADER -->
+<table class="hdr-table">
+<tr>
+<td class="hdr-left">
+  <img style="height:70px;width:auto" src="images/letterhead/solano-seal.png" alt="">
+  <img style="height:65px;width:auto;margin-left:2px" src="images/letterhead/seal-of-good-local-governance.png" alt="">
+</td>
+<td class="hdr-center">
+  <p>Republic of the Philippines</p>
+  <p>Province of Nueva Vizcaya</p>
+  <h1>MUNICIPALITY OF SOLANO</h1>
+  <p>National Highway, Barangay Roxas, Solano, Nueva Vizcaya, 3709</p>
+</td>
+<td class="hdr-right">
+  <img style="height:45px;width:auto" src="images/letterhead/bagong-pilipinas.png" alt="">
+  <img style="height:45px;width:auto;margin-left:4px" src="images/letterhead/iso9001-tuvnord.png" alt="">
+</td>
+</tr>
+</table>
+
+<!-- OFFICE TITLE -->
+<div class="off">MUNICIPAL TREASURER'S OFFICE</div>
+<div class="meta">Document Code: <b>MTO.F.004</b><br>Control Number: <b>2026-______</b></div>
+
+<!-- FORM TITLE -->
+<div class="ttl">APPLICATION FOR MUNICIPAL CEMETERY LOT RENTAL CONTRACT</div>
+
+<!-- DATE -->
+<p>August 20, 2026</p>
+
+<!-- ADDRESSEE -->
+<p style="font-weight:bold;margin-bottom:0">ATTY. PHILIP A. DACAYO</p>
+<p style="font-weight:bold;margin-top:0">Municipal Mayor<br>Solano, Nueva Vizcaya</p>
+
+<!-- SALUTATION -->
+<p style="font-weight:bold">Sir:</p>
+
+<!-- PREAMBLE -->
+<p class="j" style="margin-top:8px">In&nbsp;&nbsp;accordance&nbsp;&nbsp;with&nbsp;&nbsp;Ordinance No. 190 series of 1997, I am&nbsp;&nbsp;applying&nbsp;&nbsp;to&nbsp;&nbsp;rent&nbsp;&nbsp;a [<span class="cb"> X </span>] one [<span class="cb">   </span>] two [<span class="cb">   </span>] three [<span class="cb">   </span>] four [<span class="cb">   </span>] five lots&nbsp;&nbsp;in&nbsp;&nbsp;the&nbsp;&nbsp;Solano&nbsp;&nbsp;Municipal&nbsp;&nbsp;Cemetery&nbsp;&nbsp;at Barangay Roxas, Solano, Nueva Vizcaya, subject to the following conditions and agreements:</p>
+
+<!-- CONDITION 1 -->
+<p class="j" style="margin-top:6px">1. The dimension of one lot/space is 1 x 2 m or 2 sq m.<span style="display:inline-block;width:72px"></span>Location:<span style="display:inline-block;width:48px"></span><span class="f">NMC- North #361</span></p>
+
+<!-- CONDITION 2 -->
+<p class="j" style="margin-top:6px">2.&nbsp;&nbsp;The&nbsp;&nbsp;rental&nbsp;&nbsp;of&nbsp;&nbsp;<span class="f">P 2,000.00</span>&nbsp;&nbsp;per&nbsp;&nbsp;lot&nbsp;&nbsp;is&nbsp;&nbsp;for&nbsp;&nbsp;the&nbsp;&nbsp;duration&nbsp;&nbsp;of&nbsp;&nbsp;TEN&nbsp;&nbsp;(10)&nbsp;&nbsp;YEARS&nbsp;&nbsp;and&nbsp;&nbsp;renewable&nbsp;&nbsp;every ten (10) years.</p>
+
+<!-- CONDITION 3 -->
+<p class="j" style="margin-top:6px">3. The rental shall commence on&nbsp;&nbsp;<span class="f">2031</span>&nbsp;&nbsp;and due on&nbsp;&nbsp;<span class="f">2036</span></p>
+
+<!-- NAME OF DECEASED — TWO COLUMNS SIDE BY SIDE -->
+<table class="deceased-table">
+<tr>
+<td class="deceased-col-left">
+  <p style="margin:2px 0"><span class="deceased-label">Name of Deceased:</span><span class="f">New: ORDINARIO, JERRY DE VERA</span></p>
+  <p style="margin:2px 0"><span class="deceased-label"></span><span class="f">Old : AGGASID, RODOLFO N.</span></p>
+  <p style="margin:2px 0"><span class="deceased-label">Died on :</span><span class="f">New: August 18, 2026</span></p>
+  <p style="margin:2px 0"><span class="deceased-label"></span><span class="f">Old : September 19, 2021</span></p>
+  <p style="margin:2px 0"><span class="deceased-label">Remarks:</span><span class="cb">[   ]</span>&nbsp;New&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<span class="cb">[ X ]</span>&nbsp;Renewal</p>
+</td>
+</tr>
+</table>
+
+<!-- CONDITION 4 -->
+<p class="j" style="margin-top:6px">4.&nbsp;&nbsp;If&nbsp;&nbsp;the&nbsp;&nbsp;rental&nbsp;&nbsp;is&nbsp;&nbsp;not&nbsp;&nbsp;renewed,&nbsp;&nbsp;the&nbsp;&nbsp;lot&nbsp;&nbsp;will&nbsp;&nbsp;be&nbsp;&nbsp;considered&nbsp;&nbsp;abandoned&nbsp;&nbsp;and&nbsp;&nbsp;will&nbsp;&nbsp;be&nbsp;&nbsp;awarded to new applicant.</p>
+
+<!-- CONDITION 5 -->
+<p class="j" style="margin-top:4px">5.&nbsp;&nbsp;The&nbsp;&nbsp;burial&nbsp;&nbsp;lot&nbsp;&nbsp;remains&nbsp;&nbsp;the&nbsp;&nbsp;property&nbsp;&nbsp;of&nbsp;&nbsp;the&nbsp;&nbsp;Municipal&nbsp;&nbsp;Government&nbsp;&nbsp;of&nbsp;&nbsp;Solano.</p>
+
+<!-- CONDITION 6 -->
+<p class="j" style="margin-top:4px">6.&nbsp;&nbsp;No&nbsp;&nbsp;construction&nbsp;/&nbsp;improvement&nbsp;&nbsp;can&nbsp;&nbsp;be&nbsp;&nbsp;made&nbsp;&nbsp;without&nbsp;&nbsp;clearance&nbsp;/&nbsp;permit&nbsp;&nbsp;from&nbsp;&nbsp;the&nbsp;&nbsp;Municipal Government of Solano.</p>
+
+<!-- CONDITION 7 -->
+<p class="j" style="margin-top:4px">7.&nbsp;&nbsp;Any&nbsp;&nbsp;and&nbsp;&nbsp;all&nbsp;&nbsp;constructions&nbsp;&nbsp;shall&nbsp;&nbsp;be&nbsp;&nbsp;approved&nbsp;&nbsp;by&nbsp;&nbsp;the&nbsp;&nbsp;Engineering&nbsp;&nbsp;Office&nbsp;&nbsp;to&nbsp;&nbsp;conform&nbsp;&nbsp;to&nbsp;&nbsp;the&nbsp;&nbsp;approved design and specifications of the Municipal Cemetery</p>
+
+<!-- ACCEPTANCE -->
+<p class="j" style="margin-top:10px">The&nbsp;&nbsp;terms&nbsp;&nbsp;and&nbsp;&nbsp;conditions&nbsp;&nbsp;as&nbsp;&nbsp;stated&nbsp;&nbsp;above&nbsp;&nbsp;is&nbsp;&nbsp;understood&nbsp;&nbsp;and&nbsp;&nbsp;accepted.</p>
+
+<!-- LESSEE -->
+<div class="sig" style="margin-top:20px">
+<p class="nm">ORDINARIO, JOY RUMBAOA</p>
+<p>Lessee</p>
+<p style="margin-top:4px">Address: <span class="f">PUROK 4 LACTAWAN&nbsp;&nbsp;&nbsp;SOLANO&nbsp;&nbsp;&nbsp;NUEVA VIZCAYA</span></p>
+</div>
+
+<!-- PREPARED BY -->
+<p style="margin-top:24px">Prepared by:</p>
+<p class="nm" style="margin-bottom:0;margin-top:20px">JANICA A. BRACEROS</p>
+<p class="ps">RCC II</p>
+
+<!-- COLLECTION FIELDS -->
+<p style="margin-top:14px">Collected by: <span class="f">JEAN MARIE G. CARBONELL</span> , <span class="f">AAIII</span></p>
+<p>Amount Paid: <span class="f">P1,000.00</span></p>
+<p>OR No.: <span class="f">1601734Y</span></p>
+<p>Date Paid : <span class="f">August 20, 2026</span></p>
+
+<!-- APPROVAL SIGNATURES -->
+<div style="display:flex;justify-content:space-between;margin-top:24px">
+<div>
+  <p>Recommending Approval:</p>
+  <p class="nm" style="margin-top:30px">ROGELIO A. BALANGATAN</p>
+  <p class="ps">Acting Municipal Treasurer</p>
+</div>
+<div>
+  <p>Approved by:</p>
+  <p class="nm" style="margin-top:30px">ATTY. PHILIP A. DACAYO</p>
+  <p class="ps">Municipal Mayor</p>
+</div>
+</div>
+
+<!-- FOOTER -->
+<div class="ft">
+<table>
+<tr>
+<td style="width:110px;padding-right:8px;vertical-align:middle">
+  <img style="height:28px;width:auto" src="images/letterhead/onesolano-footer-banner.png" alt="oneSolano">
+</td>
+<td style="vertical-align:middle">
+  <b>Mobile Number:</b> 0953-372-1328 / 0955-920-8671&nbsp;&nbsp;|&nbsp;&nbsp;
+  <b>Email Address:</b> mto.solano@yahoo.com&nbsp;&nbsp;|&nbsp;&nbsp;
+  <b>Website:</b> solano.gov.ph<br>
+  <b>LGU Facebook Page:</b> facebook.com/OfficialLguSolanoFanpage&nbsp;&nbsp;|&nbsp;&nbsp;
+  <b>Office Facebook Page:</b> facebook.com/LguSolanoOfficialPage
+</td>
+</tr>
+</table>
+</div>
+
+</div><!-- #page -->
+</body>
+</html>

@@ -509,6 +509,88 @@ class ContractController extends Controller
     }
 
     /**
+     * Show a print preview of the contract (HTML in browser).
+     */
+    public function previewContract(Request $request, string $id)
+    {
+        $contract = Contract::with(['client', 'plot'])->findOrFail($id);
+
+        $isFamily = $contract->lot_type === 'family';
+        $lotCount = $contract->lot_count ?? 1;
+        $location = $contract->plot
+            ? ($contract->plot->lot_number
+                ? $contract->plot->section . ' ' . $contract->plot->lot_number
+                : $contract->plot->section)
+            : ($contract->location ?? '');
+
+        $preparedByName = $contract->preparedBy
+            ? trim(($contract->preparedBy->first_name ?? '') . ' ' . ($contract->preparedBy->last_name ?? ''))
+            : '';
+
+        $preparedByPosition = $contract->preparedBy->department ?? 'RCC';
+
+        $barangay = '';
+        $municipality = '';
+        $province = '';
+        if ($contract->client && $contract->client->address) {
+            $parts = array_map('trim', explode(',', $contract->client->address));
+            $barangay = $parts[0] ?? '';
+            $municipality = $parts[1] ?? '';
+            $province = $parts[2] ?? '';
+        }
+
+        $perLotRate = '';
+        if ($isFamily && $lotCount > 0 && $contract->total_amount) {
+            $perLotRate = 'P ' . number_format((float) $contract->total_amount / $lotCount, 2);
+        }
+
+        $html = View::make('contracts.print.individual', [
+            'contract' => $contract,
+            'lotCount' => $lotCount,
+            'isFamily' => $isFamily,
+            'location' => $location,
+            'preparedByName' => $preparedByName,
+            'preparedByPosition' => $preparedByPosition,
+            'barangay' => $barangay,
+            'municipality' => $municipality,
+            'province' => $province,
+            'perLotRate' => $perLotRate,
+            'collectedByPosition' => '',
+        ])->render();
+
+        $toolbar = <<<'TOOLBAR'
+<div id="print-toolbar" style="position:fixed;top:0;left:0;right:0;z-index:9999;background:#1f2d5c;color:#fff;padding:10px 24px;display:flex;align-items:center;justify-content:space-between;font-family:system-ui;font-size:14px;box-shadow:0 2px 8px rgba(0,0,0,.25);">
+  <span style="font-weight:600;">Print Preview — MTO.F.004</span>
+  <div style="display:flex;gap:12px;">
+    <button onclick="window.print()" style="background:#22c55e;color:#fff;border:none;padding:8px 20px;border-radius:8px;font-weight:700;cursor:pointer;font-size:13px;">Print</button>
+    <button onclick="window.close()" style="background:#ef4444;color:#fff;border:none;padding:8px 20px;border-radius:8px;font-weight:700;cursor:pointer;font-size:13px;">Close</button>
+  </div>
+</div>
+<style>
+  @page { size: 8.5in 13in; margin: 0.5in 0.5in 1in 0.5in; }
+  @media screen {
+    body { background: #e5e7eb; margin: 0; padding: 0; }
+    #page-content {
+      width: 8.5in; min-height: 13in; margin: 48px auto 24px; background: #fff;
+      box-shadow: 0 4px 24px rgba(0,0,0,.15); overflow: hidden;
+      padding: 0.5in 0.5in 1in 0.5in; box-sizing: border-box;
+    }
+  }
+  @media print {
+    #print-toolbar { display: none !important; }
+    body { background: #fff; margin: 0; padding: 0; }
+    #page-content { margin: 0; box-shadow: none; width: 100%; padding: 0; }
+  }
+</style>
+TOOLBAR;
+
+        $html = str_replace('<body>', '<body>' . $toolbar . '<div id="page-content">', $html);
+        $html = str_replace('</body>', '</div></body>', $html);
+
+        return response($html)->header('Content-Type', 'text/html');
+    }
+
+    /**
      * Release an approved contract to the client (RCC only).
      */
     public function release(Request $request, string $id): JsonResponse

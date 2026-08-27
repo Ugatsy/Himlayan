@@ -1,0 +1,298 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>MTO.F.004 - Application for Municipal Cemetery Lot Rental Contract</title>
+<style>
+  @page { size: 8.5in 13in; margin: 0.5in; }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0;
+    padding: 0;
+    background: #e5e5e5;
+  }
+  body {
+    font-family: Cambria, "Times New Roman", Georgia, serif;
+    color: #000;
+  }
+  .page {
+    width: 8.5in;
+    min-height: 13in;
+    margin: 20px auto;
+    padding: 0.5in;
+    background: #fff;
+    box-shadow: 0 0 8px rgba(0,0,0,0.25);
+  }
+  .sheet {
+    width: 100%;
+  }
+  @media print {
+    html, body { background: #fff; }
+    .page {
+      width: auto;
+      min-height: auto;
+      margin: 0;
+      padding: 0;
+      box-shadow: none;
+    }
+  }
+  table { border-collapse: collapse; width: 100%; }
+  .letterhead-table td { vertical-align: middle; padding: 2px 6px; }
+  .logo-cell {
+    width: 70px;
+    text-align: center;
+  }
+  .logo-box {
+    width: 64px;
+    height: 64px;
+    border: 1px dashed #999;
+    border-radius: 6px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 8px;
+    color: #888;
+    text-align: center;
+    line-height: 1.1;
+    padding: 2px;
+    box-sizing: border-box;
+  }
+  .agency-cell { text-align: center; }
+  .agency-cell .republic { font-size: 12px; margin: 0; }
+  .agency-cell .province { font-size: 12px; margin: 0; }
+  .agency-cell .municipality { font-size: 17px; font-weight: bold; margin: 2px 0; }
+  .agency-cell .address { font-size: 10.5px; margin: 0; }
+  .doc-code-table { width: auto; margin-left: auto; margin-top: 6px; font-size: 11px; }
+  .doc-code-table td { padding: 1px 4px; }
+  hr.header-rule { border: none; border-top: 2px solid #000; margin: 10px 0 18px 0; }
+  h1.form-title {
+    text-align: center;
+    font-size: 15px;
+    letter-spacing: 0.5px;
+    margin: 10px 0 22px 0;
+  }
+  .meta-table { margin-bottom: 14px; font-size: 13px; }
+  .meta-table td { padding: 1px 0; }
+  p.salutation { margin: 4px 0; font-size: 13px; }
+  .body-text { font-size: 13px; line-height: 1.5; margin: 10px 0; }
+  .checkbox-table { margin: 10px 0; font-size: 13px; }
+  .checkbox-table td { padding: 2px 8px 2px 0; }
+  .box { display: inline-block; font-weight: bold; font-size: 13px; font-family: "Courier New", monospace; }
+  ol.terms { font-size: 13px; line-height: 1.6; padding-left: 22px; margin: 10px 0; }
+  ol.terms li { margin-bottom: 10px; }
+  .detail-table { border-collapse: collapse; margin: 6px 0 6px 22px; font-size: 13px; }
+  .detail-table td { padding: 2px 10px 2px 0; vertical-align: top; }
+  .detail-table td.label { font-style: normal; white-space: nowrap; }
+  .detail-table td.tag { font-weight: bold; width: 40px; }
+  .fill { font-weight: bold; }
+  .accept-text { font-size: 13px; margin: 16px 0 30px 0; }
+  .sig-table { width: 100%; font-size: 13px; margin-top: 10px; }
+  .sig-table td { vertical-align: top; padding: 4px 0; }
+  .sig-name { font-weight: bold; text-transform: uppercase; }
+  .sig-role { margin-top: 0; }
+  .sig-line { margin-top: 40px; border-top: 1px solid #000; width: 220px; }
+  .payment-table { font-size: 13px; margin: 20px 0; border-collapse: collapse; }
+  .payment-table td { padding: 3px 10px 3px 0; }
+  .approval-table { width: 100%; font-size: 13px; margin-top: 50px; }
+  .approval-table td { width: 50%; vertical-align: top; }
+  .approval-label { font-style: italic; }
+  .approval-name { font-weight: bold; text-transform: uppercase; display: block; margin-top: 45px; }
+  footer.form-footer { margin-top: 60px; }
+  .footer-table { width: 100%; border-collapse: collapse; border-top: 2px solid #f7c600; font-size: 10px; margin-top: 6px; }
+  .footer-table td { padding: 8px 6px 0 6px; vertical-align: top; }
+  .footer-logo-cell { width: 90px; }
+  .footer-logo-box {
+    width: 80px;
+    height: 40px;
+    border: 1px dashed #999;
+    border-radius: 4px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 8px;
+    color: #888;
+    text-align: center;
+  }
+  .footer-table b { display: block; }
+</style>
+</head>
+<body>
+<div class="page">
+<div class="sheet">
+
+  <!-- LETTERHEAD -->
+  <table class="letterhead-table">
+    <tr>
+      <td class="logo-cell">
+        <div class="logo-box">Municipality<br>of Solano<br>Seal</div>
+      </td>
+      <td class="logo-cell">
+        <div class="logo-box">Seal of Good<br>Local<br>Governance</div>
+      </td>
+      <td class="agency-cell">
+        <p class="republic">Republic of the Philippines</p>
+        <p class="province">Province of Nueva Vizcaya</p>
+        <p class="municipality">MUNICIPALITY OF SOLANO</p>
+        <p class="address">National Highway, Barangay Roxas, Solano, Nueva Vizcaya, 3709</p>
+      </td>
+      <td class="logo-cell">
+        <div class="logo-box">Bagong<br>Pilipinas</div>
+      </td>
+      <td class="logo-cell">
+        <div class="logo-box">ISO 9001<br>TÜV NORD<br>Cert. No. PHP<br>QMS 25 93 0342</div>
+      </td>
+    </tr>
+  </table>
+
+  <table class="doc-code-table">
+    <tr><td>Document Code:</td><td class="fill">MTO.F.004</td></tr>
+    <tr><td>Control Number:</td><td class="fill">2026-___</td></tr>
+  </table>
+
+  <hr class="header-rule">
+
+  <h1 class="form-title">APPLICATION FOR MUNICIPAL CEMETERY LOT RENTAL CONTRACT</h1>
+
+  <table class="meta-table">
+    <tr><td class="fill">August 20, 2026</td></tr>
+  </table>
+
+  <p class="body-text">
+    <b>ATTY. PHILIP A. DACAYO</b><br>
+    Municipal Mayor<br>
+    Solano, Nueva Vizcaya
+  </p>
+
+  <p class="salutation">Sir:</p>
+
+  <table class="checkbox-table">
+    <tr>
+      <td>In accordance with Ordinance No. 190 series of 1997, I am applying to rent a</td>
+      <td><span class="box">[&nbsp;X&nbsp;]</span> one</td>
+      <td><span class="box">[&nbsp;&nbsp;&nbsp;]</span> two</td>
+      <td><span class="box">[&nbsp;&nbsp;&nbsp;]</span> three</td>
+      <td><span class="box">[&nbsp;&nbsp;&nbsp;]</span> four</td>
+      <td><span class="box">[&nbsp;&nbsp;&nbsp;]</span> five</td>
+    </tr>
+  </table>
+  <p class="body-text" style="margin-top:-6px;">
+    lots in the Solano Municipal Cemetery at Barangay Roxas, Solano, Nueva Vizcaya, subject to the following conditions and agreements:
+  </p>
+
+  <ol class="terms">
+    <li>
+      The dimension of one lot/space is 1 x 2 m or 2 sq m.
+      <table class="detail-table">
+        <tr><td class="label">Location:</td><td class="fill">NMC-North #361</td></tr>
+      </table>
+    </li>
+    <li>The rental of P 2,000.00 per lot is for the duration of TEN (10) YEARS and renewable every ten (10) years.</li>
+    <li>
+      The rental shall commence on <span class="fill">2031</span> and due on <span class="fill">2036</span>
+      <table class="detail-table">
+        <tr>
+          <td class="label">Name of Deceased:</td>
+          <td class="tag">New:</td>
+          <td class="fill">ORDINARIO, JERRY DE VERA</td>
+        </tr>
+        <tr>
+          <td></td>
+          <td class="tag">Old:</td>
+          <td class="fill">AGGASID, RODOLFO N.</td>
+        </tr>
+        <tr>
+          <td class="label">Died on:</td>
+          <td class="tag">New:</td>
+          <td class="fill">August 18, 2026</td>
+        </tr>
+        <tr>
+          <td></td>
+          <td class="tag">Old:</td>
+          <td class="fill">September 19, 2021</td>
+        </tr>
+        <tr>
+          <td class="label">Remarks:</td>
+          <td colspan="2">
+            <span class="box">[&nbsp;&nbsp;&nbsp;]</span> New &nbsp;&nbsp;&nbsp; <span class="box">[&nbsp;X&nbsp;]</span> Renewal
+          </td>
+        </tr>
+      </table>
+    </li>
+    <li>If the rental is not renewed, the lot will be considered abandoned and will be awarded to new applicant.</li>
+    <li>The burial lot remains the property of the Municipal Government of Solano.</li>
+    <li>No construction / improvement can be made without clearance / permit from the Municipal Government of Solano.</li>
+    <li>Any and all constructions shall be approved by the Engineering Office to conform to the approved design and specifications of the Municipal Cemetery.</li>
+  </ol>
+
+  <p class="accept-text">The terms and conditions as stated above is understood and accepted.</p>
+
+  <table class="sig-table">
+    <tr>
+      <td>
+        <div class="sig-name">ORDINARIO, JOY RUMBAOA</div>
+        <div class="sig-role">Lessee</div>
+        <div style="margin-top:6px;">
+          <span style="display:inline-block; width:70px;">Address:</span>
+          <span class="fill">PUROK 4 LACTAWAN&nbsp;&nbsp;&nbsp;&nbsp; SOLANO&nbsp;&nbsp;&nbsp;&nbsp; NUEVA VIZCAYA</span>
+        </div>
+      </td>
+    </tr>
+    <tr><td style="padding-top:24px;">Prepared by:</td></tr>
+    <tr>
+      <td>
+        <div class="sig-name" style="margin-top:20px;">JANICA A. BRACEROS</div>
+        <div class="sig-role">RCC II</div>
+      </td>
+    </tr>
+  </table>
+
+  <table class="payment-table">
+    <tr><td>Collected by:</td><td class="fill">JEAN MARIE G. CARBONELL, AAIII</td></tr>
+    <tr><td>Amount Paid:</td><td class="fill">₱1,000.00</td></tr>
+    <tr><td>OR No.:</td><td class="fill">1601734Y</td></tr>
+    <tr><td>Date Paid:</td><td class="fill">August 20, 2026</td></tr>
+  </table>
+
+  <table class="approval-table">
+    <tr>
+      <td class="approval-label">Recommending Approval:</td>
+      <td class="approval-label">Approved by:</td>
+    </tr>
+    <tr>
+      <td>
+        <span class="approval-name">ROGELIO A. BALANGATAN</span>
+        Acting Municipal Treasurer
+      </td>
+      <td>
+        <span class="approval-name">ATTY. PHILIP A. DACAYO</span>
+        Municipal Mayor
+      </td>
+    </tr>
+  </table>
+
+  <!-- FOOTER -->
+  <footer class="form-footer">
+    <table class="footer-table">
+      <tr>
+        <td class="footer-logo-cell">
+          <div class="footer-logo-box">oneSOLANO<br>loveSOLANO<br>banner</div>
+        </td>
+        <td>
+          <b>Mobile Number:</b> 0953-372-1326 / 0955-920-8671
+        </td>
+        <td>
+          <b>Email Address:</b> mto.solano@yahoo.com<br>
+          <b>Website:</b> solano.gov.ph
+        </td>
+        <td>
+          <b>LGU Facebook Page:</b> Facebook.com/OfficialLguSolanoFanpage<br>
+          <b>Office Facebook Page:</b> facebook.com/LguSolanoOfficialPage
+        </td>
+      </tr>
+    </table>
+  </footer>
+
+</div>
+</div>
+</body>
+</html>

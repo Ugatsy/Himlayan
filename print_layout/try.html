@@ -1,0 +1,463 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Solano Cemetery · rental application · accurate</title>
+  <style>
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+    }
+
+    body {
+      background: #eef1f5;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      min-height: 100vh;
+      font-family: 'Times New Roman', Times, serif;
+      padding: 24px;
+    }
+
+    /* long bond paper: 8.5in x 13in, 0.5in margins → content width 7.5in */
+    .paper {
+      max-width: 7.5in;          /* 8.5 - 0.5 - 0.5 */
+      width: 100%;
+      background: white;
+      padding: 0.5in;            /* 0.5in all sides */
+      box-shadow: 0 10px 28px rgba(0, 0, 0, 0.06);
+      border-radius: 2px;
+      margin: 0 auto;
+    }
+
+    /* header with logos (left and right) */
+    .header-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 1.2rem;
+      flex-wrap: wrap;
+      gap: 0.5rem 1rem;
+    }
+
+    .logo-placeholder {
+      display: flex;
+      align-items: center;
+      gap: 0.6rem;
+    }
+
+    .logo-symbol {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      width: 56px;
+      height: 56px;
+      background: #e0e7ef;
+      border-radius: 50%;
+      color: #1f3a5f;
+      font-weight: 700;
+      font-size: 30px;
+      letter-spacing: -1px;
+      box-shadow: inset 0 0 0 1px rgba(0,0,0,0.04);
+    }
+
+    .logo-text {
+      font-size: 15px;
+      line-height: 1.3;
+      font-weight: 500;
+      color: #1e2b3c;
+      letter-spacing: 0.02em;
+    }
+    .logo-text small {
+      font-weight: 400;
+      font-size: 12.5px;
+      color: #3d4f66;
+    }
+
+    .right-logo {
+      display: flex;
+      align-items: center;
+      gap: 0.4rem;
+    }
+    .right-logo .logo-symbol {
+      width: 46px;
+      height: 46px;
+      font-size: 24px;
+      background: #d6dee8;
+    }
+
+    /* ref line exactly as original: 2020-2020 and date */
+    .ref-line {
+      display: flex;
+      justify-content: space-between;
+      font-size: 14px;
+      color: #2f4057;
+      border-bottom: 1px solid #d6dce5;
+      padding-bottom: 0.5rem;
+      margin-bottom: 1.2rem;
+      font-weight: 500;
+    }
+
+    .addr-line {
+      font-size: 15px;
+      margin-bottom: 0.6rem;
+      color: #1f2e42;
+    }
+
+    .salutation {
+      font-size: 16px;
+      margin: 0.4rem 0 0.2rem;
+    }
+
+    .intro-text {
+      font-size: 15px;
+      margin: 0.6rem 0 1.2rem;
+      line-height: 1.5;
+    }
+
+    /* table-like grid – no lines, just alignment */
+    .info-grid {
+      width: 100%;
+      margin: 1rem 0 0.6rem;
+    }
+
+    .grid-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: baseline;
+      padding: 0.2rem 0;
+      border-bottom: 1px solid transparent; /* no visible lines */
+    }
+
+    .grid-label {
+      width: 150px;
+      flex-shrink: 0;
+      font-weight: 500;
+      color: #1f3349;
+      font-size: 15px;
+    }
+
+    .grid-value {
+      flex: 1;
+      font-size: 15px;
+      color: #0b1c2e;
+      padding-left: 0.25rem;
+    }
+
+    .inline-badge {
+      display: inline-block;
+      background: #eef2f7;
+      padding: 0 0.5rem;
+      margin-right: 0.2rem;
+      font-weight: 500;
+    }
+
+    .check-group {
+      display: inline-flex;
+      gap: 0.8rem;
+      flex-wrap: wrap;
+      font-size: 15px;
+    }
+    .check-item {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.15rem;
+    }
+
+    .condition-list {
+      margin: 1rem 0 0.8rem;
+      padding-left: 0.2rem;
+    }
+
+    .condition-item {
+      display: flex;
+      align-items: baseline;
+      gap: 0.4rem;
+      padding: 0.15rem 0;
+      font-size: 15px;
+      line-height: 1.5;
+    }
+
+    .condition-num {
+      display: inline-block;
+      min-width: 22px;
+      font-weight: 500;
+    }
+
+    .signature-area {
+      margin: 1.6rem 0 0.6rem;
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: end;
+      gap: 0.8rem 1rem;
+    }
+
+    .signature-block {
+      display: flex;
+      flex-direction: column;
+    }
+
+    .signature-name {
+      font-weight: 500;
+      font-size: 16px;
+      letter-spacing: 0.3px;
+      margin-top: 0.2rem;
+    }
+    .signature-label {
+      font-size: 14px;
+      color: #33485f;
+    }
+
+    .signature-line {
+      min-width: 180px;
+      border-bottom: 1px solid #b6c4d4;
+      margin: 0.2rem 0 0.1rem;
+      height: 1.2rem;
+    }
+
+    .prepared-block {
+      margin: 0.8rem 0 0.4rem;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 1.8rem 3rem;
+      align-items: baseline;
+    }
+
+    .prepared-item {
+      display: flex;
+      align-items: baseline;
+      gap: 0.4rem;
+      font-size: 15px;
+    }
+    .prepared-item strong {
+      font-weight: 600;
+      color: #1d3147;
+    }
+
+    .payment-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.8rem 2.2rem;
+      background: #f6f9fc;
+      padding: 0.5rem 0.9rem;
+      border-radius: 6px;
+      margin: 0.5rem 0 0.8rem;
+      font-size: 15px;
+    }
+
+    .approval-row {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      margin: 1.2rem 0 0.2rem;
+      padding-top: 0.4rem;
+      border-top: 1px solid #dce2ec;
+      gap: 1.2rem;
+    }
+
+    .approval-block {
+      display: flex;
+      flex-direction: column;
+      min-width: 140px;
+    }
+    .approval-block .label {
+      font-size: 14px;
+      color: #2d415a;
+    }
+    .approval-block .line {
+      border-bottom: 1px solid #b8c8db;
+      height: 1.8rem;
+      margin-top: 0.1rem;
+    }
+
+    .footer-note {
+      font-size: 13px;
+      color: #3c536b;
+      margin-top: 1rem;
+      text-align: right;
+      border-top: 1px solid #e0e6ef;
+      padding-top: 0.6rem;
+    }
+
+    /* responsive */
+    @media (max-width: 640px) {
+      .grid-label {
+        width: 120px;
+      }
+      .header-row {
+        flex-direction: column;
+        align-items: start;
+      }
+      .right-logo {
+        align-self: flex-end;
+      }
+      .signature-area {
+        flex-direction: column;
+        align-items: start;
+      }
+      .approval-row {
+        flex-direction: column;
+        gap: 0.5rem;
+      }
+      .paper {
+        padding: 0.3in;
+      }
+    }
+
+    /* print: long bond paper */
+    @media print {
+      body {
+        background: white;
+        padding: 0;
+      }
+      .paper {
+        max-width: 100%;
+        padding: 0.5in;
+        box-shadow: none;
+        border-radius: 0;
+      }
+      .payment-row {
+        background: #f4f7fb;
+        -webkit-print-color-adjust: exact;
+        print-color-adjust: exact;
+      }
+      .logo-symbol {
+        background: #e0e7ef !important;
+        -webkit-print-color-adjust: exact;
+        print-color-adjust: exact;
+      }
+    }
+  </style>
+</head>
+<body>
+<div class="paper">
+
+  <!-- header with two logo placeholders (exact match to original) -->
+  <div class="header-row">
+    <div class="logo-placeholder">
+      <div class="logo-symbol">⚜</div>
+      <div class="logo-text">
+        MUNICIPALITY OF SOLANO<br>
+        <small>Nueva Vizcaya · Cemetery Office</small>
+      </div>
+    </div>
+    <div class="right-logo">
+      <div class="logo-symbol">🏛</div>
+      <div class="logo-text" style="font-size:12px; text-align:right; line-height:1.2;">
+        ORDINANCE NO. 190<br>
+        <small>s. 1997</small>
+      </div>
+    </div>
+  </div>
+
+  <!-- reference line: 2020-2020 and date -->
+  <div class="ref-line">
+    <span>2020 – 2020</span>
+    <span>August 20, 2026</span>
+  </div>
+
+  <!-- addressee -->
+  <div class="addr-line">
+    <strong>ATTY. PHILIP A. DACAYO</strong> &nbsp; Municipal Mayor, Solano, Nueva Vizcaya
+  </div>
+
+  <div class="salutation"><strong>Sir:</strong></div>
+
+  <div class="intro-text">
+    In accordance with Ordinance No. 190 series of 1997, I am applying to rent a
+    <span class="inline-badge">✔</span> one &nbsp;
+    <span style="opacity:0.5;">[ ]</span> two &nbsp;
+    <span style="opacity:0.5;">[ ]</span> three &nbsp;
+    <span style="opacity:0.5;">[ ]</span> four &nbsp;
+    <span style="opacity:0.5;">[ ]</span> five lots
+    in the Solano Municipal Cemetery at Barangay Roxas, Solano, Nueva Vizcaya, subject to the following conditions and agreements:
+  </div>
+
+  <!-- grid: exact fields from the PDF -->
+  <div class="info-grid">
+    <div class="grid-row">
+      <span class="grid-label">1. Lot dimension</span>
+      <span class="grid-value">1 × 2 m (2 sq m) &nbsp;|&nbsp; Location: NMC – North #361</span>
+    </div>
+    <div class="grid-row">
+      <span class="grid-label">2. Rental fee</span>
+      <span class="grid-value">₱ 2,000.00 per lot · duration TEN (10) YEARS · renewable every 10 years</span>
+    </div>
+    <div class="grid-row">
+      <span class="grid-label">3. Rental period</span>
+      <span class="grid-value">commences on 2031 · due on 2036</span>
+    </div>
+    <div class="grid-row">
+      <span class="grid-label">Name of deceased</span>
+      <span class="grid-value"><strong>New:</strong> ORDINARIO, JERRY DE VERA &nbsp; <strong>Old:</strong> AGGASID, RODOLFO N.</span>
+    </div>
+    <div class="grid-row">
+      <span class="grid-label">Died on</span>
+      <span class="grid-value"><strong>New:</strong> August 18, 2026 &nbsp; <strong>Old:</strong> September 19, 2021</span>
+    </div>
+    <div class="grid-row">
+      <span class="grid-label">Remarks</span>
+      <span class="grid-value"><span class="check-item">[ &nbsp; ] New</span> <span class="check-item" style="margin-left:0.8rem;">[ ✔ ] Renewal</span></span>
+    </div>
+  </div>
+
+  <!-- conditions (numbered exactly as in original) -->
+  <div class="condition-list">
+    <div class="condition-item"><span class="condition-num">4.</span> If the rental is not renewed, the lot will be considered abandoned and will be awarded to new applicant.</div>
+    <div class="condition-item"><span class="condition-num">5.</span> The burial lot remains the property of the Municipal Government of Solano.</div>
+    <div class="condition-item"><span class="condition-num">6.</span> No construction / improvement can be made without clearance / permit from the Municipal Government of Solano.</div>
+    <div class="condition-item"><span class="condition-num">7.</span> Any and all constructions shall be approved by the Engineering Office to conform to the approved design and specifications of the Municipal Cemetery.</div>
+    <div class="condition-item" style="margin-top:0.5rem; font-weight:500;">The terms and conditions as stated above is understood and accepted.</div>
+  </div>
+
+  <!-- lessee signature block with address -->
+  <div class="signature-area">
+    <div class="signature-block">
+      <span class="signature-name">ORDINARIO, JOY RUMBAOA</span>
+      <span class="signature-label">Lessee</span>
+      <span class="signature-line" style="width:220px;"></span>
+      <span style="font-size:14px; color:#2d4059;">Address: Purok 4 Lactawan, Solano, Nueva Vizcaya</span>
+    </div>
+    <div class="signature-block" style="align-items:flex-end;">
+      <span style="font-size:14px; color:#2d4059;">Prepared by:</span>
+      <span style="font-weight:600; font-size:16px;">JANICA A. BRACEROS</span>
+      <span style="font-size:14px; color:#374f69;">RCC II</span>
+    </div>
+  </div>
+
+  <!-- collected / payment row (exact fields) -->
+  <div class="payment-row">
+    <span><strong>Collected by:</strong> JEAN MARIE G. CARBONELL, AAIII</span>
+    <span><strong>Amount Paid:</strong> ₱ 1,000.00</span>
+    <span><strong>OR No.:</strong> 1601734Y</span>
+    <span><strong>Date Paid:</strong> August 20, 2026</span>
+  </div>
+
+  <!-- recommendation & approval (no lines, alignment) -->
+  <div class="approval-row">
+    <div class="approval-block">
+      <span class="label">Recommending Approval:</span>
+      <div class="line" style="width:200px;"></div>
+    </div>
+    <div class="approval-block">
+      <span class="label">Approved by:</span>
+      <div class="line" style="width:200px;"></div>
+    </div>
+  </div>
+
+  <!-- footer with form number -->
+  <div class="footer-note">
+    <span>Solano Municipal Cemetery · Form No. 190-97 (rev. 2026)</span>
+  </div>
+
+  <!-- page number (exactly as original: "1" at the bottom right) -->
+  <div style="margin-top: 0.6rem; font-size: 13px; color: #5a6f86; text-align: right; border-top: 1px solid #e6ecf5; padding-top: 0.5rem;">
+    1
+  </div>
+
+</div>
+</body>
+</html>

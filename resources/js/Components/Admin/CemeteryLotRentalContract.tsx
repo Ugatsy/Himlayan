@@ -27,7 +27,7 @@ const fmtAmount = (v?: number | string): string => {
 const LOT_WORDS = ['one', 'two', 'three', 'four', 'five'] as const;
 
 const Check = ({ on }: { on: boolean }) => (
-    <span className="whitespace-pre" style={{ fontFamily: "'Courier New', monospace", fontWeight: 'bold' }}>[{on ? 'X' : '#'}]</span>
+    <span className="whitespace-pre" style={{ fontFamily: "'Courier New', monospace", fontWeight: 'bold' }}>[{on ? ' X ' : '   '}]</span>
 );
 
 const CemeteryLotRentalContract: React.FC<CemeteryLotRentalContractProps> = ({ contract }) => {
@@ -67,7 +67,7 @@ const CemeteryLotRentalContract: React.FC<CemeteryLotRentalContractProps> = ({ c
                     body * { visibility: hidden !important; }
                     #contract-print-area, #contract-print-area * { visibility: visible !important; }
                     #contract-print-area { position: absolute !important; left: 0 !important; top: 0 !important; width: 100% !important; margin: 0 !important; }
-                    @page { margin: 0.5in 0.6in; size: 8.5in 13in; }
+                    @page { margin: 1in 0.75in 1.5in 1.25in; size: 8.5in 13in; }
                 }
             `}</style>
 
@@ -133,7 +133,7 @@ const CemeteryLotRentalContract: React.FC<CemeteryLotRentalContractProps> = ({ c
                     ) : (
                         <>The dimension of one lot/space is 1 x 2 m or 2 sq m.</>
                     )}
-                    &nbsp;&nbsp;Location: {dotted(contract.location, 34)}
+                    {'          '}Location:{'          '}{dotted(contract.location, 34)}
                 </div>
 
                 {/* Condition 2 */}
@@ -152,66 +152,44 @@ const CemeteryLotRentalContract: React.FC<CemeteryLotRentalContractProps> = ({ c
                     <span className="font-bold">3.</span> The rental shall commence on {dotted(fmtYear(contract.commencement_date), 22)} and due on {dotted(fmtYear(contract.expiration_date), 22)}
                 </div>
 
-                {/* Deceased table */}
-                <table className="w-full mt-2 text-[11.5pt] border-collapse" style={{ borderCollapse: 'collapse' }}>
-                    <tbody>
-                        <tr>
-                            <td className="py-0.5 pr-2" style={{ width: '32%' }}>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;Name of Deceased:</td>
-                            <td className="py-0.5" style={{ width: '14%' }}>New: {dotted(contract.deceased_name_new, 18)}</td>
-                            <td className="py-0.5 pl-2" style={{ width: '54%' }} />
-                        </tr>
-                        <tr>
-                            <td className="py-0.5 pr-2" style={{ width: '32%' }} />
-                            <td className="py-0.5" style={{ width: '14%' }}>Old : {dotted(contract.deceased_name_old, 18)}</td>
-                            <td className="py-0.5 pl-2" style={{ width: '54%' }} />
-                        </tr>
-                        <tr>
-                            <td className="py-0.5 pr-2" style={{ width: '32%' }}>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;Died on :</td>
-                            <td className="py-0.5" style={{ width: '14%' }}>New: {dotted(fmtVerbose(contract.died_on_new), 18)}</td>
-                            <td className="py-0.5 pl-2" style={{ width: '54%' }} />
-                        </tr>
-                        <tr>
-                            <td className="py-0.5 pr-2" style={{ width: '32%' }} />
-                            <td className="py-0.5" style={{ width: '14%' }}>Old : {dotted(fmtVerbose(contract.died_on_old), 18)}</td>
-                            <td className="py-0.5 pl-2" style={{ width: '54%' }} />
-                        </tr>
-                        <tr>
-                            <td className="py-0.5 pr-2" style={{ width: '32%' }}>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;Remarks:</td>
-                            <td className="py-0.5" style={{ width: '68%' }}>
-                                <span className="inline-flex items-center gap-1">
-                                    <Check on={!isRenewal} /> <span className="mr-2">New</span>
-                                    <Check on={isRenewal} /> <span>Renewal</span>
-                                </span>
-                            </td>
-                        </tr>
-                    </tbody>
-                </table>
+                {/* Deceased block — table for column alignment */}
+                <div className="mt-2 text-[11.5pt]" style={{ marginLeft: '130px' }}>
+                    <table style={{ width: '100%', borderCollapse: 'collapse', margin: 0 }}>
+                        <tbody>
+                            <tr><td style={{ width: '160px', verticalAlign: 'top', padding: '1px 0' }}>Name of Deceased:</td><td style={{ padding: '1px 0' }}><span style={{ fontWeight: 'bold', color: '#111' }}>New: {contract.deceased_name_new || ''}</span></td></tr>
+                            <tr><td style={{ verticalAlign: 'top', padding: '1px 0' }}></td><td style={{ padding: '1px 0' }}><span style={{ fontWeight: 'bold', color: '#111' }}>Old : {contract.deceased_name_old || ''}</span></td></tr>
+                            <tr><td style={{ verticalAlign: 'top', padding: '1px 0' }}>Died on :</td><td style={{ padding: '1px 0' }}><span style={{ fontWeight: 'bold', color: '#111' }}>New: {fmtVerbose(contract.died_on_new)}</span></td></tr>
+                            <tr><td style={{ verticalAlign: 'top', padding: '1px 0' }}></td><td style={{ padding: '1px 0' }}><span style={{ fontWeight: 'bold', color: '#111' }}>Old : {fmtVerbose(contract.died_on_old)}</span></td></tr>
+                            <tr><td style={{ verticalAlign: 'top', padding: '1px 0' }}>Remarks:</td><td style={{ padding: '1px 0' }}><Check on={!isRenewal} /> New{'                '}<Check on={isRenewal} /> Renewal</td></tr>
+                        </tbody>
+                    </table>
+                </div>
 
                 {/* Conditions 4-7 */}
                 <div className="text-[11.5pt] mt-2 leading-relaxed text-justify">
                     <div>
-                        <span className="font-bold">4.</span> If the rental is not renewed, the lot will be considered abandoned and will be awarded to new applicant.
+                        <span className="font-bold">4.</span>{'  '}If{'  '}the{'  '}rental{'  '}is{'  '}not{'  '}renewed,{'  '}the{'  '}lot{'  '}will{'  '}be{'  '}considered{'  '}abandoned{'  '}and{'  '}will{'  '}be{'  '}awarded to new applicant.
                     </div>
                     <div>
-                        <span className="font-bold">5.</span> The burial lot remains the property of the Municipal Government of Solano.
+                        <span className="font-bold">5.</span>{'  '}The{'  '}burial{'  '}lot{'  '}remains{'  '}the{'  '}property{'  '}of{'  '}the{'  '}Municipal{'  '}Government{'  '}of{'  '}Solano.
                     </div>
                     <div>
-                        <span className="font-bold">6.</span> No construction / improvement can be made without clearance / permit from the Municipal Government of Solano.
+                        <span className="font-bold">6.</span>{'  '}No{'  '}construction / improvement{'  '}can{'  '}be{'  '}made{'  '}without{'  '}clearance / permit{'  '}from{'  '}the{'  '}Municipal Government of Solano.
                     </div>
                     <div>
-                        <span className="font-bold">7.</span> Any and all constructions shall be approved by the Engineering Office to conform to the approved design and specifications of the Municipal Cemetery.
+                        <span className="font-bold">7.</span>{'  '}Any{'  '}and{'  '}all{'  '}constructions{'  '}shall{'  '}be{'  '}approved{'  '}by{'  '}the{'  '}Engineering{'  '}Office{'  '}to{'  '}conform{'  '}to{'  '}the{'  '}approved design and specifications of the Municipal Cemetery
                     </div>
                 </div>
 
                 {/* Acceptance */}
-                <div className="text-[11.5pt] mt-2 leading-relaxed">
-                    The terms and conditions as stated above is understood and accepted.
+                <div className="text-[11.5pt] mt-2 leading-relaxed text-justify">
+                    The{'  '}terms{'  '}and{'  '}conditions{'  '}as{'  '}stated{'  '}above{'  '}is{'  '}understood{'  '}and{'  '}accepted.
                 </div>
 
                 {/* Lessee */}
                 <div className="text-[11.5pt] mt-5 leading-relaxed">
-                    <div>Lessee {dotted(lessee, 46)}</div>
-                    <div className="mt-1">Address: {barangay} &nbsp;&nbsp; {municipality} &nbsp;&nbsp; {province}</div>
+                    <div className="font-bold uppercase" style={{ color: '#111' }}>{lessee}</div>
+                    <div className="mt-1">Lessee Address: {barangay} &nbsp;&nbsp; {municipality} &nbsp;&nbsp; {province}</div>
                 </div>
 
                 {/* Prepared by */}

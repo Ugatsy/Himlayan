@@ -440,8 +440,8 @@ export default function UnifiedPipelinePage() {
                         {item.source === 'contract' && (
                           <>
                             <button
-                              onClick={() => item.source === 'contract' && window.open(`/api/contracts/${item.id}/print`, '_blank')}
-                              title="Print Official Copy (PDF)"
+                              onClick={() => item.source === 'contract' && window.open(`/api/contracts/${item.id}/preview`, '_blank')}
+                              title="Print Preview"
                               className="p-1.5 bg-slate-50 hover:bg-slate-100 text-slate-600 hover:text-slate-950 rounded-lg transition-colors cursor-pointer inline-flex border border-slate-150"
                             >
                               <Printer className="w-3.5 h-3.5" />
@@ -523,11 +523,11 @@ export default function UnifiedPipelinePage() {
               </div>
               <div className="flex gap-3 mt-4">
                 <button
-                  onClick={() => selectedContract && window.open(`/api/contracts/${selectedContract.id}/print`, '_blank')}
+                  onClick={() => selectedContract && window.open(`/api/contracts/${selectedContract.id}/preview`, '_blank')}
                   className="flex-1 min-w-[140px] bg-emerald-600 hover:bg-emerald-500 text-white font-bold py-2.5 rounded-xl text-xs flex items-center justify-center gap-2 transition-colors cursor-pointer"
                 >
                   <Printer className="w-4 h-4" />
-                  <span>Print Official Copy</span>
+                  <span>Print Preview</span>
                 </button>
                 <button
                   onClick={() => setSelectedContract(null)}

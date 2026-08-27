@@ -1619,9 +1619,9 @@ export default function ContractsPage() {
                         </button>
 
                         <button
-                          onClick={() => window.open(`/api/contracts/${c.id}/print`, '_blank')}
+                          onClick={() => window.open(`/api/contracts/${c.id}/preview`, '_blank')}
                           className="p-1.5 bg-slate-50 hover:bg-slate-100 text-slate-600 hover:text-slate-950 rounded-lg transition-colors cursor-pointer inline-flex border border-slate-150"
-                          title="Print Official Copy (PDF)"
+                          title="Print Preview"
                         >
                           <Printer className="w-3.5 h-3.5" />
                         </button>
@@ -2923,11 +2923,11 @@ export default function ContractsPage() {
                 )}
 
                 <button
-                  onClick={() => selectedContract && window.open(`/api/contracts/${selectedContract.id}/print`, '_blank')}
+                  onClick={() => selectedContract && window.open(`/api/contracts/${selectedContract.id}/preview`, '_blank')}
                   className="flex-1 min-w-[140px] bg-emerald-600 hover:bg-emerald-500 text-white font-bold py-2.5 rounded-xl text-xs flex items-center justify-center gap-2 transition-colors cursor-pointer"
                 >
                   <Printer className="w-4 h-4" />
-                  <span>Print Official Copy</span>
+                  <span>Print Preview</span>
                 </button>
                 <button
                   onClick={() => setSelectedContract(null)}
