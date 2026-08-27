@@ -456,9 +456,11 @@ class ContractController extends Controller
         $lotCount = min(5, max(1, (int) ($contract->lot_count ?? 1)));
         $isFamily = $contract->lot_type === 'family';
 
-        $preparedBy = $contract->preparedBy;
-        $preparedByName = $preparedBy?->full_name ?? '';
-        $preparedByPosition = $preparedBy?->department ?? 'RCC';
+        // Prepared by: prefer the User relationship, fall back to free-text name on contract
+        $preparedByName = $contract->preparedBy?->full_name
+            ?? $contract->prepared_by_name
+            ?? '';
+        $preparedByPosition = $contract->preparedBy?->department ?? 'RCC';
 
         // Parse client address into Barangay / Municipality / Province
         $addressParts = array_map('trim', explode(',', $contract->client?->address ?? ''));
@@ -466,17 +468,20 @@ class ContractController extends Controller
         $municipality = $addressParts[1] ?? '';
         $province = $addressParts[2] ?? '';
 
+        // Location: prefer contract field, fall back to plot location
+        $location = $contract->location ?? $contract->plot?->location ?? '';
+
         // Per-lot rate for family lots
         $perLotRate = '';
         if ($isFamily && $lotCount > 0 && $contract->total_amount) {
             $perLotRate = 'P ' . number_format((float) $contract->total_amount / $lotCount, 2);
         }
 
-        $viewName = $isFamily ? 'contracts.print-family' : 'contracts.print-individual';
-
-        $html = View::make($viewName, [
+        $html = View::make('contracts.print.individual', [
             'contract' => $contract,
             'lotCount' => $lotCount,
+            'isFamily' => $isFamily,
+            'location' => $location,
             'preparedByName' => $preparedByName,
             'preparedByPosition' => $preparedByPosition,
             'barangay' => $barangay,
@@ -486,9 +491,19 @@ class ContractController extends Controller
             'collectedByPosition' => '',
         ])->render();
 
+        // Debug: save rendered HTML for inspection
+        file_put_contents(storage_path('logs/debug_pdf.html'), $html);
+
         $pdf = Pdf::loadHTML($html)
-            ->setPaper('letter', 'portrait')
-            ->setOption('isRemoteEnabled', false);
+            ->setPaper([0, 0, 8.5 * 72, 13 * 72], 'portrait')
+            ->setOptions([
+                'isRemoteEnabled' => false,
+                'isHtml5ParserEnabled' => true,
+                'isFontSubsettingEnabled' => true,
+                'defaultFont' => 'Times New Roman',
+                'isPhpEnabled' => false,
+                'isJavascriptEnabled' => false,
+            ]);
 
         return $pdf->download("MTO.F.004-{$contract->contract_number}.pdf");
     }

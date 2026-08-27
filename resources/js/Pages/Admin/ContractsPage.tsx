@@ -1619,9 +1619,9 @@ export default function ContractsPage() {
                         </button>
 
                         <button
-                          onClick={() => setSelectedContract(c)}
+                          onClick={() => window.open(`/api/contracts/${c.id}/print`, '_blank')}
                           className="p-1.5 bg-slate-50 hover:bg-slate-100 text-slate-600 hover:text-slate-950 rounded-lg transition-colors cursor-pointer inline-flex border border-slate-150"
-                          title="Print Luxury Deed"
+                          title="Print Official Copy (PDF)"
                         >
                           <Printer className="w-3.5 h-3.5" />
                         </button>

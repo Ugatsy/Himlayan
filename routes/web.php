@@ -305,3 +305,48 @@ Route::middleware('auth')->group(function () {
 });
 
 require __DIR__.'/auth.php';
+
+// TEMPORARY TEST ROUTE — remove after verification
+Route::get('/test-pdf', function () {
+    $contract = new \stdClass();
+    $contract->contract_number = 'TEST-001';
+    $contract->contract_date = now();
+    $contract->lot_type = 'individual';
+    $contract->lot_area = null;
+    $contract->dimension = null;
+    $contract->location = 'NMC- North #361';
+    $contract->commencement_date = now();
+    $contract->expiration_date = now()->addYears(10);
+    $contract->deceased_name_new = 'Plaridel, Gregorio F.';
+    $contract->deceased_name_old = null;
+    $contract->died_on_new = now()->subDays(5);
+    $contract->died_on_old = null;
+    $contract->contract_type = 'new';
+    $contract->collected_by = 'TEST COLLECTOR';
+    $contract->amount_paid = 2000;
+    $contract->or_number = 'OR-TEST-001';
+    $contract->date_paid = now();
+    $contract->mayor_name = 'ATTY. PHILIP A. DACAYANO';
+    $contract->treasurer_name = 'ROGELIO A. BALANGATAN';
+    $contract->client = (object)['full_name' => 'MARIA DELA CRUZ'];
+
+    try {
+        $html = view('contracts.print.individual', [
+            'contract' => $contract,
+            'lotCount' => 1,
+            'isFamily' => false,
+            'location' => $contract->location,
+            'preparedByName' => 'TEST PREPARER',
+            'preparedByPosition' => 'RCC',
+            'barangay' => 'Roxas',
+            'municipality' => 'Solano',
+            'province' => 'Nueva Vizcaya',
+            'perLotRate' => '',
+            'collectedByPosition' => 'AA III',
+        ])->render();
+
+        return response($html)->header('Content-Type', 'text/html');
+    } catch (\Exception $e) {
+        return response('Error: ' . $e->getMessage() . ' in ' . basename($e->getFile()) . ' line ' . $e->getLine(), 500);
+    }
+});

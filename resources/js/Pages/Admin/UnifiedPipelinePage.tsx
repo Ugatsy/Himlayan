@@ -440,8 +440,8 @@ export default function UnifiedPipelinePage() {
                         {item.source === 'contract' && (
                           <>
                             <button
-                              onClick={() => handleOpenDeedPreview(item)}
-                              title="Print Luxury Deed"
+                              onClick={() => item.source === 'contract' && window.open(`/api/contracts/${item.id}/print`, '_blank')}
+                              title="Print Official Copy (PDF)"
                               className="p-1.5 bg-slate-50 hover:bg-slate-100 text-slate-600 hover:text-slate-950 rounded-lg transition-colors cursor-pointer inline-flex border border-slate-150"
                             >
                               <Printer className="w-3.5 h-3.5" />
