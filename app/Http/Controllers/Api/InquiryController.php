@@ -47,7 +47,10 @@ class InquiryController extends Controller
     {
         Plot::syncReservedToOccupied();
 
+        // Ticket semantics: an inquiry leaves the queue once it has been
+        // converted into a contract — it lives under the Contracts module then.
         $inquiries = Inquiry::with(['client', 'plot', 'contract'])
+            ->whereDoesntHave('contract')
             ->orderByDesc('created_at')
             ->get()
             ->map(function (Inquiry $inquiry) {
@@ -100,7 +103,10 @@ class InquiryController extends Controller
                 'full_name' => $combinedFullName,
                 'contact_number' => $data['contact_number'],
                 'email' => $data['email'] ?? null,
+                'address' => $data['address'] ?? null,
             ]);
+        } elseif (! empty($data['address']) && empty($client->address)) {
+            $client->update(['address' => $data['address']]);
         }
 
         $inquiry = Inquiry::create([
@@ -206,6 +212,7 @@ class InquiryController extends Controller
             'inquirer_last_name' => ['required', 'string', 'max:255'],
             'inquirer_middle_initial' => ['nullable', 'string', 'max:10'],
             'inquirer_gender' => ['required', 'string', 'in:male,female'],
+            'address' => ['nullable', 'string', 'max:500'],
             'contact_number' => ['required', 'string', 'regex:/^\d{11}$/'],
             'email' => ['nullable', 'email', 'max:255'],
             'cemetery_id' => ['required', 'string', 'max:255'],
@@ -257,7 +264,10 @@ class InquiryController extends Controller
                 'full_name' => $combinedFullName,
                 'contact_number' => $data['contact_number'],
                 'email' => $data['email'] ?? null,
+                'address' => $data['address'] ?? null,
             ]);
+        } elseif (! empty($data['address']) && empty($client->address)) {
+            $client->update(['address' => $data['address']]);
         }
 
         $inquiry = Inquiry::create([
@@ -494,6 +504,30 @@ class InquiryController extends Controller
         }
 
         ActivityLog::record('CREATE_CONTRACT', 'Contracts', "Auto-created contract {$contract->id} from approved inquiry {$inquiry->id}", $request);
+    }
+
+    /**
+     * Return all inquiries (including converted ones) for a given plot,
+     * used to populate the old-deceased read-only table in the contract form.
+     */
+    public function byPlot(string $plotId): JsonResponse
+    {
+        $inquiries = Inquiry::where('plot_id', $plotId)
+            ->orderByDesc('created_at')
+            ->get()
+            ->map(fn (Inquiry $inquiry) => [
+                'id' => $inquiry->id,
+                'deceased_name' => $inquiry->deceased_full_name ?? $inquiry->deceased_name ?? '',
+                'deceased_first_name' => $inquiry->deceased_first_name,
+                'deceased_last_name' => $inquiry->deceased_last_name,
+                'deceased_middle_initial' => $inquiry->deceased_middle_initial,
+                'deceased_date_of_birth' => $inquiry->deceased_date_of_birth?->format('Y-m-d'),
+                'deceased_date_of_death' => $inquiry->deceased_date_of_death?->format('Y-m-d'),
+                'requested_burial_date' => $inquiry->requested_burial_date?->format('Y-m-d'),
+                'created_at' => $inquiry->created_at->toIso8601String(),
+            ]);
+
+        return response()->json(['success' => true, 'data' => $inquiries]);
     }
 
     private static function combineName(array $data): string

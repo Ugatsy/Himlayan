@@ -6,6 +6,8 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
+use Illuminate\Support\Carbon;
 
 class Contract extends Model
 {
@@ -29,6 +31,7 @@ class Contract extends Model
         'contract_number',
         'client_id',
         'plot_id',
+        'space_number',
         'inquiry_id',
         'contract_date',
         'contract_type',
@@ -38,10 +41,13 @@ class Contract extends Model
         'payment_type',
         'ordinance_period',
         'lot_type',
+        'lot_view',
         'lot_area',
         'dimension',
         'status',
+        'term_status',
         'prepared_by',
+        'prepared_by_name',
         'approved_by_superadmin_at',
         'death_certificate_number',
         'af_51_number',
@@ -56,6 +62,7 @@ class Contract extends Model
         'deceased_name_old',
         'died_on_new',
         'died_on_old',
+        'born_on_new',
         'or_number',
         'date_paid',
         'collected_by',
@@ -110,6 +117,11 @@ class Contract extends Model
     public function installmentSchedules(): HasMany
     {
         return $this->hasMany(InstallmentSchedule::class);
+    }
+
+    public function burialPermit(): HasOne
+    {
+        return $this->hasOne(BurialPermit::class);
     }
 
     /**
@@ -191,5 +203,43 @@ class Contract extends Model
     public function isReleased(): bool
     {
         return $this->status === self::STATUS_RELEASED;
+    }
+
+    /**
+     * Compute and persist the term_status based on commencement/expiration dates.
+     *
+     * Returns one of:
+     *   'active'        — within the contract term
+     *   'expiring_soon' — within 5 months of expiration_date
+     *   'expired'       — past expiration_date
+     *   'renewed'       — expiration_date is more than 1 year past (already renewed)
+     */
+    public function computeTermStatus(): string
+    {
+        if (! $this->commencement_date || ! $this->expiration_date) {
+            return $this->term_status;
+        }
+
+        $now = Carbon::now();
+        $expiresAt = $this->expiration_date;
+        $fiveMonthsFromNow = $now->copy()->addMonths(5);
+        $oneYearAfterExpiry = $expiresAt->copy()->addYear();
+
+        if ($now->gt($oneYearAfterExpiry)) {
+            $status = 'renewed';
+        } elseif ($now->gt($expiresAt)) {
+            $status = 'expired';
+        } elseif ($fiveMonthsFromNow->gte($expiresAt)) {
+            $status = 'expiring_soon';
+        } else {
+            $status = 'active';
+        }
+
+        if ($this->term_status !== $status) {
+            $this->term_status = $status;
+            $this->saveQuietly();
+        }
+
+        return $status;
     }
 }

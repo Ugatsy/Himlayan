@@ -2928,78 +2928,6 @@ export default function EngineerWorkspacePage() {
   const [saving, setSaving] = useState(false);
   const [savedSuccess, setSavedSuccess] = useState(false);
   const [needsBorderNode, setNeedsBorderNode] = useState(false);
-  const [showLogoutModal, setShowLogoutModal] = useState(false);
-
-  const handlePromptLogout = () => {
-    setShowLogoutModal(true);
-  };
-
-  const handleSaveAllAssets = async () => {
-    setSaving(true);
-    setSavedSuccess(false);
-    const errors: string[] = [];
-
-    try {
-      // 1. Wait for any in-flight background plot saves to complete (max 8 s)
-      const waitStart = Date.now();
-      while (pendingTempIdsRef.current.size > 0 && Date.now() - waitStart < 8000) {
-        await new Promise((r) => setTimeout(r, 200));
-      }
-      if (pendingTempIdsRef.current.size > 0) {
-        console.warn(`${pendingTempIdsRef.current.size} plot(s) still pending after timeout, proceeding anyway.`);
-      }
-
-      // 2. Save boundary
-      await handleSaveBoundary();
-
-      // 3. Build connection list using resolved IDs (swap any remaining temp IDs)
-      const activePlotIds = new Set(plots.map((p) => p.id));
-      const kindFor = (id: string) => gisKindOf(plots.find((p) => p.id === id)?.lot_type);
-      const resolvedConnections = connections
-        .filter((c) => !c.cemetery_id || c.cemetery_id === activeCemeteryId)
-        .map((c) => ({
-          fromId: tempIdSwapRef.current.get(c.fromId) || c.fromId,
-          toId: tempIdSwapRef.current.get(c.toId) || c.toId,
-        }))
-        .filter((c) => !c.fromId.startsWith('plot-new-') && !c.toId.startsWith('plot-new-') && activePlotIds.has(c.fromId) && activePlotIds.has(c.toId));
-      const { plotConnections, pathConnections } = splitConnections(resolvedConnections, kindFor);
-
-      try {
-        await window.axios.post('/api/plot-connections/sync', {
-          cemetery_id: activeCemeteryId,
-          connections: plotConnections,
-        });
-        await window.axios.post('/api/path-connections/sync', {
-          cemetery_id: activeCemeteryId,
-          connections: pathConnections,
-        });
-      } catch (connErr: any) {
-        console.error('Failed to sync plot connections:', connErr?.response?.data || connErr);
-        errors.push('connections');
-      }
-
-      setCemeteries((prev) =>
-        prev.map((c) =>
-          c.id === activeCemeteryId
-            ? { ...c, polygonCoords, geojsonText }
-            : c
-        )
-      );
-
-      if (errors.length === 0) {
-        window.dispatchEvent(new CustomEvent('himlayan_plots_updated'));
-        localStorage.setItem('himlayan_plots_updated_at', Date.now().toString());
-        setSavedSuccess(true);
-        setTimeout(() => setSavedSuccess(false), 4000);
-      } else {
-        console.error('Save completed with errors:', errors);
-      }
-    } catch (err: any) {
-      console.error('Failed to save assets:', err?.response?.data || err);
-    } finally {
-      setSaving(false);
-    }
-  };
 
   // ---- Full data export / import (backup & restore across environments) ----
   const [isTransferring, setIsTransferring] = useState(false);
@@ -4182,8 +4110,6 @@ export default function EngineerWorkspacePage() {
         onRedo={handleRedo}
         canUndo={undoStack.length > 0}
         canRedo={redoStack.length > 0}
-        onLogout={handlePromptLogout}
-        onSaveAssets={handleSaveAllAssets}
         cemeteryId={activeCemeteryId}
         cemeteries={cemeteries.map((c) => ({ id: c.id, name: c.name }))}
         onDownloadCemetery={handleDownloadCemetery}
@@ -7084,65 +7010,6 @@ ignoreMapClickRef={ignoreMapClickRef}
             </div>
           </div>
         )}
-
-        {/* Center Logout Confirmation Modal */}
-        <AnimatePresence>
-          {showLogoutModal && (
-            <motion.div
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              className="fixed inset-0 z-[9999] bg-slate-950/70 backdrop-blur-xs flex items-center justify-center p-4"
-            >
-              <motion.div
-                initial={{ scale: 0.9, opacity: 0 }}
-                animate={{ scale: 1, opacity: 1 }}
-                exit={{ scale: 0.9, opacity: 0 }}
-                className="bg-white rounded-2xl shadow-2xl border border-slate-200 p-6 max-w-md w-full text-center space-y-4 font-body relative"
-              >
-                <div className="w-12 h-12 rounded-2xl bg-emerald-100 text-emerald-700 flex items-center justify-center mx-auto shadow-inner">
-                  <CheckCircle2 className="w-6 h-6 text-emerald-600" />
-                </div>
-
-                <div className="space-y-1">
-                  <h3 className="text-base sm:text-lg font-heading font-bold text-slate-900 leading-snug">
-                    Do you want to save the placed assets first?
-                  </h3>
-                  <p className="text-xs text-slate-500 font-medium">
-                    Save current boxes, border nodes, and layout changes for{' '}
-                    <strong className="text-slate-800">{cemeteryName}</strong>.
-                  </p>
-                </div>
-
-                <div className="flex flex-col sm:flex-row items-center justify-center gap-2.5 pt-2">
-                  {/* Green Save button */}
-                  <button
-                    onClick={async () => {
-                      await handleSaveAllAssets();
-                      setShowLogoutModal(false);
-                      router.post('/logout');
-                    }}
-                    className="w-full sm:flex-1 bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs py-3 px-4 rounded-xl shadow-md flex items-center justify-center gap-2 transition-all cursor-pointer active:scale-95"
-                  >
-                    <CheckCircle2 className="w-4 h-4 text-emerald-100" />
-                    <span>Save & Log Out</span>
-                  </button>
-
-                  {/* Black "Cancel" button */}
-                  <button
-                    onClick={() => {
-                      setShowLogoutModal(false);
-                    }}
-                    className="w-full sm:flex-1 bg-slate-900 hover:bg-black text-white font-bold text-xs py-3 px-4 rounded-xl border border-slate-800 shadow-md flex items-center justify-center gap-2 transition-all cursor-pointer active:scale-95"
-                  >
-                    <X className="w-4 h-4 text-slate-400" />
-                    <span>Cancel</span>
-                  </button>
-                </div>
-              </motion.div>
-            </motion.div>
-          )}
-        </AnimatePresence>
       </div>
     </div>
   );

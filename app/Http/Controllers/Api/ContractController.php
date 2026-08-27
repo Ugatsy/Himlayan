@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Models\ActivityLog;
+use App\Models\BurialPermit;
 use App\Models\Contract;
 use App\Models\Plot;
 use App\Notifications\ContractApproved;
@@ -24,7 +25,8 @@ class ContractController extends Controller
             ->each(function (Contract $contract, int $idx) {
                 if (! $contract->contract_number) {
                     $contract->contract_number = 'HMC-2026-'.(1000 + $idx);
-                    $contract->save();
+        $contract->save();
+        $contract->computeTermStatus();
                 }
             });
 
@@ -36,6 +38,7 @@ class ContractController extends Controller
         $data = $request->validate([
             'client_id' => ['required', 'string', 'exists:clients,id'],
             'plot_id' => ['nullable', 'string', 'exists:plots,id'],
+            'space_number' => ['nullable', 'string'],
             'contract_date' => ['nullable', 'date'],
             'contract_type' => ['required', 'string', 'in:new,renewal'],
             'ordinance_period' => ['nullable', 'string', 'in:pre_2002,2002_2013,2013_present'],
@@ -48,6 +51,7 @@ class ContractController extends Controller
             'deceased_name_old' => ['nullable', 'string'],
             'died_on_new' => ['nullable', 'date'],
             'died_on_old' => ['nullable', 'date'],
+            'born_on_new' => ['nullable', 'date'],
             'commencement_date' => ['nullable', 'date'],
             'expiration_date' => ['nullable', 'date'],
             'total_amount' => ['nullable', 'numeric', 'min:0'],
@@ -63,11 +67,30 @@ class ContractController extends Controller
 
         $commencementDate = $data['commencement_date'] ?? now()->toDateString();
 
+        // Re-validate availability server-side: the picker staged this plot
+        // client-side, so it may have been reserved by someone else in the
+        // meantime. Reject with PLOT_UNAVAILABLE so the RCC can reselect —
+        // the status flip itself happens only after the contract is created.
+        if (! empty($data['plot_id'])) {
+            $stagedPlot = Plot::find($data['plot_id']);
+
+            if (! $stagedPlot || $stagedPlot->status !== 'available') {
+                return response()->json([
+                    'success' => false,
+                    'code' => 'PLOT_UNAVAILABLE',
+                    'error' => $stagedPlot
+                        ? "Lot #{$stagedPlot->plot_number} is no longer available (currently {$stagedPlot->status}). Please select another plot."
+                        : 'The selected plot no longer exists. Please select another plot.',
+                ], 422);
+            }
+        }
+
         $contract = Contract::create([
             'id' => 'ctr-'.Str::uuid(),
             'contract_number' => 'HMC-2026-'.random_int(1000, 9999),
             'client_id' => $data['client_id'],
             'plot_id' => $data['plot_id'] ?? null,
+            'space_number' => $data['space_number'] ?? null,
             'contract_date' => $data['contract_date'] ?? now()->toDateString(),
             'contract_type' => $data['contract_type'],
             'ordinance_period' => $data['ordinance_period'] ?? null,
@@ -80,11 +103,13 @@ class ContractController extends Controller
             'deceased_name_old' => $data['deceased_name_old'] ?? null,
             'died_on_new' => $data['died_on_new'] ?? null,
             'died_on_old' => $data['died_on_old'] ?? null,
+            'born_on_new' => $data['born_on_new'] ?? null,
             'commencement_date' => $commencementDate,
             'expiration_date' => $data['expiration_date'] ?? \Carbon\Carbon::parse($commencementDate)->addYears(10)->toDateString(),
             'total_amount' => $data['total_amount'] ?? 0,
             'payment_type' => $data['payment_type'] ?? 'cash',
             'status' => 'draft',
+            'term_status' => null,
             'prepared_by' => $request->user()?->id,
             'death_certificate_number' => $data['death_certificate_number'] ?? null,
             'af_51_number' => $data['af_51_number'] ?? null,
@@ -95,6 +120,8 @@ class ContractController extends Controller
             'amount_paid' => 0,
             'balance_remaining' => $data['total_amount'] ?? 0,
         ]);
+
+        $contract->computeTermStatus();
 
         if ($contract->lot_type && $contract->ordinance_period && $contract->total_amount && $contract->canTransitionTo(Contract::STATUS_RENTAL_COMPUTED)) {
             $contract->markRentalComputed();
@@ -133,9 +160,11 @@ class ContractController extends Controller
 
         $data = $request->validate([
             'plot_id' => ['nullable', 'string', 'exists:plots,id'],
+            'space_number' => ['nullable', 'string'],
             'contract_type' => ['nullable', 'string', 'in:new,renewal'],
             'ordinance_period' => ['nullable', 'string', 'in:pre_2002,2002_2013,2013_present'],
             'lot_type' => ['nullable', 'string', 'in:individual,family'],
+            'lot_view' => ['nullable', 'string', 'in:single,apartment,ground'],
             'lot_area' => ['nullable', 'numeric', 'min:0'],
             'dimension' => ['nullable', 'string'],
             'lot_count' => ['nullable', 'integer', 'min:1', 'max:5'],
@@ -144,26 +173,75 @@ class ContractController extends Controller
             'deceased_name_old' => ['nullable', 'string'],
             'died_on_new' => ['nullable', 'date'],
             'died_on_old' => ['nullable', 'date'],
+            'born_on_new' => ['nullable', 'date'],
             'commencement_date' => ['nullable', 'date'],
             'expiration_date' => ['nullable', 'date'],
             'total_amount' => ['nullable', 'numeric', 'min:0'],
+            'amount_paid' => ['nullable', 'numeric', 'min:0'],
             'payment_type' => ['nullable', 'string', 'in:cash,installment'],
             'installments' => ['nullable', 'integer', 'min:2', 'max:60'],
             'death_certificate_number' => ['nullable', 'string'],
             'af_51_number' => ['nullable', 'string'],
             'af_51_date' => ['nullable', 'date'],
+            'prepared_by' => ['nullable', 'string', 'exists:users,id'],
+            'prepared_by_name' => ['nullable', 'string', 'max:255'],
             'or_number' => ['nullable', 'string'],
             'date_paid' => ['nullable', 'date'],
             'collected_by' => ['nullable', 'string'],
         ]);
 
+        $previousPlotId = $contract->plot_id;
         $contract->fill($data);
+
+        // Preparer is either a linked staff account or a free-typed name —
+        // never both.
+        if (array_key_exists('prepared_by_name', $data) && ! empty($data['prepared_by_name'])) {
+            $contract->prepared_by = null;
+        }
+        if (array_key_exists('prepared_by', $data) && ! empty($data['prepared_by'])) {
+            $contract->prepared_by_name = null;
+        }
+
+        // Manual amount adjustments keep the derived balance consistent with
+        // the total (payments recorded via the Payments module re-derive this
+        // from SUM(payments.amount) on their own).
+        if (array_key_exists('amount_paid', $data)) {
+            $contract->amount_paid = (float) $data['amount_paid'];
+            $contract->balance_remaining = max(0, (float) $contract->total_amount - (float) $contract->amount_paid);
+        }
+
+        // Plot reassignment: the replacement lot must still be available
+        // (race-condition guard), and a merely-reserved previous plot is
+        // released back to available so an edit never strands inventory.
+        if (! empty($data['plot_id']) && $data['plot_id'] !== $previousPlotId) {
+            $replacement = Plot::find($data['plot_id']);
+
+            if (! $replacement || $replacement->status !== 'available') {
+                return response()->json([
+                    'success' => false,
+                    'code' => 'PLOT_UNAVAILABLE',
+                    'error' => $replacement
+                        ? "Lot #{$replacement->plot_number} is no longer available (currently {$replacement->status}). Please select another plot."
+                        : 'The selected plot no longer exists. Please select another plot.',
+                ], 422);
+            }
+        }
 
         if (($data['commencement_date'] ?? null) && ! ($data['expiration_date'] ?? null)) {
             $contract->expiration_date = \Carbon\Carbon::parse($data['commencement_date'])->addYears(10)->toDateString();
         }
 
         $contract->save();
+
+        if (! empty($data['plot_id']) && $data['plot_id'] !== $previousPlotId) {
+            $oldPlot = $previousPlotId ? Plot::find($previousPlotId) : null;
+
+            if ($oldPlot && $oldPlot->status === 'reserved') {
+                $oldPlot->update(['status' => 'available']);
+            }
+
+            Plot::where('id', $data['plot_id'])->update(['status' => 'reserved']);
+        }
 
         if ($contract->lot_type && $contract->ordinance_period && $contract->total_amount && $contract->canTransitionTo(Contract::STATUS_RENTAL_COMPUTED)) {
             $contract->markRentalComputed();
@@ -174,9 +252,71 @@ class ContractController extends Controller
         return response()->json(['success' => true, 'data' => $contract->load(['client', 'plot', 'preparedBy'])]);
     }
 
-    public function destroy(Request $request, string $id): JsonResponse
+    /**
+     * The AF 58 burial permit linked to this contract, if one has been issued.
+     */
+    public function burialPermit(Request $request, string $id): JsonResponse
     {
         $contract = Contract::find($id);
+
+        if (! $contract) {
+            return response()->json(['success' => false, 'error' => 'Contract not found'], 404);
+        }
+
+        return response()->json(['success' => true, 'data' => $contract->burialPermit]);
+    }
+
+    /**
+     * Issue the AF 58 burial permit for this contract. One permit per
+     * contract; the serial (AF58-XXXXXX) is system-assigned and the issuer is
+     * the authenticated RCC user.
+     */
+    public function storeBurialPermit(Request $request, string $id): JsonResponse
+    {
+        $contract = Contract::find($id);
+
+        if (! $contract) {
+            return response()->json(['success' => false, 'error' => 'Contract not found'], 404);
+        }
+
+        if ($contract->burialPermit) {
+            return response()->json([
+                'success' => false,
+                'error' => "A burial permit ({$contract->burialPermit->permit_number}) has already been issued for this contract.",
+            ], 422);
+        }
+
+        $data = $request->validate([
+            'burial_permit_fee' => ['nullable', 'numeric', 'min:0'],
+            'death_certificate_number' => ['nullable', 'string', 'max:255'],
+            'notes' => ['nullable', 'string', 'max:1000'],
+        ]);
+
+        $permit = BurialPermit::create([
+            'id' => 'bpr-'.Str::uuid(),
+            'contract_id' => $contract->id,
+            'permit_number' => 'AF58-'.strtoupper(Str::random(6)),
+            'deceased_name' => $contract->deceased_name_new ?? $contract->deceased_name_old ?? ($contract->client?->full_name ?? 'Unknown'),
+            'date_of_death' => $contract->died_on_new ?? now()->toDateString(),
+            'death_certificate_number' => $data['death_certificate_number'] ?? $contract->death_certificate_number,
+            'burial_permit_fee' => $data['burial_permit_fee'] ?? 0,
+            'status' => 'issued',
+            'issued_by' => $request->user()?->id,
+            'issued_at' => now(),
+            'notes' => $data['notes'] ?? null,
+        ]);
+
+        if ($contract->canTransitionTo(Contract::STATUS_PERMIT_ISSUED)) {
+            $contract->markPermitIssued();
+        }
+
+        ActivityLog::record('ISSUE_BURIAL_PERMIT', 'Contracts', "Issued burial permit {$permit->permit_number} for contract {$contract->contract_number}", $request);
+
+        return response()->json(['success' => true, 'data' => $permit], 201);
+    }
+
+    public function destroy(Request $request, string $id): JsonResponse
+    {        $contract = Contract::find($id);
 
         if (! $contract) {
             return response()->json(['success' => false, 'error' => 'Contract not found'], 404);

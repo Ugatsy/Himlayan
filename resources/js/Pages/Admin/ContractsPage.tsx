@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   FileText,
   Plus,
@@ -7,7 +7,6 @@ import {
   Eye,
   CheckCircle2,
   Search,
-  Filter,
   Edit,
   Trash2,
   Download,
@@ -21,14 +20,18 @@ import {
   Layers,
   ChevronDown,
   Check,
-  BadgeCheck
+  BadgeCheck,
+  Phone,
+  Mail,
 } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { usePage } from '@inertiajs/react';
-import { Contract, Client, Plot } from '@/types';
+import { Client, Contract, Inquiry, Payment, Plot } from '@/types';
 import AdminLayout from '@/Layouts/AdminLayout';
 import CemeteryLotRentalContract from '@/Components/Admin/CemeteryLotRentalContract';
-import MiniCemeteryMap from '@/Components/Admin/MiniCemeteryMap';
+import MiniCemeteryMap, { type PlotStack } from '@/Components/Admin/MiniCemeteryMap';
+import PlotPickerModal from '@/Components/Admin/PlotPickerModal';
+import { ContractFormSection } from '@/Components/Admin/ContractFormSection';
 
 const CONTRACT_STATUS_BADGE: Record<string, { label: string; className: string }> = {
   draft: {
@@ -65,19 +68,30 @@ const CONTRACT_STATUS_BADGE: Record<string, { label: string; className: string }
   },
 };
 
-const CONTRACT_STATUS_FILTERS: { value: string; label: string }[] = [
-  { value: 'draft', label: 'Draft' },
-  { value: 'permit_issued', label: 'Permit Issued' },
-  { value: 'rental_computed', label: 'Rental Computed' },
-  { value: 'paid', label: 'Paid' },
-  { value: 'pending_approval', label: 'Pending Approval' },
-  { value: 'approved', label: 'Approved' },
-  { value: 'released', label: 'Released' },
-  { value: 'cancelled', label: 'Cancelled' },
-];
+const TERM_STATUS_CONFIG: Record<string, { label: string; className: string }> = {
+  active: { label: 'Active', className: 'bg-emerald-50 text-emerald-700 border border-emerald-200' },
+  expiring_soon: { label: 'Expiring Soon', className: 'bg-amber-50 text-amber-700 border border-amber-200' },
+  expired: { label: 'Expired', className: 'bg-rose-50 text-rose-700 border border-rose-200' },
+  renewed: { label: 'Renewed', className: 'bg-blue-50 text-blue-700 border border-blue-200' },
+};
+
+interface OrdinanceRateRow {
+    max_year: number | null;
+    start_year?: number | null;
+    annual: number;
+    decade?: number | null;
+    label?: string;
+}
+
+/** Rate row for a contract's ordinance period (pre_2002/2002_2013/2013_present). */
+const rateRowForPeriod = (rows: OrdinanceRateRow[], period: string): OrdinanceRateRow | undefined => {
+    const targetMax = period === 'pre_2002' ? 2001 : period === '2002_2013' ? 2013 : null;
+    return rows.find((r) => r.max_year === targetMax) ?? rows.find((r) => r.max_year === null);
+};
 
 export default function ContractsPage() {
   const [contracts, setContracts] = useState<Contract[]>([]);
+  const [inquiries, setInquiries] = useState<Inquiry[]>([]);
   const [clients, setClients] = useState<Client[]>([]);
   const [plots, setPlots] = useState<Plot[]>([]);
   const [loading, setLoading] = useState(true);
@@ -92,6 +106,7 @@ export default function ContractsPage() {
   const [editingContract, setEditingContract] = useState<Contract | null>(null);
   const [deletingContractId, setDeletingContractId] = useState<string | null>(null);
   const [showImportModal, setShowImportModal] = useState(false);
+  const [viewingInquiry, setViewingInquiry] = useState<Inquiry | null>(null);
 
   // Normalize API ISO date strings (e.g. "2026-10-02T00:00:00.000000Z") to
   // the YYYY-MM-DD format required by <input type="date">.
@@ -99,8 +114,9 @@ export default function ContractsPage() {
 
   // Add Form State
   const [contractNumber, setContractNumber] = useState('');
-  const [clientId, setClientId] = useState('');
   const [plotId, setPlotId] = useState('');
+  const [stagedPlot, setStagedPlot] = useState<Plot | null>(null);
+  const [showPlotPicker, setShowPlotPicker] = useState(false);
   const [contractType, setContractType] = useState('new');
   const [totalAmount, setTotalAmount] = useState('2000');
   const [amountPaid, setAmountPaid] = useState('0');
@@ -112,6 +128,8 @@ export default function ContractsPage() {
   const [deceasedNameOld, setDeceasedNameOld] = useState('');
   const [diedOnNew, setDiedOnNew] = useState('');
   const [diedOnOld, setDiedOnOld] = useState('');
+  const [bornOnNew, setBornOnNew] = useState('');
+  const [oldDeceasedRecords, setOldDeceasedRecords] = useState<{ name: string; date_of_birth: string; date_died: string }[]>([]);
   const [commencementDate, setCommencementDate] = useState('');
   const [expirationDate, setExpirationDate] = useState('');
   const [orNumber, setOrNumber] = useState('');
@@ -119,31 +137,71 @@ export default function ContractsPage() {
   const [collectedBy, setCollectedBy] = useState('');
   const [newLotFee, setNewLotFee] = useState(2000);
 
-  // Quick Client Creation State (within Contract modal)
-  const [showNewClientForm, setShowNewClientForm] = useState(false);
-  const [newClientName, setNewClientName] = useState('');
-  const [newClientPhone, setNewClientPhone] = useState('');
-  const [newClientEmail, setNewClientEmail] = useState('');
-  const [newClientAddress, setNewClientAddress] = useState('');
+  // Informant / Lessee State (matching public inquiry fields)
+  const [newClientLastName, setNewClientLastName] = useState('');
+  const [newClientFirstName, setNewClientFirstName] = useState('');
+  const [newClientMiddleInitial, setNewClientMiddleInitial] = useState('');
+  const [newClientGender, setNewClientGender] = useState('');
+  const [newClientContactNumbers, setNewClientContactNumbers] = useState<string[]>(['']);
+  const [newClientEmails, setNewClientEmails] = useState<string[]>(['']);
+  const [newClientAddressNo, setNewClientAddressNo] = useState('');
+  const [newClientStreet, setNewClientStreet] = useState('');
+  const [newClientBarangay, setNewClientBarangay] = useState('');
+  const [newClientTown, setNewClientTown] = useState('Solano');
+
+  const addClientContactNumber = () => {
+    if (newClientContactNumbers.length >= 3) return;
+    setNewClientContactNumbers((prev) => [...prev, '']);
+  };
+  const removeClientContactNumber = (index: number) => {
+    setNewClientContactNumbers((prev) => prev.filter((_, i) => i !== index));
+  };
+  const updateClientContactNumber = (index: number, value: string) => {
+    setNewClientContactNumbers((prev) => prev.map((c, i) => (i === index ? value : c)));
+  };
+  const addClientEmail = () => {
+    if (newClientEmails.length >= 3) return;
+    setNewClientEmails((prev) => [...prev, '']);
+  };
+  const removeClientEmail = (index: number) => {
+    setNewClientEmails((prev) => prev.filter((_, i) => i !== index));
+  };
+  const updateClientEmail = (index: number, value: string) => {
+    setNewClientEmails((prev) => prev.map((e, i) => (i === index ? value : e)));
+  };
 
   // Edit Form State
   const [editContractType, setEditContractType] = useState('new');
   const [editTotalAmount, setEditTotalAmount] = useState('');
   const [editAmountPaid, setEditAmountPaid] = useState('');
-  const [editPaymentType, setEditPaymentType] = useState('cash');
-  const [editStatus, setEditStatus] = useState<Contract['status']>('draft');
-  const [editDeathCertificateNumber, setEditDeathCertificateNumber] = useState('');
+  const [editOrNumber, setEditOrNumber] = useState('');
+  const [editDatePaid, setEditDatePaid] = useState('');
+  const [editPlotWidthM, setEditPlotWidthM] = useState('');
+  const [editPlotHeightM, setEditPlotHeightM] = useState('');
+  const [familyLotRate, setFamilyLotRate] = useState(80);
+  const [individualRates, setIndividualRates] = useState<OrdinanceRateRow[]>([]);
+  const [familyRates, setFamilyRates] = useState<OrdinanceRateRow[]>([]);
+  const [cemeteryMaps, setCemeteryMaps] = useState<{ id: string; name: string }[]>([]);
+  const [selectedMapId, setSelectedMapId] = useState('');
+  const [editLotView, setEditLotView] = useState<'single' | 'apartment' | 'ground' | ''>('');
+  const [latestDeathOnPlot, setLatestDeathOnPlot] = useState('');
+  const [rccStaff, setRccStaff] = useState<{ id: string; name: string }[]>([]);
+  const [editPreparerChoice, setEditPreparerChoice] = useState('__manual__');
+  const [editPreparerName, setEditPreparerName] = useState('');
   const [editLotCount, setEditLotCount] = useState(1);
   const [editLocation, setEditLocation] = useState('');
   const [editDeceasedNameNew, setEditDeceasedNameNew] = useState('');
   const [editDeceasedNameOld, setEditDeceasedNameOld] = useState('');
   const [editDiedOnNew, setEditDiedOnNew] = useState('');
   const [editDiedOnOld, setEditDiedOnOld] = useState('');
+  const [editBornOnNew, setEditBornOnNew] = useState('');
+  const [editOldDeceasedRecords, setEditOldDeceasedRecords] = useState<{ name: string; date_of_birth: string; date_died: string }[]>([]);
   const [editCommencementDate, setEditCommencementDate] = useState('');
   const [editExpirationDate, setEditExpirationDate] = useState('');
-  const [editOrNumber, setEditOrNumber] = useState('');
-  const [editDatePaid, setEditDatePaid] = useState('');
-  const [editCollectedBy, setEditCollectedBy] = useState('');
+  const [editStagedPlot, setEditStagedPlot] = useState<Plot | null>(null);
+  const [selectingPlot, setSelectingPlot] = useState(false);
+  const [plotSearch, setPlotSearch] = useState('');
+  const [contractPayments, setContractPayments] = useState<Payment[]>([]);
 
   // Import State
   const [importPreview, setImportPreview] = useState<any[]>([]);
@@ -156,11 +214,22 @@ export default function ContractsPage() {
 
   const [ordinancePeriod, setOrdinancePeriod] = useState('');
   const [lotType, setLotType] = useState('');
+  const [lotView, setLotView] = useState<'single' | 'apartment' | 'ground' | ''>('');
+  const [plotHeightM, setPlotHeightM] = useState('');
+  const [plotWidthM, setPlotWidthM] = useState('');
   const [lotArea, setLotArea] = useState('');
   const [dimension, setDimension] = useState('');
   const [af51Number, setAf51Number] = useState('');
   const [af51Date, setAf51Date] = useState('');
   const [installments, setInstallments] = useState(12);
+  const [preparerChoice, setPreparerChoice] = useState('__manual__');
+  const [preparerName, setPreparerName] = useState('');
+
+  // Apartment stacks for the selected plot in the walk-in modal
+  const [selectedPlotStacks, setSelectedPlotStacks] = useState<PlotStack[]>([]);
+  const [selectedSpaceNumber, setSelectedSpaceNumber] = useState<string>('');
+  const [editPlotStacks, setEditPlotStacks] = useState<PlotStack[]>([]);
+  const [editSelectedSpaceNumber, setEditSelectedSpaceNumber] = useState<string>('');
 
   const [editOrdinancePeriod, setEditOrdinancePeriod] = useState('');
   const [editLotType, setEditLotType] = useState('');
@@ -168,7 +237,61 @@ export default function ContractsPage() {
   const [editDimension, setEditDimension] = useState('');
   const [editAf51Number, setEditAf51Number] = useState('');
   const [editAf51Date, setEditAf51Date] = useState('');
-  const [editInstallments, setEditInstallments] = useState(12);
+
+  // Read-only payment context for the edit form: OR number / date paid are
+  // populated from validated payments (ETRACS flow), never typed by RCC here.
+  const latestContractPayment = (contractId: string): Payment | undefined => {
+    return contractPayments
+      .filter((p) => p.contract_id === contractId)
+      .sort((a, b) => String(b.created_at ?? '').localeCompare(String(a.created_at ?? '')))[0];
+  };
+
+  const fetchRccStaff = async () => {
+    try {
+      const res = await window.axios.get('/api/users/rcc-staff');
+      if (res.data?.success && Array.isArray(res.data.data)) {
+        setRccStaff(res.data.data);
+      }
+    } catch (err) {
+      console.error('Error fetching RCC staff:', err);
+    }
+  };
+
+  const fetchContractPayments = async (contractId: string) => {
+    try {
+      const res = await window.axios.get('/api/payments');
+      if (res.data?.success && Array.isArray(res.data.data)) {
+        setContractPayments(res.data.data.filter((p: Payment) => p.contract_id === contractId));
+      }
+    } catch (err) {
+      console.error('Error fetching contract payments:', err);
+      setContractPayments([]);
+    }
+  };
+
+  // Latest recorded death date on file for a plot (renewals surface it as
+  // "Died On — Old").
+  const fetchPlotDeathDate = async (plotId?: string | null) => {
+    if (!plotId) {
+      setLatestDeathOnPlot('');
+      return;
+    }
+    try {
+      const res = await window.axios.get(`/api/inquiries/by-plot/${plotId}`);
+      if (res.data?.success && Array.isArray(res.data.data)) {
+        const dates = (res.data.data as Array<{ deceased_date_of_death?: string }>)
+          .map((inq) => inq.deceased_date_of_death)
+          .filter(Boolean)
+          .sort();
+        setLatestDeathOnPlot(dates[dates.length - 1] ?? '');
+        return;
+      }
+      setLatestDeathOnPlot('');
+    } catch (err) {
+      console.error('Error fetching inquiry death dates:', err);
+      setLatestDeathOnPlot('');
+    }
+  };
 
   const fetchContracts = async () => {
     setLoading(true);
@@ -184,6 +307,17 @@ export default function ContractsPage() {
     }
   };
 
+  const fetchInquiries = async () => {
+    try {
+      const res = await window.axios.get('/api/inquiries');
+      if (res.data?.success) {
+        setInquiries(res.data.data);
+      }
+    } catch (err) {
+      console.error('Error fetching inquiries:', err);
+    }
+  };
+
   const fetchClientsAndPlots = async () => {
     try {
       const [clientsRes, plotsRes] = await Promise.all([
@@ -193,17 +327,12 @@ export default function ContractsPage() {
 
       if (clientsRes.data?.success) {
         setClients(clientsRes.data.data);
-        if (clientsRes.data.data.length > 0) {
-          setClientId(clientsRes.data.data[0].id);
-        }
       }
 
       if (plotsRes.data?.success) {
-        // filter available or reserved plots for leasing
+        // Reference list (edit-modal map highlight). New contracts pick a plot
+        // through the PlotPickerModal — no implicit default selection.
         setPlots(plotsRes.data.data);
-        if (plotsRes.data.data.length > 0) {
-          setPlotId(plotsRes.data.data[0].id);
-        }
       }
     } catch (err) {
       console.error('Error fetching auxiliary data:', err);
@@ -213,11 +342,33 @@ export default function ContractsPage() {
   const fetchOrdinanceFee = async () => {
     try {
       const res = await window.axios.get('/api/ordinance');
-      if (res.data?.success && res.data.data?.new_lot_fee != null) {
-        setNewLotFee(Number(res.data.data.new_lot_fee));
+      if (res.data?.success) {
+        if (res.data.data?.new_lot_fee != null) {
+          setNewLotFee(Number(res.data.data.new_lot_fee));
+        }
+        if (res.data.data?.family_lot_rate_per_sqm != null) {
+          setFamilyLotRate(Number(res.data.data.family_lot_rate_per_sqm));
+        }
+        if (Array.isArray(res.data.data?.individual_rates)) {
+          setIndividualRates(res.data.data.individual_rates);
+        }
+        if (Array.isArray(res.data.data?.family_rates)) {
+          setFamilyRates(res.data.data.family_rates);
+        }
       }
     } catch (err) {
       console.error('Error fetching ordinance fee:', err);
+    }
+  };
+
+  const fetchCemeteryMaps = async () => {
+    try {
+      const res = await window.axios.get('/api/inquirer/cemeteries');
+      if (res.data?.success && Array.isArray(res.data.data)) {
+        setCemeteryMaps(res.data.data);
+      }
+    } catch (err) {
+      console.error('Error fetching cemetery maps:', err);
     }
   };
 
@@ -229,8 +380,11 @@ export default function ContractsPage() {
 
   useEffect(() => {
     fetchContracts();
+    fetchInquiries();
     fetchClientsAndPlots();
     fetchOrdinanceFee();
+    fetchRccStaff();
+    fetchCemeteryMaps();
     return () => {
       if (toastTimer.current) window.clearTimeout(toastTimer.current);
     };
@@ -277,73 +431,249 @@ export default function ContractsPage() {
     }
   }, [url, contracts]);
 
-  // Handle Quick Client Creation
-  const handleQuickClientSubmit = async (e: React.MouseEvent) => {
-    e.preventDefault();
-    if (!newClientName || !newClientPhone) {
-      alert('Client Name and Phone are required.');
+  // Once cemetery maps finish loading, sync selectedMapId for the edit form
+  // so the dropdown auto-selects and the map zooms to the plot.
+  useEffect(() => {
+    if (editingContract && cemeteryMaps.length > 0 && editingContract.plot?.cemetery_id) {
+      setSelectedMapId(editingContract.plot.cemetery_id);
+    }
+  }, [cemeteryMaps, editingContract?.plot?.cemetery_id]);
+
+  // Fetch apartment stacks when a staged plot is an apartment
+  useEffect(() => {
+    setSelectedSpaceNumber('');
+    if (!stagedPlot || (stagedPlot.lot_view !== 'apartment' && stagedPlot.lot_type !== 'apartment')) {
+      setSelectedPlotStacks([]);
       return;
     }
-
-    try {
-      const res = await window.axios.post('/api/clients', {
-        full_name: newClientName,
-        contact_number: newClientPhone,
-        email: newClientEmail || undefined,
-        address: newClientAddress || undefined,
+    let cancelled = false;
+    window.axios
+      .get(`/api/plots/${stagedPlot.id}/stacks`)
+      .then((res) => {
+        if (cancelled) return;
+        const rows: PlotStack[] = res.data?.data ?? [];
+        setSelectedPlotStacks(rows);
+      })
+      .catch(() => {
+        if (!cancelled) setSelectedPlotStacks([]);
       });
+    return () => { cancelled = true; };
+  }, [stagedPlot?.id, stagedPlot?.lot_view, stagedPlot?.lot_type]);
 
-      if (res.data?.success) {
-        const created = res.data.data;
-        setClients((prev) => [created, ...prev]);
-        setClientId(created.id);
-        setShowNewClientForm(false);
-        setNewClientName('');
-        setNewClientPhone('');
-        setNewClientEmail('');
-        setNewClientAddress('');
-      }
-    } catch (err) {
-      console.error('Error creating quick client:', err);
+  // Fetch apartment stacks when an edit-form staged plot is an apartment
+  useEffect(() => {
+    setEditSelectedSpaceNumber('');
+    if (!editStagedPlot || (editStagedPlot.lot_view !== 'apartment' && editStagedPlot.lot_type !== 'apartment')) {
+      setEditPlotStacks([]);
+      return;
     }
+    let cancelled = false;
+    window.axios
+      .get(`/api/plots/${editStagedPlot.id}/stacks`)
+      .then((res) => {
+        if (cancelled) return;
+        const rows: PlotStack[] = res.data?.data ?? [];
+        setEditPlotStacks(rows);
+      })
+      .catch(() => {
+        if (!cancelled) setEditPlotStacks([]);
+      });
+    return () => { cancelled = true; };
+  }, [editStagedPlot?.id, editStagedPlot?.lot_view, editStagedPlot?.lot_type]);
+
+  // Fetch old deceased records from inquiries API when a plot is selected (Add modal)
+  useEffect(() => {
+    if (!stagedPlot) { setOldDeceasedRecords([]); return; }
+    let cancelled = false;
+    window.axios
+      .get(`/api/inquiries/by-plot/${stagedPlot.id}`)
+      .then((res) => {
+        if (cancelled) return;
+        const inquiries: Array<{ deceased_name?: string; deceased_date_of_birth?: string; deceased_date_of_death?: string }> = res.data?.data ?? [];
+        const matched = inquiries
+          .filter((inq) => inq.deceased_name?.trim())
+          .map((inq) => ({
+            name: inq.deceased_name?.trim() ?? '',
+            date_of_birth: inq.deceased_date_of_birth ?? '',
+            date_died: inq.deceased_date_of_death ?? '',
+          }));
+        setOldDeceasedRecords(matched);
+      })
+      .catch(() => { if (!cancelled) setOldDeceasedRecords([]); });
+    return () => { cancelled = true; };
+  }, [stagedPlot?.id]);
+
+  // Fetch old deceased records from inquiries API when a plot is selected (Edit modal)
+  useEffect(() => {
+    if (!editStagedPlot) { setEditOldDeceasedRecords([]); return; }
+    let cancelled = false;
+    window.axios
+      .get(`/api/inquiries/by-plot/${editStagedPlot.id}`)
+      .then((res) => {
+        if (cancelled) return;
+        const inquiries: Array<{ deceased_name?: string; deceased_date_of_birth?: string; deceased_date_of_death?: string }> = res.data?.data ?? [];
+        const matched = inquiries
+          .filter((inq) => inq.deceased_name?.trim())
+          .map((inq) => ({
+            name: inq.deceased_name?.trim() ?? '',
+            date_of_birth: inq.deceased_date_of_birth ?? '',
+            date_died: inq.deceased_date_of_death ?? '',
+          }));
+        setEditOldDeceasedRecords(matched);
+      })
+      .catch(() => { if (!cancelled) setEditOldDeceasedRecords([]); });
+    return () => { cancelled = true; };
+  }, [editStagedPlot?.id]);
+
+  // Stage a plot picked in the PlotPickerModal. Nothing is persisted here —
+  // the plot flips to "reserved" server-side only when the contract is saved.
+  const handleConfirmPlotSelection = (plot: Plot) => {
+    setStagedPlot(plot);
+    setPlotId(plot.id);
+    setSelectingPlot(false);
+
+    const kind = plot.lot_kind === 'family' || plot.lot_type === 'family' ? 'family' : 'individual';
+    setLotType(kind);
+    setLotView((plot.lot_view as 'single' | 'apartment' | 'ground' | undefined) ?? '');
+
+    if (plot.cemetery_id) {
+      setSelectedMapId(plot.cemetery_id);
+    }
+
+    if (kind === 'family') {
+      const w = plot.actual_width_m != null ? String(plot.actual_width_m) : '';
+      const h = plot.actual_length_m != null ? String(plot.actual_length_m) : '';
+      setPlotWidthM(w);
+      setPlotHeightM(h);
+      const area = (parseFloat(w) || 0) * (parseFloat(h) || 0);
+      if (area > 0) {
+        setTotalAmount(String(computeRentalAmount('family', ordinancePeriod, parseFloat(w) || 0, parseFloat(h) || 0)));
+        setLotArea(String(area));
+        setDimension(`${w} m x ${h} m`);
+      } else {
+        const snappedPrice = Number(plot.ordinance_price ?? plot.price ?? 0);
+        if (snappedPrice > 0) {
+          setTotalAmount(String(snappedPrice));
+          setLotArea(plot.actual_area_sqm != null ? String(plot.actual_area_sqm) : '');
+        }
+      }
+    } else {
+      setLotCount(1);
+      setPlotWidthM('');
+      setPlotHeightM('');
+      const snappedPrice = Number(plot.ordinance_price ?? plot.price ?? 0);
+      setTotalAmount(String(snappedPrice > 0 ? snappedPrice : computeRentalAmount('individual', ordinancePeriod, 0, 0)));
+      setLotArea(plot.actual_area_sqm != null ? String(plot.actual_area_sqm) : '');
+      setDimension(
+        plot.actual_width_m != null && plot.actual_length_m != null
+          ? `${plot.actual_width_m} m x ${plot.actual_length_m} m`
+          : '',
+      );
+    }
+
+    showToast('success', `Lot #${plot.plot_number} staged — rental auto-filled from the lot price.`);
+  };
+
+  const DEFAULT_CONTRACT_YEARS = 10;
+
+  /** Auto-compute expiration from commencement + paid ratio (capped at 10 yrs). */
+  const computeExpiration = (commence: string, paid: string, total: string): string => {
+    const totalNum = parseFloat(total) || 0;
+    const paidNum = parseFloat(paid) || 0;
+    if (!commence || totalNum <= 0 || paidNum <= 0) return '';
+    const ratio = Math.min(1, paidNum / totalNum);
+    const termYears = Math.round(DEFAULT_CONTRACT_YEARS * ratio);
+    if (termYears <= 0) return '';
+    const d = new Date(commence);
+    d.setFullYear(d.getFullYear() + termYears);
+    return d.toISOString().slice(0, 10);
+  };
+
+  /** Auto-compute term status from expiration date (mirrors Contract::computeTermStatus). */
+  const computeTermStatusFromDates = (expiration: string): string => {
+    if (!expiration) return '';
+    const now = new Date();
+    const exp = new Date(expiration);
+    const sixMonths = new Date(now);
+    sixMonths.setMonth(sixMonths.getMonth() + 6);
+    if (exp < now) return 'Expired';
+    if (exp <= sixMonths) return 'Expiring Soon';
+    return 'Active';
+  };
+
+  const recalcRental = (
+    kind: string,
+    period: string,
+    widthStr: string,
+    heightStr: string,
+    staged: Plot | null,
+  ): void => {
+    const w = parseFloat(widthStr) || 0;
+    const h = parseFloat(heightStr) || 0;
+    if (kind === 'family' && w > 0 && h > 0) {
+      setTotalAmount(String(computeRentalAmount('family', period, w, h)));
+      setLotArea(String(w * h));
+      setDimension(`${w} m x ${h} m`);
+      return;
+    }
+    const snapped = Number(staged?.ordinance_price ?? staged?.price ?? 0);
+    setTotalAmount(String(snapped > 0 ? snapped : computeRentalAmount('individual', period, 0, 0)));
   };
 
   // Add Contract Form Action
   const handleAddContract = async (e: React.FormEvent) => {
     e.preventDefault();
     try {
+      const primaryContact = newClientContactNumbers[0]?.trim() ?? '';
+      const primaryEmail = newClientEmails[0]?.trim() ?? '';
+      const fullName = `${newClientLastName}, ${newClientFirstName}${newClientMiddleInitial ? ` ${newClientMiddleInitial}.` : ''}`;
+      const address = [newClientAddressNo, newClientStreet, newClientBarangay ? `Brgy. ${newClientBarangay}` : '', newClientTown].filter(Boolean).join(', ');
+
+      const clientRes = await window.axios.post('/api/clients', {
+        full_name: fullName,
+        contact_number: primaryContact,
+        email: primaryEmail || undefined,
+        address: address || undefined,
+      });
+      const newClientId = clientRes.data.data.id;
+
       const res = await window.axios.post('/api/contracts', {
-        client_id: clientId,
-        plot_id: plotId,
+        client_id: newClientId,
+        plot_id: stagedPlot?.id || null,
+        space_number: selectedSpaceNumber || null,
         contract_type: contractType,
         ordinance_period: ordinancePeriod || null,
         lot_type: lotType || null,
+        lot_view: lotView || null,
         lot_area: lotArea ? parseFloat(lotArea) : null,
         dimension: dimension || null,
+        plot_height_m: plotHeightM ? parseFloat(plotHeightM) : null,
+        plot_width_m: plotWidthM ? parseFloat(plotWidthM) : null,
         lot_count: lotCount,
         location: location || null,
         deceased_name_new: deceasedNameNew || null,
         deceased_name_old: deceasedNameOld || null,
         died_on_new: diedOnNew || null,
         died_on_old: diedOnOld || null,
+        born_on_new: bornOnNew || null,
+        death_certificate_number: deathCertificateNumber || undefined,
+        or_number: orNumber || null,
+        date_paid: datePaid || null,
         commencement_date: commencementDate || null,
         expiration_date: expirationDate || null,
         total_amount: parseFloat(totalAmount),
+        amount_paid: parseFloat(amountPaid) || 0,
+        preparer_name: preparerChoice === '__manual__' ? preparerName || null : (rccStaff.find((s) => s.id === preparerChoice)?.name ?? null),
         payment_type: paymentType,
         installments: paymentType === 'installment' ? installments : undefined,
-        death_certificate_number: deathCertificateNumber || undefined,
+        collected_by: collectedBy || null,
         af_51_number: af51Number || null,
         af_51_date: af51Date || null,
-        or_number: orNumber || null,
-        date_paid: datePaid || null,
-        collected_by: collectedBy || null,
       });
 
       if (res.data?.success) {
         const addedContract = res.data.data;
 
-        // If amountPaid was set, immediately post a payment record for this contract
-        // (only allowed once rental computation has moved the contract past draft).
         const parsedPaid = parseFloat(amountPaid);
         if (parsedPaid > 0 && addedContract.status !== 'draft') {
           await window.axios.post('/api/payments', {
@@ -355,18 +685,26 @@ export default function ContractsPage() {
           });
         }
 
-        // Dispatch plots update event to reload dashboards
         window.dispatchEvent(new CustomEvent('himlayan_plots_updated'));
         localStorage.setItem('himlayan_plots_updated_at', Date.now().toString());
 
         setShowAddModal(false);
         setTotalAmount(String(newLotFee));
+        setStagedPlot(null);
+        setPlotId('');
+        setSelectedPlotStacks([]);
+        setSelectedSpaceNumber('');
         setAmountPaid('0');
         setDeathCertificateNumber('');
         setOrdinancePeriod('');
         setLotType('');
+        setLotView('');
+        setPlotHeightM('');
+        setPlotWidthM('');
         setLotArea('');
         setDimension('');
+        setBornOnNew('');
+        setOldDeceasedRecords([]);
         setAf51Number('');
         setAf51Date('');
         setInstallments(12);
@@ -381,10 +719,34 @@ export default function ContractsPage() {
         setOrNumber('');
         setDatePaid('');
         setCollectedBy('');
+        setPreparerChoice('__manual__');
+        setPreparerName('');
+        setNewClientLastName('');
+        setNewClientFirstName('');
+        setNewClientMiddleInitial('');
+        setNewClientGender('');
+        setNewClientContactNumbers(['']);
+        setNewClientEmails(['']);
+        setNewClientAddressNo('');
+        setNewClientStreet('');
+        setNewClientBarangay('');
+        setNewClientTown('Solano');
+        setSelectingPlot(false);
+        setPlotSearch('');
         fetchContracts();
       }
     } catch (err) {
       console.error('Error creating contract:', err);
+      const axiosErr = err as { response?: { status?: number; data?: { error?: string; code?: string } } };
+      if (axiosErr.response?.data?.code === 'PLOT_UNAVAILABLE') {
+        showToast('error', axiosErr.response.data.error ?? 'That plot is no longer available. Please select another plot.');
+        setStagedPlot(null);
+        setPlotId('');
+      } else if (axiosErr.response?.data?.error) {
+        showToast('error', axiosErr.response.data.error);
+      } else {
+        showToast('error', 'Failed to create the contract. Please try again.');
+      }
     }
   };
 
@@ -393,28 +755,35 @@ export default function ContractsPage() {
     setEditingContract(ctr);
     setEditContractType(ctr.contract_type);
     setEditTotalAmount(String(ctr.total_amount || 2000));
-    setEditAmountPaid(String(ctr.amount_paid || 0));
-    setEditPaymentType(ctr.payment_type || 'cash');
-    setEditStatus(ctr.status as any);
-    setEditDeathCertificateNumber(ctr.death_certificate_number || '');
+    setEditAmountPaid(String(ctr.amount_paid ?? 0));
+    setEditOrNumber(ctr.or_number || '');
+    // Date Paid defaults to today; the RCC can override it.
+    setEditDatePaid(toDateInput(ctr.date_paid) || new Date().toISOString().slice(0, 10));
     setEditOrdinancePeriod(ctr.ordinance_period || '');
     setEditLotType(ctr.lot_type || '');
     setEditLotArea(ctr.lot_area != null ? String(ctr.lot_area) : '');
     setEditDimension(ctr.dimension || '');
     setEditAf51Number(ctr.af_51_number || '');
     setEditAf51Date(toDateInput(ctr.af_51_date));
-    setEditInstallments(ctr.installment_schedules?.length || 12);
     setEditLotCount(ctr.lot_count || 1);
     setEditLocation(ctr.location || '');
     setEditDeceasedNameNew(ctr.deceased_name_new || '');
     setEditDeceasedNameOld(ctr.deceased_name_old || '');
     setEditDiedOnNew(toDateInput(ctr.died_on_new));
     setEditDiedOnOld(toDateInput(ctr.died_on_old));
+    setEditBornOnNew(toDateInput(ctr.born_on_new));
     setEditCommencementDate(toDateInput(ctr.commencement_date));
     setEditExpirationDate(toDateInput(ctr.expiration_date));
-    setEditOrNumber(ctr.or_number || '');
-    setEditDatePaid(toDateInput(ctr.date_paid));
-    setEditCollectedBy(ctr.collected_by || '');
+    setEditStagedPlot(ctr.plot ?? null);
+    // Family dimension basis defaults to the plot's stored business size.
+    setEditPlotWidthM(ctr.plot?.actual_width_m != null ? String(ctr.plot.actual_width_m) : '');
+    setEditPlotHeightM(ctr.plot?.actual_length_m != null ? String(ctr.plot.actual_length_m) : '');
+    setEditLotView(ctr.lot_view ?? (ctr.plot?.lot_view as 'single' | 'apartment' | 'ground' | undefined) ?? '');
+    setSelectedMapId(ctr.plot?.cemetery_id ?? cemeteryMaps[0]?.id ?? '');
+    void fetchPlotDeathDate((ctr.plot?.id) ?? null);
+    setEditPreparerChoice(typeof ctr.prepared_by === 'string' && ctr.prepared_by ? ctr.prepared_by : '__manual__');
+    setEditPreparerName(ctr.prepared_by_name || (typeof ctr.preparedBy === 'object' && ctr.preparedBy ? ctr.preparedBy.full_name : ''));
+    void fetchContractPayments(ctr.id);
   };
 
   // Edit Submit Form Action
@@ -423,43 +792,214 @@ export default function ContractsPage() {
     if (!editingContract) return;
 
     try {
-      const remaining = parseFloat(editTotalAmount) - parseFloat(editAmountPaid);
       const res = await window.axios.put(`/api/contracts/${editingContract.id}`, {
+        plot_id: editStagedPlot?.id || null,
+        space_number: editSelectedSpaceNumber || null,
         contract_type: editContractType,
         ordinance_period: editOrdinancePeriod || null,
         lot_type: editLotType || null,
+        lot_view: editLotView || null,
         lot_area: editLotArea ? parseFloat(editLotArea) : null,
         dimension: editDimension || null,
-        lot_count: editLotCount,
+        lot_count: editLotType === 'family' ? editLotCount : 1,
         location: editLocation || null,
         deceased_name_new: editDeceasedNameNew || null,
-        deceased_name_old: editDeceasedNameOld || null,
+        deceased_name_old:
+          editContractType === 'renewal' && plotHasDeceasedRecord ? editDeceasedNameOld || null : null,
         died_on_new: editDiedOnNew || null,
-        died_on_old: editDiedOnOld || null,
+        died_on_old:
+          editContractType === 'renewal' && plotHasDeceasedRecord ? editDiedOnOld || null : null,
+        born_on_new: editBornOnNew || null,
         commencement_date: editCommencementDate || null,
         expiration_date: editExpirationDate || null,
         total_amount: parseFloat(editTotalAmount),
-        amount_paid: parseFloat(editAmountPaid),
-        balance_remaining: remaining >= 0 ? remaining : 0,
-        payment_type: editPaymentType,
-        installments: editPaymentType === 'installment' ? editInstallments : undefined,
-        status: editStatus,
-        death_certificate_number: editDeathCertificateNumber || undefined,
+        amount_paid: parseFloat(editAmountPaid) || 0,
         af_51_number: editAf51Number || null,
         af_51_date: editAf51Date || null,
+        prepared_by: editPreparerChoice !== '__manual__' ? editPreparerChoice : null,
+        prepared_by_name:
+          editPreparerChoice === '__manual__' && editPreparerName.trim() ? editPreparerName.trim() : null,
         or_number: editOrNumber || null,
         date_paid: editDatePaid || null,
-        collected_by: editCollectedBy || null,
       });
 
       if (res.data?.success) {
         setEditingContract(null);
+        setEditStagedPlot(null);
+        setEditPlotStacks([]);
+        setEditSelectedSpaceNumber('');
+        setShowPlotPicker(false);
+        setSelectingPlot(false);
+        setPlotSearch('');
         fetchContracts();
       }
     } catch (err) {
       console.error('Error updating contract:', err);
+      const axiosErr = err as { response?: { data?: { error?: string; code?: string } } };
+      if (axiosErr.response?.data?.code === 'PLOT_UNAVAILABLE') {
+        showToast('error', axiosErr.response.data.error ?? 'That plot is no longer available. Please select another plot.');
+        setEditStagedPlot(null);
+      } else if (axiosErr.response?.data?.error) {
+        showToast('error', axiosErr.response.data.error);
+      } else {
+        showToast('error', 'Failed to update the contract. Please try again.');
+      }
     }
   };
+
+  // Ordinance-aware rental computation for the deed form. Family lots price
+  // as area × 10 yrs × the selected period's per-sqm/yr rate; individual lots
+  // take the period's fixed new-lot (decade) fee on 1 slot.
+  const computeRentalAmount = (
+    kind: string,
+    period: string,
+    widthM: number,
+    heightM: number,
+  ): number => {
+    if (kind === 'family') {
+      const rate = rateRowForPeriod(familyRates, period)?.annual ?? familyLotRate;
+      return Math.round(widthM * heightM * 10 * rate);
+    }
+    const row = rateRowForPeriod(individualRates, period);
+    const decade = row?.decade ?? (row ? row.annual * 10 : newLotFee);
+    return Math.round(decade || newLotFee);
+  };
+
+  const recalcEditRental = (
+    kind: string,
+    period: string,
+    widthStr: string,
+    heightStr: string,
+    staged: Plot | null,
+  ): void => {
+    const w = parseFloat(widthStr) || 0;
+    const h = parseFloat(heightStr) || 0;
+    if (kind === 'family' && w > 0 && h > 0) {
+      setEditTotalAmount(String(computeRentalAmount('family', period, w, h)));
+      setEditLotArea(String(w * h));
+      setEditDimension(`${w} m x ${h} m`);
+      return;
+    }
+    const snapped = Number(staged?.ordinance_price ?? staged?.price ?? 0);
+    setEditTotalAmount(String(snapped > 0 ? snapped : computeRentalAmount('individual', period, 0, 0)));
+  };
+
+  // Auto-fill deed fields from the staged plot's stored data. Lot type stays
+  // user-editable afterwards: individual is fixed at 1 slot; family reveals a
+  // H × W size basis whose rental follows the ordinance per-sqm/yr rate.
+  const applyPlotToEditForm = (plot: Plot) => {
+    const kind = plot.lot_kind === 'family' || plot.lot_type === 'family' ? 'family' : 'individual';
+    setEditLotType(kind);
+
+    if (kind === 'family') {
+      const w = plot.actual_width_m != null ? String(plot.actual_width_m) : '';
+      const h = plot.actual_length_m != null ? String(plot.actual_length_m) : '';
+      setEditPlotWidthM(w);
+      setEditPlotHeightM(h);
+      const area = (parseFloat(w) || 0) * (parseFloat(h) || 0);
+      if (area > 0) {
+        setEditTotalAmount(String(computeRentalAmount('family', editOrdinancePeriod, parseFloat(w) || 0, parseFloat(h) || 0)));
+        setEditLotArea(String(area));
+        setEditDimension(`${w} m x ${h} m`);
+      } else {
+        const snappedPrice = Number(plot.ordinance_price ?? plot.price ?? 0);
+        if (snappedPrice > 0) {
+          setEditTotalAmount(String(snappedPrice));
+          setEditLotArea(plot.actual_area_sqm != null ? String(plot.actual_area_sqm) : '');
+        }
+      }
+    } else {
+      setEditLotCount(1);
+      setEditPlotWidthM('');
+      setEditPlotHeightM('');
+      const snappedPrice = Number(plot.ordinance_price ?? plot.price ?? 0);
+      setEditTotalAmount(String(snappedPrice > 0 ? snappedPrice : computeRentalAmount('individual', editOrdinancePeriod, 0, 0)));
+      setEditLotArea(plot.actual_area_sqm != null ? String(plot.actual_area_sqm) : '');
+      setEditDimension(
+        plot.actual_width_m != null && plot.actual_length_m != null
+          ? `${plot.actual_width_m} m x ${plot.actual_length_m} m`
+          : '',
+      );
+    }
+
+    setEditLotView((plot.lot_view as 'single' | 'apartment' | 'ground' | undefined) ?? '');
+    if (plot.cemetery_id) {
+      setSelectedMapId(plot.cemetery_id);
+    }
+
+    if (!editLocation.trim()) {
+      setEditLocation(`Lot #${plot.plot_number}, Section ${plot.section}`);
+    }
+  };
+
+  const handleConfirmEditPlotSelection = (plot: Plot) => {
+    setEditStagedPlot(plot);
+    applyPlotToEditForm(plot);
+    setSelectingPlot(false);
+    showToast('success', `Lot #${plot.plot_number} staged — deed fields auto-filled from the lot.`);
+  };
+
+  // Renewal gathers the deceased already recorded on the selected plot; a New
+  // contract starts with an empty plot (manual entry only).
+  const plotHasDeceasedRecord = Boolean(
+    (editStagedPlot?.deceased_names ?? []).some((n) => n && n.trim()) ||
+      editStagedPlot?.deceased_name ||
+      latestDeathOnPlot,
+  );
+
+  // Plots scoped to the selected cemetery map + the RCC's search (plot number,
+  // informant, or deceased name): available ones clickable when plot-select
+  // mode is active, everything else dimmed for spatial context.
+  const plotMatchesSearch = (p: Plot, q: string): boolean => {
+    if (!q) return true;
+    const haystack = [
+      p.plot_number,
+      p.inquirer_name,
+      p.deceased_name,
+      ...(p.deceased_names ?? []),
+    ]
+      .filter(Boolean)
+      .join(' ')
+      .toLowerCase();
+    return haystack.includes(q);
+  };
+
+  const mapPlots = useMemo(
+    () => plots.filter((p) => (!selectedMapId || p.cemetery_id === selectedMapId)),
+    [plots, selectedMapId],
+  );
+  const searchedMapPlots = useMemo(
+    () => mapPlots.filter((p) => plotMatchesSearch(p, plotSearch.trim().toLowerCase())),
+    [mapPlots, plotSearch],
+  );
+  const mapSelectablePlots = useMemo(
+    () => searchedMapPlots.filter((p) => p.status === 'available' && (p.lot_type === 'single' || p.lot_type === 'family' || p.lot_type === 'apartment')),
+    [searchedMapPlots],
+  );
+  const mapSelectableIds = useMemo(() => new Set(mapSelectablePlots.map((p) => p.id)), [mapSelectablePlots]);
+  const mapContextPlots = useMemo(
+    () => searchedMapPlots.filter((p) => !mapSelectableIds.has(p.id)),
+    [searchedMapPlots, mapSelectableIds],
+  );
+
+  useEffect(() => {
+    if (!editingContract) return;
+    if (editContractType === 'renewal') {
+      const names = (editStagedPlot?.deceased_names ?? []).filter((n): n is string => Boolean(n && n.trim()));
+      if (names.length > 0) {
+        setEditDeceasedNameOld(names.join(', '));
+      } else if (editStagedPlot?.deceased_name) {
+        setEditDeceasedNameOld(editStagedPlot.deceased_name);
+      }
+      if (latestDeathOnPlot) {
+        setEditDiedOnOld(latestDeathOnPlot);
+      }
+    } else {
+      setEditDeceasedNameOld('');
+      setEditDiedOnOld('');
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- runs on toggle/staged-plot changes only
+  }, [editingContract, editContractType, editStagedPlot, latestDeathOnPlot]);
 
   // Delete Action
   const handleDeleteContract = async (id: string) => {
@@ -471,6 +1011,20 @@ export default function ContractsPage() {
       }
     } catch (err) {
       console.error('Error deleting contract:', err);
+    }
+  };
+
+  const handleConvertToContract = async (inquiry: Inquiry) => {
+    try {
+      const res = await window.axios.post(`/api/inquiries/${inquiry.id}/create-contract`);
+      if (res.data?.success) {
+        showToast('success', 'Contract created from inquiry.');
+        fetchContracts();
+        fetchInquiries();
+      }
+    } catch (err) {
+      console.error('Error converting inquiry to contract:', err);
+      showToast('error', 'Failed to create contract from inquiry.');
     }
   };
 
@@ -702,17 +1256,58 @@ export default function ContractsPage() {
   };
 
   // Filter & Search Matcher
-  const filtered = contracts.filter((c) => {
-    const matchesSearch =
-      (c.contract_number || '').toLowerCase().includes(search.toLowerCase()) ||
-      (c.client?.full_name || '').toLowerCase().includes(search.toLowerCase()) ||
-      (c.client?.contact_number || '').includes(search) ||
-      (c.plot?.plot_number || '').toLowerCase().includes(search.toLowerCase());
+  // Unified row type for table
+  type UnifiedRow =
+    | { source: 'contract'; data: Contract }
+    | { source: 'inquiry'; data: Inquiry };
 
-    const matchesStatus = statusFilter === 'all' || c.status === statusFilter;
+  const filtered = useMemo<UnifiedRow[]>(() => {
+    const rows: UnifiedRow[] = [];
 
-    return matchesSearch && matchesStatus;
-  });
+    // Inquiries → inquiry tab
+    if (statusFilter === 'all' || statusFilter === 'inquiry') {
+      inquiries.forEach((inq) => {
+        const personName = inq.full_name || [inq.inquirer_last_name, inq.inquirer_first_name].filter(Boolean).join(', ') || 'N/A';
+        const matchesSearch =
+          personName.toLowerCase().includes(search.toLowerCase()) ||
+          (inq.contact_number || '').includes(search) ||
+          (inq.plot?.plot_number || '').toLowerCase().includes(search.toLowerCase());
+        if (matchesSearch) rows.push({ source: 'inquiry', data: inq });
+      });
+    }
+
+    // Contracts → processing / approved tabs
+    contracts.forEach((c) => {
+      const groupedStatus = (c.status === 'approved' || c.status === 'released' || c.status === 'active' || c.status === 'completed') ? 'approved' : 'processing';
+      if (statusFilter !== 'all' && statusFilter !== 'inquiry' && groupedStatus !== statusFilter) return;
+
+      const matchesSearch =
+        (c.contract_number || '').toLowerCase().includes(search.toLowerCase()) ||
+        (c.client?.full_name || '').toLowerCase().includes(search.toLowerCase()) ||
+        (c.client?.contact_number || '').includes(search) ||
+        (c.plot?.plot_number || '').toLowerCase().includes(search.toLowerCase());
+      if (matchesSearch) rows.push({ source: 'contract', data: c });
+    });
+
+    return rows;
+  }, [contracts, inquiries, search, statusFilter]);
+
+  const statusCounts = useMemo(() => {
+    const c = { all: contracts.length + inquiries.length, inquiry: 0, processing: 0, approved: 0 };
+    inquiries.forEach(() => { c.inquiry++; });
+    contracts.forEach((row) => {
+      if (row.status === 'approved' || row.status === 'released' || row.status === 'active' || row.status === 'completed') c.approved++;
+      else c.processing++;
+    });
+    return c;
+  }, [contracts, inquiries]);
+
+  const STATUS_TAB_CONFIG: Record<string, { label: string; color: string; bg: string; border: string }> = {
+    all: { label: 'All', color: 'text-slate-700', bg: 'bg-slate-100', border: 'border-slate-300' },
+    inquiry: { label: 'Inquiry', color: 'text-blue-700', bg: 'bg-blue-50', border: 'border-blue-200' },
+    processing: { label: 'Processing', color: 'text-amber-700', bg: 'bg-amber-50', border: 'border-amber-200' },
+    approved: { label: 'Approved', color: 'text-emerald-700', bg: 'bg-emerald-50', border: 'border-emerald-200' },
+  };
 
   return (
     <div className="space-y-6">
@@ -725,38 +1320,8 @@ export default function ContractsPage() {
             Register deed of sales, assign owners to reserved plots, track billing balances, and print luxury paper deeds.
           </p>
         </div>
-      </div>
 
-      {/* Filter and Search Bar */}
-      <div className="bg-white border border-slate-200/80 rounded-3xl p-5 shadow-xs flex flex-col lg:flex-row items-center justify-between gap-4">
-        <div className="flex flex-col md:flex-row md:items-center gap-3 w-full">
-          <div className="relative w-full md:max-w-md">
-            <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-3.5" />
-            <input
-              type="text"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search contract #, owner, phone, or plot..."
-              className="w-full bg-slate-50 border border-slate-200 rounded-xl pl-10 pr-4 py-2.5 text-xs text-slate-900 placeholder-slate-400 focus:outline-none focus:border-emerald-600 focus:ring-2 focus:ring-emerald-500/10 transition-all font-medium"
-            />
-          </div>
-
-          <div className="flex items-center gap-2 bg-slate-50 px-3 py-1.5 rounded-xl border border-slate-200 shrink-0">
-            <Filter className="w-3.5 h-3.5 text-slate-400" />
-            <select
-              value={statusFilter}
-              onChange={(e) => setStatusFilter(e.target.value)}
-              className="bg-transparent border-none text-xs font-bold text-slate-700 focus:outline-none cursor-pointer"
-            >
-              <option value="all">All Statuses</option>
-              {CONTRACT_STATUS_FILTERS.map((opt) => (
-                <option key={opt.value} value={opt.value}>{opt.label}</option>
-              ))}
-            </select>
-          </div>
-        </div>
-
-        <div className="flex items-center gap-2.5 flex-wrap shrink-0 justify-end">
+        <div className="flex items-center gap-2.5 flex-wrap shrink-0">
           <button
             onClick={() => setShowImportModal(true)}
             className="border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-bold px-3.5 py-2 rounded-xl text-xs flex items-center gap-2 transition-all cursor-pointer shadow-sm active:scale-95"
@@ -778,9 +1343,44 @@ export default function ContractsPage() {
             className="bg-emerald-600 hover:bg-emerald-500 text-white font-bold px-4 py-2 rounded-xl text-xs flex items-center gap-2 transition-all cursor-pointer shadow-sm active:scale-95 shrink-0"
           >
             <Plus className="w-4 h-4" />
-            <span>Create Draft Contract</span>
+            <span>Walk in</span>
           </button>
         </div>
+      </div>
+
+      {/* Search + Status filter tabs */}
+      <div className="bg-white border border-slate-200/80 rounded-3xl p-5 shadow-xs flex flex-col lg:flex-row items-center justify-between gap-4">
+        <div className="relative flex-1 md:w-64">
+          <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
+          <input
+            type="text"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Search contract #, owner, phone, or plot..."
+            className="w-full pl-9 pr-4 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs focus:outline-none focus:border-emerald-600"
+          />
+        </div>
+      </div>
+
+      <div className="flex gap-2 flex-wrap">
+        {(['all', 'inquiry', 'processing', 'approved'] as const).map((key) => {
+          const cfg = STATUS_TAB_CONFIG[key];
+          const isActive = statusFilter === key;
+          return (
+            <button
+              key={key}
+              onClick={() => setStatusFilter(key)}
+              className={`px-4 py-2 rounded-xl text-xs font-bold border transition-all cursor-pointer ${
+                isActive
+                  ? `${cfg.bg} ${cfg.color} ${cfg.border} shadow-sm`
+                  : 'bg-white border-slate-200 text-slate-500 hover:border-slate-300'
+              }`}
+            >
+              {cfg.label}
+              <span className="ml-1.5 text-[10px] opacity-70">({statusCounts[key]})</span>
+            </button>
+          );
+        })}
       </div>
 
       {/* Main Table section */}
@@ -801,386 +1401,625 @@ export default function ContractsPage() {
             <table className="w-full text-left text-xs text-slate-600 font-semibold">
               <thead className="bg-slate-50 text-slate-500 uppercase text-[10px] tracking-wider border-b border-slate-200 font-bold">
                 <tr>
-                  <th className="p-4 pl-6">Contract #</th>
-                  <th className="p-4">Client / Owner</th>
-                  <th className="p-4">Assigned Plot</th>
-                  <th className="p-4">Contract type</th>
-                  <th className="p-4">Pricing Specs</th>
-                  <th className="p-4">Deed Status</th>
+                  <th className="p-4 pl-6">Status</th>
+                  <th className="p-4">Person / Client</th>
+                  <th className="p-4">Plot</th>
+                  <th className="p-4">Cemetery</th>
+                  <th className="p-4">Financial</th>
+                  <th className="p-4">Term</th>
                   <th className="p-4">Approvals</th>
                   <th className="p-4 text-right pr-6">Actions</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
-                {filtered.map((c) => (
-                  <tr key={c.id} className="hover:bg-slate-50/50 transition-colors">
-                    {/* Number */}
-                    <td className="p-4 pl-6 font-mono font-bold text-emerald-700 text-sm">
-                      {c.contract_number}
-                    </td>
+                {filtered.map((row) => {
+                  if (row.source === 'inquiry') {
+                    const inq = row.data;
+                    const personName = inq.full_name || [inq.inquirer_last_name, inq.inquirer_first_name].filter(Boolean).join(', ') || 'N/A';
+                    const deceasedName = [inq.deceased_last_name, inq.deceased_first_name].filter(Boolean).join(', ') || '—';
+                    return (
+                      <tr key={`inq-${inq.id}`} className="hover:bg-slate-50/50 transition-colors">
+                        {/* Status badge */}
+                        <td className="p-4 pl-6">
+                          <span className="px-2.5 py-1 rounded-full text-[9px] font-extrabold uppercase tracking-wider border bg-blue-50 text-blue-700 border-blue-200">
+                            Inquiry
+                          </span>
+                        </td>
 
-                    {/* Owner */}
-                    <td className="p-4 font-bold text-slate-900 text-sm">
-                      <div>
-                        <span>{c.client?.full_name || 'N/A'}</span>
-                        <span className="block text-[10px] text-slate-400 font-medium mt-0.5">
-                          📞 {c.client?.contact_number}
+                        {/* Person / Client */}
+                        <td className="p-4">
+                          <div className="font-bold text-slate-900 text-sm">{personName}</div>
+                          <span className="text-[10px] text-slate-400 font-medium">{inq.contact_number}</span>
+                          {deceasedName !== '—' && (
+                            <span className="block text-[10px] text-slate-500 font-medium mt-0.5">Deceased: {deceasedName}</span>
+                          )}
+                        </td>
+
+                        {/* Plot */}
+                        <td className="p-4">
+                          <div className="flex items-center gap-1.5 text-emerald-800">
+                            <MapPin className="w-3.5 h-3.5 shrink-0" />
+                            <span className="font-bold">Lot #{inq.plot?.plot_number || '—'} (Sec {inq.plot?.section || '—'})</span>
+                          </div>
+                        </td>
+
+                        {/* Cemetery */}
+                        <td className="p-4 text-slate-800 font-bold text-sm">
+                          {inq.cemetery_name || cemeteryMaps.find(m => m.id === inq.cemetery_id)?.name || '—'}
+                        </td>
+
+                        {/* Financial */}
+                        <td className="p-4 space-y-0.5">
+                          <div className="text-slate-900 font-bold">₱{(inq.quoted_price ?? 0).toLocaleString()}</div>
+                          <div className="text-[10px] font-medium text-slate-500">
+                            {inq.lot_type || '—'} · {inq.lot_count || 1} lot(s)
+                          </div>
+                        </td>
+
+                        {/* Term */}
+                        <td className="p-4 text-slate-800 text-xs">
+                          {inq.inquiry_date
+                            ? new Date(inq.inquiry_date).toLocaleDateString('en-PH', { year: 'numeric', month: 'short', day: 'numeric' })
+                            : '—'}
+                        </td>
+
+                        {/* Approvals — blank for inquiries */}
+                        <td className="p-4" />
+
+                        {/* Actions */}
+                        <td className="p-4 text-right pr-6 space-x-1.5 whitespace-nowrap">
+                          <button
+                            onClick={() => setViewingInquiry(inq)}
+                            className="p-1.5 bg-slate-50 hover:bg-blue-50 text-slate-600 hover:text-blue-700 rounded-lg transition-colors cursor-pointer inline-flex border border-slate-150"
+                            title="View Inquiry Details"
+                          >
+                            <Eye className="w-3.5 h-3.5" />
+                          </button>
+
+                          <button
+                            onClick={() => handleConvertToContract(inq)}
+                            className="p-1.5 bg-emerald-600 hover:bg-emerald-500 text-white rounded-lg transition-colors cursor-pointer inline-flex shadow-sm"
+                            title="Convert to Contract"
+                          >
+                            <CheckCircle2 className="w-3.5 h-3.5" />
+                          </button>
+
+                          <button
+                            onClick={async () => {
+                              if (!confirm('Delete this inquiry?')) return;
+                              try {
+                                await window.axios.delete(`/api/inquiries/${inq.id}`);
+                                showToast('success', 'Inquiry deleted.');
+                                fetchInquiries();
+                              } catch { showToast('error', 'Failed to delete inquiry.'); }
+                            }}
+                            className="p-1.5 bg-slate-50 hover:bg-rose-50 text-slate-600 hover:text-rose-700 rounded-lg transition-colors cursor-pointer inline-flex border border-slate-150"
+                            title="Delete Inquiry"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </td>
+                      </tr>
+                    );
+                  }
+
+                  // Contract row
+                  const c = row.data;
+                  const groupedStatus = (c.status === 'approved' || c.status === 'released' || c.status === 'active' || c.status === 'completed') ? 'approved' : 'processing';
+                  const st = STATUS_TAB_CONFIG[groupedStatus];
+                  return (
+                    <tr key={c.id} className="hover:bg-slate-50/50 transition-colors">
+                      {/* Status badge */}
+                      <td className="p-4 pl-6">
+                        <span className={`px-2.5 py-1 rounded-full text-[9px] font-extrabold uppercase tracking-wider border ${st.bg} ${st.color} ${st.border}`}>
+                          {st.label}
                         </span>
-                      </div>
-                    </td>
+                        <span className="block text-[9px] font-mono text-slate-400 mt-0.5">{c.contract_number}</span>
+                      </td>
 
-                    {/* Plot */}
-                    <td className="p-4 text-slate-800 font-bold">
-                      <div className="flex items-center gap-1.5 text-emerald-800">
-                        <MapPin className="w-3.5 h-3.5" />
-                        <span>Lot #{c.plot?.plot_number} (Sec {c.plot?.section})</span>
-                      </div>
-                    </td>
+                      {/* Person / Client */}
+                      <td className="p-4">
+                        <div className="font-bold text-slate-900 text-sm">{c.client?.full_name || 'N/A'}</div>
+                        <span className="text-[10px] text-slate-400 font-medium">{c.client?.contact_number}</span>
+                      </td>
 
-                    <td className="p-4 capitalize text-slate-600 font-bold">
-                      <span className="px-2 py-0.5 rounded bg-slate-100 text-slate-700 text-[10px] uppercase border border-slate-200">
-                        {c.contract_type}
-                      </span>
-                    </td>
-
-                    {/* Financial breakdowns */}
-                    <td className="p-4 space-y-1">
-                      <div className="text-slate-900 font-bold">Total: ₱{c.total_amount?.toLocaleString()}</div>
-                      <div className="flex gap-2 text-[10px] font-medium text-slate-500">
-                        <span>Paid: <span className="font-bold text-emerald-750">₱{c.amount_paid?.toLocaleString()}</span></span>
-                        <span>Bal: <span className="font-bold text-amber-700">₱{c.balance_remaining?.toLocaleString()}</span></span>
-                      </div>
-                    </td>
-
-                    {/* Status */}
-                    <td className="p-4">
-                      <span
-                        className={`px-2.5 py-1 rounded-full text-[9px] font-extrabold uppercase tracking-wider ${
-                          CONTRACT_STATUS_BADGE[c.status]?.className ||
-                          'bg-amber-50 text-amber-700 border border-amber-200'
-                        }`}
-                      >
-                        {CONTRACT_STATUS_BADGE[c.status]?.label ?? c.status.replace('_', ' ')}
-                      </span>
-                    </td>
-
-                    <td className="p-4">
-                      <div className="flex flex-col gap-1">
-                        <div className="flex items-center gap-1.5">
-                          <span className={`inline-flex items-center gap-1 pl-2 pr-1.5 py-0.5 rounded-full text-[9px] font-extrabold uppercase tracking-wider border ${c.approved_by_treasurer_at ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : 'bg-slate-100 text-slate-500 border-slate-200'}`}>
-                            Treasurer {c.approved_by_treasurer_at ? '✓' : '—'}
-                          </span>
-                          {!c.approved_by_treasurer_at && (
-                            <button
-                              onClick={() => handleApproveTreasurer(c)}
-                              title="Check once the Treasurer has signed the printed contract"
-                              className="w-5 h-5 inline-flex items-center justify-center rounded-full border-2 border-slate-300 bg-white text-slate-500 hover:border-emerald-500 hover:bg-emerald-500 hover:text-white transition-colors cursor-pointer"
-                            >
-                              <Check className="w-3.5 h-3.5" />
-                            </button>
-                          )}
+                      {/* Plot */}
+                      <td className="p-4">
+                        <div className="flex items-center gap-1.5 text-emerald-800">
+                          <MapPin className="w-3.5 h-3.5 shrink-0" />
+                          <span className="font-bold">Lot #{c.plot?.plot_number} (Sec {c.plot?.section})</span>
                         </div>
-                        <div className="flex items-center gap-1.5">
-                          <span className={`inline-flex items-center gap-1 pl-2 pr-1.5 py-0.5 rounded-full text-[9px] font-extrabold uppercase tracking-wider border ${c.approved_by_mayor_at ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : 'bg-slate-100 text-slate-500 border-slate-200'}`}>
-                            Mayor {c.approved_by_mayor_at ? '✓' : '—'}
-                          </span>
-                          {!c.approved_by_mayor_at && (
-                            <button
-                              onClick={() => handleApproveMayor(c)}
-                              disabled={!c.approved_by_treasurer_at}
-                              title={c.approved_by_treasurer_at ? 'Check once the Mayor has signed the printed contract' : 'Check the Treasurer first'}
-                              className="w-5 h-5 inline-flex items-center justify-center rounded-full border-2 border-slate-300 bg-white text-slate-500 hover:border-emerald-500 hover:bg-emerald-500 hover:text-white transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-default disabled:hover:border-slate-300 disabled:hover:bg-white disabled:hover:text-slate-400"
-                            >
-                              <Check className="w-3.5 h-3.5" />
-                            </button>
-                          )}
-                        </div>
-                      </div>
-                    </td>
+                      </td>
 
-                    <td className="p-4 text-right pr-6 space-x-1.5 whitespace-nowrap">
-                      {c.approved_by_treasurer_at && c.approved_by_mayor_at && c.status !== 'released' && (
+                      {/* Cemetery */}
+                      <td className="p-4 text-slate-800 font-bold text-sm">
+                        {cemeteryMaps.find(m => m.id === c.plot?.cemetery_id)?.name || c.plot?.cemetery_id || '—'}
+                      </td>
+
+                      {/* Financial */}
+                      <td className="p-4 space-y-0.5">
+                        <div className="text-slate-900 font-bold">₱{c.total_amount?.toLocaleString()}</div>
+                        <div className="flex gap-2 text-[10px] font-medium text-slate-500">
+                          <span>Paid: <span className="font-bold text-emerald-700">₱{c.amount_paid?.toLocaleString()}</span></span>
+                          <span>Bal: <span className="font-bold text-amber-700">₱{c.balance_remaining?.toLocaleString()}</span></span>
+                        </div>
+                      </td>
+
+                      {/* Term */}
+                      <td className="p-4 space-y-0.5">
+                        {c.term_status && (
+                          <span className={`px-2 py-0.5 rounded text-[9px] font-extrabold uppercase tracking-wider border ${TERM_STATUS_CONFIG[c.term_status]?.className || 'bg-slate-100 text-slate-600 border-slate-200'}`}>
+                            {TERM_STATUS_CONFIG[c.term_status]?.label ?? c.term_status}
+                          </span>
+                        )}
+                        <div className="text-[10px] text-slate-500 font-medium">
+                          {c.commencement_date
+                            ? new Date(c.commencement_date).toLocaleDateString('en-PH', { month: 'short', day: 'numeric', year: 'numeric' })
+                            : '—'}
+                          {' → '}
+                          {c.expiration_date
+                            ? new Date(c.expiration_date).toLocaleDateString('en-PH', { month: 'short', day: 'numeric', year: 'numeric' })
+                            : '—'}
+                        </div>
+                      </td>
+
+                      {/* Approvals */}
+                      <td className="p-4">
+                        <div className="flex flex-col gap-1">
+                          <div className="flex items-center gap-1.5">
+                            <span className={`inline-flex items-center gap-1 pl-2 pr-1.5 py-0.5 rounded-full text-[9px] font-extrabold uppercase tracking-wider border ${c.approved_by_treasurer_at ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : 'bg-slate-100 text-slate-500 border-slate-200'}`}>
+                              Treasurer {c.approved_by_treasurer_at ? '✓' : '—'}
+                            </span>
+                            {!c.approved_by_treasurer_at && (
+                              <button
+                                onClick={() => handleApproveTreasurer(c)}
+                                title="Check once the Treasurer has signed the printed contract"
+                                className="w-5 h-5 inline-flex items-center justify-center rounded-full border-2 border-slate-300 bg-white text-slate-500 hover:border-emerald-500 hover:bg-emerald-500 hover:text-white transition-colors cursor-pointer"
+                              >
+                                <Check className="w-3.5 h-3.5" />
+                              </button>
+                            )}
+                          </div>
+                          <div className="flex items-center gap-1.5">
+                            <span className={`inline-flex items-center gap-1 pl-2 pr-1.5 py-0.5 rounded-full text-[9px] font-extrabold uppercase tracking-wider border ${c.approved_by_mayor_at ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : 'bg-slate-100 text-slate-500 border-slate-200'}`}>
+                              Mayor {c.approved_by_mayor_at ? '✓' : '—'}
+                            </span>
+                            {!c.approved_by_mayor_at && (
+                              <button
+                                onClick={() => handleApproveMayor(c)}
+                                disabled={!c.approved_by_treasurer_at}
+                                title={c.approved_by_treasurer_at ? 'Check once the Mayor has signed the printed contract' : 'Check the Treasurer first'}
+                                className="w-5 h-5 inline-flex items-center justify-center rounded-full border-2 border-slate-300 bg-white text-slate-500 hover:border-emerald-500 hover:bg-emerald-500 hover:text-white transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-default disabled:hover:border-slate-300 disabled:hover:bg-white disabled:hover:text-slate-400"
+                              >
+                                <Check className="w-3.5 h-3.5" />
+                              </button>
+                            )}
+                          </div>
+                        </div>
+                      </td>
+
+                      {/* Actions */}
+                      <td className="p-4 text-right pr-6 space-x-1.5 whitespace-nowrap">
+                        {c.approved_by_treasurer_at && c.approved_by_mayor_at && c.status !== 'released' && (
+                          <button
+                            onClick={() => handleFinalize(c)}
+                            className="p-1.5 bg-emerald-600 hover:bg-emerald-500 text-white rounded-lg transition-colors cursor-pointer inline-flex shadow-sm"
+                            title="Finalize — Create Burial Record & Lot Ledger Entry"
+                          >
+                            <CheckCircle2 className="w-3.5 h-3.5" />
+                          </button>
+                        )}
+
                         <button
-                          onClick={() => handleFinalize(c)}
-                          className="p-1.5 bg-emerald-600 hover:bg-emerald-500 text-white rounded-lg transition-colors cursor-pointer inline-flex shadow-sm"
-                          title="Finalize — Create Burial Record & Lot Ledger Entry"
+                          onClick={() => setSelectedContract(c)}
+                          className="p-1.5 bg-slate-50 hover:bg-blue-50 text-slate-600 hover:text-blue-700 rounded-lg transition-colors cursor-pointer inline-flex border border-slate-150"
+                          title="View Deed"
                         >
-                          <CheckCircle2 className="w-3.5 h-3.5" />
+                          <Eye className="w-3.5 h-3.5" />
                         </button>
-                      )}
 
-                      <button
-                        onClick={() => setSelectedContract(c)}
-                        className="p-1.5 bg-slate-50 hover:bg-slate-100 text-slate-600 hover:text-slate-950 rounded-lg transition-colors cursor-pointer inline-flex border border-slate-150"
-                        title="Print Luxury Deed"
-                      >
-                        <Printer className="w-3.5 h-3.5" />
-                      </button>
+                        <button
+                          onClick={() => setSelectedContract(c)}
+                          className="p-1.5 bg-slate-50 hover:bg-slate-100 text-slate-600 hover:text-slate-950 rounded-lg transition-colors cursor-pointer inline-flex border border-slate-150"
+                          title="Print Luxury Deed"
+                        >
+                          <Printer className="w-3.5 h-3.5" />
+                        </button>
 
-                      <button
-                        onClick={() => handleOpenEdit(c)}
-                        className="p-1.5 bg-slate-50 hover:bg-amber-50 text-slate-600 hover:text-amber-800 rounded-lg transition-colors cursor-pointer inline-flex border border-slate-150"
-                        title="Edit Deed Specifications"
-                      >
-                        <Edit className="w-3.5 h-3.5" />
-                      </button>
+                        <button
+                          onClick={() => handleOpenEdit(c)}
+                          className="p-1.5 bg-slate-50 hover:bg-amber-50 text-slate-600 hover:text-amber-800 rounded-lg transition-colors cursor-pointer inline-flex border border-slate-150"
+                          title="Edit Deed Specifications"
+                        >
+                          <Edit className="w-3.5 h-3.5" />
+                        </button>
 
-                      <button
-                        onClick={() => setDeletingContractId(c.id)}
-                        className="p-1.5 bg-slate-50 hover:bg-rose-50 text-slate-600 hover:text-rose-700 rounded-lg transition-colors cursor-pointer inline-flex border border-slate-150"
-                        title="Delete Deed Record"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
-                    </td>
-                  </tr>
-                ))}
+                        <button
+                          onClick={() => setDeletingContractId(c.id)}
+                          className="p-1.5 bg-slate-50 hover:bg-rose-50 text-slate-600 hover:text-rose-700 rounded-lg transition-colors cursor-pointer inline-flex border border-slate-150"
+                          title="Delete Deed Record"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
-          </div>
-
-          <div className="md:hidden divide-y divide-slate-100">
-            {filtered.map((c) => (
-              <div key={c.id} className="p-4 space-y-2.5">
-                <div className="flex items-start justify-between gap-2">
-                  <div className="min-w-0">
-                    <span className="font-mono font-bold text-emerald-700 text-sm block truncate">{c.contract_number}</span>
-                    <span className="font-bold text-slate-900 text-sm block truncate">{c.client?.full_name || 'N/A'}</span>
-                    <span className="text-[10px] text-slate-400 font-medium block">
-                      📞 {c.client?.contact_number}
-                    </span>
-                  </div>
-                  <span
-                    className={`px-2.5 py-1 rounded-full text-[9px] font-extrabold uppercase tracking-wider shrink-0 ${
-                      CONTRACT_STATUS_BADGE[c.status]?.className ||
-                      'bg-amber-50 text-amber-700 border border-amber-200'
-                    }`}
-                  >
-                    {CONTRACT_STATUS_BADGE[c.status]?.label ?? c.status.replace('_', ' ')}
-                  </span>
-                </div>
-
-                <div className="flex items-center gap-1.5 text-emerald-800 text-[11px] font-bold">
-                  <MapPin className="w-3 h-3 shrink-0" />
-                  <span className="truncate">Lot #{c.plot?.plot_number} (Sec {c.plot?.section})</span>
-                </div>
-
-                <div className="flex flex-wrap items-center gap-2 text-[10px]">
-                  <span className="px-2 py-0.5 rounded bg-slate-100 text-slate-700 uppercase border border-slate-200">{c.contract_type}</span>
-                  <span className="text-slate-900 font-bold">Total ₱{c.total_amount?.toLocaleString()}</span>
-                  <span className="text-slate-500">Paid <span className="font-bold text-emerald-700">₱{c.amount_paid?.toLocaleString()}</span></span>
-                  <span className="text-slate-500">Bal <span className="font-bold text-amber-700">₱{c.balance_remaining?.toLocaleString()}</span></span>
-                </div>
-
-                <div className="flex flex-wrap gap-1.5">
-                  <div className="flex items-center gap-1.5">
-                    <span className={`inline-flex items-center gap-1 pl-2 pr-1.5 py-0.5 rounded-full text-[9px] font-extrabold uppercase tracking-wider border ${c.approved_by_treasurer_at ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : 'bg-slate-100 text-slate-500 border-slate-200'}`}>
-                      Treasurer {c.approved_by_treasurer_at ? '✓' : '—'}
-                    </span>
-                    {!c.approved_by_treasurer_at && (
-                      <button
-                        onClick={() => handleApproveTreasurer(c)}
-                        title="Check once the Treasurer has signed the printed contract"
-                        className="w-5 h-5 inline-flex items-center justify-center rounded-full border-2 border-slate-300 bg-white text-slate-500 hover:border-emerald-500 hover:bg-emerald-500 hover:text-white transition-colors cursor-pointer"
-                      >
-                        <Check className="w-3.5 h-3.5" />
-                      </button>
-                    )}
-                  </div>
-                  <div className="flex items-center gap-1.5">
-                    <span className={`inline-flex items-center gap-1 pl-2 pr-1.5 py-0.5 rounded-full text-[9px] font-extrabold uppercase tracking-wider border ${c.approved_by_mayor_at ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : 'bg-slate-100 text-slate-500 border-slate-200'}`}>
-                      Mayor {c.approved_by_mayor_at ? '✓' : '—'}
-                    </span>
-                    {!c.approved_by_mayor_at && (
-                      <button
-                        onClick={() => handleApproveMayor(c)}
-                        disabled={!c.approved_by_treasurer_at}
-                        title={c.approved_by_treasurer_at ? 'Check once the Mayor has signed the printed contract' : 'Check the Treasurer first'}
-                        className="w-5 h-5 inline-flex items-center justify-center rounded-full border-2 border-slate-300 bg-white text-slate-500 hover:border-emerald-500 hover:bg-emerald-500 hover:text-white transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-default disabled:hover:border-slate-300 disabled:hover:bg-white disabled:hover:text-slate-400"
-                      >
-                        <Check className="w-3.5 h-3.5" />
-                      </button>
-                    )}
-                  </div>
-                </div>
-
-                <div className="flex items-center gap-1.5 pt-0.5">
-                  {c.approved_by_treasurer_at && c.approved_by_mayor_at && c.status !== 'released' && (
-                    <button
-                      onClick={() => handleFinalize(c)}
-                      className="p-1.5 bg-emerald-600 hover:bg-emerald-500 text-white rounded-lg transition-colors cursor-pointer inline-flex shadow-sm"
-                      title="Finalize — Create Burial Record & Lot Ledger Entry"
-                    >
-                      <CheckCircle2 className="w-3.5 h-3.5" />
-                    </button>
-                  )}
-                  <button
-                    onClick={() => setSelectedContract(c)}
-                    className="p-1.5 bg-slate-50 hover:bg-slate-100 text-slate-600 hover:text-slate-950 rounded-lg transition-colors cursor-pointer inline-flex border border-slate-150"
-                    title="Print Luxury Deed"
-                  >
-                    <Printer className="w-3.5 h-3.5" />
-                  </button>
-                  <button
-                    onClick={() => handleOpenEdit(c)}
-                    className="p-1.5 bg-slate-50 hover:bg-amber-50 text-slate-600 hover:text-amber-800 rounded-lg transition-colors cursor-pointer inline-flex border border-slate-150"
-                    title="Edit Deed Specifications"
-                  >
-                    <Edit className="w-3.5 h-3.5" />
-                  </button>
-                  <button
-                    onClick={() => setDeletingContractId(c.id)}
-                    className="p-1.5 bg-slate-50 hover:bg-rose-50 text-slate-600 hover:text-rose-700 rounded-lg transition-colors cursor-pointer inline-flex border border-slate-150"
-                    title="Delete Deed Record"
-                  >
-                    <Trash2 className="w-3.5 h-3.5" />
-                  </button>
-                </div>
-              </div>
-            ))}
           </div>
           </>
         )}
       </div>
 
-      {/* --- MODAL 1: CREATE CONTRACT --- */}
+      {/* --- MODAL 1: WALK-IN CONTRACT --- */}
       {showAddModal && (
         <div className="fixed inset-0 z-50 bg-black/40 backdrop-blur-sm flex items-center justify-center p-4">
           <div className="bg-white border border-slate-200 rounded-3xl max-w-2xl w-full p-6 space-y-4 text-slate-900 shadow-2xl relative max-h-[90vh] overflow-y-auto">
             <div className="flex items-center justify-between border-b border-slate-100 pb-2">
-              <h3 className="text-lg font-heading italic font-bold text-slate-900">Create Draft Contract</h3>
-              <button onClick={() => setShowAddModal(false)} className="p-1 hover:bg-slate-100 rounded-lg">
+              <h3 className="text-lg font-heading italic font-bold text-slate-900">Walk-in Contract</h3>
+              <button onClick={() => { setShowAddModal(false); setSelectedPlotStacks([]); setSelectedSpaceNumber(''); }} className="p-1 hover:bg-slate-100 rounded-lg">
                 <X className="w-4 h-4 text-slate-400" />
               </button>
             </div>
 
             <form onSubmit={handleAddContract} className="space-y-4 text-xs font-semibold">
-              {/* Number of lots to rent */}
-              <div className="bg-slate-50 p-3.5 rounded-2xl border border-slate-150">
-                <label className="block text-[11px] font-bold text-slate-600 mb-1.5">
-                  I am applying to rent a ... lots <span className="text-slate-400 font-medium">(1 lot = 2 sq m, ₱{newLotFee.toLocaleString()} / 10 yrs)</span>
-                </label>
-                <div className="flex flex-wrap gap-1.5">
-                  {['one', 'two', 'three', 'four', 'five'].map((word, i) => {
-                    const n = i + 1;
-                    const active = lotCount === n;
-                    return (
-                      <button
-                        key={word}
-                        type="button"
-                        onClick={() => {
-                          setLotCount(n);
-                          setTotalAmount(String(n * newLotFee));
-                        }}
-                        className={`px-3 py-1.5 rounded-lg border text-[11px] font-bold transition-all cursor-pointer active:scale-95 ${
-                          active
-                            ? 'bg-emerald-700 border-emerald-700 text-white shadow-sm'
-                            : 'bg-white border-slate-200 text-slate-600 hover:border-emerald-600'
-                        }`}
+
+              {/* ── SECTION 1: Informant / Lessee ── */}
+              <ContractFormSection title="Informant / Lessee" description="Client details and plot assignment">
+                <div className="bg-slate-50 p-3.5 rounded-2xl border border-slate-150 space-y-3">
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                    <div>
+                      <label className="text-[10px] font-semibold text-slate-600 block mb-0.5">Last Name *</label>
+                      <input
+                        type="text"
+                        required
+                        value={newClientLastName}
+                        onChange={(e) => setNewClientLastName(e.target.value)}
+                        placeholder="Reyes"
+                        className="w-full bg-white border border-slate-200 rounded-lg px-2.5 py-1.5 text-xs focus:outline-none"
+                      />
+                    </div>
+                    <div>
+                      <label className="text-[10px] font-semibold text-slate-600 block mb-0.5">First Name *</label>
+                      <input
+                        type="text"
+                        required
+                        value={newClientFirstName}
+                        onChange={(e) => setNewClientFirstName(e.target.value)}
+                        placeholder="Juanita"
+                        className="w-full bg-white border border-slate-200 rounded-lg px-2.5 py-1.5 text-xs focus:outline-none"
+                      />
+                    </div>
+                    <div>
+                      <label className="text-[10px] font-semibold text-slate-600 block mb-0.5">Middle Initial</label>
+                      <input
+                        type="text"
+                        value={newClientMiddleInitial}
+                        onChange={(e) => setNewClientMiddleInitial(e.target.value)}
+                        placeholder="C"
+                        maxLength={5}
+                        className="w-full bg-white border border-slate-200 rounded-lg px-2.5 py-1.5 text-xs focus:outline-none"
+                      />
+                    </div>
+                    <div>
+                      <label className="text-[10px] font-semibold text-slate-600 block mb-0.5">Gender *</label>
+                      <select
+                        required
+                        value={newClientGender}
+                        onChange={(e) => setNewClientGender(e.target.value)}
+                        className="w-full bg-white border border-slate-200 rounded-lg px-2.5 py-1.5 text-xs focus:outline-none"
                       >
-                        [ {active ? 'X' : '  '} ] {word}
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-
-              {/* Location */}
-              <div>
-                <label className="block text-[11px] font-bold text-slate-600 mb-1">Location *</label>
-                <input
-                  type="text"
-                  required
-                  value={location}
-                  onChange={(e) => setLocation(e.target.value)}
-                  placeholder="e.g. Solano Municipal Cemetery, Barangay Roxas, Solano, Nueva Vizcaya"
-                  className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 focus:outline-none"
-                />
-              </div>
-
-              {/* Client Selection Row */}
-              <div className="bg-slate-50 p-3.5 rounded-2xl border border-slate-150 space-y-3">
-                <div className="flex justify-between items-center">
-                  <span className="text-[11px] font-bold text-slate-600">Lessee (Owner/Client) *</span>
-                  <button
-                    type="button"
-                    onClick={() => setShowNewClientForm(!showNewClientForm)}
-                    className="text-[10px] font-bold text-emerald-700 hover:underline flex items-center gap-1 cursor-pointer"
-                  >
-                    {showNewClientForm ? 'Select Existing Client' : '+ New Client'}
-                  </button>
-                </div>
-
-                {showNewClientForm ? (
-                  <div className="space-y-2 pt-1 border-t border-slate-200">
-                    <div>
-                      <label className="text-[10px] text-slate-500 block mb-0.5">Full Name</label>
-                      <input
-                        type="text"
-                        value={newClientName}
-                        onChange={(e) => setNewClientName(e.target.value)}
-                        placeholder="e.g. Maria Clara"
-                        className="w-full bg-white border border-slate-200 rounded-lg px-2.5 py-1.5 text-xs focus:outline-none"
-                      />
+                        <option value="">Select</option>
+                        <option value="male">Male</option>
+                        <option value="female">Female</option>
+                      </select>
                     </div>
-                    <div className="grid grid-cols-2 gap-2">
-                      <div>
-                        <label className="text-[10px] text-slate-500 block mb-0.5">Contact Phone</label>
-                        <input
-                          type="text"
-                          value={newClientPhone}
-                          onChange={(e) => setNewClientPhone(e.target.value)}
-                          placeholder="0917-000-0000"
-                          className="w-full bg-white border border-slate-200 rounded-lg px-2.5 py-1.5 text-xs focus:outline-none"
-                        />
-                      </div>
-                      <div>
-                        <label className="text-[10px] text-slate-500 block mb-0.5">Email (Optional)</label>
-                        <input
-                          type="email"
-                          value={newClientEmail}
-                          onChange={(e) => setNewClientEmail(e.target.value)}
-                          placeholder="maria@domain.com"
-                          className="w-full bg-white border border-slate-200 rounded-lg px-2.5 py-1.5 text-xs focus:outline-none"
-                        />
-                      </div>
-                    </div>
-                    <div>
-                      <label className="text-[10px] text-slate-500 block mb-0.5">Address (for the Lessee line)</label>
-                      <input
-                        type="text"
-                        value={newClientAddress}
-                        onChange={(e) => setNewClientAddress(e.target.value)}
-                        placeholder="e.g. Barangay Roxas, Solano, Nueva Vizcaya"
-                        className="w-full bg-white border border-slate-200 rounded-lg px-2.5 py-1.5 text-xs focus:outline-none"
-                      />
-                    </div>
-                    <button
-                      type="button"
-                      onClick={handleQuickClientSubmit}
-                      className="w-full bg-emerald-700 hover:bg-emerald-600 text-white font-bold py-1.5 rounded-lg text-[11px] mt-1 text-center"
-                    >
-                      Save Client Profile
-                    </button>
                   </div>
-                ) : (
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                    <div>
+                      <label className="text-[10px] font-semibold text-slate-600 block mb-0.5">Address No.</label>
+                      <input
+                        type="text"
+                        value={newClientAddressNo}
+                        onChange={(e) => setNewClientAddressNo(e.target.value)}
+                        placeholder="123"
+                        className="w-full bg-white border border-slate-200 rounded-lg px-2.5 py-1.5 text-xs focus:outline-none"
+                      />
+                    </div>
+                    <div>
+                      <label className="text-[10px] font-semibold text-slate-600 block mb-0.5">Street</label>
+                      <input
+                        type="text"
+                        value={newClientStreet}
+                        onChange={(e) => setNewClientStreet(e.target.value)}
+                        placeholder="Rizal St."
+                        className="w-full bg-white border border-slate-200 rounded-lg px-2.5 py-1.5 text-xs focus:outline-none"
+                      />
+                    </div>
+                    <div>
+                      <label className="text-[10px] font-semibold text-slate-600 block mb-0.5">Barangay</label>
+                      <input
+                        type="text"
+                        value={newClientBarangay}
+                        onChange={(e) => setNewClientBarangay(e.target.value)}
+                        placeholder="San Luis"
+                        className="w-full bg-white border border-slate-200 rounded-lg px-2.5 py-1.5 text-xs focus:outline-none"
+                      />
+                    </div>
+                    <div>
+                      <label className="text-[10px] font-semibold text-slate-600 block mb-0.5">Town</label>
+                      <input
+                        type="text"
+                        required
+                        value={newClientTown}
+                        onChange={(e) => setNewClientTown(e.target.value)}
+                        placeholder="Solano"
+                        className="w-full bg-white border border-slate-200 rounded-lg px-2.5 py-1.5 text-xs focus:outline-none"
+                      />
+                    </div>
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div>
+                      <label className="text-[10px] font-semibold text-slate-600 block mb-0.5">Contact Phone Number *</label>
+                      <div className="space-y-2">
+                        {newClientContactNumbers.map((num, index) => (
+                          <div className="relative" key={index}>
+                            <Phone className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-2" />
+                            <input
+                              type="tel"
+                              inputMode="numeric"
+                              maxLength={11}
+                              pattern="[0-9]{11}"
+                              required={index === 0}
+                              value={num}
+                              onChange={(e) => updateClientContactNumber(index, e.target.value)}
+                              placeholder={index === 0 ? '09171234567' : 'Additional 11-digit number...'}
+                              className="w-full bg-white border border-slate-200 rounded-lg pl-8 pr-8 py-1.5 text-xs focus:outline-none"
+                            />
+                            {index !== newClientContactNumbers.length - 1 || newClientContactNumbers.length >= 3 ? (
+                              <button type="button" onClick={() => removeClientContactNumber(index)} className="absolute right-1.5 top-1 w-5 h-5 flex items-center justify-center rounded-full bg-rose-500 hover:bg-rose-600 text-white text-[10px] font-bold cursor-pointer">×</button>
+                            ) : (
+                              <button type="button" onClick={addClientContactNumber} className="absolute right-1.5 top-1 w-5 h-5 flex items-center justify-center rounded-full bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold cursor-pointer">+</button>
+                            )}
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                    <div>
+                      <label className="text-[10px] font-semibold text-slate-600 block mb-0.5">Email Address (Optional)</label>
+                      <div className="space-y-2">
+                        {newClientEmails.map((em, index) => (
+                          <div className="relative" key={index}>
+                            <Mail className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-2" />
+                            <input
+                              type="email"
+                              value={em}
+                              onChange={(e) => updateClientEmail(index, e.target.value)}
+                              placeholder={index === 0 ? 'you@example.com' : 'Additional email...'}
+                              className="w-full bg-white border border-slate-200 rounded-lg pl-8 pr-8 py-1.5 text-xs focus:outline-none"
+                            />
+                            {index !== newClientEmails.length - 1 || newClientEmails.length >= 3 ? (
+                              <button type="button" onClick={() => removeClientEmail(index)} className="absolute right-1.5 top-1 w-5 h-5 flex items-center justify-center rounded-full bg-rose-500 hover:bg-rose-600 text-white text-[10px] font-bold cursor-pointer">×</button>
+                            ) : (
+                              <button type="button" onClick={addClientEmail} className="absolute right-1.5 top-1 w-5 h-5 flex items-center justify-center rounded-full bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold cursor-pointer">+</button>
+                            )}
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </ContractFormSection>
+
+              {/* ── SECTION 2: Plots ── */}
+              <ContractFormSection title="Plots" description="Location, plot selection, lot type, ordinance, and auto-computed price">
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-600 mb-1">Plot Location</label>
                   <select
-                    value={clientId}
-                    onChange={(e) => setClientId(e.target.value)}
-                    className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-900 cursor-pointer"
+                    value={selectedMapId}
+                    onChange={(e) => setSelectedMapId(e.target.value)}
+                    className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 text-xs font-semibold text-slate-900 cursor-pointer focus:outline-none focus:border-emerald-600 mb-2"
                   >
-                    {clients.map((c) => (
-                      <option key={c.id} value={c.id}>
-                        {c.full_name} ({c.contact_number}){c.address ? ` — ${c.address}` : ''}
-                      </option>
+                    {cemeteryMaps.length === 0 && <option value="">No cemetery maps available</option>}
+                    {cemeteryMaps.map((m) => (
+                      <option key={m.id} value={m.id}>{m.name}</option>
                     ))}
                   </select>
-                )}
-              </div>
 
-              {/* Remarks: New / Renewal */}
-              <div>
-                <label className="block text-[11px] font-bold text-slate-600 mb-1">Remarks *</label>
+                  <input
+                    type="text"
+                    value={plotSearch}
+                    onChange={(e) => setPlotSearch(e.target.value)}
+                    placeholder="Search plot no., informant, or deceased name…"
+                    className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2 text-xs focus:outline-none focus:border-emerald-600 mb-2"
+                  />
+
+                  {selectingPlot && (
+                    <div className="mb-2 bg-amber-50 border border-amber-300 rounded-xl px-3 py-2 flex items-center justify-between gap-2">
+                      <p className="text-[10px] font-bold text-amber-800">
+                        Plot selection active — click an available (green) lot on the map.
+                      </p>
+                      <button
+                        type="button"
+                        onClick={() => setSelectingPlot(false)}
+                        className="shrink-0 bg-amber-600 hover:bg-amber-500 text-white font-bold px-2.5 py-1 rounded-lg text-[10px] cursor-pointer"
+                      >
+                        Done
+                      </button>
+                    </div>
+                  )}
+
+                  {plots.length > 0 && (
+                    <MiniCemeteryMap
+                      plots={mapSelectablePlots}
+                      contextPlots={mapContextPlots}
+                      selectedPlotId={stagedPlot?.id ?? undefined}
+                      onSelectPlot={selectingPlot ? (id) => {
+                        const picked = mapSelectablePlots.find((p) => p.id === id);
+                        if (picked) handleConfirmPlotSelection(picked);
+                      } : undefined}
+                      infoPopup
+                      fitTrigger={selectedMapId}
+                      height="260px"
+                      selectedPlotStacks={selectedPlotStacks}
+                      onSelectStack={(st) => setSelectedSpaceNumber((prev) => prev === st.space_number ? '' : st.space_number)}
+                      selectedSpaceNumber={selectedSpaceNumber}
+                    />
+                  )}
+                  {plotSearch.trim() !== '' && (
+                    <p className="mt-1.5 text-[9px] text-slate-400 font-medium">
+                      {mapSelectablePlots.length} available / {mapContextPlots.length} other lot(s) match "{plotSearch.trim()}".
+                    </p>
+                  )}
+                </div>
+
+                <div className="bg-slate-50 p-3.5 rounded-2xl border border-slate-150 space-y-1 text-[11px]">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="min-w-0 truncate">
+                      Plot:{' '}
+                      {stagedPlot ? (
+                        <span className="font-bold text-emerald-800">
+                          #{stagedPlot.plot_number} (Sec {stagedPlot.section})
+                          {Number(stagedPlot.ordinance_price ?? stagedPlot.price ?? 0) > 0 && (
+                            <> · ₱{Number(stagedPlot.ordinance_price ?? stagedPlot.price).toLocaleString()}</>
+                          )}
+                        </span>
+                      ) : (
+                        <span className="italic text-slate-400">No plot assigned</span>
+                      )}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setSelectingPlot((v) => !v)}
+                      className={`shrink-0 flex items-center gap-1 text-white font-bold px-2.5 py-1 rounded-lg text-[10px] transition-colors cursor-pointer ${
+                        selectingPlot ? 'bg-amber-600 hover:bg-amber-500' : 'bg-emerald-700 hover:bg-emerald-800'
+                      }`}
+                    >
+                      <MapPin className="w-3 h-3" />
+                      {selectingPlot ? 'Done Selecting' : stagedPlot ? 'Change Plot' : 'Select Plot'}
+                    </button>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-[11px] font-bold text-slate-600 mb-1">Plot Type</label>
+                    <select
+                      value={lotView}
+                      onChange={(e) => setLotView(e.target.value as 'single' | 'apartment' | 'ground' | '')}
+                      className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 text-xs font-semibold text-slate-900 cursor-pointer focus:outline-none"
+                    >
+                      <option value="">Not Set</option>
+                      <option value="single">Single</option>
+                      <option value="apartment">Apartment</option>
+                      <option value="ground">Ground</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-bold text-slate-600 mb-1">Ordinance Selection</label>
+                    <select
+                      value={ordinancePeriod}
+                      onChange={(e) => {
+                        const period = e.target.value;
+                        setOrdinancePeriod(period);
+                        recalcRental(lotType || 'individual', period, plotWidthM, plotHeightM, stagedPlot);
+                      }}
+                      className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 text-xs font-semibold text-slate-900 cursor-pointer focus:outline-none"
+                    >
+                      <option value="">Active ordinance (default)</option>
+                      <option value="pre_2002">Before 2002</option>
+                      <option value="2002_2013">2002 – 2013</option>
+                      <option value="2013_present">2013 – Present</option>
+                    </select>
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-600 mb-1">Lot Type</label>
+                  <div className="grid grid-cols-2 gap-3">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setLotType('individual');
+                        setLotCount(1);
+                        recalcRental('individual', ordinancePeriod, '', '', stagedPlot);
+                      }}
+                      className={`px-3 py-2.5 rounded-xl border text-[11px] font-bold transition-all cursor-pointer text-left ${
+                        lotType !== 'family'
+                          ? 'bg-emerald-700 border-emerald-700 text-white shadow-sm'
+                          : 'bg-slate-50 border-slate-200 text-slate-600 hover:border-emerald-600'
+                      }`}
+                    >
+                      [ {lotType !== 'family' ? 'X' : '  '} ] Individual (fixed 1 slot)
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setLotType('family');
+                        recalcRental('family', ordinancePeriod, plotWidthM, plotHeightM, stagedPlot);
+                      }}
+                      className={`px-3 py-2.5 rounded-xl border text-[11px] font-bold transition-all cursor-pointer text-left ${
+                        lotType === 'family'
+                          ? 'bg-emerald-700 border-emerald-700 text-white shadow-sm'
+                          : 'bg-slate-50 border-slate-200 text-slate-600 hover:border-emerald-600'
+                      }`}
+                    >
+                      [ {lotType === 'family' ? 'X' : '  '} ] Family
+                    </button>
+                  </div>
+
+                  {lotType === 'family' && (
+                    <div className="mt-2 bg-slate-50 border border-slate-200 rounded-xl p-3 space-y-2">
+                      <label className="block text-[10px] font-bold text-slate-500 uppercase tracking-wider">
+                        Plot Size — Height × Width (m)
+                      </label>
+                      <div className="grid grid-cols-2 gap-3">
+                        <input
+                          type="number"
+                          min={0}
+                          step="0.01"
+                          value={plotHeightM}
+                          onChange={(e) => {
+                            setPlotHeightM(e.target.value);
+                            recalcRental('family', ordinancePeriod, plotWidthM, e.target.value, stagedPlot);
+                          }}
+                          placeholder="Height (m)"
+                          className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs focus:outline-none"
+                        />
+                        <input
+                          type="number"
+                          min={0}
+                          step="0.01"
+                          value={plotWidthM}
+                          onChange={(e) => {
+                            setPlotWidthM(e.target.value);
+                            recalcRental('family', ordinancePeriod, e.target.value, plotHeightM, stagedPlot);
+                          }}
+                          placeholder="Width (m)"
+                          className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs focus:outline-none"
+                        />
+                      </div>
+                      {(parseFloat(plotHeightM) || 0) > 0 && (parseFloat(plotWidthM) || 0) > 0 && (
+                        <p className="text-[9px] text-slate-400 font-medium">
+                          {((parseFloat(plotHeightM) || 0) * (parseFloat(plotWidthM) || 0)).toFixed(2)} sq m ×
+                          10 yrs × ₱{(rateRowForPeriod(familyRates, ordinancePeriod)?.annual ?? familyLotRate).toLocaleString()}/sq m/yr (ordinance)
+                        </p>
+                      )}
+                    </div>
+                  )}
+                </div>
+
+                <div className="flex items-center justify-between bg-emerald-50 border border-emerald-200 rounded-xl px-3.5 py-2.5">
+                  <span className="text-[11px] font-bold text-slate-600">Total Price (auto-computed)</span>
+                  <span className="text-base font-heading font-bold text-emerald-800">
+                    ₱{(parseFloat(totalAmount) || 0).toLocaleString()}
+                  </span>
+                </div>
+              </ContractFormSection>
+
+              {/* ── SECTION 3: Contract Type ── */}
+              <ContractFormSection title="Contract Type" description="New or renewal designation">
                 <div className="grid grid-cols-2 gap-3">
                   <button
                     type="button"
@@ -1205,296 +2044,211 @@ export default function ContractsPage() {
                     [ {contractType === 'renewal' ? 'X' : '  '} ] Renewal
                   </button>
                 </div>
-              </div>
-
-              {/* Deceased: New / Old */}
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-[11px] font-bold text-slate-600 mb-1">Deceased Name — New</label>
-                  <input
-                    type="text"
-                    value={deceasedNameNew}
-                    onChange={(e) => setDeceasedNameNew(e.target.value)}
-                    placeholder="Name to be interred now"
-                    className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 focus:outline-none"
-                  />
-                </div>
-                <div>
-                  <label className="block text-[11px] font-bold text-slate-600 mb-1">Deceased Name — Old</label>
-                  <input
-                    type="text"
-                    value={deceasedNameOld}
-                    onChange={(e) => setDeceasedNameOld(e.target.value)}
-                    placeholder="Previous occupant (if any)"
-                    className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 focus:outline-none"
-                  />
-                </div>
-              </div>
-
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-[11px] font-bold text-slate-600 mb-1">Died On — New</label>
-                  <input
-                    type="date"
-                    value={diedOnNew}
-                    onChange={(e) => setDiedOnNew(e.target.value)}
-                    className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 focus:outline-none"
-                  />
-                </div>
-                <div>
-                  <label className="block text-[11px] font-bold text-slate-600 mb-1">Died On — Old</label>
-                  <input
-                    type="date"
-                    value={diedOnOld}
-                    onChange={(e) => setDiedOnOld(e.target.value)}
-                    className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 focus:outline-none"
-                  />
-                </div>
-              </div>
-
-              {/* Plot Assignment */}
-              <div>
-                <label className="block text-[11px] font-bold text-slate-600 mb-1">Assign Plot Code *</label>
-                <select
-                  value={plotId}
-                  onChange={(e) => setPlotId(e.target.value)}
-                  className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 text-slate-900 cursor-pointer focus:outline-none"
-                >
-                  {plots.map((p) => (
-                    <option key={p.id} value={p.id}>
-                      Lot #{p.plot_number} (Sec {p.section}) — {p.lot_type} [Status: {p.status}]
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              {/* Mini Cemetery Map — click to select plot */}
-              {plots.length > 0 && (
-                <div>
-                  <label className="block text-[11px] font-bold text-slate-600 mb-1">Cemetery Map — Click a Lot to Select</label>
-                  <MiniCemeteryMap
-                    plots={plots}
-                    selectedPlotId={plotId}
-                    onSelectPlot={setPlotId}
-                    height="260px"
-                  />
-                </div>
-              )}
-
-              {/* Rental period */}
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-[11px] font-bold text-slate-600 mb-1">Rental Commences On</label>
-                  <input
-                    type="date"
-                    value={commencementDate}
-                    onChange={(e) => setCommencementDate(e.target.value)}
-                    className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 focus:outline-none"
-                  />
-                </div>
-                <div>
-                  <label className="block text-[11px] font-bold text-slate-600 mb-1">Rental Due On (10 yrs)</label>
-                  <input
-                    type="date"
-                    value={expirationDate}
-                    onChange={(e) => setExpirationDate(e.target.value)}
-                    className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 focus:outline-none"
-                  />
-                </div>
-              </div>
-
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-[11px] font-bold text-slate-600 mb-1">Total Agreed Rental (₱) *</label>
-                  <input
-                    type="number"
-                    required
-                    value={totalAmount}
-                    onChange={(e) => setTotalAmount(e.target.value)}
-                    className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 focus:outline-none"
-                  />
-                  <span className="text-[9px] text-slate-400 font-medium">Auto = {lotCount} lot(s) × ₱{newLotFee.toLocaleString()}</span>
-                </div>
-
-                <div>
-                  <label className="block text-[11px] font-bold text-slate-600 mb-1">Amount Paid (₱)</label>
-                  <input
-                    type="number"
-                    value={amountPaid}
-                    onChange={(e) => setAmountPaid(e.target.value)}
-                    className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 focus:outline-none"
-                  />
-                </div>
-              </div>
-
-              {/* Payment scheme */}
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-[11px] font-bold text-slate-600 mb-1">Payment Scheme *</label>
-                  <select
-                    value={paymentType}
-                    onChange={(e) => setPaymentType(e.target.value)}
-                    className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 text-slate-900 cursor-pointer"
-                  >
-                    <option value="cash">Cash Full</option>
-                    <option value="installment">Installment Plan</option>
-                    <option value="check">Post-Dated Check</option>
-                  </select>
-                </div>
-
-                <div>
-                  <label className="block text-[11px] font-bold text-slate-600 mb-1">Collected By</label>
-                  <input
-                    type="text"
-                    value={collectedBy}
-                    onChange={(e) => setCollectedBy(e.target.value)}
-                    placeholder="Cashier / RCC name"
-                    className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 focus:outline-none"
-                  />
-                </div>
-              </div>
-
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-[11px] font-bold text-slate-600 mb-1">OR No.</label>
-                  <input
-                    type="text"
-                    value={orNumber}
-                    onChange={(e) => setOrNumber(e.target.value)}
-                    placeholder="e.g. OR-2026-00001"
-                    className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 focus:outline-none"
-                  />
-                </div>
-                <div>
-                  <label className="block text-[11px] font-bold text-slate-600 mb-1">Date Paid</label>
-                  <input
-                    type="date"
-                    value={datePaid}
-                    onChange={(e) => setDatePaid(e.target.value)}
-                    className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 focus:outline-none"
-                  />
-                </div>
-              </div>
-
-              <div>
-                <label className="block text-[11px] font-bold text-slate-600 mb-1">Death Certificate Number (For At-Need)</label>
-                <input
-                  type="text"
-                  value={deathCertificateNumber}
-                  onChange={(e) => setDeathCertificateNumber(e.target.value)}
-                  placeholder="e.g. 10291-C8"
-                  className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 focus:outline-none"
-                />
-              </div>
-
-              <div className="border border-slate-200 rounded-2xl overflow-hidden">
-                <button
-                  type="button"
-                  onClick={() => setShowRccDetails(!showRccDetails)}
-                  className="w-full flex items-center justify-between px-3.5 py-2.5 bg-slate-50 hover:bg-slate-100 text-left cursor-pointer transition-colors"
-                >
-                  <span className="text-[11px] font-bold text-slate-600">RCC Details</span>
-                  <ChevronDown className={`w-4 h-4 text-slate-400 transition-transform ${showRccDetails ? 'rotate-180' : ''}`} />
-                </button>
-
-                {showRccDetails && (
-                  <div className="space-y-3 p-3.5">
-                    <div className="grid grid-cols-2 gap-3">
-                      <div>
-                        <label className="block text-[11px] font-bold text-slate-600 mb-1">Ordinance Period</label>
-                        <select
-                          value={ordinancePeriod}
-                          onChange={(e) => setOrdinancePeriod(e.target.value)}
-                          className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 text-slate-900 cursor-pointer focus:outline-none"
-                        >
-                          <option value="">Not Set</option>
-                          <option value="pre_2002">Pre-2002</option>
-                          <option value="2002_2013">2002 – 2013</option>
-                          <option value="2013_present">2013 – Present</option>
-                        </select>
-                      </div>
-
-                      <div>
-                        <label className="block text-[11px] font-bold text-slate-600 mb-1">Lot Type</label>
-                        <select
-                          value={lotType}
-                          onChange={(e) => setLotType(e.target.value)}
-                          className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 text-slate-900 cursor-pointer focus:outline-none"
-                        >
-                          <option value="">Not Set</option>
-                          <option value="individual">Individual</option>
-                          <option value="family">Family</option>
-                        </select>
-                      </div>
-                    </div>
-
-                    <div className="grid grid-cols-2 gap-3">
-                      <div>
-                        <label className="block text-[11px] font-bold text-slate-600 mb-1">Lot Area (sqm)</label>
-                        <input
-                          type="number"
-                          min={0}
-                          value={lotArea}
-                          onChange={(e) => setLotArea(e.target.value)}
-                          className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 focus:outline-none"
-                        />
-                      </div>
-
-                      <div>
-                        <label className="block text-[11px] font-bold text-slate-600 mb-1">Dimension</label>
-                        <input
-                          type="text"
-                          value={dimension}
-                          onChange={(e) => setDimension(e.target.value)}
-                          placeholder="e.g. 1m x 2m"
-                          className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 focus:outline-none"
-                        />
-                      </div>
-                    </div>
-
-                    <div className="grid grid-cols-2 gap-3">
-                      <div>
-                        <label className="block text-[11px] font-bold text-slate-600 mb-1">AF-51 Number</label>
-                        <input
-                          type="text"
-                          value={af51Number}
-                          onChange={(e) => setAf51Number(e.target.value)}
-                          className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 focus:outline-none"
-                        />
-                      </div>
-
-                      <div>
-                        <label className="block text-[11px] font-bold text-slate-600 mb-1">AF-51 Date</label>
-                        <input
-                          type="date"
-                          value={af51Date}
-                          onChange={(e) => setAf51Date(e.target.value)}
-                          className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 focus:outline-none"
-                        />
-                      </div>
-                    </div>
-
-                    {paymentType === 'installment' && (
-                      <div>
-                        <label className="block text-[11px] font-bold text-slate-600 mb-1">Number of Installments</label>
-                        <input
-                          type="number"
-                          min={2}
-                          max={60}
-                          value={installments}
-                          onChange={(e) => setInstallments(Math.min(60, Math.max(2, Number(e.target.value) || 12)))}
-                          className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 focus:outline-none"
-                        />
-                      </div>
-                    )}
-                  </div>
+                {contractType === 'new' && (
+                  <p className="text-[9px] text-slate-400 font-medium">
+                    New contract — fill in the new deceased details below. Previous records on the lot are shown read-only.
+                  </p>
                 )}
-              </div>
+                {contractType === 'renewal' && (
+                  <p className="text-[9px] text-slate-400 font-medium">
+                    Renewal — update the new deceased details below. Previous records on the lot are shown read-only.
+                  </p>
+                )}
+              </ContractFormSection>
+
+              {/* ── SECTION 4: Deceased Record ── */}
+              <ContractFormSection title="Deceased Record" description="Details of the deceased interred or previously on the lot">
+                {/* NEW DECEASED — always visible, editable */}
+                <p className="text-[9px] font-bold text-emerald-700 uppercase tracking-wider mb-1.5">New Deceased</p>
+                <div className="grid grid-cols-3 gap-3 mb-4">
+                  <div>
+                    <label className="block text-[11px] font-bold text-slate-600 mb-1">Deceased Name (New)</label>
+                    <input
+                      type="text"
+                      value={deceasedNameNew}
+                      onChange={(e) => setDeceasedNameNew(e.target.value)}
+                      placeholder="Name to be interred now"
+                      className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 focus:outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-bold text-slate-600 mb-1">Date of Birth</label>
+                    <input
+                      type="date"
+                      value={bornOnNew}
+                      onChange={(e) => setBornOnNew(e.target.value)}
+                      className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 focus:outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-bold text-slate-600 mb-1">Date Died</label>
+                    <input
+                      type="date"
+                      value={diedOnNew}
+                      onChange={(e) => setDiedOnNew(e.target.value)}
+                      className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 focus:outline-none"
+                    />
+                  </div>
+                </div>
+
+                {/* OLD DECEASED — always visible, read-only from plot records */}
+                <p className="text-[9px] font-bold text-slate-500 uppercase tracking-wider mb-1.5">Previously Interred on This Plot</p>
+                {oldDeceasedRecords.length > 0 ? (
+                  <div className="bg-slate-50 border border-slate-200 rounded-xl overflow-hidden mb-4">
+                    <div className="grid grid-cols-3 gap-3 px-3 py-1.5 bg-slate-100 text-[9px] font-bold text-slate-500 uppercase tracking-wider">
+                      <span>Name</span>
+                      <span>Date of Birth</span>
+                      <span>Date Died</span>
+                    </div>
+                    {oldDeceasedRecords.map((rec, i) => (
+                      <div key={i} className="grid grid-cols-3 gap-3 px-3 py-2 border-t border-slate-100 text-[11px] text-slate-700">
+                        <span className="font-semibold">{rec.name || '—'}</span>
+                        <span>{rec.date_of_birth ? new Date(rec.date_of_birth).toLocaleDateString('en-PH', { month: 'short', day: 'numeric', year: 'numeric' }) : '—'}</span>
+                        <span>{rec.date_died ? new Date(rec.date_died).toLocaleDateString('en-PH', { month: 'short', day: 'numeric', year: 'numeric' }) : '—'}</span>
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <p className="text-[10px] text-slate-400 italic mb-4">No previous deceased records found for this plot.</p>
+                )}
+
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-600 mb-1">Death Certificate Number (For At-Need)</label>
+                  <input
+                    type="text"
+                    value={deathCertificateNumber}
+                    onChange={(e) => setDeathCertificateNumber(e.target.value)}
+                    placeholder="e.g. 10291-C8"
+                    className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 focus:outline-none"
+                  />
+                </div>
+              </ContractFormSection>
+
+              {/* ── SECTION 5: Term of Contract ── */}
+              <ContractFormSection title="Term of Contract" description="OR reference, rental period, and payment">
+                {/* Row 1: OR + Date Paid */}
+                <div className="grid grid-cols-2 gap-3 mb-3">
+                  <div>
+                    <label className="block text-[11px] font-bold text-slate-600 mb-1">OR No.</label>
+                    <input
+                      type="text"
+                      value={orNumber}
+                      onChange={(e) => setOrNumber(e.target.value)}
+                      placeholder="e.g. OR-2026-00001"
+                      className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 font-mono focus:outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-bold text-slate-600 mb-1">Date Paid</label>
+                    <input
+                      type="date"
+                      value={datePaid}
+                      onChange={(e) => setDatePaid(e.target.value)}
+                      className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 focus:outline-none"
+                    />
+                  </div>
+                </div>
+
+                {/* Row 2: Term dates */}
+                <div className="grid grid-cols-3 gap-3 mb-3">
+                  <div>
+                    <label className="block text-[11px] font-bold text-slate-600 mb-1">Commence Date</label>
+                    <input
+                      type="date"
+                      value={commencementDate}
+                      onChange={(e) => {
+                        const v = e.target.value;
+                        setCommencementDate(v);
+                        setExpirationDate(computeExpiration(v, amountPaid, totalAmount));
+                      }}
+                      className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 focus:outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-bold text-slate-600 mb-1">Due Date (auto)</label>
+                    <div className="bg-slate-100 border border-slate-200 rounded-xl px-3 py-2.5 font-bold text-slate-800 min-h-[42px] flex items-center">
+                      {expirationDate
+                        ? new Date(expirationDate).toLocaleDateString('en-PH', { month: 'short', day: 'numeric', year: 'numeric' })
+                        : <span className="text-slate-400 font-normal">—</span>}
+                    </div>
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-bold text-slate-600 mb-1">Term Status</label>
+                    <div className="bg-slate-100 border border-slate-200 rounded-xl px-3 py-2.5 font-bold text-slate-800 min-h-[42px] flex items-center">
+                      {(() => {
+                        const s = computeTermStatusFromDates(expirationDate);
+                        if (!s) return <span className="text-slate-400 font-normal">—</span>;
+                        const colors = { Active: 'text-emerald-700', 'Expiring Soon': 'text-amber-600', Expired: 'text-rose-600' };
+                        return <span className={colors[s as keyof typeof colors] ?? ''}>{s}</span>;
+                      })()}
+                    </div>
+                  </div>
+                </div>
+
+                {/* Row 3: Payment */}
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-[11px] font-bold text-slate-600 mb-1">Rental Price (₱)</label>
+                    <div className="bg-slate-100 border border-slate-200 rounded-xl px-3 py-2.5 font-bold text-slate-800">
+                      ₱{(parseFloat(totalAmount) || 0).toLocaleString()}
+                      <span className="ml-1.5 text-[9px] font-medium text-slate-400">from Total Price</span>
+                    </div>
+                  </div>
+                  <div className="space-y-1">
+                    <label className="block text-[11px] font-bold text-slate-600 mb-1">Amount Paid (₱)</label>
+                    <input
+                      type="number"
+                      min={0}
+                      value={amountPaid}
+                      onChange={(e) => {
+                        const v = e.target.value;
+                        setAmountPaid(v);
+                        setExpirationDate(computeExpiration(commencementDate, v, totalAmount));
+                      }}
+                      className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5"
+                    />
+                    <p className="text-[9px] text-slate-400 font-medium">
+                      Balance ₱{Math.max(0, (parseFloat(totalAmount) || 0) - (parseFloat(amountPaid) || 0)).toLocaleString()}
+                    </p>
+                  </div>
+                </div>
+              </ContractFormSection>
+
+              {/* ── SECTION 6: RCC Details ── */}
+              <ContractFormSection title="RCC Details" description="Preparer and collection information">
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-[10px] font-bold text-slate-500 mb-1">Preparer — Staff</label>
+                    <select
+                      value={preparerChoice}
+                      onChange={(e) => setPreparerChoice(e.target.value)}
+                      className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-900 cursor-pointer focus:outline-none"
+                    >
+                      <option value="__manual__">Other (type manually)</option>
+                      {rccStaff.map((s) => (
+                        <option key={s.id} value={s.id}>{s.name}</option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div>
+                    <label className="block text-[10px] font-bold text-slate-500 mb-1">Preparer Name (manual)</label>
+                    <input
+                      type="text"
+                      disabled={preparerChoice !== '__manual__'}
+                      value={preparerChoice === '__manual__' ? preparerName : (rccStaff.find((s) => s.id === preparerChoice)?.name ?? '')}
+                      onChange={(e) => setPreparerName(e.target.value)}
+                      placeholder="Cashier / RCC name"
+                      className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs focus:outline-none disabled:opacity-60"
+                    />
+                  </div>
+                </div>
+              </ContractFormSection>
 
               <div className="flex gap-2.5 pt-2">
                 <button
                   type="button"
-                  onClick={() => setShowAddModal(false)}
+                  onClick={() => { setShowAddModal(false); setSelectedPlotStacks([]); setSelectedSpaceNumber(''); }}
                   className="w-1/3 bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold py-2.5 rounded-xl text-center cursor-pointer"
                 >
                   Cancel
@@ -1517,97 +2271,234 @@ export default function ContractsPage() {
           <div className="bg-white border border-slate-200 rounded-3xl max-w-2xl w-full p-6 space-y-4 text-slate-900 shadow-2xl relative max-h-[90vh] overflow-y-auto">
             <div className="flex items-center justify-between border-b border-slate-100 pb-2">
               <h3 className="text-lg font-heading italic font-bold text-slate-900">Edit Contract Deed</h3>
-              <button onClick={() => setEditingContract(null)} className="p-1 hover:bg-slate-100 rounded-lg">
+              <button onClick={() => { setEditingContract(null); setEditPlotStacks([]); setEditSelectedSpaceNumber(''); }} className="p-1 hover:bg-slate-100 rounded-lg">
                 <X className="w-4 h-4 text-slate-400" />
               </button>
             </div>
 
             <form onSubmit={handleEditContractSubmit} className="space-y-4 text-xs font-semibold">
-              {/* Contract context banner */}
-              <div className="bg-slate-50 p-3.5 rounded-2xl border border-slate-150 space-y-1 text-[11px]">
-                <div className="flex items-center justify-between">
-                  <span className="font-mono font-bold text-emerald-700">{editingContract.contract_number || editingContract.id}</span>
-                  <select
-                    value={editStatus}
-                    onChange={(e) => setEditStatus(e.target.value as any)}
-                    className="bg-white border border-slate-200 rounded-lg px-2 py-1 text-[10px] text-slate-900 cursor-pointer"
-                  >
-                    <option value="draft">Draft</option>
-                    <option value="permit_issued">Permit Issued</option>
-                    <option value="rental_computed">Rental Computed</option>
-                    <option value="paid">Paid</option>
-                    <option value="pending_approval">Pending Approval</option>
-                    <option value="approved">Approved</option>
-                    <option value="released">Released</option>
-                    <option value="cancelled">Cancelled</option>
-                  </select>
-                </div>
-                <div className="text-slate-600">
-                  Lessee: <span className="font-bold text-slate-900">{editingContract.client?.full_name || 'N/A'}</span>
-                  {editingContract.client?.address ? ` — ${editingContract.client.address}` : ''}
-                </div>
-                <div className="text-slate-600">
-                  Plot: <span className="font-bold text-slate-900">#{editingContract.plot?.plot_number} (Sec {editingContract.plot?.section})</span>
-                </div>
-              </div>
 
-              {/* Mini Cemetery Map — read-only highlight of assigned plot */}
-              {editingContract.plot && plots.length > 0 && (
+              {/* ── SECTION 1: Informant / Lessee ── */}
+              <ContractFormSection title="Informant / Lessee" description="Client details and current plot assignment">
+                <div className="bg-slate-50 p-3.5 rounded-2xl border border-slate-150 space-y-1 text-[11px]">
+                  <div className="flex items-center justify-between">
+                    <span className="font-mono font-bold text-emerald-700">{editingContract.contract_number || editingContract.id}</span>
+                    <span className={`px-2 py-0.5 rounded-full text-[9px] font-bold border ${CONTRACT_STATUS_BADGE[editingContract.status]?.className ?? 'bg-slate-100 text-slate-600 border-slate-300'}`}>
+                      {CONTRACT_STATUS_BADGE[editingContract.status]?.label ?? editingContract.status}
+                    </span>
+                  </div>
+                  <div className="text-slate-600">
+                    Lessee: <span className="font-bold text-slate-900">{editingContract.client?.full_name || 'N/A'}</span>
+                    {editingContract.client?.address ? ` — ${editingContract.client.address}` : ''}
+                  </div>
+                  <div className="text-slate-600 flex items-center justify-between gap-2">
+                    <span className="min-w-0 truncate">
+                      Plot:{' '}
+                      {editStagedPlot ? (
+                        <span className="font-bold text-emerald-800">
+                          #{editStagedPlot.plot_number} (Sec {editStagedPlot.section})
+                          {Number(editStagedPlot.ordinance_price ?? editStagedPlot.price ?? 0) > 0 && (
+                            <> · ₱{Number(editStagedPlot.ordinance_price ?? editStagedPlot.price).toLocaleString()}</>
+                          )}
+                        </span>
+                      ) : (
+                        <span className="italic text-slate-400">No plot assigned</span>
+                      )}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setSelectingPlot((v) => !v)}
+                      className={`shrink-0 flex items-center gap-1 text-white font-bold px-2.5 py-1 rounded-lg text-[10px] transition-colors cursor-pointer ${
+                        selectingPlot ? 'bg-amber-600 hover:bg-amber-500' : 'bg-emerald-700 hover:bg-emerald-800'
+                      }`}
+                    >
+                      <MapPin className="w-3 h-3" />
+                      {selectingPlot ? 'Done Selecting' : editStagedPlot ? 'Change Plot' : 'Select Plot'}
+                    </button>
+                  </div>
+                </div>
+              </ContractFormSection>
+
+              {/* ── SECTION 2: Plots ── */}
+              <ContractFormSection title="Plots" description="Location, plot selection, lot type, ordinance, and auto-computed price">
                 <div>
-                  <label className="block text-[11px] font-bold text-slate-600 mb-1">Assigned Plot Location</label>
-                  <MiniCemeteryMap
-                    plots={plots}
-                    selectedPlotId={editingContract.plot_id}
-                    height="220px"
+                  <label className="block text-[11px] font-bold text-slate-600 mb-1">Plot Location *</label>
+                  <select
+                    value={selectedMapId}
+                    onChange={(e) => setSelectedMapId(e.target.value)}
+                    className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 text-xs font-semibold text-slate-900 cursor-pointer focus:outline-none focus:border-emerald-600 mb-2"
+                  >
+                    {cemeteryMaps.length === 0 && <option value="">No cemetery maps available</option>}
+                    {cemeteryMaps.map((m) => (
+                      <option key={m.id} value={m.id}>{m.name}</option>
+                    ))}
+                  </select>
+
+                  <input
+                    type="text"
+                    value={plotSearch}
+                    onChange={(e) => setPlotSearch(e.target.value)}
+                    placeholder="Search plot no., informant, or deceased name…"
+                    className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2 text-xs focus:outline-none focus:border-emerald-600 mb-2"
                   />
-                </div>
-              )}
 
-              {/* Number of lots */}
-              <div className="bg-slate-50 p-3.5 rounded-2xl border border-slate-150">
-                <label className="block text-[11px] font-bold text-slate-600 mb-1.5">
-                  I am applying to rent a ... lots <span className="text-slate-400 font-medium">(1 lot = 2 sq m, ₱{newLotFee.toLocaleString()} / 10 yrs)</span>
-                </label>
-                <div className="flex flex-wrap gap-1.5">
-                  {['one', 'two', 'three', 'four', 'five'].map((word, i) => {
-                    const n = i + 1;
-                    const active = editLotCount === n;
-                    return (
+                  {selectingPlot && (
+                    <div className="mb-2 bg-amber-50 border border-amber-300 rounded-xl px-3 py-2 flex items-center justify-between gap-2">
+                      <p className="text-[10px] font-bold text-amber-800">
+                        Plot selection active — click an available (green) lot on the map to reassign.
+                      </p>
                       <button
-                        key={word}
                         type="button"
-                        onClick={() => {
-                          setEditLotCount(n);
-                          setEditTotalAmount(String(n * newLotFee));
-                        }}
-                        className={`px-3 py-1.5 rounded-lg border text-[11px] font-bold transition-all cursor-pointer active:scale-95 ${
-                          active
-                            ? 'bg-emerald-700 border-emerald-700 text-white shadow-sm'
-                            : 'bg-white border-slate-200 text-slate-600 hover:border-emerald-600'
-                        }`}
+                        onClick={() => setSelectingPlot(false)}
+                        className="shrink-0 bg-amber-600 hover:bg-amber-500 text-white font-bold px-2.5 py-1 rounded-lg text-[10px] cursor-pointer"
                       >
-                        [ {active ? 'X' : '  '} ] {word}
+                        Done
                       </button>
-                    );
-                  })}
+                    </div>
+                  )}
+
+                  {plots.length > 0 && (
+                    <MiniCemeteryMap
+                      plots={mapSelectablePlots}
+                      contextPlots={mapContextPlots}
+                      selectedPlotId={editStagedPlot?.id ?? editingContract.plot_id ?? undefined}
+                      onSelectPlot={selectingPlot ? (id) => {
+                        const picked = mapSelectablePlots.find((p) => p.id === id);
+                        if (picked) handleConfirmEditPlotSelection(picked);
+                      } : undefined}
+                      infoPopup
+                      fitTrigger={selectedMapId}
+                      height="260px"
+                      selectedPlotStacks={editPlotStacks}
+                      onSelectStack={(st) => setEditSelectedSpaceNumber((prev) => prev === st.space_number ? '' : st.space_number)}
+                      selectedSpaceNumber={editSelectedSpaceNumber}
+                    />
+                  )}
+                  {plotSearch.trim() !== '' && (
+                    <p className="mt-1.5 text-[9px] text-slate-400 font-medium">
+                      {mapSelectablePlots.length} available / {mapContextPlots.length} other lot(s) match "{plotSearch.trim()}".
+                    </p>
+                  )}
                 </div>
-              </div>
 
-              <div>
-                <label className="block text-[11px] font-bold text-slate-600 mb-1">Location *</label>
-                <input
-                  type="text"
-                  required
-                  value={editLocation}
-                  onChange={(e) => setEditLocation(e.target.value)}
-                  placeholder="e.g. Solano Municipal Cemetery, Barangay Roxas, Solano, Nueva Vizcaya"
-                  className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 focus:outline-none"
-                />
-              </div>
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-[11px] font-bold text-slate-600 mb-1">Plot Type</label>
+                    <select
+                      value={editLotView}
+                      onChange={(e) => setEditLotView(e.target.value as 'single' | 'apartment' | 'ground' | '')}
+                      className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 text-xs font-semibold text-slate-900 cursor-pointer focus:outline-none"
+                    >
+                      <option value="">Not Set</option>
+                      <option value="single">Single</option>
+                      <option value="apartment">Apartment</option>
+                      <option value="ground">Ground</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-bold text-slate-600 mb-1">Ordinance Selection</label>
+                    <select
+                      value={editOrdinancePeriod}
+                      onChange={(e) => {
+                        const period = e.target.value;
+                        setEditOrdinancePeriod(period);
+                        recalcEditRental(editLotType || 'individual', period, editPlotWidthM, editPlotHeightM, editStagedPlot);
+                      }}
+                      className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 text-xs font-semibold text-slate-900 cursor-pointer focus:outline-none"
+                    >
+                      <option value="">Active ordinance (default)</option>
+                      <option value="pre_2002">Before 2002</option>
+                      <option value="2002_2013">2002 – 2013</option>
+                      <option value="2013_present">2013 – Present</option>
+                    </select>
+                  </div>
+                </div>
 
-              {/* Remarks: New / Renewal */}
-              <div>
-                <label className="block text-[11px] font-bold text-slate-600 mb-1">Remarks *</label>
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-600 mb-1">Lot Type</label>
+                  <div className="grid grid-cols-2 gap-3">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setEditLotType('individual');
+                        setEditLotCount(1);
+                        recalcEditRental('individual', editOrdinancePeriod, '', '', editStagedPlot);
+                      }}
+                      className={`px-3 py-2.5 rounded-xl border text-[11px] font-bold transition-all cursor-pointer text-left ${
+                        editLotType !== 'family'
+                          ? 'bg-emerald-700 border-emerald-700 text-white shadow-sm'
+                          : 'bg-slate-50 border-slate-200 text-slate-600 hover:border-emerald-600'
+                      }`}
+                    >
+                      [ {editLotType !== 'family' ? 'X' : '  '} ] Individual (fixed 1 slot)
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setEditLotType('family');
+                        recalcEditRental('family', editOrdinancePeriod, editPlotWidthM, editPlotHeightM, editStagedPlot);
+                      }}
+                      className={`px-3 py-2.5 rounded-xl border text-[11px] font-bold transition-all cursor-pointer text-left ${
+                        editLotType === 'family'
+                          ? 'bg-emerald-700 border-emerald-700 text-white shadow-sm'
+                          : 'bg-slate-50 border-slate-200 text-slate-600 hover:border-emerald-600'
+                      }`}
+                    >
+                      [ {editLotType === 'family' ? 'X' : '  '} ] Family
+                    </button>
+                  </div>
+
+                  {editLotType === 'family' && (
+                    <div className="mt-2 bg-slate-50 border border-slate-200 rounded-xl p-3 space-y-2">
+                      <label className="block text-[10px] font-bold text-slate-500 uppercase tracking-wider">
+                        Plot Size — Height × Width (m)
+                      </label>
+                      <div className="grid grid-cols-2 gap-3">
+                        <input
+                          type="number"
+                          min={0}
+                          step="0.01"
+                          value={editPlotHeightM}
+                          onChange={(e) => {
+                            setEditPlotHeightM(e.target.value);
+                            recalcEditRental('family', editOrdinancePeriod, editPlotWidthM, e.target.value, editStagedPlot);
+                          }}
+                          placeholder="Height (m)"
+                          className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs focus:outline-none"
+                        />
+                        <input
+                          type="number"
+                          min={0}
+                          step="0.01"
+                          value={editPlotWidthM}
+                          onChange={(e) => {
+                            setEditPlotWidthM(e.target.value);
+                            recalcEditRental('family', editOrdinancePeriod, e.target.value, editPlotHeightM, editStagedPlot);
+                          }}
+                          placeholder="Width (m)"
+                          className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs focus:outline-none"
+                        />
+                      </div>
+                      {(parseFloat(editPlotHeightM) || 0) > 0 && (parseFloat(editPlotWidthM) || 0) > 0 && (
+                        <p className="text-[9px] text-slate-400 font-medium">
+                          {((parseFloat(editPlotHeightM) || 0) * (parseFloat(editPlotWidthM) || 0)).toFixed(2)} sq m ×
+                          10 yrs × ₱{(rateRowForPeriod(familyRates, editOrdinancePeriod)?.annual ?? familyLotRate).toLocaleString()}/sq m/yr (ordinance)
+                        </p>
+                      )}
+                    </div>
+                  )}
+                </div>
+
+                <div className="flex items-center justify-between bg-emerald-50 border border-emerald-200 rounded-xl px-3.5 py-2.5">
+                  <span className="text-[11px] font-bold text-slate-600">Total Price (auto-computed)</span>
+                  <span className="text-base font-heading font-bold text-emerald-800">
+                    ₱{(parseFloat(editTotalAmount) || 0).toLocaleString()}
+                  </span>
+                </div>
+              </ContractFormSection>
+
+              {/* ── SECTION 3: Contract Type ── */}
+              <ContractFormSection title="Contract Type" description="New or renewal designation">
                 <div className="grid grid-cols-2 gap-3">
                   <button
                     type="button"
@@ -1632,285 +2523,202 @@ export default function ContractsPage() {
                     [ {editContractType === 'renewal' ? 'X' : '  '} ] Renewal
                   </button>
                 </div>
-              </div>
-
-              {/* Deceased: New / Old */}
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-[11px] font-bold text-slate-600 mb-1">Deceased Name — New</label>
-                  <input
-                    type="text"
-                    value={editDeceasedNameNew}
-                    onChange={(e) => setEditDeceasedNameNew(e.target.value)}
-                    placeholder="Name to be interred now"
-                    className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 focus:outline-none"
-                  />
-                </div>
-                <div>
-                  <label className="block text-[11px] font-bold text-slate-600 mb-1">Deceased Name — Old</label>
-                  <input
-                    type="text"
-                    value={editDeceasedNameOld}
-                    onChange={(e) => setEditDeceasedNameOld(e.target.value)}
-                    placeholder="Previous occupant (if any)"
-                    className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 focus:outline-none"
-                  />
-                </div>
-              </div>
-
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-[11px] font-bold text-slate-600 mb-1">Died On — New</label>
-                  <input
-                    type="date"
-                    value={editDiedOnNew}
-                    onChange={(e) => setEditDiedOnNew(e.target.value)}
-                    className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 focus:outline-none"
-                  />
-                </div>
-                <div>
-                  <label className="block text-[11px] font-bold text-slate-600 mb-1">Died On — Old</label>
-                  <input
-                    type="date"
-                    value={editDiedOnOld}
-                    onChange={(e) => setEditDiedOnOld(e.target.value)}
-                    className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 focus:outline-none"
-                  />
-                </div>
-              </div>
-
-              {/* Rental period */}
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-[11px] font-bold text-slate-600 mb-1">Rental Commences On</label>
-                  <input
-                    type="date"
-                    value={editCommencementDate}
-                    onChange={(e) => setEditCommencementDate(e.target.value)}
-                    className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 focus:outline-none"
-                  />
-                </div>
-                <div>
-                  <label className="block text-[11px] font-bold text-slate-600 mb-1">Rental Due On (10 yrs)</label>
-                  <input
-                    type="date"
-                    value={editExpirationDate}
-                    onChange={(e) => setEditExpirationDate(e.target.value)}
-                    className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 focus:outline-none"
-                  />
-                </div>
-              </div>
-
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-[11px] font-bold text-slate-600 mb-1">Total Agreed Rental (₱) *</label>
-                  <input
-                    type="number"
-                    required
-                    value={editTotalAmount}
-                    onChange={(e) => setEditTotalAmount(e.target.value)}
-                    className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5"
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-[11px] font-bold text-slate-600 mb-1">Amount Paid (₱) *</label>
-                  <input
-                    type="number"
-                    required
-                    value={editAmountPaid}
-                    onChange={(e) => setEditAmountPaid(e.target.value)}
-                    className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5"
-                  />
-                </div>
-              </div>
-
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-[11px] font-bold text-slate-600 mb-1">Payment Method Option</label>
-                  <select
-                    value={editPaymentType}
-                    onChange={(e) => setEditPaymentType(e.target.value)}
-                    className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 text-slate-900 cursor-pointer"
-                  >
-                    <option value="cash">Cash</option>
-                    <option value="installment">Installment</option>
-                    <option value="check">Check</option>
-                  </select>
-                </div>
-
-                <div>
-                  <label className="block text-[11px] font-bold text-slate-600 mb-1">Collected By</label>
-                  <input
-                    type="text"
-                    value={editCollectedBy}
-                    onChange={(e) => setEditCollectedBy(e.target.value)}
-                    placeholder="Cashier / RCC name"
-                    className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 focus:outline-none"
-                  />
-                </div>
-              </div>
-
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-[11px] font-bold text-slate-600 mb-1">OR No.</label>
-                  <input
-                    type="text"
-                    value={editOrNumber}
-                    onChange={(e) => setEditOrNumber(e.target.value)}
-                    placeholder="e.g. OR-2026-00001"
-                    className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 focus:outline-none"
-                  />
-                </div>
-                <div>
-                  <label className="block text-[11px] font-bold text-slate-600 mb-1">Date Paid</label>
-                  <input
-                    type="date"
-                    value={editDatePaid}
-                    onChange={(e) => setEditDatePaid(e.target.value)}
-                    className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 focus:outline-none"
-                  />
-                </div>
-              </div>
-
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-[11px] font-bold text-slate-600 mb-1">Death Certificate Ref</label>
-                  <input
-                    type="text"
-                    value={editDeathCertificateNumber}
-                    onChange={(e) => setEditDeathCertificateNumber(e.target.value)}
-                    className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5"
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-[11px] font-bold text-slate-600 mb-1">Deed Status *</label>
-                  <select
-                    value={editStatus}
-                    onChange={(e) => setEditStatus(e.target.value as any)}
-                    className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 text-slate-900 cursor-pointer"
-                  >
-                    <option value="draft">Draft</option>
-                    <option value="permit_issued">Permit Issued</option>
-                    <option value="rental_computed">Rental Computed</option>
-                    <option value="paid">Paid</option>
-                    <option value="pending_approval">Pending Approval</option>
-                    <option value="approved">Approved</option>
-                    <option value="released">Released</option>
-                    <option value="cancelled">Cancelled</option>
-                  </select>
-                </div>
-              </div>
-
-              <div className="border border-slate-200 rounded-2xl overflow-hidden">
-                <button
-                  type="button"
-                  onClick={() => setShowRccDetails(!showRccDetails)}
-                  className="w-full flex items-center justify-between px-3.5 py-2.5 bg-slate-50 hover:bg-slate-100 text-left cursor-pointer transition-colors"
-                >
-                  <span className="text-[11px] font-bold text-slate-600">RCC Details</span>
-                  <ChevronDown className={`w-4 h-4 text-slate-400 transition-transform ${showRccDetails ? 'rotate-180' : ''}`} />
-                </button>
-
-                {showRccDetails && (
-                  <div className="space-y-3 p-3.5">
-                    <div className="grid grid-cols-2 gap-3">
-                      <div>
-                        <label className="block text-[11px] font-bold text-slate-600 mb-1">Ordinance Period</label>
-                        <select
-                          value={editOrdinancePeriod}
-                          onChange={(e) => setEditOrdinancePeriod(e.target.value)}
-                          className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 text-slate-900 cursor-pointer focus:outline-none"
-                        >
-                          <option value="">Not Set</option>
-                          <option value="pre_2002">Pre-2002</option>
-                          <option value="2002_2013">2002 – 2013</option>
-                          <option value="2013_present">2013 – Present</option>
-                        </select>
-                      </div>
-
-                      <div>
-                        <label className="block text-[11px] font-bold text-slate-600 mb-1">Lot Type</label>
-                        <select
-                          value={editLotType}
-                          onChange={(e) => setEditLotType(e.target.value)}
-                          className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 text-slate-900 cursor-pointer focus:outline-none"
-                        >
-                          <option value="">Not Set</option>
-                          <option value="individual">Individual</option>
-                          <option value="family">Family</option>
-                        </select>
-                      </div>
-                    </div>
-
-                    <div className="grid grid-cols-2 gap-3">
-                      <div>
-                        <label className="block text-[11px] font-bold text-slate-600 mb-1">Lot Area (sqm)</label>
-                        <input
-                          type="number"
-                          min={0}
-                          value={editLotArea}
-                          onChange={(e) => setEditLotArea(e.target.value)}
-                          className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 focus:outline-none"
-                        />
-                      </div>
-
-                      <div>
-                        <label className="block text-[11px] font-bold text-slate-600 mb-1">Dimension</label>
-                        <input
-                          type="text"
-                          value={editDimension}
-                          onChange={(e) => setEditDimension(e.target.value)}
-                          placeholder="e.g. 1m x 2m"
-                          className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 focus:outline-none"
-                        />
-                      </div>
-                    </div>
-
-                    <div className="grid grid-cols-2 gap-3">
-                      <div>
-                        <label className="block text-[11px] font-bold text-slate-600 mb-1">AF-51 Number</label>
-                        <input
-                          type="text"
-                          value={editAf51Number}
-                          onChange={(e) => setEditAf51Number(e.target.value)}
-                          className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 focus:outline-none"
-                        />
-                      </div>
-
-                      <div>
-                        <label className="block text-[11px] font-bold text-slate-600 mb-1">AF-51 Date</label>
-                        <input
-                          type="date"
-                          value={editAf51Date}
-                          onChange={(e) => setEditAf51Date(e.target.value)}
-                          className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 focus:outline-none"
-                        />
-                      </div>
-                    </div>
-
-                    {editPaymentType === 'installment' && (
-                      <div>
-                        <label className="block text-[11px] font-bold text-slate-600 mb-1">Number of Installments</label>
-                        <input
-                          type="number"
-                          min={2}
-                          max={60}
-                          value={editInstallments}
-                          onChange={(e) => setEditInstallments(Math.min(60, Math.max(2, Number(e.target.value) || 12)))}
-                          className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 focus:outline-none"
-                        />
-                      </div>
-                    )}
-                  </div>
+                {editContractType === 'new' && (
+                  <p className="text-[9px] text-slate-400 font-medium">
+                    New contract — update the new deceased details below. Previous records on the lot are shown read-only.
+                  </p>
                 )}
-              </div>
+                {editContractType === 'renewal' && (
+                  <p className="text-[9px] text-slate-400 font-medium">
+                    {plotHasDeceasedRecord
+                      ? 'Renewal — previous deceased records on this lot are shown read-only below.'
+                      : 'Renewal — no previous deceased data on record for this plot yet.'}
+                  </p>
+                )}
+              </ContractFormSection>
+
+              {/* ── SECTION 4: Deceased Record ── */}
+              <ContractFormSection title="Deceased Record" description="Details of the deceased interred or previously on the lot">
+                {/* NEW DECEASED — always visible, editable */}
+                <p className="text-[9px] font-bold text-emerald-700 uppercase tracking-wider mb-1.5">New Deceased</p>
+                <div className="grid grid-cols-3 gap-3 mb-4">
+                  <div>
+                    <label className="block text-[11px] font-bold text-slate-600 mb-1">Deceased Name (New)</label>
+                    <input
+                      type="text"
+                      value={editDeceasedNameNew}
+                      onChange={(e) => setEditDeceasedNameNew(e.target.value)}
+                      placeholder="Name to be interred now"
+                      className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 focus:outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-bold text-slate-600 mb-1">Date of Birth</label>
+                    <input
+                      type="date"
+                      value={editBornOnNew}
+                      onChange={(e) => setEditBornOnNew(e.target.value)}
+                      className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 focus:outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-bold text-slate-600 mb-1">Date Died</label>
+                    <input
+                      type="date"
+                      value={editDiedOnNew}
+                      onChange={(e) => setEditDiedOnNew(e.target.value)}
+                      className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 focus:outline-none"
+                    />
+                  </div>
+                </div>
+
+                {/* OLD DECEASED — always visible, read-only from plot records */}
+                <p className="text-[9px] font-bold text-slate-500 uppercase tracking-wider mb-1.5">Previously Interred on This Plot</p>
+                {editOldDeceasedRecords.length > 0 ? (
+                  <div className="bg-slate-50 border border-slate-200 rounded-xl overflow-hidden mb-4">
+                    <div className="grid grid-cols-3 gap-3 px-3 py-1.5 bg-slate-100 text-[9px] font-bold text-slate-500 uppercase tracking-wider">
+                      <span>Name</span>
+                      <span>Date of Birth</span>
+                      <span>Date Died</span>
+                    </div>
+                    {editOldDeceasedRecords.map((rec, i) => (
+                      <div key={i} className="grid grid-cols-3 gap-3 px-3 py-2 border-t border-slate-100 text-[11px] text-slate-700">
+                        <span className="font-semibold">{rec.name || '—'}</span>
+                        <span>{rec.date_of_birth ? new Date(rec.date_of_birth).toLocaleDateString('en-PH', { month: 'short', day: 'numeric', year: 'numeric' }) : '—'}</span>
+                        <span>{rec.date_died ? new Date(rec.date_died).toLocaleDateString('en-PH', { month: 'short', day: 'numeric', year: 'numeric' }) : '—'}</span>
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <p className="text-[10px] text-slate-400 italic mb-4">No previous deceased records found for this plot.</p>
+                )}
+              </ContractFormSection>
+
+              {/* ── SECTION 5: Term of Contract ── */}
+              <ContractFormSection title="Term of Contract" description="OR reference, rental period, and payment">
+                {/* Row 1: OR + Date Paid */}
+                <div className="grid grid-cols-2 gap-3 mb-3">
+                  <div>
+                    <label className="block text-[11px] font-bold text-slate-600 mb-1">OR No.</label>
+                    <input
+                      type="text"
+                      value={editOrNumber}
+                      onChange={(e) => setEditOrNumber(e.target.value)}
+                      placeholder={latestContractPayment(editingContract.id)?.receipt_number ?? 'e.g. OR-2026-00001'}
+                      className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 font-mono focus:outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-bold text-slate-600 mb-1">Date Paid</label>
+                    <input
+                      type="date"
+                      value={editDatePaid}
+                      onChange={(e) => setEditDatePaid(e.target.value)}
+                      className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 focus:outline-none"
+                    />
+                  </div>
+                </div>
+
+                {/* Row 2: Term dates */}
+                <div className="grid grid-cols-3 gap-3 mb-3">
+                  <div>
+                    <label className="block text-[11px] font-bold text-slate-600 mb-1">Commence Date</label>
+                    <input
+                      type="date"
+                      value={editCommencementDate}
+                      onChange={(e) => {
+                        const v = e.target.value;
+                        setEditCommencementDate(v);
+                        setEditExpirationDate(computeExpiration(v, editAmountPaid, editTotalAmount));
+                      }}
+                      className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 focus:outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-bold text-slate-600 mb-1">Due Date (auto)</label>
+                    <div className="bg-slate-100 border border-slate-200 rounded-xl px-3 py-2.5 font-bold text-slate-800 min-h-[42px] flex items-center">
+                      {editExpirationDate
+                        ? new Date(editExpirationDate).toLocaleDateString('en-PH', { month: 'short', day: 'numeric', year: 'numeric' })
+                        : <span className="text-slate-400 font-normal">—</span>}
+                    </div>
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-bold text-slate-600 mb-1">Term Status</label>
+                    <div className="bg-slate-100 border border-slate-200 rounded-xl px-3 py-2.5 font-bold text-slate-800 min-h-[42px] flex items-center">
+                      {(() => {
+                        const s = computeTermStatusFromDates(editExpirationDate);
+                        if (!s) return <span className="text-slate-400 font-normal">—</span>;
+                        const colors = { Active: 'text-emerald-700', 'Expiring Soon': 'text-amber-600', Expired: 'text-rose-600' };
+                        return <span className={colors[s as keyof typeof colors] ?? ''}>{s}</span>;
+                      })()}
+                    </div>
+                  </div>
+                </div>
+
+                {/* Row 3: Payment */}
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-[11px] font-bold text-slate-600 mb-1">Rental Price (₱)</label>
+                    <div className="bg-slate-100 border border-slate-200 rounded-xl px-3 py-2.5 font-bold text-slate-800">
+                      ₱{(parseFloat(editTotalAmount) || 0).toLocaleString()}
+                      <span className="ml-1.5 text-[9px] font-medium text-slate-400">from Total Price</span>
+                    </div>
+                  </div>
+                  <div className="space-y-1">
+                    <label className="block text-[11px] font-bold text-slate-600 mb-1">Amount Paid (₱)</label>
+                    <input
+                      type="number"
+                      min={0}
+                      value={editAmountPaid}
+                      onChange={(e) => {
+                        const v = e.target.value;
+                        setEditAmountPaid(v);
+                        setEditExpirationDate(computeExpiration(editCommencementDate, v, editTotalAmount));
+                      }}
+                      className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5"
+                    />
+                    <p className="text-[9px] text-slate-400 font-medium">
+                      Balance ₱{Math.max(0, (parseFloat(editTotalAmount) || 0) - (parseFloat(editAmountPaid) || 0)).toLocaleString()}
+                    </p>
+                  </div>
+                </div>
+              </ContractFormSection>
+
+              {/* ── SECTION 6: RCC Details ── */}
+              <ContractFormSection title="RCC Details" description="Preparer and collection information">
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-[10px] font-bold text-slate-500 mb-1">Preparer — Staff</label>
+                    <select
+                      value={editPreparerChoice}
+                      onChange={(e) => setEditPreparerChoice(e.target.value)}
+                      className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-900 cursor-pointer focus:outline-none"
+                    >
+                      <option value="__manual__">Other (type manually)</option>
+                      {rccStaff.map((s) => (
+                        <option key={s.id} value={s.id}>{s.name}</option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div>
+                    <label className="block text-[10px] font-bold text-slate-500 mb-1">Preparer Name (manual)</label>
+                    <input
+                      type="text"
+                      disabled={editPreparerChoice !== '__manual__'}
+                      value={editPreparerChoice === '__manual__' ? editPreparerName : (rccStaff.find((s) => s.id === editPreparerChoice)?.name ?? '')}
+                      onChange={(e) => setEditPreparerName(e.target.value)}
+                      placeholder="Cashier / RCC name"
+                      className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs focus:outline-none disabled:opacity-60"
+                    />
+                  </div>
+                </div>
+              </ContractFormSection>
 
               <div className="flex gap-2.5 pt-2">
                 <button
                   type="button"
-                  onClick={() => setEditingContract(null)}
+                  onClick={() => { setEditingContract(null); setEditPlotStacks([]); setEditSelectedSpaceNumber(''); }}
                   className="w-1/3 bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold py-2.5 rounded-xl text-center"
                 >
                   Cancel
@@ -1923,6 +2731,83 @@ export default function ContractsPage() {
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* --- MODAL: VIEW INQUIRY DETAILS --- */}
+      {viewingInquiry && (
+        <div className="fixed inset-0 z-50 bg-black/40 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="bg-white border border-slate-200 rounded-3xl max-w-lg w-full p-6 space-y-4 text-slate-900 shadow-2xl relative max-h-[90vh] overflow-y-auto">
+            <div className="flex items-center justify-between border-b border-slate-100 pb-2">
+              <h3 className="text-lg font-heading italic font-bold text-slate-900">Inquiry Details</h3>
+              <button onClick={() => setViewingInquiry(null)} className="p-1 hover:bg-slate-100 rounded-lg">
+                <X className="w-4 h-4 text-slate-400" />
+              </button>
+            </div>
+
+            <div className="space-y-3 text-xs font-semibold">
+              {/* Inquirer Info */}
+              <div className="bg-slate-50 rounded-xl p-4 space-y-2">
+                <h4 className="text-[10px] uppercase tracking-wider text-slate-500 font-bold">Inquirer</h4>
+                <div className="grid grid-cols-2 gap-2">
+                  <div><span className="text-slate-500">Name:</span> <span className="font-bold text-slate-900">{viewingInquiry.full_name || [viewingInquiry.inquirer_last_name, viewingInquiry.inquirer_first_name, viewingInquiry.inquirer_middle_initial].filter(Boolean).join(', ') || 'N/A'}</span></div>
+                  <div><span className="text-slate-500">Contact:</span> <span className="font-bold text-slate-900">{viewingInquiry.contact_number || '—'}</span></div>
+                  <div><span className="text-slate-500">Email:</span> <span className="font-bold text-slate-900">{viewingInquiry.email || '—'}</span></div>
+                  <div><span className="text-slate-500">Gender:</span> <span className="font-bold text-slate-900">{viewingInquiry.inquirer_gender || '—'}</span></div>
+                </div>
+              </div>
+
+              {/* Plot & Cemetery */}
+              <div className="bg-slate-50 rounded-xl p-4 space-y-2">
+                <h4 className="text-[10px] uppercase tracking-wider text-slate-500 font-bold">Lot / Cemetery</h4>
+                <div className="grid grid-cols-2 gap-2">
+                  <div><span className="text-slate-500">Plot:</span> <span className="font-bold text-slate-900">Lot #{viewingInquiry.plot?.plot_number || '—'} (Sec {viewingInquiry.plot?.section || '—'})</span></div>
+                  <div><span className="text-slate-500">Cemetery:</span> <span className="font-bold text-slate-900">{viewingInquiry.cemetery_name || '—'}</span></div>
+                  <div><span className="text-slate-500">Lot Type:</span> <span className="font-bold text-slate-900">{viewingInquiry.lot_type || '—'}</span></div>
+                  <div><span className="text-slate-500">Quoted Price:</span> <span className="font-bold text-slate-900">₱{(viewingInquiry.quoted_price ?? 0).toLocaleString()}</span></div>
+                </div>
+              </div>
+
+              {/* Deceased Info */}
+              <div className="bg-slate-50 rounded-xl p-4 space-y-2">
+                <h4 className="text-[10px] uppercase tracking-wider text-slate-500 font-bold">Deceased</h4>
+                <div className="grid grid-cols-2 gap-2">
+                  <div><span className="text-slate-500">Name:</span> <span className="font-bold text-slate-900">{[viewingInquiry.deceased_last_name, viewingInquiry.deceased_first_name, viewingInquiry.deceased_middle_initial].filter(Boolean).join(', ') || '—'}</span></div>
+                  <div><span className="text-slate-500">Gender:</span> <span className="font-bold text-slate-900">{viewingInquiry.deceased_gender || '—'}</span></div>
+                  <div><span className="text-slate-500">Date of Birth:</span> <span className="font-bold text-slate-900">{viewingInquiry.deceased_date_of_birth || '—'}</span></div>
+                  <div><span className="text-slate-500">Date of Death:</span> <span className="font-bold text-slate-900">{viewingInquiry.deceased_date_of_death || '—'}</span></div>
+                </div>
+              </div>
+
+              {/* Inquiry Meta */}
+              <div className="bg-slate-50 rounded-xl p-4 space-y-2">
+                <h4 className="text-[10px] uppercase tracking-wider text-slate-500 font-bold">Inquiry Info</h4>
+                <div className="grid grid-cols-2 gap-2">
+                  <div><span className="text-slate-500">Date:</span> <span className="font-bold text-slate-900">{viewingInquiry.inquiry_date ? new Date(viewingInquiry.inquiry_date).toLocaleDateString('en-PH', { year: 'numeric', month: 'short', day: 'numeric' }) : '—'}</span></div>
+                  <div><span className="text-slate-500">Status:</span> <span className="font-bold text-slate-900">{viewingInquiry.status}</span></div>
+                  {viewingInquiry.message && (
+                    <div className="col-span-2"><span className="text-slate-500">Message:</span> <span className="font-bold text-slate-900">{viewingInquiry.message}</span></div>
+                  )}
+                </div>
+              </div>
+            </div>
+
+            <div className="flex justify-end gap-2 pt-2 border-t border-slate-100">
+              <button
+                onClick={() => {
+                  setViewingInquiry(null);
+                  handleConvertToContract(viewingInquiry);
+                }}
+                className="bg-emerald-600 hover:bg-emerald-500 text-white font-bold px-4 py-2 rounded-xl text-xs flex items-center gap-2 transition-all cursor-pointer shadow-sm"
+              >
+                <CheckCircle2 className="w-3.5 h-3.5" />
+                Convert to Contract
+              </button>
+              <button onClick={() => setViewingInquiry(null)} className="border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-bold px-4 py-2 rounded-xl text-xs transition-all cursor-pointer">
+                Close
+              </button>
+            </div>
           </div>
         </div>
       )}

@@ -1,8 +1,8 @@
 import React, { useEffect, useMemo } from 'react';
-import { MapContainer, TileLayer, Marker, Polygon, useMap } from 'react-leaflet';
+import { MapContainer, TileLayer, Polygon, Marker, Popup, Tooltip, useMap } from 'react-leaflet';
 import L from 'leaflet';
 import { Plot } from '@/types';
-import { DEFAULT_MAP_CENTER, FALLBACK_PLOT_LAT, FALLBACK_PLOT_LNG, DEFAULT_MAP_ZOOM, pixelsPerMeter } from '@/constants/geo';
+import { DEFAULT_MAP_CENTER, FALLBACK_PLOT_LAT, FALLBACK_PLOT_LNG, DEFAULT_MAP_ZOOM } from '@/constants/geo';
 
 const INFRA_TYPES = new Set(['path', 'border', 'entrance', 'block']);
 
@@ -15,90 +15,159 @@ const defaultMeterSize = (lotType: Plot['lot_type']): { w: number; h: number } =
   return { w: 4, h: 5 };
 };
 
-// The mini overview does not track user zoom; use a fixed reference scale
-// against the stored meter dimensions.
-const REFERENCE_PPM = pixelsPerMeter(FALLBACK_PLOT_LAT, DEFAULT_MAP_ZOOM);
+const statusColor = (status: Plot['status']): string => {
+  if (status === 'reserved') return '#f59e0b';
+  if (status === 'occupied' || status === 'full') return '#ff1744';
+  return '#00c853';
+};
 
-const createPlotIcon = (plot: Plot, selected: boolean) => {
-  const { status, lot_type: lotType, width, height, rotation } = plot;
-  let color = '#00c853';
-  if (status === 'reserved') color = '#f59e0b';
-  if (status === 'occupied' || status === 'full') color = '#ff1744';
+/**
+ * Create a DivIcon marker matching the Engineer workspace's visual style:
+ * - apartment: rounded rect with stack count number
+ * - family/ground: rounded rect with rotated diamond
+ * - single: plain rounded rect
+ */
+const createPlotIcon = (plot: Plot, color: string, isSelected: boolean): L.DivIcon => {
+  const lotView = plot.lot_view ?? plot.lot_type;
+  const w = plot.width || defaultMeterSize(plot.lot_type).w;
+  const h = plot.height || defaultMeterSize(plot.lot_type).h;
+  const size: [number, number] = [w, h];
+  const border = isSelected ? `3px solid #065f46` : `2px solid white`;
+  const shadow = isSelected ? `0 0 12px ${color}` : `0 0 8px ${color}`;
 
-  const baseW = width || defaultMeterSize(lotType).w;
-  const baseH = height || defaultMeterSize(lotType).h;
-  const r = rotation || 0;
-  const w = Math.max(8, baseW * REFERENCE_PPM);
-  const h = Math.max(8, baseH * REFERENCE_PPM);
-
-  const borderStyle = selected
-    ? `border: 3px solid #ffffff; box-shadow: 0 0 0 3px ${color}, 0 0 16px ${color};`
-    : `border: 2px solid white; box-shadow: 0 0 6px ${color};`;
-
-  const labelHtml = selected
-    ? `<span style="position:absolute;top:-16px;left:50%;transform:translateX(-50%);font-size:9px;font-weight:700;color:${color};white-space:nowrap;text-shadow:0 0 3px white,0 0 3px white;">${plot.plot_number || ''}</span>`
-    : '';
-
-  if (lotType === 'family') {
-    return L.divIcon({
-      className: 'custom-plot-marker',
-      html: `<div style="position:relative;background-color:${color};border-radius:3px;display:flex;align-items:center;justify-content:center;width:${w}px;height:${h}px;transform:rotate(${r}deg);${borderStyle}">${labelHtml}<div style="width:6px;height:6px;border:1.5px solid white;transform:rotate(45deg);"></div></div>`,
-      iconSize: [w, h],
-      iconAnchor: [w / 2, h / 2],
-    });
+  let inner = '';
+  if (lotView === 'apartment' || plot.lot_type === 'apartment') {
+    const stackLabel = plot.stacks_count != null ? String(plot.stacks_count) : '';
+    inner = `<div style="background-color: ${color}; border: ${border}; border-radius: 3px; display: flex; align-items: center; justify-content: center; font-weight: bold; font-size: 10px; color: white; box-shadow: ${shadow}; cursor: pointer; width: 100%; height: 100%;">${stackLabel}</div>`;
+  } else if (lotView === 'ground' || plot.lot_type === 'family') {
+    inner = `<div style="background-color: ${color}; border: ${border}; border-radius: 3px; display: flex; align-items: center; justify-content: center; box-shadow: ${shadow}; cursor: pointer; width: 100%; height: 100%;"><div style="width: 6px; height: 6px; border: 1.5px solid white; transform: rotate(45deg);"></div></div>`;
+  } else {
+    inner = `<div style="background-color: ${color}; border: ${border}; border-radius: 2px; display: flex; align-items: center; justify-content: center; box-shadow: ${shadow}; cursor: pointer; width: 100%; height: 100%;"></div>`;
   }
 
   return L.divIcon({
-    className: 'custom-plot-marker',
-    html: `<div style="position:relative;background-color:${color};border-radius:2px;width:${w}px;height:${h}px;transform:rotate(${r}deg);${borderStyle}">${labelHtml}</div>`,
-    iconSize: [w, h],
+    className: 'mini-cemetery-plot-marker',
+    html: inner,
+    iconSize: size,
     iconAnchor: [w / 2, h / 2],
   });
 };
 
-const SelectedPlotIcon = (plot: Plot) => {
-  const { width, height, rotation, lot_type: lotType } = plot;
-  const baseW = width || defaultMeterSize(lotType).w;
-  const baseH = height || defaultMeterSize(lotType).h;
-  const r = rotation || 0;
-  const w = Math.max(8, baseW * REFERENCE_PPM);
-  const h = Math.max(8, baseH * REFERENCE_PPM);
+/**
+ * Meter-accurate rotated rectangle for a plot, derived from its stored
+ * business dimensions (width × height × rotation) around its lat/lng anchor
+ * — matching how the engineer workspace sizes lots on the ground.
+ */
+const plotPolygonPositions = (plot: Plot): [number, number][] => {
+  const lat = plot.lat || FALLBACK_PLOT_LAT;
+  const lng = plot.lng || FALLBACK_PLOT_LNG;
+  const w = plot.width || defaultMeterSize(plot.lot_type).w;
+  const h = plot.height || defaultMeterSize(plot.lot_type).h;
+  const rot = ((plot.rotation || 0) * Math.PI) / 180;
 
-  return L.divIcon({
-    className: 'custom-plot-marker',
-    html: `<div style="position:relative;width:${w}px;height:${h}px;transform:rotate(${r}deg);">
-      <div style="position:absolute;inset:-6px;border:3px solid #10b981;border-radius:50%;animation:pulse-ring 1.5s ease-out infinite;"></div>
-      <div style="width:100%;height:100%;background:#10b981;border:2px solid white;border-radius:2px;box-shadow:0 0 12px #10b981;"></div>
-      <span style="position:absolute;top:-18px;left:50%;transform:translateX(-50%);font-size:10px;font-weight:700;color:#059669;white-space:nowrap;text-shadow:0 0 3px white,0 0 3px white;">${plot.plot_number || ''}</span>
-    </div>`,
-    iconSize: [w, h],
-    iconAnchor: [w / 2, h / 2],
-  });
+  const halfLat = h / 2 / 111320;
+  const halfLng = w / 2 / (111320 * Math.cos((lat * Math.PI) / 180));
+
+  return (
+    [
+      [-halfLng, -halfLat],
+      [halfLng, -halfLat],
+      [halfLng, halfLat],
+      [-halfLng, halfLat],
+    ] as [number, number][]
+  ).map(([dx, dy]) => [
+    lat + dy * Math.cos(rot) - dx * Math.sin(rot),
+    lng + dx * Math.cos(rot) + dy * Math.sin(rot),
+  ]);
 };
 
-const FitBounds = ({ plots }: { plots: Plot[] }) => {
+const formatPeso = (value: number): string =>
+  `₱${value.toLocaleString('en-PH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+
+const plotPopup = (plot: Plot): React.ReactNode => (
+  <div className="text-[10px] leading-relaxed min-w-[140px]">
+    <p className="font-bold text-slate-900 text-xs">Lot #{plot.plot_number}</p>
+    <p className="text-slate-600 font-semibold">Section {plot.section || '—'}</p>
+    <p className="text-slate-600 font-semibold capitalize">
+      {plot.lot_kind ? `${plot.lot_kind} lot` : (plot.lot_type || 'lot')}
+    </p>
+    <p className="text-slate-600 font-semibold">
+      {(plot.actual_area_sqm ?? 0).toFixed(2)} sq m
+    </p>
+    {(plot.ordinance_price ?? plot.price) != null && (
+      <p className="font-bold text-emerald-700">{formatPeso(Number(plot.ordinance_price ?? plot.price))}</p>
+    )}
+  </div>
+);
+
+export interface PlotStack {
+  stack_number: number;
+  space_number: string;
+  status: 'available' | 'reserved' | 'occupied';
+  deceased_name?: string | null;
+}
+
+interface FitBoundsProps {
+  plots: Plot[];
+  /** Re-fit whenever this value changes (e.g. selected cemetery map). */
+  trigger?: string;
+}
+
+const FitBounds = ({ plots, trigger }: FitBoundsProps) => {
   const map = useMap();
   useEffect(() => {
     if (plots.length === 0) return;
     const bounds = L.latLngBounds(
       plots.map((p) => [p.lat || FALLBACK_PLOT_LAT, p.lng || FALLBACK_PLOT_LNG] as [number, number]),
     );
-    map.fitBounds(bounds, { padding: [30, 30], maxZoom: 20 });
-  }, [plots, map]);
+    map.fitBounds(bounds, { padding: [30, 30], maxZoom: 21 });
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- intentional: refit on trigger/plots change
+  }, [plots, trigger]);
   return null;
 };
 
 interface MiniCemeteryMapProps {
   plots: Plot[];
+  /** Greyed-out, non-interactive shapes rendered underneath for spatial context. */
+  contextPlots?: Plot[];
   selectedPlotId?: string;
   onSelectPlot?: (plotId: string) => void;
+  /** Show a small info popup (number, section, kind, price, area) on selectable shapes. */
+  infoPopup?: boolean;
+  /** Re-fit bounds whenever this key changes (e.g. the chosen cemetery map id). */
+  fitTrigger?: string;
   height?: string;
+  /** Stack positions for the selected apartment plot (fetched from API). */
+  selectedPlotStacks?: PlotStack[];
+  /** Called when a stack chip is clicked. */
+  onSelectStack?: (stack: PlotStack) => void;
+  /** Currently selected stack space number (for highlight). */
+  selectedSpaceNumber?: string;
 }
 
-export default function MiniCemeteryMap({ plots, selectedPlotId, onSelectPlot, height = '280px' }: MiniCemeteryMapProps) {
+export default function MiniCemeteryMap({
+  plots,
+  contextPlots,
+  selectedPlotId,
+  onSelectPlot,
+  infoPopup,
+  fitTrigger,
+  height = '280px',
+  selectedPlotStacks,
+  onSelectStack,
+  selectedSpaceNumber,
+}: MiniCemeteryMapProps) {
   const mapPlots = useMemo(() => plots.filter((p) => !INFRA_TYPES.has(p.lot_type || '')), [plots]);
 
-  const borderPlots = useMemo(() => plots.filter((p) => p.lot_type === 'border'), [plots]);
+  const ctxPlots = useMemo(
+    () => (contextPlots ?? []).filter((p) => !INFRA_TYPES.has(p.lot_type || '')),
+    [contextPlots],
+  );
+
+  const borderPlots = useMemo(
+    () => [...plots, ...(contextPlots ?? [])].filter((p) => p.lot_type === 'border'),
+    [plots, contextPlots],
+  );
 
   const borderGroups = useMemo(() => {
     const groups: { [key: string]: Plot[] } = {};
@@ -112,22 +181,20 @@ export default function MiniCemeteryMap({ plots, selectedPlotId, onSelectPlot, h
 
   const selectedPlot = useMemo(() => mapPlots.find((p) => p.id === selectedPlotId), [mapPlots, selectedPlotId]);
 
+  const isApartment = selectedPlot && (selectedPlot.lot_view === 'apartment' || selectedPlot.lot_type === 'apartment');
+
   return (
     <div className="rounded-xl border border-slate-200 overflow-hidden relative" style={{ height }}>
-      <style>{`
-        @keyframes pulse-ring {
-          0% { transform: scale(1); opacity: 1; }
-          100% { transform: scale(1.8); opacity: 0; }
-        }
-      `}</style>
       <div className="absolute top-1.5 left-1.5 z-[1000] bg-white/90 backdrop-blur rounded-lg px-2 py-1 text-[9px] font-bold text-slate-600 flex items-center gap-2 shadow-sm">
         <span className="flex items-center gap-1"><span className="inline-block w-2 h-2 rounded-sm" style={{ background: '#00c853' }} /> Available</span>
         <span className="flex items-center gap-1"><span className="inline-block w-2 h-2 rounded-sm" style={{ background: '#f59e0b' }} /> Reserved</span>
         <span className="flex items-center gap-1"><span className="inline-block w-2 h-2 rounded-sm" style={{ background: '#ff1744' }} /> Occupied</span>
+        <span className="flex items-center gap-1"><span className="inline-block w-2 h-2 rounded-sm border border-slate-400" style={{ background: 'transparent' }} />◇ Ground</span>
+        <span className="flex items-center gap-1"><span className="inline-block w-2 h-2 rounded-sm text-[6px] flex items-center justify-center font-bold text-slate-600" style={{ background: 'transparent' }}>#</span> Apartment</span>
       </div>
       <MapContainer
         center={selectedPlot ? [selectedPlot.lat || FALLBACK_PLOT_LAT, selectedPlot.lng || FALLBACK_PLOT_LNG] : DEFAULT_MAP_CENTER}
-        zoom={selectedPlotId ? 21 : DEFAULT_MAP_ZOOM}
+        zoom={DEFAULT_MAP_ZOOM}
         maxZoom={24}
         scrollWheelZoom={true}
         zoomControl={false}
@@ -135,12 +202,12 @@ export default function MiniCemeteryMap({ plots, selectedPlotId, onSelectPlot, h
         attributionControl={false}
       >
         <TileLayer
-          url="https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png"
+          url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
           maxZoom={24}
-          maxNativeZoom={20}
+          maxNativeZoom={19}
         />
 
-        {!selectedPlotId && mapPlots.length > 0 && <FitBounds plots={mapPlots} />}
+        <FitBounds plots={mapPlots} trigger={`${fitTrigger ?? ''}|${selectedPlot ? '' : 'all'}`} />
 
         {Object.entries(borderGroups).map(([cid, group]) => {
           if (group.length < 3) return null;
@@ -162,13 +229,35 @@ export default function MiniCemeteryMap({ plots, selectedPlotId, onSelectPlot, h
           );
         })}
 
+        {/* Context shapes: dimmed, non-interactive, true footprint */}
+        {ctxPlots.map((plot) => (
+          <Polygon
+            key={`ctx-${plot.id}`}
+            positions={plotPolygonPositions(plot)}
+            pathOptions={{
+              color: '#ffffff',
+              weight: 1,
+              fillColor: statusColor(plot.status),
+              fillOpacity: 0.22,
+            }}
+            interactive={false}
+          />
+        ))}
+
+        {/* Selectable shapes: polygon footprint */}
         {mapPlots.map((plot) => {
           const isSelected = plot.id === selectedPlotId;
+          const color = isSelected ? '#10b981' : statusColor(plot.status);
           return (
-            <Marker
+            <Polygon
               key={plot.id}
-              position={[plot.lat || FALLBACK_PLOT_LAT, plot.lng || FALLBACK_PLOT_LNG]}
-              icon={isSelected ? SelectedPlotIcon(plot) : createPlotIcon(plot, false)}
+              positions={plotPolygonPositions(plot)}
+              pathOptions={{
+                color: isSelected ? '#065f46' : '#ffffff',
+                weight: isSelected ? 3 : 1.5,
+                fillColor: color,
+                fillOpacity: isSelected ? 0.95 : 0.8,
+              }}
               eventHandlers={
                 onSelectPlot
                   ? {
@@ -176,10 +265,79 @@ export default function MiniCemeteryMap({ plots, selectedPlotId, onSelectPlot, h
                     }
                   : undefined
               }
+            >
+              {infoPopup ? plotPopup(plot) : null}
+              {isSelected && (
+                <Tooltip direction="top" offset={[0, -4]} opacity={1} permanent>
+                  {plot.plot_number || ''}
+                </Tooltip>
+              )}
+            </Polygon>
+          );
+        })}
+
+        {/* DivIcon markers for apartment/ground visual distinction */}
+        {mapPlots.map((plot) => {
+          const lotView = plot.lot_view ?? plot.lot_type;
+          const isApt = lotView === 'apartment' || plot.lot_type === 'apartment';
+          const isGround = lotView === 'ground' || plot.lot_type === 'family';
+          if (!isApt && !isGround) return null;
+
+          const isSelected = plot.id === selectedPlotId;
+          const color = isSelected ? '#10b981' : statusColor(plot.status);
+          const lat = plot.lat || FALLBACK_PLOT_LAT;
+          const lng = plot.lng || FALLBACK_PLOT_LNG;
+
+          return (
+            <Marker
+              key={`icon-${plot.id}`}
+              position={[lat, lng]}
+              icon={createPlotIcon(plot, color, isSelected)}
+              interactive={!!onSelectPlot}
+              eventHandlers={
+                onSelectPlot
+                  ? { click: () => onSelectPlot(plot.id) }
+                  : undefined
+              }
             />
           );
         })}
       </MapContainer>
+
+      {/* Stack overlay panel for selected apartment plot */}
+      {isApartment && selectedPlotStacks && selectedPlotStacks.length > 0 && (
+        <div className="absolute bottom-0 left-0 right-0 z-[1000] bg-white/95 backdrop-blur border-t border-slate-200 px-3 py-2">
+          <p className="text-[9px] font-bold text-slate-500 uppercase tracking-wider mb-1.5">
+            Stack Positions ({selectedPlotStacks.length})
+          </p>
+          <div className="flex flex-wrap gap-1.5">
+            {selectedPlotStacks.map((st) => {
+              const isAvailable = st.status === 'available';
+              const isSelected = selectedSpaceNumber === st.space_number;
+              return (
+                <button
+                  key={st.stack_number}
+                  type="button"
+                  disabled={!isAvailable && !isSelected}
+                  onClick={() => onSelectStack?.(st)}
+                  className={`flex items-center gap-1 text-[9px] font-semibold px-2 py-0.5 rounded-full border transition-all ${
+                    isSelected
+                      ? 'bg-emerald-600 border-emerald-700 text-white ring-2 ring-emerald-300'
+                      : isAvailable
+                        ? 'bg-emerald-50 border-emerald-200 text-emerald-700 cursor-pointer hover:bg-emerald-100 hover:border-emerald-300'
+                        : 'bg-rose-50 border-rose-200 text-rose-700 cursor-not-allowed opacity-60'
+                  }`}
+                >
+                  <span className="font-bold">{st.stack_number}</span>
+                  <span className={isSelected ? 'text-emerald-200' : 'text-slate-400'}>·</span>
+                  <span>{st.space_number}</span>
+                  <span>{isAvailable ? (isSelected ? '●' : '✓') : '✗'}</span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
     </div>
   );
 }

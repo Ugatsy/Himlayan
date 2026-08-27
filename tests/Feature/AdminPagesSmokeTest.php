@@ -27,7 +27,7 @@ class AdminPagesSmokeTest extends TestCase
         }
 
         // RCC-only tabs are denied to him (risk-logged).
-        foreach (['admin/inquiries', 'admin/contracts', 'admin/records', 'admin/payments'] as $uri) {
+        foreach (['admin/contracts', 'admin/records', 'admin/payments'] as $uri) {
             $this->actingAs($user)->get('/'.$uri)->assertForbidden();
         }
     }
@@ -37,9 +37,9 @@ class AdminPagesSmokeTest extends TestCase
         $staff = User::where('role', 'rcc')->first()
             ?? User::factory()->create(['role' => 'rcc']);
 
-        // Her eight tabs.
+        // Her seven tabs.
         foreach ([
-            'admin/dashboard', 'admin/inquiries', 'admin/contracts',
+            'admin/dashboard', 'admin/contracts',
             'admin/records', 'admin/payments', 'admin/burials',
             'admin/ordinance', 'admin/reports',
         ] as $uri) {

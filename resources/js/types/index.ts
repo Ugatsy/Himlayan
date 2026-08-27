@@ -235,6 +235,22 @@ export interface PathConnection {
 
 export type PathEdge = PathConnection;
 
+export interface BurialPermit {
+    id: string;
+    contract_id: string;
+    permit_number: string;
+    deceased_name?: string;
+    date_of_birth?: string;
+    date_of_death?: string;
+    death_certificate_number?: string;
+    burial_permit_fee?: number;
+    status: 'issued' | 'used' | 'cancelled';
+    issued_by?: string;
+    issued_at?: string;
+    notes?: string;
+    created_at?: string;
+}
+
 export interface Contract {
     id: string;
     contract_number?: string;
@@ -244,6 +260,7 @@ export interface Contract {
     client?: Client;
     plot_id: string;
     plot?: Plot;
+    space_number?: string;
     pre_need_plan_id?: string;
     pre_need_plan?: PreNeedPlan;
     columbary_niche_id?: string;
@@ -256,6 +273,7 @@ export interface Contract {
     payment_type: PaymentType;
     ordinance_period?: OrdinancePeriod;
     lot_type?: 'individual' | 'family';
+    lot_view?: 'single' | 'apartment' | 'ground';
     lot_area?: number;
     dimension?: string;
     lot_count?: number;
@@ -264,11 +282,14 @@ export interface Contract {
     deceased_name_old?: string;
     died_on_new?: string;
     died_on_old?: string;
+    born_on_new?: string;
     or_number?: string;
     date_paid?: string;
     collected_by?: string;
     status: ContractStatus;
+    term_status?: 'active' | 'expiring_soon' | 'expired' | 'renewed';
     prepared_by?: string | User | null;
+    prepared_by_name?: string;
     preparedBy?: User;
     approved_by_superadmin_at?: string;
     death_certificate_number?: string;
@@ -279,6 +300,7 @@ export interface Contract {
     installment_schedules?: InstallmentSchedule[];
     payments?: Payment[];
     burials?: Burial[];
+    burial_permit?: BurialPermit | null;
     createdAt: string;
     created_at?: string;
 }

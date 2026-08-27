@@ -27,7 +27,6 @@ interface NavbarProps {
   canUndo?: boolean;
   canRedo?: boolean;
   onLogout?: () => void;
-  onSaveAssets?: () => void;
   cemeteryId?: string;
   cemeteries?: Array<{ id: string; name: string }>;
   onDownloadCemetery?: (cemeteryId: string) => void;
@@ -39,7 +38,6 @@ export const Navbar: React.FC<NavbarProps> = ({
   canUndo = false,
   canRedo = false,
   onLogout,
-  onSaveAssets,
   cemeteryId,
   cemeteries = [],
   onDownloadCemetery,
@@ -998,19 +996,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                         )}
                       </div>
 
-                      <div className="pt-3 mt-3 border-t border-slate-100 space-y-2">
-                        {onSaveAssets && (
-                          <button
-                            onClick={() => {
-                              setShowProfileModal(false);
-                              onSaveAssets();
-                            }}
-                            className="w-full py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl font-bold text-xs transition-all flex items-center justify-center gap-1.5 shadow-sm cursor-pointer"
-                          >
-                            <CheckCircle2 className="w-3.5 h-3.5" />
-                            Save Placed Assets
-                          </button>
-                        )}
+                      <div className="pt-3 mt-3 border-t border-slate-100">
                         <button
                           onClick={() => {
                             setShowProfileModal(false);

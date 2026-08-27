@@ -39,6 +39,10 @@ export const InquirerFormPage: React.FC = () => {
     const [inquirerLastName, setInquirerLastName] = useState('');
     const [inquirerMiddleInitial, setInquirerMiddleInitial] = useState('');
     const [inquirerGender, setInquirerGender] = useState('');
+    const [addressNo, setAddressNo] = useState('');
+    const [street, setStreet] = useState('');
+    const [barangay, setBarangay] = useState('');
+    const [town, setTown] = useState('Solano');
     const [contactNumbers, setContactNumbers] = useState<string[]>(['']);
     const [emails, setEmails] = useState<string[]>(['']);
     const [deceasedFirstName, setDeceasedFirstName] = useState('');
@@ -201,6 +205,8 @@ export const InquirerFormPage: React.FC = () => {
         formData.append('inquirer_last_name', inquirerLastName);
         if (inquirerMiddleInitial) formData.append('inquirer_middle_initial', inquirerMiddleInitial);
         formData.append('inquirer_gender', inquirerGender);
+        const addressParts = [addressNo, street, barangay, town].filter(Boolean).join(', ');
+        if (addressParts) formData.append('address', addressParts);
         formData.append('contact_number', primaryContact);
         if (primaryEmail) formData.append('email', primaryEmail);
         additionalContactNumbers.forEach((num) => formData.append('additional_contact_numbers[]', num));
@@ -352,6 +358,24 @@ export const InquirerFormPage: React.FC = () => {
                                         <option value="male">Male</option>
                                         <option value="female">Female</option>
                                     </select>
+                                </div>
+                            </div>
+                            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mt-3">
+                                <div>
+                                    <label className="block text-[10px] font-semibold text-slate-600 mb-1">Address No.</label>
+                                    <input type="text" value={addressNo} onChange={(e) => setAddressNo(e.target.value)} placeholder="123" className="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-xs text-slate-900 focus:outline-none focus:border-emerald-600" />
+                                </div>
+                                <div>
+                                    <label className="block text-[10px] font-semibold text-slate-600 mb-1">Street</label>
+                                    <input type="text" value={street} onChange={(e) => setStreet(e.target.value)} placeholder="Rizal St." className="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-xs text-slate-900 focus:outline-none focus:border-emerald-600" />
+                                </div>
+                                <div>
+                                    <label className="block text-[10px] font-semibold text-slate-600 mb-1">Barangay</label>
+                                    <input type="text" value={barangay} onChange={(e) => setBarangay(e.target.value)} placeholder="San Luis" className="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-xs text-slate-900 focus:outline-none focus:border-emerald-600" />
+                                </div>
+                                <div>
+                                    <label className="block text-[10px] font-semibold text-slate-600 mb-1">Town</label>
+                                    <input type="text" required value={town} onChange={(e) => setTown(e.target.value)} placeholder="Solano" className="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-xs text-slate-900 focus:outline-none focus:border-emerald-600" />
                                 </div>
                             </div>
                         </div>

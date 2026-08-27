@@ -21,6 +21,21 @@ class UserController extends Controller
         ]);
     }
 
+    /**
+     * Lightweight RCC staff directory for preparer pickers on RCC-facing
+     * forms (the full users index stays super-admin only).
+     */
+    public function rccStaff(): JsonResponse
+    {
+        $staff = User::query()
+            ->whereIn('role', [User::ROLE_RCC, User::ROLE_SUPER_ADMIN])
+            ->where('is_active', true)
+            ->orderBy('name')
+            ->get(['id', 'name', 'role']);
+
+        return response()->json(['success' => true, 'data' => $staff]);
+    }
+
     public function store(Request $request): JsonResponse
     {
         $data = $request->validate([

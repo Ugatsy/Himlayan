@@ -113,8 +113,6 @@ Route::prefix('admin')->middleware(['auth', 'verified', 'role:rcc,super_admin'])
     // --- RCC tabs ---
     Route::get('/records', fn () => Inertia::render('Admin/DeceasedRecordsPage'))
         ->middleware(['role:rcc', 'feature_for_role:records'])->name('admin.records');
-    Route::get('/inquiries', fn () => Inertia::render('Admin/InquiriesPage'))
-        ->middleware(['role:rcc', 'feature_for_role:inquiries'])->name('admin.inquiries');
     Route::get('/contracts', fn () => Inertia::render('Admin/ContractsPage'))
         ->middleware(['role:rcc', 'feature_for_role:contracts'])->name('admin.contracts');
     Route::get('/payments', fn () => Inertia::render('Admin/PaymentsPage'))
@@ -197,6 +195,7 @@ Route::prefix('api')->middleware('web')->group(function () {
         Route::get('cemetery-sections', [CemeterySectionController::class, 'index'])->middleware('feature_for_role:records');
 
         Route::get('users', [UserController::class, 'index'])->middleware('role:super_admin');
+        Route::get('users/rcc-staff', [UserController::class, 'rccStaff'])->middleware('role:rcc,super_admin');
         Route::post('users', [UserController::class, 'store'])->middleware('role:super_admin');
         Route::get('users/{user}', [UserController::class, 'show'])->middleware('role:super_admin');
         Route::put('users/{user}', [UserController::class, 'update'])->middleware('role:super_admin');
@@ -223,10 +222,15 @@ Route::prefix('api')->middleware('web')->group(function () {
         Route::delete('contracts/{contract}', [ContractController::class, 'destroy'])->middleware('feature_for_role:contracts')->where('contract', '[^/]+');
         Route::post('contracts/{contract}/approve-treasurer', [ContractController::class, 'approveTreasurer'])->middleware('feature_for_role:contracts')->where('contract', '[^/]+');
         Route::post('contracts/{contract}/approve-mayor', [ContractController::class, 'approveMayor'])->middleware('feature_for_role:contracts')->where('contract', '[^/]+');
+        Route::get('contracts/{contract}/burial-permit', [ContractController::class, 'burialPermit'])->middleware('feature_for_role:contracts')->where('contract', '[^/]+');
+        Route::post('contracts/{contract}/burial-permit', [ContractController::class, 'storeBurialPermit'])->middleware('feature_for_role:contracts')->where('contract', '[^/]+');
         Route::post('contracts/{contract}/generate', [ContractController::class, 'generate'])->middleware('feature_for_role:contracts')->where('contract', '[^/]+');
         Route::get('contracts/{contract}/print', [ContractController::class, 'printContract'])->middleware('feature_for_role:contracts')->where('contract', '[^/]+');
         Route::post('contracts/{contract}/release', [ContractController::class, 'release'])->middleware('feature_for_role:contracts')->where('contract', '[^/]+');
         Route::post('contracts/{contract}/finalize', [ContractController::class, 'finalize'])->middleware('feature_for_role:contracts')->where('contract', '[^/]+');
+
+        // Read-only apartment stacks for contract walk-in (no map_editor gate)
+        Route::get('plots/{plot}/stacks', [PlotController::class, 'stacksIndex'])->middleware('feature_for_role:contracts')->where('plot', '[^/]+');
 
         Route::get('payments', [PaymentController::class, 'index'])->middleware('feature_for_role:payments');
         Route::post('payments', [PaymentController::class, 'store'])->middleware('feature_for_role:payments');
@@ -255,6 +259,7 @@ Route::prefix('api')->middleware('web')->group(function () {
         Route::patch('inquiries/{inquiry}', [InquiryController::class, 'update'])->middleware('feature_for_role:inquiries')->where('inquiry', '[^/]+');
         Route::delete('inquiries/{inquiry}', [InquiryController::class, 'destroy'])->middleware('feature_for_role:inquiries')->where('inquiry', '[^/]+');
         Route::post('inquiries/{inquiry}/create-contract', [InquiryController::class, 'createContract'])->middleware('feature_for_role:inquiries')->where('inquiry', '[^/]+');
+        Route::get('inquiries/by-plot/{plot}', [InquiryController::class, 'byPlot'])->middleware('feature_for_role:contracts')->where('plot', '[^/]+');
 
         // Map editor mutations
         Route::post('plots', [PlotController::class, 'store'])->middleware('feature_for_role:map_editor');
