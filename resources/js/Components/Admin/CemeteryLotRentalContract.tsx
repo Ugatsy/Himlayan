@@ -27,13 +27,12 @@ const fmtAmount = (v?: number | string): string => {
 const LOT_WORDS = ['one', 'two', 'three', 'four', 'five'] as const;
 
 const Check = ({ on }: { on: boolean }) => (
-    <span className="whitespace-pre" style={{ fontFamily: "'Courier New', monospace", fontWeight: 'bold' }}>[{on ? ' X ' : '   '}]</span>
+    <span style={{ fontFamily: "'Courier New', monospace", fontWeight: 'bold' }}>[{on ? '\u00A0X\u00A0' : '\u00A0\u00A0\u00A0'}]</span>
 );
 
 const CemeteryLotRentalContract: React.FC<CemeteryLotRentalContractProps> = ({ contract }) => {
     const lotCount = Math.min(5, Math.max(1, contract.lot_count || 1));
-    const controlSuffix = (contract.contract_number || '').replace(/^HMC-(\d{4})-/, '$1').slice(-4);
-    const preparedBy = contract.preparedBy?.full_name ?? '';
+    const preparedBy = contract.preparedBy?.full_name ?? contract.prepared_by_name ?? '';
     const preparedByPosition = contract.preparedBy?.department || 'RCC';
     const lessee = contract.client?.full_name || '';
     const isRenewal = contract.contract_type === 'renewal';
@@ -49,16 +48,12 @@ const CemeteryLotRentalContract: React.FC<CemeteryLotRentalContractProps> = ({ c
         ? fmtAmount((contract.total_amount as number) / lotCount)
         : '';
 
-    const dotted = (value?: string, len: number = 40) => {
-        const filled = value ? value + ' ' : '';
-        const need = Math.max(0, len - filled.length);
-        return (
-            <span className="whitespace-pre">
-                {filled}
-                <span className="inline-block border-b border-dotted border-[#1f2d5c]">{'\u00A0'.repeat(Math.min(need, 36))}</span>
-            </span>
-        );
-    };
+    const location = contract.location || contract.plot
+        ? `${contract.plot?.section ?? ''} ${contract.plot?.plot_number ?? ''}`.trim()
+        : '';
+
+    const mayorName = (import.meta.env.VITE_MAYOR_NAME as string) || 'ATTY. PHILIP A. DACAYO';
+    const treasurerName = (import.meta.env.VITE_TREASURER_NAME as string) || 'ROGELIO A. BALANGATAN';
 
     return (
         <>
@@ -67,176 +62,245 @@ const CemeteryLotRentalContract: React.FC<CemeteryLotRentalContractProps> = ({ c
                     body * { visibility: hidden !important; }
                     #contract-print-area, #contract-print-area * { visibility: visible !important; }
                     #contract-print-area { position: absolute !important; left: 0 !important; top: 0 !important; width: 100% !important; margin: 0 !important; }
-                    @page { margin: 1in 0.75in 1.5in 1.25in; size: 8.5in 13in; }
+                    @page { margin: 0.5in; size: 8.5in 13in; }
                 }
             `}</style>
 
             <div
                 id="contract-print-area"
-                className="mx-auto bg-white print:bg-white"
-                style={{ fontFamily: "'Times New Roman', Georgia, serif", color: '#1f2d5c', fontSize: '11.5pt', lineHeight: '1.35', width: '100%', maxWidth: '720px' }}
+                style={{
+                    fontFamily: 'Cambria, "Times New Roman", Georgia, serif',
+                    color: '#000',
+                    fontSize: '13px',
+                    lineHeight: '1.5',
+                    width: '100%',
+                    maxWidth: '8.5in',
+                    margin: '0 auto',
+                    background: '#fff',
+                }}
             >
-                {/* Letterhead — text-only fallback (logos unreliable in React preview) */}
-                <div className="text-center leading-tight">
-                    <div className="text-[10pt]">Republic of the Philippines</div>
-                    <div className="text-[10pt]">Province of Nueva Vizcaya</div>
-                    <div className="text-[15pt] font-bold my-0.5" style={{ letterSpacing: '0.5px' }}>MUNICIPALITY OF SOLANO</div>
-                    <div className="text-[10pt]">National Highway, Barangay Roxas, Solano, Nueva Vizcaya, 3709</div>
-                </div>
+                {/* LETTERHEAD */}
+                <table style={{ width: '100%', borderCollapse: 'collapse' }}>
+                    <tbody>
+                        <tr>
+                            <td style={{ width: '70px', verticalAlign: 'middle', textAlign: 'center', padding: '2px 6px' }}>
+                                <div style={{ width: '64px', height: '64px', border: '1px dashed #999', borderRadius: '6px', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', fontSize: '8px', color: '#888', textAlign: 'center', lineHeight: 1.1, padding: '2px' }}>
+                                    Municipality<br />of Solano<br />Seal
+                                </div>
+                            </td>
+                            <td style={{ width: '70px', verticalAlign: 'middle', textAlign: 'center', padding: '2px 6px' }}>
+                                <div style={{ width: '64px', height: '64px', border: '1px dashed #999', borderRadius: '6px', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', fontSize: '8px', color: '#888', textAlign: 'center', lineHeight: 1.1, padding: '2px' }}>
+                                    Seal of Good<br />Local<br />Governance
+                                </div>
+                            </td>
+                            <td style={{ verticalAlign: 'middle', textAlign: 'center', padding: '2px 6px' }}>
+                                <p style={{ fontSize: '12px', margin: 0 }}>Republic of the Philippines</p>
+                                <p style={{ fontSize: '12px', margin: 0 }}>Province of Nueva Vizcaya</p>
+                                <p style={{ fontSize: '17px', fontWeight: 'bold', margin: '2px 0' }}>MUNICIPALITY OF SOLANO</p>
+                                <p style={{ fontSize: '10.5px', margin: 0 }}>National Highway, Barangay Roxas, Solano, Nueva Vizcaya, 3709</p>
+                            </td>
+                            <td style={{ width: '70px', verticalAlign: 'middle', textAlign: 'center', padding: '2px 6px' }}>
+                                <div style={{ width: '64px', height: '64px', border: '1px dashed #999', borderRadius: '6px', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', fontSize: '8px', color: '#888', textAlign: 'center', lineHeight: 1.1, padding: '2px' }}>
+                                    Bagong<br />Pilipinas
+                                </div>
+                            </td>
+                            <td style={{ width: '70px', verticalAlign: 'middle', textAlign: 'center', padding: '2px 6px' }}>
+                                <div style={{ width: '64px', height: '64px', border: '1px dashed #999', borderRadius: '6px', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', fontSize: '8px', color: '#888', textAlign: 'center', lineHeight: 1.1, padding: '2px' }}>
+                                    ISO 9001<br />T&#220;V NORD<br />Cert. No. PHP<br />QMS 25 93 0342
+                                </div>
+                            </td>
+                        </tr>
+                    </tbody>
+                </table>
 
-                {/* Office title */}
-                <div className="text-center text-[14pt] border-b-2 border-[#1f2d5c] pb-1.5 my-2.5">
-                    MUNICIPAL TREASURER&rsquo;S OFFICE
-                </div>
+                {/* DOC CODE */}
+                <table style={{ width: 'auto', marginLeft: 'auto', marginTop: '6px', fontSize: '11px', borderCollapse: 'collapse' }}>
+                    <tbody>
+                        <tr><td style={{ padding: '1px 4px' }}>Document Code:</td><td style={{ padding: '1px 4px', fontWeight: 'bold' }}>MTO.F.004</td></tr>
+                        <tr><td style={{ padding: '1px 4px' }}>Control Number:</td><td style={{ padding: '1px 4px', fontWeight: 'bold' }}>2026-___</td></tr>
+                    </tbody>
+                </table>
 
-                {/* Doc Code / Control Number — right-aligned */}
-                <div className="text-right text-[9.5pt] mb-1.5" style={{ color: '#111' }}>
-                    Document Code: <b>MTO.F.004</b><br />
-                    Control Number: <b>2026-{controlSuffix || '____'}</b>
-                </div>
+                {/* HEADER RULE */}
+                <hr style={{ border: 'none', borderTop: '2px solid #000', margin: '10px 0 18px 0' }} />
 
-                {/* Form title */}
-                <div className="text-center font-bold text-[13.5pt] my-3.5 uppercase" style={{ letterSpacing: '1px' }}>
+                {/* FORM TITLE */}
+                <h1 style={{ textAlign: 'center', fontSize: '15px', letterSpacing: '0.5px', margin: '10px 0 22px 0' }}>
                     APPLICATION FOR MUNICIPAL CEMETERY LOT RENTAL CONTRACT
-                </div>
+                </h1>
 
-                {/* Date */}
-                <p className="text-[11.5pt]">{fmtVerbose(contract.contract_date) || '_______________'}</p>
+                {/* DATE */}
+                <table style={{ marginBottom: '14px', fontSize: '13px', width: '100%', borderCollapse: 'collapse' }}>
+                    <tbody>
+                        <tr><td style={{ padding: '1px 0', textAlign: 'right' }}>{fmtVerbose(contract.contract_date) || '_______________'}</td></tr>
+                    </tbody>
+                </table>
 
-                {/* Addressee */}
-                <div className="text-[11.5pt] leading-snug">
-                    <div className="font-bold" style={{ color: '#111' }}>{(import.meta as any).env?.VITE_MAYOR_NAME || 'ATTY. PHILIP A. DACAYO'}</div>
-                    <div>Municipal Mayor</div>
-                    <div>Solano, Nueva Vizcaya</div>
-                    <div className="mt-1">Sir:</div>
-                </div>
+                {/* ADDRESSEE */}
+                <p style={{ fontSize: '13px', lineHeight: 1.5, margin: '10px 0' }}>
+                    <b>{mayorName}</b><br />
+                    Municipal Mayor<br />
+                    Solano, Nueva Vizcaya
+                </p>
 
-                {/* Preamble */}
-                <div className="text-[11.5pt] mt-2 leading-relaxed text-justify">
-                    In accordance with Ordinance No. 190 series of 1997, I am applying to rent a&nbsp;
-                    <span className="inline-flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
-                        {LOT_WORDS.map((word, i) => (
-                            <span key={word} className="inline-flex items-center gap-[3px]">
-                                <Check on={lotCount === i + 1} /> {word}
-                            </span>
-                        ))}
-                    </span>
-                    {isFamily ? ' FL' : ''} lots in the Solano Municipal Cemetery at Barangay Roxas, Solano, Nueva Vizcaya, subject to
-                    the following conditions and agreements:
-                </div>
+                <p style={{ margin: '4px 0', fontSize: '13px' }}>Sir:</p>
 
-                {/* Condition 1 */}
-                <div className="text-[11.5pt] mt-2 leading-relaxed text-justify">
-                    <span className="font-bold">1.</span>{' '}
-                    {isFamily ? (
-                        <>The dimension of lot is {dotted(contract.lot_area ? `${Number(contract.lot_area).toFixed(2)} sq m` : (contract.dimension || ''), 34)}</>
-                    ) : (
-                        <>The dimension of one lot/space is 1 x 2 m or 2 sq m.</>
-                    )}
-                    {'          '}Location:{'          '}{dotted(contract.location, 34)}
-                </div>
+                {/* LOT COUNT CHECKBOXES */}
+                <table style={{ margin: '10px 0', fontSize: '13px', borderCollapse: 'collapse' }}>
+                    <tbody>
+                        <tr>
+                            <td style={{ padding: '2px 8px 2px 0' }}>In accordance with Ordinance No. 190 series of 1997, I am applying to rent a</td>
+                            {LOT_WORDS.map((word, i) => (
+                                <td key={word} style={{ padding: '2px 8px 2px 0' }}>
+                                    <Check on={lotCount === i + 1} /> {word}
+                                </td>
+                            ))}
+                        </tr>
+                    </tbody>
+                </table>
 
-                {/* Condition 2 */}
-                <div className="text-[11.5pt] mt-2 leading-relaxed text-justify">
-                    <span className="font-bold">2.</span> The rental of{' '}
-                    {isFamily ? (
-                        <span className="font-bold" style={{ color: '#111' }}>{perLotRate}</span>
-                    ) : (
-                        <span className="font-bold" style={{ color: '#111' }}>P2,000.00</span>
-                    )}{' '}
-                    per lot is for the duration of TEN (10) YEARS and renewable every ten (10) years.
-                </div>
+                <p style={{ fontSize: '13px', lineHeight: 1.5, margin: '10px 0 -6px 0' }}>
+                    lots in the Solano Municipal Cemetery at Barangay Roxas, Solano, Nueva Vizcaya, subject to the following conditions and agreements:
+                </p>
 
-                {/* Condition 3 */}
-                <div className="text-[11.5pt] mt-2 leading-relaxed text-justify">
-                    <span className="font-bold">3.</span> The rental shall commence on {dotted(fmtYear(contract.commencement_date), 22)} and due on {dotted(fmtYear(contract.expiration_date), 22)}
-                </div>
+                {/* TERMS */}
+                <ol style={{ fontSize: '13px', lineHeight: 1.6, paddingLeft: '22px', margin: '10px 0' }}>
+                    <li style={{ marginBottom: '10px' }}>
+                        {isFamily ? (
+                            <>The dimension of lot is <span style={{ fontWeight: 'bold' }}>{contract.lot_area ? `${Number(contract.lot_area).toFixed(2)} sq m` : (contract.dimension || '________')}</span>.</>
+                        ) : (
+                            <>The dimension of one lot/space is 1 x 2 m or 2 sq m.</>
+                        )}
+                        <table style={{ borderCollapse: 'collapse', margin: '6px 0 6px 22px', fontSize: '13px' }}>
+                            <tbody>
+                                <tr><td style={{ padding: '2px 10px 2px 0', verticalAlign: 'top', whiteSpace: 'nowrap' }}>Location:</td><td style={{ padding: '2px 10px 2px 0', verticalAlign: 'top', fontWeight: 'bold' }}>{location}</td></tr>
+                            </tbody>
+                        </table>
+                    </li>
+                    <li style={{ marginBottom: '10px' }}>
+                        The rental of <span style={{ fontWeight: 'bold' }}>{isFamily ? perLotRate : 'P 2,000.00'}</span> per lot is for the duration of TEN (10) YEARS and renewable every ten (10) years.
+                    </li>
+                    <li style={{ marginBottom: '10px' }}>
+                        The rental shall commence on <span style={{ fontWeight: 'bold' }}>{fmtYear(contract.commencement_date)}</span> and due on <span style={{ fontWeight: 'bold' }}>{fmtYear(contract.expiration_date)}</span>
+                        <table style={{ borderCollapse: 'collapse', margin: '6px 0 6px 22px', fontSize: '13px' }}>
+                            <tbody>
+                                <tr>
+                                    <td style={{ padding: '2px 10px 2px 0', verticalAlign: 'top', whiteSpace: 'nowrap' }}>Name of Deceased:</td>
+                                    <td style={{ padding: '2px 10px 2px 0', verticalAlign: 'top', fontWeight: 'bold', width: '40px' }}>New:</td>
+                                    <td style={{ padding: '2px 10px 2px 0', verticalAlign: 'top', fontWeight: 'bold' }}>{contract.deceased_name_new || ''}</td>
+                                </tr>
+                                <tr>
+                                    <td></td>
+                                    <td style={{ padding: '2px 10px 2px 0', verticalAlign: 'top', fontWeight: 'bold', width: '40px' }}>Old:</td>
+                                    <td style={{ padding: '2px 10px 2px 0', verticalAlign: 'top', fontWeight: 'bold' }}>{contract.deceased_name_old || ''}</td>
+                                </tr>
+                                <tr>
+                                    <td style={{ padding: '2px 10px 2px 0', verticalAlign: 'top', whiteSpace: 'nowrap' }}>Died on:</td>
+                                    <td style={{ padding: '2px 10px 2px 0', verticalAlign: 'top', fontWeight: 'bold', width: '40px' }}>New:</td>
+                                    <td style={{ padding: '2px 10px 2px 0', verticalAlign: 'top', fontWeight: 'bold' }}>{fmtVerbose(contract.died_on_new)}</td>
+                                </tr>
+                                <tr>
+                                    <td></td>
+                                    <td style={{ padding: '2px 10px 2px 0', verticalAlign: 'top', fontWeight: 'bold', width: '40px' }}>Old:</td>
+                                    <td style={{ padding: '2px 10px 2px 0', verticalAlign: 'top', fontWeight: 'bold' }}>{fmtVerbose(contract.died_on_old)}</td>
+                                </tr>
+                                {/* TODO: born_on_old column does not exist in the contracts table */}
+                                <tr>
+                                    <td style={{ padding: '2px 10px 2px 0', verticalAlign: 'top', whiteSpace: 'nowrap' }}>Remarks:</td>
+                                    <td colSpan={2} style={{ padding: '2px 10px 2px 0', verticalAlign: 'top' }}>
+                                        <Check on={!isRenewal} /> New{'                '}<Check on={isRenewal} /> Renewal
+                                    </td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </li>
+                    <li style={{ marginBottom: '10px' }}>If the rental is not renewed, the lot will be considered abandoned and will be awarded to new applicant.</li>
+                    <li style={{ marginBottom: '10px' }}>The burial lot remains the property of the Municipal Government of Solano.</li>
+                    <li style={{ marginBottom: '10px' }}>No construction / improvement can be made without clearance / permit from the Municipal Government of Solano.</li>
+                    <li style={{ marginBottom: '10px' }}>Any and all constructions shall be approved by the Engineering Office to conform to the approved design and specifications of the Municipal Cemetery.</li>
+                </ol>
 
-                {/* Deceased block — table for column alignment */}
-                <div className="mt-2 text-[11.5pt]" style={{ marginLeft: '130px' }}>
-                    <table style={{ width: '100%', borderCollapse: 'collapse', margin: 0 }}>
+                {/* ACCEPTANCE */}
+                <p style={{ fontSize: '13px', margin: '16px 0 30px 0' }}>The terms and conditions as stated above is understood and accepted.</p>
+
+                {/* SIGNATURES */}
+                <table style={{ width: '100%', fontSize: '13px', marginTop: '10px', borderCollapse: 'collapse' }}>
+                    <tbody>
+                        <tr>
+                            <td style={{ verticalAlign: 'top', padding: '4px 0' }}>
+                                <div style={{ fontWeight: 'bold', textTransform: 'uppercase' }}>{lessee}</div>
+                                <div style={{ marginTop: 0 }}>Lessee</div>
+                                <div style={{ marginTop: '6px' }}>
+                                    <span style={{ display: 'inline-block', width: '70px' }}>Address:</span>
+                                    <span style={{ fontWeight: 'bold' }}>{barangay}&nbsp;&nbsp;&nbsp;&nbsp;{municipality}&nbsp;&nbsp;&nbsp;&nbsp;{province}</span>
+                                </div>
+                            </td>
+                        </tr>
+                        <tr><td style={{ paddingTop: '24px' }}>Prepared by:</td></tr>
+                        <tr>
+                            <td style={{ verticalAlign: 'top', padding: '4px 0' }}>
+                                <div style={{ fontWeight: 'bold', textTransform: 'uppercase', marginTop: '20px' }}>{preparedBy}</div>
+                                <div>{preparedByPosition}</div>
+                            </td>
+                        </tr>
+                    </tbody>
+                </table>
+
+                {/* PAYMENT */}
+                <table style={{ fontSize: '13px', margin: '20px 0', borderCollapse: 'collapse' }}>
+                    <tbody>
+                        <tr><td style={{ padding: '3px 10px 3px 0' }}>Collected by:</td><td style={{ padding: '3px 10px 3px 0', fontWeight: 'bold' }}>{contract.collected_by || ''}{/* TODO: collected_by_position does not exist in contracts table */}</td></tr>
+                        <tr><td style={{ padding: '3px 10px 3px 0' }}>Amount Paid:</td><td style={{ padding: '3px 10px 3px 0', fontWeight: 'bold' }}>{contract.amount_paid ? fmtAmount(contract.amount_paid) : ''}</td></tr>
+                        <tr><td style={{ padding: '3px 10px 3px 0' }}>OR No.:</td><td style={{ padding: '3px 10px 3px 0', fontWeight: 'bold' }}>{contract.or_number || ''}</td></tr>
+                        <tr><td style={{ padding: '3px 10px 3px 0' }}>Date Paid:</td><td style={{ padding: '3px 10px 3px 0', fontWeight: 'bold' }}>{fmtVerbose(contract.date_paid)}</td></tr>
+                    </tbody>
+                </table>
+
+                {/* APPROVALS */}
+                <table style={{ width: '100%', fontSize: '13px', marginTop: '50px', borderCollapse: 'collapse' }}>
+                    <tbody>
+                        <tr>
+                            <td style={{ width: '50%', verticalAlign: 'top', fontStyle: 'italic' }}>Recommending Approval:</td>
+                            <td style={{ width: '50%', verticalAlign: 'top', fontStyle: 'italic' }}>Approved by:</td>
+                        </tr>
+                        <tr>
+                            <td style={{ width: '50%', verticalAlign: 'top' }}>
+                                <span style={{ fontWeight: 'bold', textTransform: 'uppercase', display: 'block', marginTop: '45px' }}>{treasurerName}</span>
+                                Acting Municipal Treasurer
+                            </td>
+                            <td style={{ width: '50%', verticalAlign: 'top' }}>
+                                <span style={{ fontWeight: 'bold', textTransform: 'uppercase', display: 'block', marginTop: '45px' }}>{mayorName}</span>
+                                Municipal Mayor
+                            </td>
+                        </tr>
+                    </tbody>
+                </table>
+
+                {/* FOOTER */}
+                <footer style={{ marginTop: '60px' }}>
+                    <table style={{ width: '100%', borderCollapse: 'collapse', borderTop: '2px solid #f7c600', fontSize: '10px', marginTop: '6px' }}>
                         <tbody>
-                            <tr><td style={{ width: '160px', verticalAlign: 'top', padding: '1px 0' }}>Name of Deceased:</td><td style={{ padding: '1px 0' }}><span style={{ fontWeight: 'bold', color: '#111' }}>New: {contract.deceased_name_new || ''}</span></td></tr>
-                            <tr><td style={{ verticalAlign: 'top', padding: '1px 0' }}></td><td style={{ padding: '1px 0' }}><span style={{ fontWeight: 'bold', color: '#111' }}>Old : {contract.deceased_name_old || ''}</span></td></tr>
-                            <tr><td style={{ verticalAlign: 'top', padding: '1px 0' }}>Died on :</td><td style={{ padding: '1px 0' }}><span style={{ fontWeight: 'bold', color: '#111' }}>New: {fmtVerbose(contract.died_on_new)}</span></td></tr>
-                            <tr><td style={{ verticalAlign: 'top', padding: '1px 0' }}></td><td style={{ padding: '1px 0' }}><span style={{ fontWeight: 'bold', color: '#111' }}>Old : {fmtVerbose(contract.died_on_old)}</span></td></tr>
-                            <tr><td style={{ verticalAlign: 'top', padding: '1px 0' }}>Remarks:</td><td style={{ padding: '1px 0' }}><Check on={!isRenewal} /> New{'                '}<Check on={isRenewal} /> Renewal</td></tr>
+                            <tr>
+                                <td style={{ width: '90px', padding: '8px 6px 0 6px', verticalAlign: 'top' }}>
+                                    <div style={{ width: '80px', height: '40px', border: '1px dashed #999', borderRadius: '4px', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', fontSize: '8px', color: '#888', textAlign: 'center' }}>
+                                        oneSOLANO<br />loveSOLANO<br />banner
+                                    </div>
+                                </td>
+                                <td style={{ padding: '8px 6px 0 6px', verticalAlign: 'top' }}>
+                                    <b>Mobile Number:</b> 0953-372-1326 / 0955-920-8671
+                                </td>
+                                <td style={{ padding: '8px 6px 0 6px', verticalAlign: 'top' }}>
+                                    <b>Email Address:</b> mto.solano@yahoo.com<br />
+                                    <b>Website:</b> solano.gov.ph
+                                </td>
+                                <td style={{ padding: '8px 6px 0 6px', verticalAlign: 'top' }}>
+                                    <b>LGU Facebook Page:</b> Facebook.com/OfficialLguSolanoFanpage<br />
+                                    <b>Office Facebook Page:</b> facebook.com/LguSolanoOfficialPage
+                                </td>
+                            </tr>
                         </tbody>
                     </table>
-                </div>
-
-                {/* Conditions 4-7 */}
-                <div className="text-[11.5pt] mt-2 leading-relaxed text-justify">
-                    <div>
-                        <span className="font-bold">4.</span>{'  '}If{'  '}the{'  '}rental{'  '}is{'  '}not{'  '}renewed,{'  '}the{'  '}lot{'  '}will{'  '}be{'  '}considered{'  '}abandoned{'  '}and{'  '}will{'  '}be{'  '}awarded to new applicant.
-                    </div>
-                    <div>
-                        <span className="font-bold">5.</span>{'  '}The{'  '}burial{'  '}lot{'  '}remains{'  '}the{'  '}property{'  '}of{'  '}the{'  '}Municipal{'  '}Government{'  '}of{'  '}Solano.
-                    </div>
-                    <div>
-                        <span className="font-bold">6.</span>{'  '}No{'  '}construction / improvement{'  '}can{'  '}be{'  '}made{'  '}without{'  '}clearance / permit{'  '}from{'  '}the{'  '}Municipal Government of Solano.
-                    </div>
-                    <div>
-                        <span className="font-bold">7.</span>{'  '}Any{'  '}and{'  '}all{'  '}constructions{'  '}shall{'  '}be{'  '}approved{'  '}by{'  '}the{'  '}Engineering{'  '}Office{'  '}to{'  '}conform{'  '}to{'  '}the{'  '}approved design and specifications of the Municipal Cemetery
-                    </div>
-                </div>
-
-                {/* Acceptance */}
-                <div className="text-[11.5pt] mt-2 leading-relaxed text-justify">
-                    The{'  '}terms{'  '}and{'  '}conditions{'  '}as{'  '}stated{'  '}above{'  '}is{'  '}understood{'  '}and{'  '}accepted.
-                </div>
-
-                {/* Lessee */}
-                <div className="text-[11.5pt] mt-5 leading-relaxed">
-                    <div className="font-bold uppercase" style={{ color: '#111' }}>{lessee}</div>
-                    <div className="mt-1">Lessee Address: {barangay} &nbsp;&nbsp; {municipality} &nbsp;&nbsp; {province}</div>
-                </div>
-
-                {/* Prepared by */}
-                <div className="text-[11.5pt] mt-4">
-                    <div>Prepared by:</div>
-                    <div className="font-bold mt-4" style={{ color: '#111' }}>{preparedBy || ''}</div>
-                    <div>{preparedByPosition}</div>
-                </div>
-
-                {/* Collection fields */}
-                <div className="text-[11.5pt] mt-2 leading-relaxed">
-                    <div>Collected by: {dotted(contract.collected_by, 36)}</div>
-                    <div className="mt-1">Amount Paid: {dotted(contract.amount_paid ? fmtAmount(contract.amount_paid) : '', 30)}</div>
-                    <div className="mt-1">OR No. : {dotted(contract.or_number, 40)}</div>
-                    <div className="mt-1">Date Paid : {dotted(fmtVerbose(contract.date_paid), 36)}</div>
-                </div>
-
-                {/* Approval signatures */}
-                <div className="flex justify-between mt-6">
-                    <div className="w-[45%]">
-                        <div>Recommending Approval:</div>
-                        <div className="font-bold mt-9 text-[11.5pt]" style={{ color: '#111', textTransform: 'uppercase' }}>
-                            {((import.meta as any).env?.VITE_TREASURER_NAME || 'ROGELIO A. BALANGATAN')}
-                        </div>
-                        <div className="text-[11.5pt]">Acting Municipal Treasurer</div>
-                    </div>
-                    <div className="w-[45%]">
-                        <div>Approved by:</div>
-                        <div className="font-bold mt-9 text-[11.5pt]" style={{ color: '#111', textTransform: 'uppercase' }}>
-                            {((import.meta as any).env?.VITE_MAYOR_NAME || 'ATTY. PHILIP A. DACAYO')}
-                        </div>
-                        <div className="text-[11.5pt]">Municipal Mayor</div>
-                    </div>
-                </div>
-
-                {/* Footer */}
-                <div className="text-[8.5pt] mt-4 pt-1.5 border-t border-gray-400 leading-snug" style={{ color: '#333' }}>
-                    <div>
-                        <b>Mobile Number:</b> 0953-372-1328 / 0955-920-8671&nbsp;&nbsp;|&nbsp;&nbsp;
-                        <b>Email Address:</b> mto.solano@yahoo.com&nbsp;&nbsp;|&nbsp;&nbsp;
-                        <b>Website:</b> solano.gov.ph
-                    </div>
-                    <div className="mt-0.5">
-                        <b>LGU Facebook Page:</b> facebook.com/OfficialLguSolanoFanpage&nbsp;&nbsp;|&nbsp;&nbsp;
-                        <b>Office Facebook Page:</b> facebook.com/LguSolanoOfficialPage
-                    </div>
-                </div>
+                </footer>
             </div>
         </>
     );

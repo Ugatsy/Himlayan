@@ -81,6 +81,7 @@ class Contract extends Model
             'lot_count' => 'integer',
             'died_on_new' => 'date',
             'died_on_old' => 'date',
+            'born_on_new' => 'date',
             'date_paid' => 'date',
             'approved_by_superadmin_at' => 'datetime',
             'af_51_date' => 'date',
