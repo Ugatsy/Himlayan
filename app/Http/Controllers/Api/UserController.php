@@ -31,7 +31,7 @@ class UserController extends Controller
             ->whereIn('role', [User::ROLE_RCC, User::ROLE_SUPER_ADMIN])
             ->where('is_active', true)
             ->orderBy('name')
-            ->get(['id', 'name', 'role']);
+            ->get(['id', 'name', 'role', 'title']);
 
         return response()->json(['success' => true, 'data' => $staff]);
     }
@@ -42,6 +42,7 @@ class UserController extends Controller
             'email' => ['required', 'email', 'unique:users,email'],
             'name' => ['required_without:full_name', 'string'],
             'full_name' => ['required_without:name', 'string'],
+            'title' => ['nullable', 'string'],
             'role' => ['required', 'string', 'in:super_admin,rcc,engineer'],
             'password' => ['nullable', 'string', 'min:8'],
             'department' => ['nullable', 'string'],
@@ -51,6 +52,7 @@ class UserController extends Controller
 
         $user = User::create([
             'name' => $data['full_name'] ?? $data['name'],
+            'title' => $data['title'] ?? null,
             'email' => $data['email'],
             'password' => Hash::make($data['password'] ?? 'Admin@123'),
             'role' => $data['role'],
@@ -88,6 +90,7 @@ class UserController extends Controller
             'email' => ['required', 'email', 'unique:users,email,'.$id],
             'name' => ['required_without:full_name', 'string'],
             'full_name' => ['required_without:name', 'string'],
+            'title' => ['nullable', 'string'],
             'role' => ['required', 'string', 'in:super_admin,rcc,engineer'],
             'password' => ['nullable', 'string', 'min:8'],
             'department' => ['nullable', 'string'],
@@ -96,6 +99,7 @@ class UserController extends Controller
         ]);
 
         $user->name = $data['full_name'] ?? $data['name'];
+        $user->title = $data['title'] ?? $user->title;
         $user->email = $data['email'];
         $user->role = $data['role'];
         $user->department = $data['department'] ?? $user->department;

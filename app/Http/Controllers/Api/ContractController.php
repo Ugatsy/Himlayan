@@ -460,7 +460,7 @@ class ContractController extends Controller
         $preparedByName = $contract->preparedBy?->full_name
             ?? $contract->prepared_by_name
             ?? '';
-        $preparedByPosition = $contract->preparedBy?->department ?? 'RCC';
+        $preparedByPosition = $contract->preparedBy?->title ?? 'RCC';
 
         // Parse client address into Barangay / Municipality / Province
         $addressParts = array_map('trim', explode(',', $contract->client?->address ?? ''));
@@ -500,7 +500,7 @@ class ContractController extends Controller
                 'isRemoteEnabled' => false,
                 'isHtml5ParserEnabled' => true,
                 'isFontSubsettingEnabled' => true,
-                'defaultFont' => 'Times New Roman',
+                'defaultFont' => 'Cambria',
                 'isPhpEnabled' => false,
                 'isJavascriptEnabled' => false,
             ]);
@@ -527,7 +527,7 @@ class ContractController extends Controller
             ? trim(($contract->preparedBy->first_name ?? '') . ' ' . ($contract->preparedBy->last_name ?? ''))
             : '';
 
-        $preparedByPosition = $contract->preparedBy->department ?? 'RCC';
+        $preparedByPosition = $contract->preparedBy->title ?? 'RCC';
 
         $barangay = '';
         $municipality = '';
@@ -567,7 +567,7 @@ class ContractController extends Controller
   </div>
 </div>
 <style>
-  @page { size: 8.5in 13in; margin: 0.5in 0.5in 1in 0.5in; }
+  @page { size: 8.5in 13in; margin: 0; }
   @media screen {
     body { background: #e5e7eb; margin: 0; padding: 0; }
     #page-content {
@@ -579,7 +579,7 @@ class ContractController extends Controller
   @media print {
     #print-toolbar { display: none !important; }
     body { background: #fff; margin: 0; padding: 0; }
-    #page-content { margin: 0; box-shadow: none; width: 100%; padding: 0; }
+    #page-content { margin: 0; box-shadow: none; width: 100%; padding: 0.5in 0.5in 1in 0.5in; }
   }
 </style>
 TOOLBAR;

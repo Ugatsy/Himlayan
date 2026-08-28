@@ -102,6 +102,7 @@ export interface User {
     id: string;
     email: string;
     full_name: string;
+    title?: string;
     role: UserRole;
     is_active: boolean;
     avatar?: string;

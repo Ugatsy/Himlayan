@@ -5,7 +5,31 @@
 <meta http-equiv="Content-Type" content="text/html; charset=utf-8"/>
 <title>MTO.F.004 - {{ $contract->contract_number ?? 'Application for Municipal Cemetery Lot Rental Contract' }}</title>
 <style>
-  @page { size: 8.5in 13in; margin: 0.5in; }
+  @font-face {
+    font-family: 'Cambria';
+    src: url('public/fonts/cambria.ttf') format('truetype');
+    font-weight: normal;
+    font-style: normal;
+  }
+  @font-face {
+    font-family: 'Cambria';
+    src: url('public/fonts/cambriab.ttf') format('truetype');
+    font-weight: bold;
+    font-style: normal;
+  }
+  @font-face {
+    font-family: 'Cambria';
+    src: url('public/fonts/cambriai.ttf') format('truetype');
+    font-weight: normal;
+    font-style: italic;
+  }
+  @font-face {
+    font-family: 'Cambria';
+    src: url('public/fonts/cambriaz.ttf') format('truetype');
+    font-weight: bold;
+    font-style: italic;
+  }
+  @page { size: 8.5in 13in; margin: 0; }
   * { box-sizing: border-box; margin: 0; padding: 0; }
   body {
     font-family: Cambria, "Times New Roman", Georgia, serif;
@@ -15,6 +39,9 @@
   }
   @media screen {
     body { background: #e5e5e5; padding: 0; }
+  }
+  @media print {
+    body { background: #fff; padding: 0.5in; }
   }
   @media print {
     body { background: #fff; }
@@ -147,7 +174,7 @@ function imgDataUri(string $r):string{$p=public_path($r);if(!file_exists($p))ret
     $preparedByName = $contract->preparedBy?->full_name
         ?? $contract->prepared_by_name
         ?? '';
-    $preparedByPosition = $contract->preparedBy?->department ?? 'RCC';
+    $preparedByPosition = $contract->preparedBy?->title ?? 'RCC';
     $addressParts = array_map('trim', explode(',', $contract->client?->address ?? ''));
     $barangay = $addressParts[0] ?? '';
     $municipality = $addressParts[1] ?? '';

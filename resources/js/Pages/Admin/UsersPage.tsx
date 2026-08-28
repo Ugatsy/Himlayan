@@ -18,6 +18,7 @@ export default function UsersPage() {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [email, setEmail] = useState('');
   const [fullName, setFullName] = useState('');
+  const [title, setTitle] = useState('');
   const [phone, setPhone] = useState('');
   const [address, setAddress] = useState('');
   const [role, setRole] = useState<UserRole>('engineer');
@@ -97,6 +98,7 @@ export default function UsersPage() {
     try {
       const res = await window.axios.post('/api/users', {
         full_name: fullName,
+        title: title,
         email: email,
         role: role,
         department: department,
@@ -127,6 +129,7 @@ export default function UsersPage() {
     setErrorMsg(null);
     setEditingId(u.id);
     setFullName(u.full_name);
+    setTitle(u.title || '');
     setEmail(u.email);
     setPhone(u.phone || '');
     setAddress(u.address || '');
@@ -169,6 +172,7 @@ export default function UsersPage() {
     try {
       const res = await window.axios.put(`/api/users/${editingId}`, {
         full_name: fullName,
+        title: title,
         email: email,
         role: role,
         department: department,
@@ -248,6 +252,7 @@ export default function UsersPage() {
             setErrorMsg(null);
             setEmail('');
             setFullName('');
+            setTitle('');
             setPhone('');
             setAddress('');
             setPassword('');
@@ -273,6 +278,7 @@ export default function UsersPage() {
               <thead className="bg-slate-50 text-slate-500 uppercase text-[10px] tracking-wider border-b border-slate-200">
                 <tr>
                   <th className="p-4">Full Name</th>
+                  <th className="p-4">Title</th>
                   <th className="p-4">Email</th>
                   <th className="p-4">Phone Number</th>
                   <th className="p-4">Location Address</th>
@@ -286,6 +292,7 @@ export default function UsersPage() {
                   return (
                     <tr key={u.id} className="hover:bg-slate-50/80 transition-colors">
                       <td className="p-4 font-bold text-slate-900">{u.full_name}</td>
+                      <td className="p-4 text-slate-600 font-medium">{u.title || '—'}</td>
                       <td className="p-4 text-slate-600 font-mono">{u.email}</td>
                       <td className="p-4 text-slate-600 font-medium">{u.phone || '—'}</td>
                       <td className="p-4 text-slate-600 font-medium">{u.address || '—'}</td>
@@ -400,6 +407,18 @@ export default function UsersPage() {
                     value={fullName}
                     onChange={(e) => setFullName(e.target.value)}
                     placeholder="e.g. John Doe"
+                    className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-slate-900 placeholder:text-slate-400 focus:outline-hidden focus:ring-2 focus:ring-emerald-700/25 focus:border-emerald-700 transition-all font-medium text-xs"
+                  />
+                </div>
+
+                {/* Title */}
+                <div className="space-y-1.5">
+                  <label className="block font-bold text-slate-700">Title</label>
+                  <input
+                    type="text"
+                    value={title}
+                    onChange={(e) => setTitle(e.target.value)}
+                    placeholder="e.g. Municipal Engineer"
                     className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-slate-900 placeholder:text-slate-400 focus:outline-hidden focus:ring-2 focus:ring-emerald-700/25 focus:border-emerald-700 transition-all font-medium text-xs"
                   />
                 </div>
@@ -548,6 +567,10 @@ export default function UsersPage() {
                   <span className="font-bold text-slate-900">{selectedUser.full_name}</span>
                 </div>
                 <div className="flex items-center justify-between border-b border-slate-100 pb-2">
+                  <span className="text-slate-500">Title</span>
+                  <span className="font-semibold text-slate-900">{selectedUser.title || '—'}</span>
+                </div>
+                <div className="flex items-center justify-between border-b border-slate-100 pb-2">
                   <span className="text-slate-500">Email</span>
                   <span className="font-semibold text-slate-900 font-mono">{selectedUser.email}</span>
                 </div>
@@ -640,6 +663,17 @@ export default function UsersPage() {
                     value={fullName}
                     onChange={(e) => setFullName(e.target.value)}
                     className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-slate-900 focus:outline-hidden focus:ring-2 focus:ring-emerald-700/25 focus:border-emerald-700 transition-all font-medium text-xs"
+                  />
+                </div>
+
+                <div className="space-y-1.5">
+                  <label className="block font-bold text-slate-700">Title</label>
+                  <input
+                    type="text"
+                    value={title}
+                    onChange={(e) => setTitle(e.target.value)}
+                    placeholder="e.g. Municipal Engineer"
+                    className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-slate-900 placeholder:text-slate-400 focus:outline-hidden focus:ring-2 focus:ring-emerald-700/25 focus:border-emerald-700 transition-all font-medium text-xs"
                   />
                 </div>
 

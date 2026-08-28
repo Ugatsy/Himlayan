@@ -1,6 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Download, Printer, Filter, FileSpreadsheet, ChevronLeft, ChevronRight, Search } from 'lucide-react';
-import * as XLSX from 'xlsx';
 import { DashboardStats, Burial } from '@/types';
 import AdminLayout from '@/Layouts/AdminLayout';
 import type { ReactNode } from 'react';
@@ -79,13 +78,14 @@ export default function ReportsPage() {
    * Term of Contract Beginning/Termination, Informant Name/Address) and one row
    * per ledger entry — mirroring CEMETERY-LOT-RENTAL-<year>-AS-OF-<date>.xls
    */
-  const handleExportLedgerXlsx = () => {
+  const handleExportLedgerXlsx = async () => {
+    const XLSX = await import('xlsx');
     const asOf = new Date().toLocaleDateString('en-PH', { year: 'numeric', month: 'long', day: 'numeric' });
 
     // 21 columns (A..U)
     const COLS = 21;
     const aoa: unknown[][] = [];
-    const merges: XLSX.Range[] = [];
+    const merges: { s: { r: number; c: number }; e: { r: number; c: number } }[] = [];
 
     // Row 0 — title banner
     const titleRow: unknown[] = new Array(COLS).fill('');

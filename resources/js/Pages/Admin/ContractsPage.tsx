@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import {
   FileText,
   Plus,
@@ -29,8 +29,10 @@ import { usePage } from '@inertiajs/react';
 import { Client, Contract, Inquiry, Payment, Plot } from '@/types';
 import AdminLayout from '@/Layouts/AdminLayout';
 import CemeteryLotRentalContract from '@/Components/Admin/CemeteryLotRentalContract';
-import MiniCemeteryMap, { type PlotStack } from '@/Components/Admin/MiniCemeteryMap';
+import type { PlotStack } from '@/Components/Admin/MiniCemeteryMap';
 import PlotPickerModal from '@/Components/Admin/PlotPickerModal';
+
+const MiniCemeteryMap = React.lazy(() => import('@/Components/Admin/MiniCemeteryMap'));
 import { ContractFormSection } from '@/Components/Admin/ContractFormSection';
 
 const CONTRACT_STATUS_BADGE: Record<string, { label: string; className: string }> = {
@@ -107,6 +109,7 @@ export default function ContractsPage() {
   const [deletingContractId, setDeletingContractId] = useState<string | null>(null);
   const [showImportModal, setShowImportModal] = useState(false);
   const [viewingInquiry, setViewingInquiry] = useState<Inquiry | null>(null);
+  const [viewingContract, setViewingContract] = useState<Contract | null>(null);
 
   // Normalize API ISO date strings (e.g. "2026-10-02T00:00:00.000000Z") to
   // the YYYY-MM-DD format required by <input type="date">.
@@ -185,7 +188,7 @@ export default function ContractsPage() {
   const [selectedMapId, setSelectedMapId] = useState('');
   const [editLotView, setEditLotView] = useState<'single' | 'apartment' | 'ground' | ''>('');
   const [latestDeathOnPlot, setLatestDeathOnPlot] = useState('');
-  const [rccStaff, setRccStaff] = useState<{ id: string; name: string }[]>([]);
+  const [rccStaff, setRccStaff] = useState<{ id: string; name: string; title: string | null }[]>([]);
   const [editPreparerChoice, setEditPreparerChoice] = useState('__manual__');
   const [editPreparerName, setEditPreparerName] = useState('');
   const [editLotCount, setEditLotCount] = useState(1);
@@ -824,6 +827,8 @@ export default function ContractsPage() {
       });
 
       if (res.data?.success) {
+        const updated = res.data.data as Contract;
+        setContracts((prev) => prev.map((x) => (x.id === updated.id ? updated : x)));
         setEditingContract(null);
         setEditStagedPlot(null);
         setEditPlotStacks([]);
@@ -1278,8 +1283,11 @@ export default function ContractsPage() {
 
     // Contracts → processing / approved tabs
     contracts.forEach((c) => {
+      // Skip contracts entirely when viewing the inquiry-only tab
+      if (statusFilter === 'inquiry') return;
+
       const groupedStatus = (c.status === 'approved' || c.status === 'released' || c.status === 'active' || c.status === 'completed') ? 'approved' : 'processing';
-      if (statusFilter !== 'all' && statusFilter !== 'inquiry' && groupedStatus !== statusFilter) return;
+      if (statusFilter !== 'all' && groupedStatus !== statusFilter) return;
 
       const matchesSearch =
         (c.contract_number || '').toLowerCase().includes(search.toLowerCase()) ||
@@ -1508,7 +1516,7 @@ export default function ContractsPage() {
                   const groupedStatus = (c.status === 'approved' || c.status === 'released' || c.status === 'active' || c.status === 'completed') ? 'approved' : 'processing';
                   const st = STATUS_TAB_CONFIG[groupedStatus];
                   return (
-                    <tr key={c.id} className="hover:bg-slate-50/50 transition-colors">
+                    <tr key={c.id} className="hover:bg-slate-50/50 transition-colors cursor-pointer" onClick={() => setViewingContract(c)}>
                       {/* Status badge */}
                       <td className="p-4 pl-6">
                         <span className={`px-2.5 py-1 rounded-full text-[9px] font-extrabold uppercase tracking-wider border ${st.bg} ${st.color} ${st.border}`}>
@@ -1611,27 +1619,11 @@ export default function ContractsPage() {
                         )}
 
                         <button
-                          onClick={() => setSelectedContract(c)}
-                          className="p-1.5 bg-slate-50 hover:bg-blue-50 text-slate-600 hover:text-blue-700 rounded-lg transition-colors cursor-pointer inline-flex border border-slate-150"
-                          title="View Deed"
-                        >
-                          <Eye className="w-3.5 h-3.5" />
-                        </button>
-
-                        <button
                           onClick={() => window.open(`/api/contracts/${c.id}/preview`, '_blank')}
                           className="p-1.5 bg-slate-50 hover:bg-slate-100 text-slate-600 hover:text-slate-950 rounded-lg transition-colors cursor-pointer inline-flex border border-slate-150"
                           title="Print Preview"
                         >
                           <Printer className="w-3.5 h-3.5" />
-                        </button>
-
-                        <button
-                          onClick={() => handleOpenEdit(c)}
-                          className="p-1.5 bg-slate-50 hover:bg-amber-50 text-slate-600 hover:text-amber-800 rounded-lg transition-colors cursor-pointer inline-flex border border-slate-150"
-                          title="Edit Deed Specifications"
-                        >
-                          <Edit className="w-3.5 h-3.5" />
                         </button>
 
                         <button
@@ -1851,21 +1843,23 @@ export default function ContractsPage() {
                   )}
 
                   {plots.length > 0 && (
-                    <MiniCemeteryMap
-                      plots={mapSelectablePlots}
-                      contextPlots={mapContextPlots}
-                      selectedPlotId={stagedPlot?.id ?? undefined}
-                      onSelectPlot={selectingPlot ? (id) => {
-                        const picked = mapSelectablePlots.find((p) => p.id === id);
-                        if (picked) handleConfirmPlotSelection(picked);
-                      } : undefined}
-                      infoPopup
-                      fitTrigger={selectedMapId}
-                      height="260px"
-                      selectedPlotStacks={selectedPlotStacks}
-                      onSelectStack={(st) => setSelectedSpaceNumber((prev) => prev === st.space_number ? '' : st.space_number)}
-                      selectedSpaceNumber={selectedSpaceNumber}
-                    />
+                    <Suspense fallback={<div className="bg-slate-100 rounded-xl h-[260px] animate-pulse" />}>
+                      <MiniCemeteryMap
+                        plots={mapSelectablePlots}
+                        contextPlots={mapContextPlots}
+                        selectedPlotId={stagedPlot?.id ?? undefined}
+                        onSelectPlot={selectingPlot ? (id) => {
+                          const picked = mapSelectablePlots.find((p) => p.id === id);
+                          if (picked) handleConfirmPlotSelection(picked);
+                        } : undefined}
+                        infoPopup
+                        fitTrigger={selectedMapId}
+                        height="260px"
+                        selectedPlotStacks={selectedPlotStacks}
+                        onSelectStack={(st) => setSelectedSpaceNumber((prev) => prev === st.space_number ? '' : st.space_number)}
+                        selectedSpaceNumber={selectedSpaceNumber}
+                      />
+                    </Suspense>
                   )}
                   {plotSearch.trim() !== '' && (
                     <p className="mt-1.5 text-[9px] text-slate-400 font-medium">
@@ -2358,21 +2352,23 @@ export default function ContractsPage() {
                   )}
 
                   {plots.length > 0 && (
-                    <MiniCemeteryMap
-                      plots={mapSelectablePlots}
-                      contextPlots={mapContextPlots}
-                      selectedPlotId={editStagedPlot?.id ?? editingContract.plot_id ?? undefined}
-                      onSelectPlot={selectingPlot ? (id) => {
-                        const picked = mapSelectablePlots.find((p) => p.id === id);
-                        if (picked) handleConfirmEditPlotSelection(picked);
-                      } : undefined}
-                      infoPopup
-                      fitTrigger={selectedMapId}
-                      height="260px"
-                      selectedPlotStacks={editPlotStacks}
-                      onSelectStack={(st) => setEditSelectedSpaceNumber((prev) => prev === st.space_number ? '' : st.space_number)}
-                      selectedSpaceNumber={editSelectedSpaceNumber}
-                    />
+                    <Suspense fallback={<div className="bg-slate-100 rounded-xl h-[260px] animate-pulse" />}>
+                      <MiniCemeteryMap
+                        plots={mapSelectablePlots}
+                        contextPlots={mapContextPlots}
+                        selectedPlotId={editStagedPlot?.id ?? editingContract.plot_id ?? undefined}
+                        onSelectPlot={selectingPlot ? (id) => {
+                          const picked = mapSelectablePlots.find((p) => p.id === id);
+                          if (picked) handleConfirmEditPlotSelection(picked);
+                        } : undefined}
+                        infoPopup
+                        fitTrigger={selectedMapId}
+                        height="260px"
+                        selectedPlotStacks={editPlotStacks}
+                        onSelectStack={(st) => setEditSelectedSpaceNumber((prev) => prev === st.space_number ? '' : st.space_number)}
+                        selectedSpaceNumber={editSelectedSpaceNumber}
+                      />
+                    </Suspense>
                   )}
                   {plotSearch.trim() !== '' && (
                     <p className="mt-1.5 text-[9px] text-slate-400 font-medium">
@@ -2731,6 +2727,259 @@ export default function ContractsPage() {
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* --- MODAL: VIEW CONTRACT DEED (read-only) --- */}
+      {viewingContract && (
+        <div className="fixed inset-0 z-50 bg-black/40 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="bg-white border border-slate-200 rounded-3xl max-w-2xl w-full p-6 space-y-4 text-slate-900 shadow-2xl relative max-h-[90vh] overflow-y-auto">
+            <div className="flex items-center justify-between border-b border-slate-100 pb-2">
+              <h3 className="text-lg font-heading italic font-bold text-slate-900">Contract Deed Details</h3>
+              <button onClick={() => setViewingContract(null)} className="p-1 hover:bg-slate-100 rounded-lg">
+                <X className="w-4 h-4 text-slate-400" />
+              </button>
+            </div>
+
+            <div className="space-y-4 text-xs font-semibold">
+
+              {/* ── SECTION 1: Informant / Lessee ── */}
+              <ContractFormSection title="Informant / Lessee" description="Client details and current plot assignment">
+                <div className="bg-slate-50 p-3.5 rounded-2xl border border-slate-150 space-y-1 text-[11px]">
+                  <div className="flex items-center justify-between">
+                    <span className="font-mono font-bold text-emerald-700">{viewingContract.contract_number || viewingContract.id}</span>
+                    <span className={`px-2 py-0.5 rounded-full text-[9px] font-bold border ${CONTRACT_STATUS_BADGE[viewingContract.status]?.className ?? 'bg-slate-100 text-slate-600 border-slate-300'}`}>
+                      {CONTRACT_STATUS_BADGE[viewingContract.status]?.label ?? viewingContract.status}
+                    </span>
+                  </div>
+                  <div className="text-slate-600">
+                    Lessee: <span className="font-bold text-slate-900">{viewingContract.client?.full_name || 'N/A'}</span>
+                    {viewingContract.client?.address ? ` — ${viewingContract.client.address}` : ''}
+                  </div>
+                  <div className="text-slate-600">
+                    Plot:{' '}
+                    {viewingContract.plot ? (
+                      <span className="font-bold text-emerald-800">
+                        #{viewingContract.plot.plot_number} (Sec {viewingContract.plot.section})
+                        {Number(viewingContract.plot.ordinance_price ?? viewingContract.plot.price ?? 0) > 0 && (
+                          <> · ₱{Number(viewingContract.plot.ordinance_price ?? viewingContract.plot.price).toLocaleString()}</>
+                        )}
+                      </span>
+                    ) : (
+                      <span className="italic text-slate-400">No plot assigned</span>
+                    )}
+                  </div>
+                </div>
+              </ContractFormSection>
+
+              {/* ── SECTION 2: Plots ── */}
+              <ContractFormSection title="Plots" description="Location, lot type, ordinance, and price">
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-[11px] font-bold text-slate-600 mb-1">Lot Type</label>
+                    <div className="bg-slate-100 border border-slate-200 rounded-xl px-3 py-2.5 font-bold text-slate-800 min-h-[42px] flex items-center capitalize">
+                      {viewingContract.lot_type || '—'}
+                    </div>
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-bold text-slate-600 mb-1">Lot View</label>
+                    <div className="bg-slate-100 border border-slate-200 rounded-xl px-3 py-2.5 font-bold text-slate-800 min-h-[42px] flex items-center capitalize">
+                      {viewingContract.lot_view || '—'}
+                    </div>
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-bold text-slate-600 mb-1">Ordinance Period</label>
+                    <div className="bg-slate-100 border border-slate-200 rounded-xl px-3 py-2.5 font-bold text-slate-800 min-h-[42px] flex items-center">
+                      {viewingContract.ordinance_period || '—'}
+                    </div>
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-bold text-slate-600 mb-1">Total Price</label>
+                    <div className="bg-slate-100 border border-slate-200 rounded-xl px-3 py-2.5 font-bold text-slate-800 min-h-[42px] flex items-center">
+                      ₱{(viewingContract.total_amount || 0).toLocaleString()}
+                    </div>
+                  </div>
+                  {viewingContract.lot_area != null && (
+                    <div>
+                      <label className="block text-[11px] font-bold text-slate-600 mb-1">Lot Area</label>
+                      <div className="bg-slate-100 border border-slate-200 rounded-xl px-3 py-2.5 font-bold text-slate-800 min-h-[42px] flex items-center">
+                        {viewingContract.lot_area} m²
+                      </div>
+                    </div>
+                  )}
+                  {viewingContract.dimension && (
+                    <div>
+                      <label className="block text-[11px] font-bold text-slate-600 mb-1">Dimension</label>
+                      <div className="bg-slate-100 border border-slate-200 rounded-xl px-3 py-2.5 font-bold text-slate-800 min-h-[42px] flex items-center">
+                        {viewingContract.dimension}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              </ContractFormSection>
+
+              {/* ── SECTION 3: Contract Type ── */}
+              <ContractFormSection title="Contract Type" description="New or renewal designation">
+                <div className="grid grid-cols-2 gap-3">
+                  <div className={`px-3 py-2.5 rounded-xl border text-[11px] font-bold text-left ${
+                    viewingContract.contract_type === 'new'
+                      ? 'bg-emerald-700 border-emerald-700 text-white'
+                      : 'bg-slate-50 border-slate-200 text-slate-400'
+                  }`}>
+                    [ {viewingContract.contract_type === 'new' ? 'X' : '  '} ] New
+                  </div>
+                  <div className={`px-3 py-2.5 rounded-xl border text-[11px] font-bold text-left ${
+                    viewingContract.contract_type === 'renewal'
+                      ? 'bg-emerald-700 border-emerald-700 text-white'
+                      : 'bg-slate-50 border-slate-200 text-slate-400'
+                  }`}>
+                    [ {viewingContract.contract_type === 'renewal' ? 'X' : '  '} ] Renewal
+                  </div>
+                </div>
+              </ContractFormSection>
+
+              {/* ── SECTION 4: Deceased Record ── */}
+              <ContractFormSection title="Deceased Record" description="Details of the deceased interred on the lot">
+                <div className="grid grid-cols-3 gap-3">
+                  <div>
+                    <label className="block text-[11px] font-bold text-slate-600 mb-1">Deceased Name</label>
+                    <div className="bg-slate-100 border border-slate-200 rounded-xl px-3 py-2.5 font-bold text-slate-800 min-h-[42px] flex items-center">
+                      {viewingContract.deceased_name_new || '—'}
+                    </div>
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-bold text-slate-600 mb-1">Date of Birth</label>
+                    <div className="bg-slate-100 border border-slate-200 rounded-xl px-3 py-2.5 font-bold text-slate-800 min-h-[42px] flex items-center">
+                      {viewingContract.born_on_new ? new Date(viewingContract.born_on_new).toLocaleDateString('en-PH', { month: 'short', day: 'numeric', year: 'numeric' }) : '—'}
+                    </div>
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-bold text-slate-600 mb-1">Date Died</label>
+                    <div className="bg-slate-100 border border-slate-200 rounded-xl px-3 py-2.5 font-bold text-slate-800 min-h-[42px] flex items-center">
+                      {viewingContract.died_on_new ? new Date(viewingContract.died_on_new).toLocaleDateString('en-PH', { month: 'short', day: 'numeric', year: 'numeric' }) : '—'}
+                    </div>
+                  </div>
+                </div>
+                {viewingContract.deceased_name_old && (
+                  <div className="mt-3">
+                    <label className="block text-[11px] font-bold text-slate-500 mb-1">Previously Interred</label>
+                    <div className="bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-[11px] text-slate-700">
+                      {viewingContract.deceased_name_old}
+                      {viewingContract.died_on_old && (
+                        <> — Died {new Date(viewingContract.died_on_old).toLocaleDateString('en-PH', { month: 'short', day: 'numeric', year: 'numeric' })}</>
+                      )}
+                    </div>
+                  </div>
+                )}
+              </ContractFormSection>
+
+              {/* ── SECTION 5: Term of Contract ── */}
+              <ContractFormSection title="Term of Contract" description="OR reference, rental period, and payment">
+                <div className="grid grid-cols-2 gap-3 mb-3">
+                  <div>
+                    <label className="block text-[11px] font-bold text-slate-600 mb-1">OR No.</label>
+                    <div className="bg-slate-100 border border-slate-200 rounded-xl px-3 py-2.5 font-mono font-bold text-slate-800 min-h-[42px] flex items-center">
+                      {viewingContract.or_number || latestContractPayment(viewingContract.id)?.receipt_number || '—'}
+                    </div>
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-bold text-slate-600 mb-1">Date Paid</label>
+                    <div className="bg-slate-100 border border-slate-200 rounded-xl px-3 py-2.5 font-bold text-slate-800 min-h-[42px] flex items-center">
+                      {viewingContract.date_paid ? new Date(viewingContract.date_paid).toLocaleDateString('en-PH', { month: 'short', day: 'numeric', year: 'numeric' }) : '—'}
+                    </div>
+                  </div>
+                </div>
+                <div className="grid grid-cols-3 gap-3 mb-3">
+                  <div>
+                    <label className="block text-[11px] font-bold text-slate-600 mb-1">Commence Date</label>
+                    <div className="bg-slate-100 border border-slate-200 rounded-xl px-3 py-2.5 font-bold text-slate-800 min-h-[42px] flex items-center">
+                      {viewingContract.commencement_date ? new Date(viewingContract.commencement_date).toLocaleDateString('en-PH', { month: 'short', day: 'numeric', year: 'numeric' }) : '—'}
+                    </div>
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-bold text-slate-600 mb-1">Due Date</label>
+                    <div className="bg-slate-100 border border-slate-200 rounded-xl px-3 py-2.5 font-bold text-slate-800 min-h-[42px] flex items-center">
+                      {viewingContract.expiration_date ? new Date(viewingContract.expiration_date).toLocaleDateString('en-PH', { month: 'short', day: 'numeric', year: 'numeric' }) : '—'}
+                    </div>
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-bold text-slate-600 mb-1">Term Status</label>
+                    <div className="bg-slate-100 border border-slate-200 rounded-xl px-3 py-2.5 font-bold text-slate-800 min-h-[42px] flex items-center">
+                      {(() => {
+                        const s = computeTermStatusFromDates(viewingContract.expiration_date || '');
+                        if (!s) return <span className="text-slate-400 font-normal">—</span>;
+                        const colors = { Active: 'text-emerald-700', 'Expiring Soon': 'text-amber-600', Expired: 'text-rose-600' };
+                        return <span className={colors[s as keyof typeof colors] ?? ''}>{s}</span>;
+                      })()}
+                    </div>
+                  </div>
+                </div>
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-[11px] font-bold text-slate-600 mb-1">Rental Price (₱)</label>
+                    <div className="bg-slate-100 border border-slate-200 rounded-xl px-3 py-2.5 font-bold text-slate-800 min-h-[42px] flex items-center">
+                      ₱{(viewingContract.total_amount || 0).toLocaleString()}
+                    </div>
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-bold text-slate-600 mb-1">Amount Paid / Balance</label>
+                    <div className="bg-slate-100 border border-slate-200 rounded-xl px-3 py-2.5 font-bold text-slate-800 min-h-[42px] flex items-center">
+                      ₱{(viewingContract.amount_paid ?? 0).toLocaleString()} / ₱{(viewingContract.balance_remaining ?? Math.max(0, (viewingContract.total_amount || 0) - (viewingContract.amount_paid ?? 0))).toLocaleString()}
+                    </div>
+                  </div>
+                </div>
+              </ContractFormSection>
+
+              {/* ── SECTION 6: RCC Details ── */}
+              <ContractFormSection title="RCC Details" description="Preparer information">
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-[10px] font-bold text-slate-500 mb-1">User's Name</label>
+                    <div className="bg-slate-100 border border-slate-200 rounded-xl px-3 py-2.5 font-bold text-slate-800 min-h-[42px] flex items-center">
+                      {viewingContract.preparedBy?.full_name || viewingContract.prepared_by_name || '—'}
+                    </div>
+                  </div>
+                  <div>
+                    <label className="block text-[10px] font-bold text-slate-500 mb-1">Title</label>
+                    <div className="bg-slate-100 border border-slate-200 rounded-xl px-3 py-2.5 font-bold text-slate-800 min-h-[42px] flex items-center">
+                      {viewingContract.preparedBy?.title || '—'}
+                    </div>
+                  </div>
+                </div>
+              </ContractFormSection>
+            </div>
+
+            <div className="flex gap-2.5 pt-2">
+              <button
+                onClick={() => setViewingContract(null)}
+                className="bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold py-2.5 px-5 rounded-xl text-center"
+              >
+                Close
+              </button>
+              <button
+                onClick={() => {
+                  const ctr = viewingContract;
+                  setViewingContract(null);
+                  if (ctr) handleOpenEdit(ctr);
+                }}
+                className="flex-1 bg-amber-600 hover:bg-amber-500 text-white font-bold py-2.5 rounded-xl shadow-sm flex items-center justify-center gap-2"
+              >
+                <Edit className="w-4 h-4" />
+                <span>Edit Deed</span>
+              </button>
+              <button
+                onClick={() => {
+                  const url = `/api/contracts/${viewingContract.id}/preview`;
+                  setViewingContract(null);
+                  window.open(url, '_blank');
+                }}
+                className="flex-1 bg-emerald-600 hover:bg-emerald-500 text-white font-bold py-2.5 rounded-xl shadow-sm flex items-center justify-center gap-2"
+              >
+                <Printer className="w-4 h-4" />
+                Print Preview
+              </button>
+            </div>
           </div>
         </div>
       )}
