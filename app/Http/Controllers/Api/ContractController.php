@@ -561,9 +561,32 @@ class ContractController extends Controller
         $toolbar = <<<'TOOLBAR'
 <div id="print-toolbar" style="position:fixed;top:0;left:0;right:0;z-index:9999;background:#1f2d5c;color:#fff;padding:10px 24px;display:flex;align-items:center;justify-content:space-between;font-family:system-ui;font-size:14px;box-shadow:0 2px 8px rgba(0,0,0,.25);">
   <span style="font-weight:600;">Print Preview — MTO.F.004</span>
-  <div style="display:flex;gap:12px;">
+  <div style="display:flex;gap:12px;align-items:center;">
+    <button id="toggle-edit-panel" style="background:#6366f1;color:#fff;border:none;padding:8px 16px;border-radius:8px;font-weight:700;cursor:pointer;font-size:13px;">Edit Names</button>
     <button onclick="window.print()" style="background:#22c55e;color:#fff;border:none;padding:8px 20px;border-radius:8px;font-weight:700;cursor:pointer;font-size:13px;">Print</button>
     <button onclick="window.close()" style="background:#ef4444;color:#fff;border:none;padding:8px 20px;border-radius:8px;font-weight:700;cursor:pointer;font-size:13px;">Close</button>
+  </div>
+</div>
+<div id="edit-panel" style="display:none;position:fixed;top:50px;right:20px;z-index:10000;background:#fff;color:#1a1a1a;border-radius:12px;box-shadow:0 8px 32px rgba(0,0,0,.3);width:320px;font-family:system-ui;font-size:13px;padding:0;overflow:hidden;">
+  <div style="background:#1f2d5c;color:#fff;padding:10px 16px;display:flex;justify-content:space-between;align-items:center;border-radius:12px 12px 0 0;">
+    <span style="font-weight:700;font-size:14px;">Override Signatories</span>
+    <button id="close-edit-panel" style="background:none;border:none;color:#fff;cursor:pointer;font-size:18px;line-height:1;">&times;</button>
+  </div>
+  <div style="padding:16px;">
+    <div style="margin-bottom:14px;">
+      <label style="display:block;font-weight:600;margin-bottom:6px;color:#6b7280;font-size:11px;text-transform:uppercase;letter-spacing:.5px;">Recommending Approval</label>
+      <input id="edit-treasurer-name" type="text" style="width:100%;padding:7px 10px;border:1px solid #d1d5db;border-radius:6px;font-size:13px;margin-bottom:6px;" placeholder="Name">
+      <input id="edit-treasurer-title" type="text" style="width:100%;padding:7px 10px;border:1px solid #d1d5db;border-radius:6px;font-size:13px;" placeholder="Title">
+    </div>
+    <div style="margin-bottom:14px;">
+      <label style="display:block;font-weight:600;margin-bottom:6px;color:#6b7280;font-size:11px;text-transform:uppercase;letter-spacing:.5px;">Approved By</label>
+      <input id="edit-mayor-name" type="text" style="width:100%;padding:7px 10px;border:1px solid #d1d5db;border-radius:6px;font-size:13px;margin-bottom:6px;" placeholder="Name">
+      <input id="edit-mayor-title" type="text" style="width:100%;padding:7px 10px;border:1px solid #d1d5db;border-radius:6px;font-size:13px;" placeholder="Title">
+    </div>
+    <div style="display:flex;gap:8px;margin-top:16px;">
+      <button id="apply-names" style="flex:1;background:#22c55e;color:#fff;border:none;padding:8px;border-radius:6px;font-weight:700;cursor:pointer;font-size:13px;">Apply</button>
+      <button id="reset-names" style="flex:1;background:#e5e7eb;color:#374151;border:none;padding:8px;border-radius:6px;font-weight:600;cursor:pointer;font-size:13px;">Reset</button>
+    </div>
   </div>
 </div>
 <style>
@@ -578,10 +601,54 @@ class ContractController extends Controller
   }
   @media print {
     #print-toolbar { display: none !important; }
+    #edit-panel { display: none !important; }
     body { background: #fff; margin: 0; padding: 0; }
     #page-content { margin: 0; box-shadow: none; width: 100%; padding: 0.5in 0.5in 1in 0.5in; }
   }
+  #edit-panel input:focus { outline: none; border-color: #6366f1; box-shadow: 0 0 0 2px rgba(99,102,241,.25); }
+  #toggle-edit-panel:hover { background: #4f46e5; }
+  #apply-names:hover { background: #16a34a; }
+  #reset-names:hover { background: #d1d5db; }
 </style>
+<script>
+document.addEventListener('DOMContentLoaded', function(){
+  var panel = document.getElementById('edit-panel');
+  var toggleBtn = document.getElementById('toggle-edit-panel');
+  var closeBtn = document.getElementById('close-edit-panel');
+  var applyBtn = document.getElementById('apply-names');
+  var resetBtn = document.getElementById('reset-names');
+
+  var defaultTreasurerName = document.getElementById('treasurer-name').textContent.trim();
+  var defaultTreasurerTitle = document.getElementById('treasurer-title').textContent.trim();
+  var defaultMayorName = document.getElementById('mayor-name').textContent.trim();
+  var defaultMayorTitle = document.getElementById('mayor-title').textContent.trim();
+
+  var editName = document.getElementById('edit-treasurer-name');
+  var editTitle = document.getElementById('edit-treasurer-title');
+  var editMayorName = document.getElementById('edit-mayor-name');
+  var editMayorTitle = document.getElementById('edit-mayor-title');
+
+  toggleBtn.addEventListener('click', function(){
+    panel.style.display = panel.style.display === 'none' ? 'block' : 'none';
+  });
+  closeBtn.addEventListener('click', function(){
+    panel.style.display = 'none';
+  });
+  applyBtn.addEventListener('click', function(){
+    if(editName.value.trim()) document.getElementById('treasurer-name').textContent = editName.value.trim().toUpperCase();
+    if(editTitle.value.trim()) document.getElementById('treasurer-title').textContent = editTitle.value.trim();
+    if(editMayorName.value.trim()) document.getElementById('mayor-name').textContent = editMayorName.value.trim().toUpperCase();
+    if(editMayorTitle.value.trim()) document.getElementById('mayor-title').textContent = editMayorTitle.value.trim();
+  });
+  resetBtn.addEventListener('click', function(){
+    document.getElementById('treasurer-name').textContent = defaultTreasurerName;
+    document.getElementById('treasurer-title').textContent = defaultTreasurerTitle;
+    document.getElementById('mayor-name').textContent = defaultMayorName;
+    document.getElementById('mayor-title').textContent = defaultMayorTitle;
+    editName.value = ''; editTitle.value = ''; editMayorName.value = ''; editMayorTitle.value = '';
+  });
+});
+</script>
 TOOLBAR;
 
         $html = str_replace('<body>', '<body>' . $toolbar . '<div id="page-content">', $html);

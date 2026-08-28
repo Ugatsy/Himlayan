@@ -34,8 +34,13 @@
   body {
     font-family: Cambria, "Times New Roman", Georgia, serif;
     color: #000;
-    font-size: 13px;
-    line-height: 1.5;
+    font-size: 12px;
+    line-height: 1.15;
+  }
+  p {
+    margin: 0;
+    padding: 0;
+    line-height: 1.15;
   }
   @media screen {
     body { background: #e5e5e5; padding: 0; }
@@ -46,8 +51,9 @@
   @media print {
     body { background: #fff; }
   }
-  table { border-collapse: collapse; width: 100%; }
-  .letterhead-table td { vertical-align: middle; padding: 2px 6px; }
+  table { border-collapse: collapse; border-spacing: 0; width: 100%; }
+  td { padding: 1px 3px; line-height: 1.1; vertical-align: top; }
+  .letterhead-table td { vertical-align: middle; padding: 0 4px; }
   .logo-cell {
     width: 70px;
     text-align: center;
@@ -64,40 +70,40 @@
   .agency-cell .address { font-size: 10.5px; }
   .doc-code-table { width: auto; margin-left: auto; margin-top: 6px; font-size: 11px; font-family: Cambria, "Times New Roman", Georgia, serif; }
   .doc-code-table td { padding: 1px 4px; }
-  hr.header-rule { border: none; border-top: 2px solid #000; margin: 10px 0 18px 0; }
+  hr.header-rule { border: none; border-top: 2px solid #000; margin: 6px 0 8px; }
   h1.form-title {
     text-align: center;
     font-size: 15px;
     letter-spacing: 0.5px;
-    margin: 10px 0 22px 0;
+    margin: 5px 0 10px;
   }
   .meta-table { margin-bottom: 14px; font-size: 13px; }
-  .meta-table td { padding: 1px 0; text-align: left; }
-  .body-text { font-size: 13px; line-height: 1.5; margin: 10px 0; }
+  .meta-table td { padding: 0; text-align: left; }
+  .body-text { font-size: 13px; line-height: 1.5; margin: 4px 0; }
   .checkbox-table { margin: 10px 0; font-size: 13px; }
-  .checkbox-table td { padding: 2px 8px 2px 0; }
+  .checkbox-table td { padding: 0 5px 0 0; }
   .box { display: inline-block; font-weight: bold; font-size: 13px; font-family: "Courier New", monospace; }
-  ol.terms { font-size: 13px; line-height: 1.6; padding-left: 22px; margin: 10px 0; }
-  ol.terms li { margin-bottom: 10px; }
+  ol.terms { font-size: 13px; line-height: 1.2; padding-left: 18px; margin: 4px 0; }
+  ol.terms li { margin-bottom: 3px; }
   .detail-table { border-collapse: collapse; margin: 6px 0 6px 22px; font-size: 13px; }
-  .detail-table td { padding: 2px 10px 2px 0; vertical-align: top; }
+  .detail-table td { padding: 0 8px 0 0; line-height: 1.1; }
   .detail-table td.label { font-style: normal; white-space: nowrap; }
   .detail-table td.tag { font-weight: bold; width: 40px; }
   .fill { font-weight: bold; }
-  .accept-text { font-size: 13px; margin: 16px 0 30px 0; }
+  .accept-text { font-size: 13px; margin: 8px 0 12px; }
   .sig-table { width: 100%; font-size: 13px; margin-top: 10px; }
-  .sig-table td { vertical-align: top; padding: 4px 0; }
+  .sig-table td { vertical-align: top; padding: 1px 0; }
   .sig-name { font-weight: bold; text-transform: uppercase; }
   .sig-role { margin-top: 0; }
   .payment-table { font-size: 13px; margin: 20px 0; border-collapse: collapse; }
-  .payment-table td { padding: 3px 10px 3px 0; }
+  .payment-table td { padding: 1px 8px 1px 0; }
   .approval-table { width: 100%; font-size: 13px; margin-top: 50px; }
   .approval-table td { width: 50%; vertical-align: top; }
   .approval-label { font-style: italic; }
   .approval-name { font-weight: bold; text-transform: uppercase; display: block; margin-top: 45px; }
   .form-footer { margin-top: 60px; }
   .footer-table { width: 100%; border-collapse: collapse; border-top: 2px solid #f7c600; font-size: 10px; margin-top: 6px; font-family: Cambria, "Times New Roman", Georgia, serif; }
-  .footer-table td { padding: 8px 6px 0 6px; vertical-align: top; }
+  .footer-table td { padding: 2px 4px; line-height: 1.1; }
   .footer-logo-cell { width: 90px; }
   .footer-logo-cell img { max-width: 80px; max-height: 40px; height: auto; }
 
@@ -278,12 +284,12 @@ function imgDataUri(string $r):string{$p=public_path($r);if(!file_exists($p))ret
     </tr>
     <tr>
       <td>
-        <span class="approval-name">{{ strtoupper(config('officials.treasurer')) }}</span>
-        {{ config('officials.treasurer_title') }}
+        <span class="approval-name" id="treasurer-name">{{ strtoupper(config('officials.treasurer')) }}</span>
+        <span id="treasurer-title">{{ config('officials.treasurer_title') }}</span>
       </td>
       <td>
-        <span class="approval-name">{{ strtoupper(config('officials.mayor')) }}</span>
-        {{ config('officials.mayor_title') }}
+        <span class="approval-name" id="mayor-name">{{ strtoupper(config('officials.mayor')) }}</span>
+        <span id="mayor-title">{{ config('officials.mayor_title') }}</span>
       </td>
     </tr>
   </table>
