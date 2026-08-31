@@ -445,7 +445,7 @@ export default function ContractsPage() {
   // Fetch apartment stacks when a staged plot is an apartment
   useEffect(() => {
     setSelectedSpaceNumber('');
-    if (!stagedPlot || (stagedPlot.lot_view !== 'apartment' && stagedPlot.lot_type !== 'apartment')) {
+    if (!stagedPlot || stagedPlot.lot_view !== 'apartment') {
       setSelectedPlotStacks([]);
       return;
     }
@@ -466,7 +466,7 @@ export default function ContractsPage() {
   // Fetch apartment stacks when an edit-form staged plot is an apartment
   useEffect(() => {
     setEditSelectedSpaceNumber('');
-    if (!editStagedPlot || (editStagedPlot.lot_view !== 'apartment' && editStagedPlot.lot_type !== 'apartment')) {
+    if (!editStagedPlot || editStagedPlot.lot_view !== 'apartment') {
       setEditPlotStacks([]);
       return;
     }

@@ -43,16 +43,14 @@ const MapFlyToController = ({ center, zoom }: { center: [number, number] | null;
 
 // Default real-world footprint (meters) per lot type, mirroring the engineer workspace.
 const defaultMeterSize = (lotType: Plot['lot_type']): { w: number; h: number } => {
-    if (lotType === 'single') return { w: 2.5, h: 3 };
     if (lotType === 'path' || lotType === 'border' || lotType === 'entrance') return { w: 2, h: 2 };
     if (lotType === 'block') return { w: 30, h: 20 };
-    if (lotType === 'apartment') return { w: 6, h: 10 };
-    return { w: 4, h: 5 };
+    return { w: 2.5, h: 3 };
 };
 
 // Custom Colored Markers / DivIcons for plots matching legend box
 const createPlotIcon = (plot: Plot, zoomLevel: number = 16, showAvailable: boolean = true, showReserved: boolean = true, showOccupied: boolean = true) => {
-    const { status, lot_type: lotType, width, height, rotation, capacity } = plot;
+    const { status, lot_type: lotType, lot_view: lotView, width, height, rotation, capacity } = plot;
     let color = showAvailable ? '#00c853' : '#94a3b8'; // Green (available) or neutral gray
     if (status === 'reserved' && showReserved) color = '#f59e0b'; // Amber
     if ((status === 'occupied' || status === 'full') && showOccupied) color = '#ff1744'; // Red
@@ -75,6 +73,11 @@ const createPlotIcon = (plot: Plot, zoomLevel: number = 16, showAvailable: boole
     }
 
     const styleStr = `width: ${w}px; height: ${h}px; transform: rotate(${r}deg);`;
+
+    // lot_view is the single source of truth for burial lot visuals.
+    // lot_type is only used for infrastructure markers (path/border/entrance)
+    // which have no lot_view.
+    const view = lotView ?? lotType;
 
     if (lotType === 'entrance') {
         const entW = Math.max(w, 24);
@@ -106,14 +109,7 @@ const createPlotIcon = (plot: Plot, zoomLevel: number = 16, showAvailable: boole
             iconSize: [w, h],
             iconAnchor: [w / 2, h / 2],
         });
-    } else if (!lotType || lotType === 'single') {
-        return L.divIcon({
-            className: 'custom-plot-marker',
-            html: `<div style="background-color: ${color}; border: 2px solid white; border-radius: 2px; box-shadow: 0 0 8px ${color}; cursor: pointer; ${styleStr}"></div>`,
-            iconSize: [w, h],
-            iconAnchor: [w / 2, h / 2],
-        });
-    } else if (lotType === 'apartment') {
+    } else if (view === 'apartment') {
         // Show the number of stack positions, not deceased capacity.
         const stackLabel = plot.stacks_count != null ? String(plot.stacks_count) : '';
         return L.divIcon({
@@ -122,7 +118,7 @@ const createPlotIcon = (plot: Plot, zoomLevel: number = 16, showAvailable: boole
             iconSize: [w, h],
             iconAnchor: [w / 2, h / 2],
         });
-    } else if (lotType === 'family') {
+    } else if (view === 'ground') {
         return L.divIcon({
             className: 'custom-plot-marker',
             html: `<div style="background-color: ${color}; border: 2px solid white; border-radius: 3px; display: flex; align-items: center; justify-content: center; box-shadow: 0 0 8px ${color}; cursor: pointer; ${styleStr}"><div style="width: 6px; height: 6px; border: 1.5px solid white; transform: rotate(45deg);"></div></div>`,
@@ -130,9 +126,10 @@ const createPlotIcon = (plot: Plot, zoomLevel: number = 16, showAvailable: boole
             iconAnchor: [w / 2, h / 2],
         });
     } else {
+        // single / default — standard rectangle
         return L.divIcon({
             className: 'custom-plot-marker',
-            html: `<div style="background-color: ${color}; border-radius: 50%; border: 2.5px solid white; box-shadow: 0 0 8px ${color}; cursor: pointer; ${styleStr}"></div>`,
+            html: `<div style="background-color: ${color}; border: 2px solid white; border-radius: 2px; box-shadow: 0 0 8px ${color}; cursor: pointer; ${styleStr}"></div>`,
             iconSize: [w, h],
             iconAnchor: [w / 2, h / 2],
         });

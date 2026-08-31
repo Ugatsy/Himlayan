@@ -30,7 +30,7 @@ Himlayan is the digital management platform for **Himlayan Memorial Park, Solano
 | Database | PostgreSQL 15 (primary), SQLite fallback (`:memory:` for tests) |
 | Cache/Queue | Redis |
 | Scheduling | Laravel scheduler (`schedule:work`) |
-| Runtime | Docker Compose (Postgres, Redis, Mailhog, multi-stage web image); Render (production, Docker-based) |
+| Runtime | Docker Compose (Postgres, Redis, Mailpit, multi-stage web image); Render (production, Docker-based) |
 
 ### Codebase Map
 

@@ -182,12 +182,8 @@ class PlotController extends Controller
             ]);
 
             $lotType = $data['lot_type'];
-            $view = $data['lot_view'] ?? match ($lotType) {
-                'family' => 'ground',
-                'apartment' => 'apartment',
-                default => 'single',
-            };
-            $kind = $data['lot_kind'] ?? ($view === 'single' ? 'individual' : 'family');
+            $view = $data['lot_view'] ?? 'single';
+            $kind = $data['lot_kind'] ?? 'individual';
 
             // Authoritative burial dimensions default to the ordinance
             // standard (1 m x 2 m) for individual lots.
@@ -292,18 +288,9 @@ class PlotController extends Controller
                 $data['deceased_names'] = array_slice($data['deceased_names'], 0, self::MAX_STACKS);
             }
 
-            // Keep the legacy lot_type mirror aligned with the business view.
+            // lot_type and lot_view are independent — changing one must never
+            // overwrite the other.  Only handle apartment stacks_count here.
             if (isset($data['lot_view'])) {
-                $legacy = match ($data['lot_view']) {
-                    'ground' => 'family',
-                    'apartment' => 'apartment',
-                    default => 'single',
-                };
-                if (! isset($data['lot_type'])) {
-                    $plot->lot_type = $legacy;
-                }
-                // Leaving the apartment view clears the stack-count badge;
-                // entering it seeds the count from existing stacks.
                 if ($data['lot_view'] !== 'apartment') {
                     $plot->stacks_count = null;
                 } elseif ($plot->stacks_count === null) {

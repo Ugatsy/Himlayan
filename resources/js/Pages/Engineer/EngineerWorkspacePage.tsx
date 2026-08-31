@@ -386,11 +386,9 @@ const getPlotUserNotes = (notes: string | undefined): string => {
 
 // Helper: default real-world footprint (meters) per lot type when placing a new asset.
 const defaultPlotSize = (lotType: Plot['lot_type']): { w: number; h: number } => {
-  if (lotType === 'single') return { w: 2.5, h: 3 };
   if (lotType === 'path' || lotType === 'border' || lotType === 'entrance') return { w: 2, h: 2 };
   if (lotType === 'block') return { w: 30, h: 20 };
-  if (lotType === 'apartment') return { w: 6, h: 10 };
-  return { w: 4, h: 5 };
+  return { w: 2.5, h: 3 };
 };
 
 // Helper: compute the on-screen pixel dimensions of a plot from its stored
@@ -1065,8 +1063,8 @@ const createPlotIcon = (
   showReserved: boolean = true,
   showOccupied: boolean = true
 ) => {
-  const { id, status, lot_type: lotType, rotation, color: customColor, capacity } = plot;
-  const key = `${id}_${status}_${lotType}_${plot.width}_${plot.height}_${rotation}_${customColor || ''}_${isSelected ? 1 : 0}_${zoomLevel}_${capacity}_${plot.stacks_count ?? ''}_${isEntrance ? 1 : 0}_${showAvailable ? 1 : 0}_${showReserved ? 1 : 0}_${showOccupied ? 1 : 0}`;
+  const { id, status, lot_type: lotType, lot_view: lotView, rotation, color: customColor, capacity } = plot;
+  const key = `${id}_${status}_${lotType}_${lotView ?? ''}_${plot.width}_${plot.height}_${rotation}_${customColor || ''}_${isSelected ? 1 : 0}_${zoomLevel}_${capacity}_${plot.stacks_count ?? ''}_${isEntrance ? 1 : 0}_${showAvailable ? 1 : 0}_${showReserved ? 1 : 0}_${showOccupied ? 1 : 0}`;
   if (iconCache.has(key)) {
     return iconCache.get(key)!;
   }
@@ -1086,6 +1084,11 @@ const createPlotIcon = (
   const r = rotation || 0;
 
   const styleStr = `width: ${w}px; height: ${h}px; transform: rotate(${r}deg); ${activeStyle}`;
+
+  // lot_view is the single source of truth for burial lot visuals.
+  // lot_type is only used for infrastructure markers (path/border/entrance/block)
+  // which have no lot_view.
+  const view = lotView ?? lotType;
 
   let icon: L.DivIcon;
   if (lotType === 'entrance' || (lotType === 'path' && isEntrance)) {
@@ -1129,14 +1132,7 @@ const createPlotIcon = (
       iconSize: [w, h],
       iconAnchor: [w / 2, h / 2],
     });
-  } else if (!lotType || lotType === 'single') {
-    icon = L.divIcon({
-      className: 'custom-engineer-plot-marker',
-      html: `<div style="background-color: ${color}; border: 2px solid white; border-radius: 2px; box-shadow: 0 0 8px ${color}; cursor: pointer; ${styleStr}"></div>`,
-      iconSize: [w, h],
-      iconAnchor: [w / 2, h / 2],
-    });
-  } else if (lotType === 'apartment') {
+  } else if (view === 'apartment') {
     // Show the number of stack positions, not deceased capacity.
     const stackLabel = plot.stacks_count != null ? String(plot.stacks_count) : '';
     icon = L.divIcon({
@@ -1145,7 +1141,7 @@ const createPlotIcon = (
       iconSize: [w, h],
       iconAnchor: [w / 2, h / 2],
     });
-  } else if (lotType === 'family') {
+  } else if (view === 'ground') {
     icon = L.divIcon({
       className: 'custom-engineer-plot-marker',
       html: `<div style="background-color: ${color}; border: 2px solid white; border-radius: 3px; display: flex; align-items: center; justify-content: center; box-shadow: 0 0 8px ${color}; cursor: pointer; ${styleStr}"><div style="width: 6px; height: 6px; border: 1.5px solid white; transform: rotate(45deg);"></div></div>`,
@@ -1153,9 +1149,10 @@ const createPlotIcon = (
       iconAnchor: [w / 2, h / 2],
     });
   } else {
+    // single / default — standard rectangle
     icon = L.divIcon({
       className: 'custom-engineer-plot-marker',
-      html: `<div style="background-color: ${color}; border-radius: 50%; border: 2px solid white; box-shadow: 0 0 8px ${color}; cursor: pointer; ${styleStr}"></div>`,
+      html: `<div style="background-color: ${color}; border: 2px solid white; border-radius: 2px; box-shadow: 0 0 8px ${color}; cursor: pointer; ${styleStr}"></div>`,
       iconSize: [w, h],
       iconAnchor: [w / 2, h / 2],
     });
@@ -4349,9 +4346,10 @@ export default function EngineerWorkspacePage() {
                     if (!ws.layerVisibility.polygon || !ws.layerVisibility.polygonSub.borderNodes) return false;
                   } else {
                     if (!ws.layerVisibility.plots) return false;
-                    if (p.lot_type === 'single' && !ws.layerVisibility.plotSub.single) return false;
-                    if (p.lot_type === 'apartment' && !ws.layerVisibility.plotSub.apartment) return false;
-                    if (p.lot_type === 'family' && !ws.layerVisibility.plotSub.ground) return false;
+                    const view = p.lot_view ?? p.lot_type;
+                    if (view === 'single' && !ws.layerVisibility.plotSub.single) return false;
+                    if (view === 'apartment' && !ws.layerVisibility.plotSub.apartment) return false;
+                    if (view === 'ground' && !ws.layerVisibility.plotSub.ground) return false;
                     if (p.lot_type === 'block' && !ws.layerVisibility.plotSub.block) return false;
                   }
                   return true;
@@ -4586,17 +4584,20 @@ ignoreMapClickRef={ignoreMapClickRef}
                   return ws.shouldRender.polygon && ws.layerVisibility.polygonSub.borderNodes;
                 }
                 if (!ws.shouldRender.plots) return false;
-                // Check sub-layer toggles
-                if (plot.lot_type === 'single' && !ws.layerVisibility.plotSub.single) return false;
-                if (plot.lot_type === 'apartment' && !ws.layerVisibility.plotSub.apartment) return false;
-                if (plot.lot_type === 'family' && !ws.layerVisibility.plotSub.ground) return false;
+                // Use lot_view for burial lot sub-type visibility (lot_type only for infrastructure)
+                const view = plot.lot_view ?? plot.lot_type;
+                if (view === 'single' && !ws.layerVisibility.plotSub.single) return false;
+                if (view === 'apartment' && !ws.layerVisibility.plotSub.apartment) return false;
+                if (view === 'ground' && !ws.layerVisibility.plotSub.ground) return false;
                 if (plot.lot_type === 'block' && !ws.layerVisibility.plotSub.block) return false;
                 return true;
               })
               .sort((a, b) => {
                 // Render order: blocks behind, regular plots middle, path/entrance/border nodes in front
                 const order: Record<string, number> = { block: 0, standard: 1, apartment: 1, family: 1, ground: 1, border: 2, path: 3, entrance: 3, point: 3 };
-                return (order[a.lot_type] ?? 1) - (order[b.lot_type] ?? 1);
+                const aKey = a.lot_type === 'block' || a.lot_type === 'border' || a.lot_type === 'path' || a.lot_type === 'entrance' ? a.lot_type : (a.lot_view ?? a.lot_type);
+                const bKey = b.lot_type === 'block' || b.lot_type === 'border' || b.lot_type === 'path' || b.lot_type === 'entrance' ? b.lot_type : (b.lot_view ?? b.lot_type);
+                return (order[aKey] ?? 1) - (order[bKey] ?? 1);
               })
               .map((plot) => (
               <Marker
@@ -6479,8 +6480,8 @@ ignoreMapClickRef={ignoreMapClickRef}
                         setEditingPlotDetails({
                           ...editingPlotDetails,
                           lot_kind: 'individual',
-                          actual_width_m: editingPlotDetails.actual_width_m ?? 1,
-                          actual_length_m: editingPlotDetails.actual_length_m ?? 2,
+                          actual_width_m: 1,
+                          actual_length_m: 2,
                         })
                       }
                       className={`py-2 rounded-xl border text-xs font-semibold flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
@@ -6517,13 +6518,10 @@ ignoreMapClickRef={ignoreMapClickRef}
                     value={editingPlotDetails.lot_view || editingPlotDetails.lot_type}
                     onChange={(e) => {
                       const view = e.target.value as 'single' | 'ground' | 'apartment';
-                      // Keep the legacy lot_type mirror in sync for existing filters.
-                      // Lot Kind is NEVER touched here — business class stays put.
-                      const legacyType = view === 'ground' ? 'family' : view;
+                      // lot_view is purely visual — never touch lot_type or lot_kind.
                       setEditingPlotDetails({
                         ...editingPlotDetails,
                         lot_view: view,
-                        lot_type: legacyType,
                       });
                     }}
                     className="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-slate-900 focus:outline-none focus:border-emerald-600 focus:bg-white transition-all"

@@ -42,6 +42,7 @@ class DatabaseSeeder extends Seeder
         $this->seedActivityLog();
         $this->seedCemeteryMap();
         $this->seedSettings();
+        $this->call(\Database\Seeders\LotViewTestSeeder::class);
     }
 
     private function seedUsers(): void

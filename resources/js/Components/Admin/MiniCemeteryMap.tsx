@@ -8,11 +8,9 @@ const INFRA_TYPES = new Set(['path', 'border', 'entrance', 'block']);
 
 // Default real-world footprint (meters) per lot type, mirroring the engineer workspace.
 const defaultMeterSize = (lotType: Plot['lot_type']): { w: number; h: number } => {
-  if (lotType === 'single') return { w: 2.5, h: 3 };
   if (lotType === 'path' || lotType === 'border' || lotType === 'entrance') return { w: 2, h: 2 };
   if (lotType === 'block') return { w: 30, h: 20 };
-  if (lotType === 'apartment') return { w: 6, h: 10 };
-  return { w: 4, h: 5 };
+  return { w: 2.5, h: 3 };
 };
 
 const statusColor = (status: Plot['status']): string => {
@@ -28,6 +26,7 @@ const statusColor = (status: Plot['status']): string => {
  * - single: plain rounded rect
  */
 const createPlotIcon = (plot: Plot, color: string, isSelected: boolean): L.DivIcon => {
+  // lot_view is the single source of truth for burial lot visuals.
   const lotView = plot.lot_view ?? plot.lot_type;
   const w = plot.width || defaultMeterSize(plot.lot_type).w;
   const h = plot.height || defaultMeterSize(plot.lot_type).h;
@@ -36,10 +35,10 @@ const createPlotIcon = (plot: Plot, color: string, isSelected: boolean): L.DivIc
   const shadow = isSelected ? `0 0 12px ${color}` : `0 0 8px ${color}`;
 
   let inner = '';
-  if (lotView === 'apartment' || plot.lot_type === 'apartment') {
+  if (lotView === 'apartment') {
     const stackLabel = plot.stacks_count != null ? String(plot.stacks_count) : '';
     inner = `<div style="background-color: ${color}; border: ${border}; border-radius: 3px; display: flex; align-items: center; justify-content: center; font-weight: bold; font-size: 10px; color: white; box-shadow: ${shadow}; cursor: pointer; width: 100%; height: 100%;">${stackLabel}</div>`;
-  } else if (lotView === 'ground' || plot.lot_type === 'family') {
+  } else if (lotView === 'ground') {
     inner = `<div style="background-color: ${color}; border: ${border}; border-radius: 3px; display: flex; align-items: center; justify-content: center; box-shadow: ${shadow}; cursor: pointer; width: 100%; height: 100%;"><div style="width: 6px; height: 6px; border: 1.5px solid white; transform: rotate(45deg);"></div></div>`;
   } else {
     inner = `<div style="background-color: ${color}; border: ${border}; border-radius: 2px; display: flex; align-items: center; justify-content: center; box-shadow: ${shadow}; cursor: pointer; width: 100%; height: 100%;"></div>`;
@@ -181,7 +180,7 @@ export default function MiniCemeteryMap({
 
   const selectedPlot = useMemo(() => mapPlots.find((p) => p.id === selectedPlotId), [mapPlots, selectedPlotId]);
 
-  const isApartment = selectedPlot && (selectedPlot.lot_view === 'apartment' || selectedPlot.lot_type === 'apartment');
+  const isApartment = selectedPlot?.lot_view === 'apartment';
 
   return (
     <div className="rounded-xl border border-slate-200 overflow-hidden relative" style={{ height }}>
@@ -279,8 +278,8 @@ export default function MiniCemeteryMap({
         {/* DivIcon markers for apartment/ground visual distinction */}
         {mapPlots.map((plot) => {
           const lotView = plot.lot_view ?? plot.lot_type;
-          const isApt = lotView === 'apartment' || plot.lot_type === 'apartment';
-          const isGround = lotView === 'ground' || plot.lot_type === 'family';
+          const isApt = lotView === 'apartment';
+          const isGround = lotView === 'ground';
           if (!isApt && !isGround) return null;
 
           const isSelected = plot.id === selectedPlotId;

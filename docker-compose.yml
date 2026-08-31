@@ -8,45 +8,38 @@ services:
     restart: unless-stopped
     ports:
       - "8090:8080"
+    env_file:
+      - .env.docker
     environment:
       APP_ENV: local
       APP_DEBUG: "true"
       APP_URL: http://localhost:8090
-      APP_KEY: ${APP_KEY}
-      DB_CONNECTION: pgsql
-      DB_HOST: database
-      DB_PORT: "5432"
-      DB_DATABASE: ${DB_DATABASE:-himlayan}
-      DB_USERNAME: ${DB_USERNAME:-himlayan}
-      DB_PASSWORD: ${DB_PASSWORD:-secret}
       SESSION_DRIVER: database
       CACHE_STORE: database
       QUEUE_CONNECTION: database
       SANCTUM_STATEFUL_DOMAINS: localhost:8090
-      REDIS_HOST: redis
-      REDIS_PORT: "6379"
     depends_on:
       database:
         condition: service_healthy
       redis:
         condition: service_healthy
     healthcheck:
-      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/up"]
+      test: ["CMD", "curl", "-sf", "http://127.0.0.1:8080/up"]
       interval: 15s
       timeout: 5s
       retries: 5
-      start_period: 10s
+      start_period: 20s
     networks:
-      - himlayan-network
+      - himlayan
 
   database:
     image: postgres:15-alpine
     container_name: himlayan-database
     restart: unless-stopped
     environment:
-      POSTGRES_USER: ${DB_USERNAME:-himlayan}
-      POSTGRES_PASSWORD: ${DB_PASSWORD:-secret}
-      POSTGRES_DB: ${DB_DATABASE:-himlayan}
+      POSTGRES_USER: himlayan
+      POSTGRES_PASSWORD: secret
+      POSTGRES_DB: himlayan
     volumes:
       - postgres_data:/var/lib/postgresql/data
     ports:
@@ -57,7 +50,7 @@ services:
       timeout: 5s
       retries: 5
     networks:
-      - himlayan-network
+      - himlayan
 
   redis:
     image: redis:7-alpine
@@ -71,23 +64,22 @@ services:
       timeout: 5s
       retries: 5
     networks:
-      - himlayan-network
+      - himlayan
 
-  mailhog:
-    image: mailhog/mailhog:latest
-    container_name: himlayan-mailhog
+  mailpit:
+    image: axllent/mailpit:latest
+    container_name: himlayan-mailpit
     restart: unless-stopped
     ports:
       - "1025:1025"
       - "8025:8025"
     networks:
-      - himlayan-network
+      - himlayan
 
 volumes:
   postgres_data:
-    name: himlayan_himlayan-postgres
+    name: himlayan-postgres-data
 
 networks:
-  himlayan-network:
-    external: true
-    name: himlayan_himlayan-network
+  himlayan:
+    name: himlayan-network

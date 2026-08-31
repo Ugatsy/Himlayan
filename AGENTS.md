@@ -9,7 +9,7 @@ Cemetery management platform for Himlayan Memorial Park, Solano, Nueva Vizcaya. 
 
 ## Local Dev Loop (Docker) — the real workflow
 
-The app runs in Docker Compose (`docker-compose.yml`): Postgres 15, Redis, Mailhog, and a multi-stage `web` image (Node 22 builds `public/build`, PHP 8.4-FPM + Nginx on port 8080, exposed on **`http://localhost:8090`**).
+The app runs in Docker Compose (`docker-compose.yml`): Postgres 15, Redis, Mailpit, and a multi-stage `web` image (Node 22 builds `public/build`, PHP 8.4-FPM + Nginx on port 8080, exposed on **`http://localhost:8090`**).
 
 ```bash
 # after ANY change (PHP, TSX, TS, Tailwind) rebuild the web image:

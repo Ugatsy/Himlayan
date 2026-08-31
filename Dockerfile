@@ -4,7 +4,7 @@
 FROM node:22-alpine AS assets
 WORKDIR /app
 COPY package.json package-lock.json ./
-RUN npm ci
+RUN --mount=type=cache,target=/app/node_modules/.cache npm install
 COPY . .
 RUN npm run build
 
@@ -52,14 +52,16 @@ COPY --from=composer:2 /usr/bin/composer /usr/bin/composer
 
 WORKDIR /var/www/html
 
-# Copy application files
+# --- Layer cache: install PHP deps first (changes rarely) ---
+COPY composer.json composer.lock ./
+RUN --mount=type=cache,target=/tmp/cache \
+    composer install --no-dev --no-scripts --no-interaction --optimize-autoloader
+
+# --- Layer cache: copy app source ---
 COPY . .
+
 # Build assets from the frontend stage
 COPY --from=assets /app/public/build public/build
-
-# Install PHP dependencies
-RUN composer install --no-dev --no-scripts --no-interaction --optimize-autoloader \
-    && composer dump-autoload --no-dev --optimize
 
 # Runtime config: nginx, php-fpm pool, supervisord
 COPY deploy/nginx.conf /etc/nginx/nginx.conf
@@ -68,10 +70,13 @@ COPY deploy/supervisord.conf /etc/supervisord.conf
 COPY deploy/entrypoint.sh /usr/local/bin/entrypoint
 
 RUN chmod +x /usr/local/bin/entrypoint \
-    && mkdir -p /var/lib/laravel/storage \
+    && mkdir -p /var/lib/laravel/storage /var/www/html/bootstrap/cache \
     && chown -R www-data:www-data /var/www/html/storage /var/www/html/bootstrap/cache /var/lib/laravel \
     && ln -s /var/www/html/artisan /usr/local/bin/artisan
 
 EXPOSE 8080
+
+HEALTHCHECK --interval=15s --timeout=5s --retries=5 --start-period=20s \
+    CMD curl -sf http://127.0.0.1:8080/up || exit 1
 
 ENTRYPOINT ["/usr/local/bin/entrypoint"]
