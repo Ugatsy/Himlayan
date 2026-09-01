@@ -3356,6 +3356,10 @@ export default function EngineerWorkspacePage() {
     }
   }, [activeCemeteryId]);
 
+  useEffect(() => {
+    if (activeCemeteryId) fetchReferenceImages();
+  }, [activeCemeteryId, fetchReferenceImages]);
+
   const handleUploadReferenceImage = useCallback(async (file: File) => {
     if (!map || isUploadingRefImage) return;
     setIsUploadingRefImage(true);
