@@ -36,9 +36,9 @@ class PathNode extends Model
             'lng' => 'float',
             'is_accessible' => 'boolean',
             'node_type' => 'string',
-            'rotation' => 'integer',
-            'width' => 'integer',
-            'height' => 'integer',
+            'rotation' => 'float',
+            'width' => 'float',
+            'height' => 'float',
         ];
     }
 

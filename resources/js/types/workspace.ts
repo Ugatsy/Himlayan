@@ -16,7 +16,8 @@ export type LayerKey =
   | 'plots'
   | 'pathing'
   | 'selectionOverlay'
-  | 'cadPreview';
+  | 'cadPreview'
+  | 'referenceImages';
 
 export type PlotSubLayer =
   | 'single'
@@ -35,6 +36,7 @@ export interface LayerVisibility {
   pathing: boolean;
   selectionOverlay: boolean;
   cadPreview: boolean;
+  referenceImages: boolean;
   polygonSub: Record<PolygonSubLayer, boolean>;
   plotSub: Record<PlotSubLayer, boolean>;
   pathSub: Record<PathSubLayer, boolean>;
@@ -46,6 +48,7 @@ export const DEFAULT_LAYER_VISIBILITY: LayerVisibility = {
   pathing: true,
   selectionOverlay: true,
   cadPreview: true,
+  referenceImages: true,
   polygonSub: { borderNodes: true, polygonFill: true, polygonOutline: true },
   plotSub: { single: true, apartment: true, ground: true, block: true, labels: true, numbers: true },
   pathSub: { nodes: true, connections: true },

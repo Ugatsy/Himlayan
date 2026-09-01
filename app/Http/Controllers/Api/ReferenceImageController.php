@@ -1,0 +1,146 @@
+<?php
+
+namespace App\Http\Controllers\Api;
+
+use App\Http\Controllers\Controller;
+use App\Models\ReferenceImage;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
+
+class ReferenceImageController extends Controller
+{
+    private static function toBool(mixed $value): bool
+    {
+        return filter_var($value, FILTER_VALIDATE_BOOLEAN);
+    }
+
+    public function index(Request $request): JsonResponse
+    {
+        $query = ReferenceImage::query();
+
+        if ($cemeteryId = $request->query('cemetery_id')) {
+            $query->where('cemetery_id', $cemeteryId);
+        }
+
+        $images = $query->orderBy('z_index')->orderBy('created_at')->get();
+
+        return response()->json(['success' => true, 'data' => $images]);
+    }
+
+    public function store(Request $request): JsonResponse
+    {
+        try {
+            $data = $request->validate([
+                'image' => ['required', 'file', 'mimes:png,jpg,jpeg,webp', 'max:20480'],
+                'name' => ['nullable', 'string', 'max:255'],
+                'cemetery_id' => ['nullable', 'string'],
+                'center_lat' => ['required', 'numeric'],
+                'center_lng' => ['required', 'numeric'],
+                'width_m' => ['required', 'numeric', 'min:0.01'],
+                'height_m' => ['required', 'numeric', 'min:0.01'],
+                'rotation' => ['nullable', 'numeric'],
+                'opacity' => ['nullable', 'numeric', 'min:0', 'max:100'],
+                'locked' => ['nullable', 'string'],
+                'visible' => ['nullable', 'string'],
+                'flip_horizontal' => ['nullable', 'string'],
+                'flip_vertical' => ['nullable', 'string'],
+            ]);
+
+            $file = $request->file('image');
+            $filename = ReferenceImage::generateId().'.'.$file->getClientOriginalExtension();
+            $path = $file->storeAs('reference-images', $filename, 'public');
+
+            $image = ReferenceImage::create([
+                'id' => ReferenceImage::generateId(),
+                'cemetery_id' => $data['cemetery_id'] ?? null,
+                'name' => $data['name'] ?? $file->getClientOriginalName(),
+                'image_path' => $path,
+                'center_lat' => $data['center_lat'],
+                'center_lng' => $data['center_lng'],
+                'width_m' => $data['width_m'],
+                'height_m' => $data['height_m'],
+                'rotation' => $data['rotation'] ?? 0,
+                'opacity' => $data['opacity'] ?? 50,
+                'locked' => self::toBool($data['locked'] ?? false),
+                'visible' => self::toBool($data['visible'] ?? true),
+                'z_index' => $data['z_index'] ?? 0,
+                'flip_horizontal' => self::toBool($data['flip_horizontal'] ?? false),
+                'flip_vertical' => self::toBool($data['flip_vertical'] ?? false),
+            ]);
+
+            return response()->json(['success' => true, 'data' => $image], 201);
+        } catch (ValidationException $e) {
+            return response()->json([
+                'success' => false,
+                'error' => 'Validation failed',
+                'errors' => $e->errors(),
+            ], 422);
+        } catch (\Throwable $e) {
+            report($e);
+            return response()->json([
+                'success' => false,
+                'error' => 'Failed to upload reference image: '.$e->getMessage(),
+            ], 500);
+        }
+    }
+
+    public function update(Request $request, string $id): JsonResponse
+    {
+        $image = ReferenceImage::find($id);
+
+        if (! $image) {
+            return response()->json(['success' => false, 'error' => 'Reference image not found'], 404);
+        }
+
+        try {
+            $data = $request->validate([
+                'name' => ['sometimes', 'string', 'max:255'],
+                'center_lat' => ['sometimes', 'numeric'],
+                'center_lng' => ['sometimes', 'numeric'],
+                'width_m' => ['sometimes', 'numeric', 'min:0.01'],
+                'height_m' => ['sometimes', 'numeric', 'min:0.01'],
+                'rotation' => ['sometimes', 'numeric'],
+                'opacity' => ['sometimes', 'numeric', 'min:0', 'max:100'],
+                'locked' => ['sometimes', 'boolean'],
+                'visible' => ['sometimes', 'boolean'],
+                'z_index' => ['sometimes', 'integer', 'min:0'],
+                'flip_horizontal' => ['sometimes', 'boolean'],
+                'flip_vertical' => ['sometimes', 'boolean'],
+            ]);
+
+            $image->fill($data);
+            $image->save();
+
+            return response()->json(['success' => true, 'data' => $image->refresh()]);
+        } catch (ValidationException $e) {
+            return response()->json([
+                'success' => false,
+                'error' => 'Validation failed',
+                'errors' => $e->errors(),
+            ], 422);
+        } catch (\Throwable $e) {
+            report($e);
+            return response()->json([
+                'success' => false,
+                'error' => 'Failed to update reference image: '.$e->getMessage(),
+            ], 500);
+        }
+    }
+
+    public function destroy(string $id): JsonResponse
+    {
+        $image = ReferenceImage::find($id);
+
+        if (! $image) {
+            return response()->json(['success' => false, 'error' => 'Reference image not found'], 404);
+        }
+
+        Storage::disk('public')->delete($image->image_path);
+        $image->delete();
+
+        return response()->json(['success' => true, 'data' => $image]);
+    }
+}

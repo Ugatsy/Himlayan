@@ -39,9 +39,9 @@ class BorderNode extends Model
             'lat' => 'float',
             'lng' => 'float',
             'sequence' => 'integer',
-            'width' => 'integer',
-            'height' => 'integer',
-            'rotation' => 'integer',
+            'width' => 'float',
+            'height' => 'float',
+            'rotation' => 'float',
         ];
     }
 

@@ -7,6 +7,8 @@ import 'leaflet/dist/leaflet.css';
 import { Navbar } from '@/Components/Engineer/Navbar';
 import CadLayoutImportButton, { type CadImportResult } from '@/Components/Engineer/CadLayoutImportButton';
 import LayerManagementPanel from '@/Components/Engineer/LayerManagementPanel';
+import ReferenceImagesPanel from '@/Components/Engineer/ReferenceImagesPanel';
+import RotatedImageOverlay from '@/Components/Engineer/RotatedImageOverlay';
 import { useWorkspaceState } from '@/hooks/useWorkspaceState';
 import type { WorkspaceMode, PlacementTool, EditableLayer } from '@/types/workspace';
 import { defaultProjectContext, projectCadLayout, type CadBox } from '@/lib/parseCadLayout';
@@ -22,6 +24,7 @@ import {
 } from '@/lib/gisApi';
 import { Plot } from '@/types';
 import type { BorderNode, PathNode } from '@/types';
+import type { ReferenceImage } from '@/types';
 import type { AuthUser } from '@/types/inertia';
 import type { EngineerToolKey, FeaturesConfig } from '@/types';
 import {
@@ -78,6 +81,7 @@ import {
   Unlock,
   MousePointer2,
   Hand,
+  Image,
 } from 'lucide-react';
 
 // Fix Leaflet icon URLs
@@ -1499,6 +1503,12 @@ export default function EngineerWorkspacePage() {
   const [cadImportResult, setCadImportResult] = useState<CadImportResult | null>(null);
   const [isCadImporting, setIsCadImporting] = useState(false);
   const [cadImportError, setCadImportError] = useState<string | null>(null);
+
+  // Reference image overlay state
+  const [referenceImages, setReferenceImages] = useState<ReferenceImage[]>([]);
+  const [selectedRefImageId, setSelectedRefImageId] = useState<string | null>(null);
+  const [isUploadingRefImage, setIsUploadingRefImage] = useState(false);
+
   const [plotContextMenu, setPlotContextMenu] = useState<{ x: number; y: number; plotId: string } | null>(null);
   const contextMenuCardRef = useRef<HTMLDivElement | null>(null);
   const [contextMenuCardSize, setContextMenuCardSize] = useState<{ w: number; h: number } | null>(null);
@@ -1577,14 +1587,25 @@ export default function EngineerWorkspacePage() {
 
   const [undoStack, setUndoStack] = useState<Plot[][]>([]);
   const [redoStack, setRedoStack] = useState<Plot[][]>([]);
+  const [refImageUndoStack, setRefImageUndoStack] = useState<ReferenceImage[][]>([]);
+  const [refImageRedoStack, setRefImageRedoStack] = useState<ReferenceImage[][]>([]);
 
   const saveToUndoStack = () => {
     setUndoStack((prev) => [...prev.slice(-49), plots.map((p) => ({ ...p }))]);
     setRedoStack([]);
+    setRefImageUndoStack((prev) => [...prev.slice(-49), referenceImages.map((r) => ({ ...r }))]);
+    setRefImageRedoStack([]);
+  };
+
+  const saveRefImageOnlyToUndoStack = () => {
+    setRefImageUndoStack((prev) => [...prev.slice(-49), referenceImages.map((r) => ({ ...r }))]);
+    setRefImageRedoStack([]);
   };
 
   const handleUndo = async () => {
-    if (undoStack.length === 0) return;
+    if (undoStack.length === 0 && refImageUndoStack.length === 0) return;
+
+    if (undoStack.length > 0) {
     const previousPlots: Plot[] = undoStack[undoStack.length - 1]!;
     setUndoStack((prev) => prev.slice(0, -1));
     setRedoStack((prev) => [...prev, plots.map((p) => ({ ...p }))]);
@@ -1679,10 +1700,50 @@ export default function EngineerWorkspacePage() {
     } catch (err: any) {
       console.error('Failed to sync undo with server:', err?.response?.data || err);
     }
+    }
+
+    if (refImageUndoStack.length > 0) {
+      const previousImages: ReferenceImage[] = refImageUndoStack[refImageUndoStack.length - 1]!;
+      setRefImageUndoStack((prev) => prev.slice(0, -1));
+      setRefImageRedoStack((prev) => [...prev, referenceImages.map((r) => ({ ...r }))]);
+
+      const currentImages = referenceImages;
+      const prevImgMap = new Map(previousImages.map((r) => [r.id, r]));
+      const currImgMap = new Map(currentImages.map((r) => [r.id, r]));
+
+      setReferenceImages(previousImages);
+      if (selectedRefImageId && !prevImgMap.has(selectedRefImageId)) {
+        setSelectedRefImageId(null);
+      }
+
+      try {
+        const toDeleteImgs = currentImages.filter((r) => !prevImgMap.has(r.id));
+        const toRestoreImgs = previousImages.filter((r) => !currImgMap.has(r.id));
+        const toUpdateImgs = previousImages.filter((prevR) => {
+          const currR = currImgMap.get(prevR.id);
+          if (!currR) return false;
+          return JSON.stringify(prevR) !== JSON.stringify(currR);
+        });
+
+        await Promise.all([
+          ...toDeleteImgs.map(async (r) => {
+            try { await window.axios.delete(`/api/reference-images/${r.id}`); } catch (err) { console.error('Undo delete ref image failed:', err); }
+          }),
+          ...toRestoreImgs.map(async (r) => {
+            try { await window.axios.post('/api/reference-images', r); } catch (err) { console.error('Undo restore ref image failed:', err); }
+          }),
+          ...toUpdateImgs.map(async (r) => {
+            try { await window.axios.put(`/api/reference-images/${r.id}`, r); } catch (err) { console.error('Undo update ref image failed:', err); }
+          })
+        ]);
+      } catch (err) { console.error('Undo ref images sync failed:', err); }
+    }
   };
 
   const handleRedo = async () => {
-    if (redoStack.length === 0) return;
+    if (redoStack.length === 0 && refImageRedoStack.length === 0) return;
+
+    if (redoStack.length > 0) {
     const nextPlots: Plot[] = redoStack[redoStack.length - 1]!;
     setRedoStack((prev) => prev.slice(0, -1));
     setUndoStack((prev) => [...prev, plots.map((p) => ({ ...p }))]);
@@ -1739,12 +1800,50 @@ export default function EngineerWorkspacePage() {
               });
             }
           } catch (err: any) {
-            console.error(`Redo failed restoring plot ${p.plot_number}:`, err?.response?.data || err);
+            console.error(`Redo failed restoring plot ${p.plot_number}:`, err);
           }
         })
       ]);
     } catch (err: any) {
       console.error('Failed to sync redo with server:', err?.response?.data || err);
+    }
+    }
+
+    if (refImageRedoStack.length > 0) {
+      const nextImages: ReferenceImage[] = refImageRedoStack[refImageRedoStack.length - 1]!;
+      setRefImageRedoStack((prev) => prev.slice(0, -1));
+      setRefImageUndoStack((prev) => [...prev, referenceImages.map((r) => ({ ...r }))]);
+
+      const currentImages = referenceImages;
+      const nextImgMap = new Map(nextImages.map((r) => [r.id, r]));
+      const currImgMap = new Map(currentImages.map((r) => [r.id, r]));
+
+      setReferenceImages(nextImages);
+      if (selectedRefImageId && !nextImgMap.has(selectedRefImageId)) {
+        setSelectedRefImageId(null);
+      }
+
+      try {
+        const toDeleteImgs = currentImages.filter((r) => !nextImgMap.has(r.id));
+        const toRestoreImgs = nextImages.filter((r) => !currImgMap.has(r.id));
+        const toUpdateImgs = nextImages.filter((nextR) => {
+          const currR = currImgMap.get(nextR.id);
+          if (!currR) return false;
+          return JSON.stringify(nextR) !== JSON.stringify(currR);
+        });
+
+        await Promise.all([
+          ...toDeleteImgs.map(async (r) => {
+            try { await window.axios.delete(`/api/reference-images/${r.id}`); } catch (err) { console.error('Redo delete ref image failed:', err); }
+          }),
+          ...toRestoreImgs.map(async (r) => {
+            try { await window.axios.post('/api/reference-images', r); } catch (err) { console.error('Redo restore ref image failed:', err); }
+          }),
+          ...toUpdateImgs.map(async (r) => {
+            try { await window.axios.put(`/api/reference-images/${r.id}`, r); } catch (err) { console.error('Redo update ref image failed:', err); }
+          })
+        ]);
+      } catch (err) { console.error('Redo ref images sync failed:', err); }
     }
   };
 
@@ -3247,6 +3346,112 @@ export default function EngineerWorkspacePage() {
   // Polygon Coordinates for Himlayan Cemetery
   const [polygonCoords, setPolygonCoords] = useState<[number, number][]>(DEFAULT_HIMLAYAN_POLYGON);
 
+  // --- Reference Image API helpers ---
+  const fetchReferenceImages = useCallback(async () => {
+    try {
+      const res = await window.axios.get('/api/reference-images', { params: { cemetery_id: activeCemeteryId } });
+      if (res.data?.success) setReferenceImages(res.data.data);
+    } catch (err) {
+      console.error('Failed to fetch reference images:', err);
+    }
+  }, [activeCemeteryId]);
+
+  const handleUploadReferenceImage = useCallback(async (file: File) => {
+    if (!map || isUploadingRefImage) return;
+    setIsUploadingRefImage(true);
+    try {
+      const center = map.getCenter();
+      const zoom = map.getZoom();
+
+      const naturalDims = await new Promise<{ w: number; h: number }>((resolve) => {
+        const url = URL.createObjectURL(file);
+        const img = document.createElement('img');
+        img.onload = () => { resolve({ w: img.naturalWidth, h: img.naturalHeight }); URL.revokeObjectURL(url); };
+        img.onerror = () => { resolve({ w: 800, h: 600 }); URL.revokeObjectURL(url); };
+        img.src = url;
+      });
+
+      const ppm = pixelsPerMeter(center.lat, zoom);
+      const container = map.getContainer();
+      const viewW = container.clientWidth;
+      const viewH = container.clientHeight;
+      const viewSpanM = Math.max(viewW, viewH) / Math.max(ppm, 0.01);
+      const targetM = viewSpanM * 1.2;
+
+      const aspect = naturalDims.w / naturalDims.h;
+      let widthM: number;
+      let heightM: number;
+      if (aspect >= 1) {
+        widthM = targetM;
+        heightM = targetM / aspect;
+      } else {
+        heightM = targetM;
+        widthM = targetM * aspect;
+      }
+
+      const formData = new FormData();
+      formData.append('image', file);
+      formData.append('name', file.name.replace(/\.[^.]+$/, ''));
+      formData.append('cemetery_id', activeCemeteryId || '');
+      formData.append('center_lat', String(center.lat));
+      formData.append('center_lng', String(center.lng));
+      formData.append('width_m', String(widthM));
+      formData.append('height_m', String(heightM));
+      formData.append('opacity', '50');
+      formData.append('rotation', '0');
+      formData.append('visible', 'true');
+      formData.append('locked', 'false');
+      formData.append('z_index', String(referenceImages.length));
+
+      const res = await window.axios.post('/api/reference-images', formData);
+      if (res.data?.success) {
+        setReferenceImages((prev) => [...prev, res.data.data]);
+        setSelectedRefImageId(res.data.data.id);
+      }
+    } catch (err: unknown) {
+      console.error('Failed to upload reference image:', err);
+      const msg = err instanceof Error && 'response' in err
+        ? JSON.stringify((err as any).response?.data?.errors || err.message)
+        : 'Check file size (max 20MB) and format (PNG/JPG/WebP).';
+      alert('Failed to upload reference image: ' + msg);
+    } finally {
+      setIsUploadingRefImage(false);
+    }
+  }, [map, activeCemeteryId, isUploadingRefImage, referenceImages.length]);
+
+  const saveRefImageUndoSnapshot = useCallback(() => {
+    setRefImageUndoStack((prev) => [...prev.slice(-49), referenceImages.map((r) => ({ ...r }))]);
+    setRefImageRedoStack([]);
+  }, [referenceImages]);
+
+  const handleUpdateReferenceImage = useCallback(async (id: string, fields: Partial<ReferenceImage>) => {
+    setReferenceImages((prev) => prev.map((img) => (img.id === id ? { ...img, ...fields } : img)));
+
+    const existing = refImageSaveTimersRef.current.get(id);
+    if (existing) clearTimeout(existing);
+    const timer = setTimeout(async () => {
+      refImageSaveTimersRef.current.delete(id);
+      try {
+        await window.axios.put(`/api/reference-images/${id}`, fields);
+      } catch (err) {
+        console.error('Failed to save reference image:', err);
+      }
+    }, 300);
+    refImageSaveTimersRef.current.set(id, timer);
+  }, []);
+
+  const handleDeleteReferenceImage = useCallback(async (id: string) => {
+    setRefImageUndoStack((prev) => [...prev.slice(-49), referenceImages.map((r) => ({ ...r }))]);
+    setRefImageRedoStack([]);
+    setReferenceImages((prev) => prev.filter((img) => img.id !== id));
+    if (selectedRefImageId === id) setSelectedRefImageId(null);
+    try {
+      await window.axios.delete(`/api/reference-images/${id}`);
+    } catch (err) {
+      console.error('Failed to delete reference image:', err);
+    }
+  }, [selectedRefImageId, referenceImages]);
+
   // Load existing cemetery map GeoJSON and plots on mount
   useEffect(() => {
     const DEFAULT_CENTER: [number, number] = DEFAULT_MAP_CENTER;
@@ -3469,9 +3674,11 @@ export default function EngineerWorkspacePage() {
     };
 
     fetchMapAndPlots();
+    fetchReferenceImages();
 
     const handleRemoteUpdate = () => {
       fetchMapAndPlots();
+      fetchReferenceImages();
     };
     window.addEventListener('himlayan_plots_updated', handleRemoteUpdate);
     window.addEventListener('storage', handleRemoteUpdate);
@@ -3778,6 +3985,7 @@ export default function EngineerWorkspacePage() {
   useEffect(() => { plotsConnSyncRef.current = plots; }, [plots]);
   const lastConnectionsKeyRef = useRef<string>('');
   const connectionsCemeteryRef = useRef<string | null>(null);
+  const refImageSaveTimersRef = useRef<Map<string, ReturnType<typeof setTimeout>>>(new Map());
   useEffect(() => {
     const key = activeCemeteryId + ':' + connections.map((c) => `${c.fromId}>${c.toId}`).sort().join('|');
     if (connectionsCemeteryRef.current !== activeCemeteryId) {
@@ -4105,8 +4313,8 @@ export default function EngineerWorkspacePage() {
       <Navbar
         onUndo={handleUndo}
         onRedo={handleRedo}
-        canUndo={undoStack.length > 0}
-        canRedo={redoStack.length > 0}
+        canUndo={undoStack.length > 0 || refImageUndoStack.length > 0}
+        canRedo={redoStack.length > 0 || refImageRedoStack.length > 0}
         cemeteryId={activeCemeteryId}
         cemeteries={cemeteries.map((c) => ({ id: c.id, name: c.name }))}
         onDownloadCemetery={handleDownloadCemetery}
@@ -4171,19 +4379,25 @@ export default function EngineerWorkspacePage() {
               onChange={handleImportFilePicked}
             />
 
-            {/* Import CAD Layout Button (left of Save) */}
-            <CadLayoutImportButton
-              onImport={handleCadImport}
-              onError={setCadImportError}
-              title="Import cemetery layout from a CAD/DXF drawing"
-              className="bg-slate-900/90 backdrop-blur-md hover:bg-slate-800 text-emerald-300 font-bold text-xs py-2.5 px-4 rounded-xl shadow-xl flex items-center gap-2 border border-slate-700/80 transition-all cursor-pointer active:scale-95"
-              label={
-                <>
-                  <Upload className="w-4 h-4 text-emerald-400" />
-                  <span>{isCadImporting ? 'Importing…' : 'Import CAD Layout'}</span>
-                </>
-              }
-            />
+            {/* Add Reference Image Button (left of Save) */}
+            <button
+              onClick={() => {
+                const input = document.createElement('input');
+                input.type = 'file';
+                input.accept = '.png,.jpg,.jpeg,.webp';
+                input.onchange = (e) => {
+                  const file = (e.target as HTMLInputElement).files?.[0];
+                  if (file) handleUploadReferenceImage(file);
+                };
+                input.click();
+              }}
+              disabled={isUploadingRefImage}
+              title="Upload a reference image (PNG/JPG/WebP) to trace over the map"
+              className="bg-slate-900/90 backdrop-blur-md hover:bg-slate-800 text-violet-300 font-bold text-xs py-2.5 px-4 rounded-xl shadow-xl flex items-center gap-2 border border-slate-700/80 transition-all cursor-pointer active:scale-95 disabled:opacity-50"
+            >
+              <Image className="w-4 h-4 text-violet-400" />
+              <span>{isUploadingRefImage ? 'Uploading…' : 'Add Reference Image'}</span>
+            </button>
           </div>
         </div>
         {/* ===== Left Sidebar — single absolutely-positioned column ===== */}
@@ -4301,6 +4515,17 @@ export default function EngineerWorkspacePage() {
             onShowAll={ws.showAllLayers}
             onHideAll={ws.hideAllLayers}
             onReset={ws.resetLayers}
+          />
+
+          {/* Reference Images Panel */}
+          <ReferenceImagesPanel
+            images={referenceImages}
+            selectedId={selectedRefImageId}
+            onSelect={setSelectedRefImageId}
+            onUpdate={handleUpdateReferenceImage}
+            onDelete={handleDeleteReferenceImage}
+            onUpload={handleUploadReferenceImage}
+            isUploading={isUploadingRefImage}
           />
         </div>
 
@@ -4952,6 +5177,21 @@ ignoreMapClickRef={ignoreMapClickRef}
             />
           ));
         })()}
+
+        {/* Reference Image Overlays */}
+        {ws.shouldRender.referenceImages && referenceImages.filter((img) => img.visible).map((img) => (
+          <RotatedImageOverlay
+            key={img.id}
+            image={img}
+            isSelected={selectedRefImageId === img.id}
+            onSelect={setSelectedRefImageId}
+            onUpdate={handleUpdateReferenceImage}
+            onDelete={handleDeleteReferenceImage}
+            onDragStart={saveRefImageUndoSnapshot}
+            onDragEnd={() => {}}
+          />
+        ))}
+
         </MapContainer>
 
 

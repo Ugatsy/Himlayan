@@ -52,3 +52,24 @@
     box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.1);
     font-family: var(--font-body);
 }
+
+/* Reference Image Overlay */
+.reference-image-overlay {
+    transition: opacity 0.2s ease;
+}
+.reference-image-overlay:hover {
+    cursor: pointer;
+}
+
+/* Range slider styling for reference image controls */
+input[type="range"].accent-violet-500::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    appearance: none;
+    width: 12px;
+    height: 12px;
+    border-radius: 50%;
+    background: #8b5cf6;
+    cursor: pointer;
+    border: 2px solid white;
+    box-shadow: 0 1px 3px rgba(0,0,0,0.3);
+}

@@ -63,9 +63,10 @@ COPY . .
 # Build assets from the frontend stage
 COPY --from=assets /app/public/build public/build
 
-# Runtime config: nginx, php-fpm pool, supervisord
+# Runtime config: nginx, php-fpm pool, supervisord, PHP overrides
 COPY deploy/nginx.conf /etc/nginx/nginx.conf
 COPY deploy/php-fpm.conf /usr/local/etc/php-fpm.d/zz-render.conf
+COPY deploy/php-upload.ini /usr/local/etc/php/conf.d/upload-limits.ini
 COPY deploy/supervisord.conf /etc/supervisord.conf
 COPY deploy/entrypoint.sh /usr/local/bin/entrypoint
 

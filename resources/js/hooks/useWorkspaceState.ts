@@ -165,6 +165,7 @@ export function useWorkspaceState() {
       pathing: true,
       selectionOverlay: true,
       cadPreview: true,
+      referenceImages: true,
       polygonSub: { borderNodes: true, polygonFill: true, polygonOutline: true },
       plotSub: { single: true, apartment: true, ground: true, block: true, labels: true, numbers: true },
       pathSub: { nodes: true, connections: true },
@@ -178,6 +179,7 @@ export function useWorkspaceState() {
       plots: false,
       pathing: false,
       cadPreview: false,
+      referenceImages: false,
       polygonSub: { borderNodes: false, polygonFill: false, polygonOutline: false },
       plotSub: { single: false, apartment: false, ground: false, block: false, labels: false, numbers: false },
       pathSub: { nodes: false, connections: false },
@@ -197,6 +199,7 @@ export function useWorkspaceState() {
     pathing: layerVisibility.pathing,
     selectionOverlay: layerVisibility.selectionOverlay,
     cadPreview: layerVisibility.cadPreview,
+    referenceImages: layerVisibility.referenceImages,
   };
 
   // Derived: is a given layer type locked?

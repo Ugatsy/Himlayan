@@ -236,6 +236,27 @@ export interface PathConnection {
 
 export type PathEdge = PathConnection;
 
+/** Reference image overlay for the map editor (reference_images table). */
+export interface ReferenceImage {
+    id: string;
+    cemetery_id?: string;
+    name: string;
+    image_path: string;
+    center_lat: number;
+    center_lng: number;
+    width_m: number;
+    height_m: number;
+    rotation: number;
+    opacity: number;
+    locked: boolean;
+    visible: boolean;
+    z_index: number;
+    flip_horizontal: boolean;
+    flip_vertical: boolean;
+    created_at?: string;
+    updated_at?: string;
+}
+
 export interface BurialPermit {
     id: string;
     contract_id: string;

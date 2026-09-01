@@ -61,6 +61,9 @@ class Plot extends Model
         return [
             'lat' => 'float',
             'lng' => 'float',
+            'width' => 'float',
+            'height' => 'float',
+            'rotation' => 'float',
             'price' => 'float',
             'ordinance_price' => 'float',
             'ordinance_id' => 'integer',

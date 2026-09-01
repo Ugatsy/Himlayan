@@ -21,6 +21,7 @@ use App\Http\Controllers\Api\PaymentController;
 use App\Http\Controllers\Api\PlotConnectionController;
 use App\Http\Controllers\Api\PlotController;
 use App\Http\Controllers\Api\ProfileController as ApiProfileController;
+use App\Http\Controllers\Api\ReferenceImageController;
 use App\Http\Controllers\Api\ReserveController;
 use App\Http\Controllers\Api\SettingsController;
 use App\Http\Controllers\Api\UserController;
@@ -175,6 +176,7 @@ Route::prefix('api')->middleware('web')->group(function () {
     Route::get('border-nodes', [BorderNodeController::class, 'index'])->middleware('feature:map');
     Route::get('path-nodes', [PathNodeController::class, 'index'])->middleware('feature:map');
     Route::get('path-connections', [PathNodeController::class, 'connections'])->middleware('feature:map');
+    Route::get('reference-images', [ReferenceImageController::class, 'index'])->middleware('feature:map');
     Route::get('cemetery-map', [CemeteryMapController::class, 'show'])->middleware('feature:map');
     Route::get('stats/map-usage', [MapUsageController::class, 'show'])->middleware('feature:map');
     Route::post('stats/map-usage/increment', [MapUsageController::class, 'increment'])->middleware('feature:map');
@@ -282,6 +284,11 @@ Route::prefix('api')->middleware('web')->group(function () {
         Route::delete('path-nodes/{pathNode}', [PathNodeController::class, 'destroy'])->middleware('feature_for_role:map_editor')->where('pathNode', '[^/]+');
 
         Route::post('path-connections/sync', [PathNodeController::class, 'syncConnections'])->middleware('feature_for_role:map_editor');
+
+        // Reference image CRUD
+        Route::post('reference-images', [ReferenceImageController::class, 'store'])->middleware('feature_for_role:map_editor');
+        Route::put('reference-images/{referenceImage}', [ReferenceImageController::class, 'update'])->middleware('feature_for_role:map_editor')->where('referenceImage', '[^/]+');
+        Route::delete('reference-images/{referenceImage}', [ReferenceImageController::class, 'destroy'])->middleware('feature_for_role:map_editor')->where('referenceImage', '[^/]+');
 
         // Full map-data export / import (backup + restore)
         Route::get('cemetery-data/export', [DataTransferController::class, 'export'])->middleware('feature_for_role:map_editor');
