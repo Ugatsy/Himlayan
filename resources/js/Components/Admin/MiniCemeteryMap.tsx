@@ -14,8 +14,7 @@ const defaultMeterSize = (lotType: Plot['lot_type']): { w: number; h: number } =
 };
 
 const statusColor = (status: Plot['status']): string => {
-  if (status === 'reserved') return '#f59e0b';
-  if (status === 'occupied' || status === 'full') return '#ff1744';
+  if (status === 'occupied') return '#ff1744';
   return '#00c853';
 };
 

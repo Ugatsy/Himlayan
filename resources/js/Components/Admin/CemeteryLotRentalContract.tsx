@@ -187,7 +187,7 @@ const CemeteryLotRentalContract: React.FC<CemeteryLotRentalContractProps> = ({ c
                                 <tr>
                                     <td style={{ padding: '2px 10px 2px 0', verticalAlign: 'top', whiteSpace: 'nowrap' }}>Name of Deceased:</td>
                                     <td style={{ padding: '2px 10px 2px 0', verticalAlign: 'top', fontWeight: 'bold', width: '40px' }}>New:</td>
-                                    <td style={{ padding: '2px 10px 2px 0', verticalAlign: 'top', fontWeight: 'bold' }}>{contract.deceased_name_new || ''}</td>
+                                    <td style={{ padding: '2px 10px 2px 0', verticalAlign: 'top', fontWeight: 'bold' }}>{contract.deceased_record?.full_name || contract.deceased_name_new || ''}</td>
                                 </tr>
                                 <tr>
                                     <td></td>
@@ -197,7 +197,7 @@ const CemeteryLotRentalContract: React.FC<CemeteryLotRentalContractProps> = ({ c
                                 <tr>
                                     <td style={{ padding: '2px 10px 2px 0', verticalAlign: 'top', whiteSpace: 'nowrap' }}>Died on:</td>
                                     <td style={{ padding: '2px 10px 2px 0', verticalAlign: 'top', fontWeight: 'bold', width: '40px' }}>New:</td>
-                                    <td style={{ padding: '2px 10px 2px 0', verticalAlign: 'top', fontWeight: 'bold' }}>{fmtVerbose(contract.died_on_new)}</td>
+                                    <td style={{ padding: '2px 10px 2px 0', verticalAlign: 'top', fontWeight: 'bold' }}>{fmtVerbose(contract.deceased_record?.date_of_death || contract.died_on_new)}</td>
                                 </tr>
                                 <tr>
                                     <td></td>

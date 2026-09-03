@@ -5,7 +5,7 @@ namespace Tests\Feature;
 use App\Models\CemeteryMap;
 use App\Models\Inquiry;
 use App\Models\Ordinance;
-use Database\Seeders\DatabaseSeeder;
+use Database\Seeders\UserSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
@@ -17,7 +17,27 @@ class InquirerLotQuoteTest extends TestCase
     {
         parent::setUp();
 
-        $this->seed(DatabaseSeeder::class);
+        $this->seed(UserSeeder::class);
+
+        Ordinance::create([
+            'name' => 'Municipal Ordinance 2013',
+            'start_year' => 2013,
+            'end_year' => null,
+            'new_lot_fee' => 15000,
+            'individual_rate_per_year' => 500,
+            'individual_decade_rate' => 5000,
+            'family_rate_per_sqm' => 2500,
+            'is_active' => true,
+        ]);
+
+        CemeteryMap::create([
+            'id' => 'map-test-1',
+            'name' => 'Himlayan Memorial Park Master Boundary',
+            'boundary_data' => [
+                'type' => 'FeatureCollection',
+                'features' => [],
+            ],
+        ]);
     }
 
     public function test_lot_quote_individual_is_fixed_new_lot_fee_on_standard_size(): void

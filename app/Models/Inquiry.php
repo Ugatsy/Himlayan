@@ -79,6 +79,11 @@ class Inquiry extends Model
         return $this->hasOne(Contract::class, 'inquiry_id', 'id');
     }
 
+    public function deceasedRecord(): HasOne
+    {
+        return $this->hasOne(DeceasedRecord::class);
+    }
+
     public function getInquirerFullNameAttribute(): string
     {
         if ($this->inquirer_last_name && $this->inquirer_first_name) {

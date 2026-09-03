@@ -40,7 +40,7 @@ export default function ReportsPage() {
     fetchLedger();
   }, []);
 
-  const totalOccupied = stats ? stats.reservedPlots + stats.occupiedPlots : 25;
+  const totalOccupied = stats ? stats.occupiedPlots : 25;
   const totalBurials = stats ? stats.completedBurials + stats.scheduledBurials : 2;
 
   // Combined ledger filter (searchable across all columns)

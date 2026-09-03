@@ -6,13 +6,14 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\SoftDeletes;
 use App\Models\User;
 use App\Models\ApartmentStack;
 use App\Services\UserNotifier;
 
 class Plot extends Model
 {
-    use HasFactory;
+    use HasFactory, SoftDeletes;
 
     protected $keyType = 'string';
 
@@ -158,14 +159,18 @@ class Plot extends Model
     }
 
     /**
-     * Transition reserved plots with an elapsed burial date to occupied.
+     * Transition plots with an elapsed burial date to occupied.
+     *
+     * After the status enum was simplified to available/occupied, this method
+     * is retained as a safety net for any legacy rows and for plots whose
+     * status drifted before the PlotObserver was introduced.
      */
     public static function syncReservedToOccupied(): void
     {
         $now = now();
 
         $base = static::query()
-            ->where('status', 'reserved')
+            ->where('status', 'occupied')
             ->whereNotNull('burial_date')
             ->where('burial_date', '<=', $now);
 
@@ -174,17 +179,10 @@ class Plot extends Model
         }
 
         $base->get()->each(function (Plot $plot) {
-            $plot->status = 'occupied';
-            $plot->current_occupants = max(1, (int) $plot->current_occupants);
-            $plot->save();
-
-            UserNotifier::notifyRole(
-                User::ROLE_ENGINEER,
-                'occupation',
-                'Lot Fully Occupied',
-                "Plot {$plot->plot_number} in Section {$plot->section} has been fully occupied and is no longer available for reservation.",
-                '/engineer/workspace'
-            );
+            if ((int) $plot->current_occupants === 0) {
+                $plot->current_occupants = 1;
+                $plot->save();
+            }
         });
     }
 }

@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use App\Models\ApartmentStack;
 use App\Models\Burial;
+use App\Models\DeceasedRecord;
 use App\Models\Plot;
 use App\Services\RentalComputationService;
 use Illuminate\Http\JsonResponse;
@@ -170,7 +171,7 @@ class PlotController extends Controller
                 'capacity' => ['nullable', 'integer', 'min:1'],
                 'stacks_count' => ['sometimes', 'nullable', 'integer', 'min:0', 'max:8'],
                 'price' => ['nullable', 'numeric', 'min:0'],
-                'status' => ['nullable', 'string', 'in:available,reserved,occupied,full'],
+                'status' => ['nullable', 'string', 'in:available,occupied'],
                 'lat' => ['nullable', 'numeric'],
                 'lng' => ['nullable', 'numeric'],
                 'notes' => ['nullable', 'string'],
@@ -373,6 +374,7 @@ class PlotController extends Controller
             ->merge(Burial::query()->whereNotNull('deceased_name_new')->where('deceased_name_new', '!=', '')->pluck('deceased_name_new'))
             ->merge(DB::table('contracts')->whereNotNull('deceased_name_new')->where('deceased_name_new', '!=', '')->pluck('deceased_name_new'))
             ->merge(DB::table('contracts')->whereNotNull('deceased_name_old')->where('deceased_name_old', '!=', '')->pluck('deceased_name_old'))
+            ->merge(DeceasedRecord::query()->whereNotNull('full_name')->where('full_name', '!=', '')->pluck('full_name'))
             ->merge(ApartmentStack::query()->whereNotNull('deceased_name')->pluck('deceased_name'))
             ->merge(Plot::query()->whereNotNull('deceased_name')->pluck('deceased_name'));
 

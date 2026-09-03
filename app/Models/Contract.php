@@ -48,6 +48,7 @@ class Contract extends Model
         'term_status',
         'prepared_by',
         'prepared_by_name',
+        'prepared_by_title',
         'approved_by_superadmin_at',
         'death_certificate_number',
         'af_51_number',
@@ -123,6 +124,11 @@ class Contract extends Model
     public function burialPermit(): HasOne
     {
         return $this->hasOne(BurialPermit::class);
+    }
+
+    public function deceasedRecord(): HasOne
+    {
+        return $this->hasOne(DeceasedRecord::class);
     }
 
     /**

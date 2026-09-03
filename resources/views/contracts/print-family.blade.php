@@ -78,7 +78,7 @@
 <table class="deceased">
     <tr>
         <td style="width:32%;">&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;Name of&nbsp;&nbsp;Deceased:</td>
-        <td style="width:68%;">New:&nbsp;<span class="dotted">{{ $contract->deceased_name_new ?? '' }}</span></td>
+        <td style="width:68%;">New:&nbsp;<span class="dotted">{{ $contract->deceasedRecord?->full_name ?? $contract->deceased_name_new ?? '' }}</span></td>
     </tr>
     <tr>
         <td></td>
@@ -86,7 +86,7 @@
     </tr>
     <tr>
         <td>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;Died on :</td>
-        <td>New:&nbsp;<span class="dotted-short">{{ $contract->died_on_new ? $contract->died_on_new->format('m/d/Y') : '' }}</span></td>
+        <td>New:&nbsp;<span class="dotted-short">{{ ($contract->deceasedRecord?->date_of_death ?? $contract->died_on_new) ? ($contract->deceasedRecord?->date_of_death ?? $contract->died_on_new)->format('m/d/Y') : '' }}</span></td>
     </tr>
     <tr>
         <td></td>

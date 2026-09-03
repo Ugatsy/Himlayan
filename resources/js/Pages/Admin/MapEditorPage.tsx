@@ -15,11 +15,10 @@ const defaultMeterSize = (lotType: Plot['lot_type']): { w: number; h: number } =
   return { w: 2.5, h: 3 };
 };
 
-const createPlotIcon = (plot: Plot, zoomLevel: number = 16, showAvailable: boolean = true, showReserved: boolean = true, showOccupied: boolean = true) => {
+const createPlotIcon = (plot: Plot, zoomLevel: number = 16, showAvailable: boolean = true, showOccupied: boolean = true) => {
   const { status, lot_type: lotType, lot_view: lotView, width, height, rotation } = plot;
   let color = showAvailable ? '#00c853' : '#94a3b8';
-  if (status === 'reserved' && showReserved) color = '#f59e0b';
-  if ((status === 'occupied' || status === 'full') && showOccupied) color = '#ff1744';
+  if (status === 'occupied') color = '#ff1744';
 
   // Width/height are real-world meters; scale to screen px at the plot's
   // latitude so the footprint stays geographically accurate when zooming.
@@ -90,9 +89,8 @@ const ZoomTracker = ({ onZoom }: { onZoom: (zoom: number) => void }) => {
 
 export default function MapEditorPage() {
   const { props } = usePage();
-  const mapVisibility = props.mapVisibility as { available?: { enabled?: boolean }; reserved?: { enabled?: boolean }; occupied?: { enabled?: boolean } } | undefined;
+  const mapVisibility = props.mapVisibility as { available?: { enabled?: boolean }; occupied?: { enabled?: boolean } } | undefined;
   const showAvailable = mapVisibility?.available?.enabled ?? true;
-  const showReserved = mapVisibility?.reserved?.enabled ?? true;
   const showOccupied = mapVisibility?.occupied?.enabled ?? true;
   const [plots, setPlots] = useState<Plot[]>([]);
   const [selectedPlot, setSelectedPlot] = useState<Plot | null>(null);
@@ -153,7 +151,7 @@ export default function MapEditorPage() {
               <Marker
                 key={plot.id}
                 position={[plot.lat || FALLBACK_PLOT_LAT, plot.lng || FALLBACK_PLOT_LNG]}
-                icon={createPlotIcon(plot, zoomLevel, showAvailable, showReserved, showOccupied)}
+                icon={createPlotIcon(plot, zoomLevel, showAvailable, showOccupied)}
                 eventHandlers={{
                   click: () => setSelectedPlot(plot),
                 }}
@@ -201,16 +199,10 @@ export default function MapEditorPage() {
 
               <div>
                 <label className="block text-slate-500 mb-1 font-semibold">Status</label>
-                <select
-                  value={selectedPlot.status}
-                  onChange={(e) => setSelectedPlot({ ...selectedPlot, status: e.target.value as any })}
-                  className="w-full bg-slate-50 border border-slate-200 rounded-xl p-2 text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-500/20"
-                >
-                  <option value="available">Available</option>
-                  <option value="reserved">Reserved</option>
-                  <option value="occupied">Occupied</option>
-                  <option value="full">Full</option>
-                </select>
+                <div className="w-full bg-slate-50 border border-slate-200 rounded-xl p-2 text-slate-900 text-sm">
+                  {selectedPlot.status === 'occupied' ? 'Occupied' : 'Available'}
+                  <span className="block text-[10px] text-slate-400 mt-0.5">Driven by contract & burial state</span>
+                </div>
               </div>
 
               <div>

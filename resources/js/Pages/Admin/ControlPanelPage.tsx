@@ -13,11 +13,10 @@ interface RoleModule {
 
 const COLOR_SWATCHES: Partial<Record<MapVisibilityKey, string>> = {
     available: 'bg-[#00c853]',
-    reserved: 'bg-[#f59e0b]',
     occupied: 'bg-[#ff1744]',
 };
 
-const PLOT_COLOR_FLAGS: MapVisibilityKey[] = ['available', 'reserved', 'occupied'];
+const PLOT_COLOR_FLAGS: MapVisibilityKey[] = ['available', 'occupied'];
 
 const ROLE_LABELS: Record<string, string> = {
     rcc: 'RCC',

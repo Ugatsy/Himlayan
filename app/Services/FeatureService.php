@@ -34,11 +34,10 @@ class FeatureService
     /** Which plot details to show on the public map. */
     public const MAP_VISIBILITY = [
         'prices'             => ['label' => 'Prices', 'description' => 'Show lot prices on available plots and in popups.'],
-        'deceased_names'     => ['label' => 'Deceased Names', 'description' => 'Show deceased names on occupied/reserved markers.'],
+        'deceased_names'     => ['label' => 'Deceased Names', 'description' => 'Show deceased names on occupied markers.'],
         'dates'              => ['label' => 'Born / Died Dates', 'description' => 'Show birth/death dates in popups and the navigator.'],
-        'burial_schedule'    => ['label' => 'Burial Schedule Dates', 'description' => 'Show scheduled burial date/time for reserved plots.'],
+        'burial_schedule'    => ['label' => 'Burial Schedule Dates', 'description' => 'Show scheduled burial date/time for occupied plots.'],
         'available'          => ['label' => 'Available Plots (Green)', 'description' => 'Color available plots green. Turn off to render them neutral gray.'],
-        'reserved'           => ['label' => 'Reserved Plots (Yellow)', 'description' => 'Color reserved plots amber. Turn off to render reserved plots like available ones.'],
         'occupied'           => ['label' => 'Occupied Plots (Red)', 'description' => 'Color occupied plots red. Turn off to render occupied plots like available ones.'],
     ];
 

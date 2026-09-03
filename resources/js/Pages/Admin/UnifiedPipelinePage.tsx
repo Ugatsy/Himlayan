@@ -119,7 +119,7 @@ const mapContract = (ctr: Contract): PipelineItem => ({
   approvedByMayor: !!ctr.approved_by_mayor_at,
   contractNumber: ctr.contract_number,
   contractType: ctr.contract_type,
-  deceasedName: ctr.deceased_name_new || '',
+  deceasedName: ctr.deceased_record?.full_name || ctr.deceased_name_new || '',
   lotType: ctr.lot_type || '',
   raw: ctr,
 });

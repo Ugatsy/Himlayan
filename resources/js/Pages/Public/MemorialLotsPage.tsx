@@ -125,8 +125,8 @@ export const MemorialLotsPage: React.FC = () => {
             if (res.data?.success) {
                 let result: Plot[] = res.data.data;
 
-                // Filter out occupied or full lots (only available and reserved are shown on catalog)
-                result = result.filter((p) => p.status !== 'occupied' && p.status !== 'full');
+                // Filter out occupied lots (only available are shown on catalog)
+                result = result.filter((p) => p.status !== 'occupied');
 
                 // Client-side sorting
                 if (sortBy === 'price_asc') {
@@ -169,14 +169,7 @@ export const MemorialLotsPage: React.FC = () => {
                         <CheckCircle2 className="w-3 h-3" /> Available
                     </span>
                 );
-            case 'reserved':
-                return (
-                    <span className="px-2.5 py-1 rounded-full text-[11px] font-bold bg-amber-100 text-amber-800 border border-amber-300 flex items-center gap-1">
-                        <Clock className="w-3 h-3" /> Reserved
-                    </span>
-                );
             case 'occupied':
-            case 'full':
                 return (
                     <span className="px-2.5 py-1 rounded-full text-[11px] font-bold bg-rose-100 text-rose-800 border border-rose-300 flex items-center gap-1">
                         <Ban className="w-3 h-3" /> Occupied
@@ -284,9 +277,8 @@ export const MemorialLotsPage: React.FC = () => {
                                     }}
                                     className="w-full bg-slate-100/90 hover:bg-slate-100 border border-slate-200 rounded-lg px-2.5 py-2 text-[11px] font-medium text-slate-700 focus:outline-none focus:border-emerald-600 cursor-pointer"
                                 >
-                                    <option value="ALL">All Available & Reserved</option>
+                                    <option value="ALL">All Available</option>
                                     <option value="available">Available Only</option>
-                                    <option value="reserved">Reserved (Grace Period)</option>
                                 </select>
                             </div>
 
@@ -455,7 +447,7 @@ export const MemorialLotsPage: React.FC = () => {
                                     </div>
 
                                     <div className="p-5">
-                                        {plot.status === 'reserved' && (
+                                        {plot.status === 'occupied' && plot.burial_date && (
                                             <div className="mb-3 bg-amber-50 border border-amber-200/90 rounded-xl p-2.5 text-xs text-amber-900 space-y-1.5 shadow-2xs">
                                                 <div className="flex items-center justify-between gap-2 border-b border-amber-200/80 pb-1">
                                                     <div className="flex items-center gap-1.5 font-bold">
@@ -549,9 +541,7 @@ export const MemorialLotsPage: React.FC = () => {
                                         </div>
                                     ) : (
                                         <div className="text-center py-2.5 px-3 bg-slate-100 rounded-xl text-xs font-semibold text-slate-500">
-                                            {plot.status === 'reserved'
-                                                ? 'Reserved (Not Available)'
-                                                : 'Occupied (Not Available)'}
+                                            Occupied (Not Available)
                                         </div>
                                     )}
                                 </div>

@@ -7,6 +7,7 @@ use App\Models\ActivityLog;
 use App\Models\CemeteryMap;
 use App\Models\Client;
 use App\Models\Contract;
+use App\Models\DeceasedRecord;
 use App\Models\Plot;
 use App\Models\Inquiry;
 use App\Models\User;
@@ -229,8 +230,6 @@ class InquiryController extends Controller
             'additional_contact_numbers.*' => ['string', 'regex:/^\d{11}$/'],
             'additional_emails' => ['nullable', 'array', 'max:2'],
             'additional_emails.*' => ['email', 'max:255'],
-            'message' => ['nullable', 'string', 'max:2000'],
-            'certificate_of_death' => ['nullable', 'file', 'mimes:pdf,jpg,jpeg,png,webp', 'max:10240'],
         ]);
 
         $combinedFullName = self::combineName($data);
@@ -242,13 +241,6 @@ class InquiryController extends Controller
             $lotCount = 1;
         }
         $quote = self::quoteLot($lotType, $lotCount);
-
-        $certificatePath = null;
-        if ($request->hasFile('certificate_of_death')) {
-            $certificatePath = $request
-                ->file('certificate_of_death')
-                ->store('inquiries/certificates', 'public');
-        }
 
         $clientQuery = Client::where('contact_number', $data['contact_number']);
 
@@ -278,7 +270,6 @@ class InquiryController extends Controller
             'lot_type' => $lotType,
             'lot_count' => $lotCount,
             'quoted_price' => $quote['price'],
-            'certificate_of_death' => $certificatePath,
             'full_name' => $combinedFullName,
             'inquirer_first_name' => $data['inquirer_first_name'],
             'inquirer_last_name' => $data['inquirer_last_name'],
@@ -296,7 +287,6 @@ class InquiryController extends Controller
             'deceased_gender' => $data['deceased_gender'],
             'deceased_date_of_birth' => $data['deceased_date_of_birth'] ?? null,
             'deceased_date_of_death' => $data['deceased_date_of_death'] ?? null,
-            'message' => $data['message'] ?? null,
             'status' => 'pending',
         ]);
 
@@ -454,7 +444,7 @@ class InquiryController extends Controller
             return;
         }
 
-        $plot->status = 'reserved';
+        $plot->status = 'occupied';
         $plot->burial_date = $inquiry->requested_burial_date ?? now()->addDays(3)->setTime(10, 0);
         $plot->burial_time = '10:00 AM';
         $plot->inquirer_name = $inquiry->client?->full_name ?? $inquiry->full_name ?? 'Inquirer';
@@ -487,6 +477,7 @@ class InquiryController extends Controller
             'lot_count' => 1,
             'location' => $inquiry->cemetery_name ?? null,
             'deceased_name_new' => $inquiry->deceased_name ?? null,
+            'born_on_new' => $inquiry->deceased_date_of_birth?->format('Y-m-d') ?? null,
             'died_on_new' => $inquiry->deceased_date_of_death?->format('Y-m-d') ?? null,
             'commencement_date' => now()->toDateString(),
             'expiration_date' => now()->addYears(10)->toDateString(),
@@ -499,8 +490,23 @@ class InquiryController extends Controller
         ]);
 
         if ($plot) {
-            $plot->status = 'reserved';
+            $plot->status = 'occupied';
             $plot->save();
+        }
+
+        if ($inquiry->deceased_name || $inquiry->deceased_date_of_birth || $inquiry->deceased_date_of_death) {
+            DeceasedRecord::create([
+                'id' => 'dr-'.Str::uuid(),
+                'full_name' => $inquiry->deceased_full_name,
+                'first_name' => $inquiry->deceased_first_name,
+                'last_name' => $inquiry->deceased_last_name,
+                'middle_initial' => $inquiry->deceased_middle_initial,
+                'gender' => $inquiry->deceased_gender,
+                'date_of_birth' => $inquiry->deceased_date_of_birth,
+                'date_of_death' => $inquiry->deceased_date_of_death,
+                'contract_id' => $contract->id,
+                'inquiry_id' => $inquiry->id,
+            ]);
         }
 
         ActivityLog::record('CREATE_CONTRACT', 'Contracts', "Auto-created contract {$contract->id} from approved inquiry {$inquiry->id}", $request);

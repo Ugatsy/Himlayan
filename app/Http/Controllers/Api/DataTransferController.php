@@ -10,9 +10,11 @@ use App\Models\PathConnection;
 use App\Models\PathNode;
 use App\Models\Plot;
 use App\Models\PlotConnection;
+use App\Models\ReferenceImage;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 
 /**
  * Full map-data backup / restore for the engineer workspace.
@@ -43,11 +45,22 @@ class DataTransferController extends Controller
             'apartment_stacks' => ['id', 'plot_id', 'stack_number', 'space_number', 'capacity', 'status', 'deceased_name', 'deceased_names', 'burial_date', 'ordinance_price', 'ordinance_id'],
             'path_connections' => ['id', 'from_node_id', 'to_node_id', 'distance_weight', 'pathway_name'],
             'plot_connections' => ['id', 'cemetery_id', 'from_plot_id', 'to_plot_id'],
+            'reference_images' => ['id', 'cemetery_id', 'name', 'image_path', 'center_lat', 'center_lng', 'width_m', 'height_m', 'rotation', 'opacity', 'locked', 'visible', 'z_index', 'flip_horizontal', 'flip_vertical'],
         ];
     }
 
     public function export(): JsonResponse
     {
+        $referenceImages = ReferenceImage::all()->map(function ($img) {
+            $row = $this->filterColumns($img, 'reference_images');
+            $diskPath = storage_path('app/public/' . $img->image_path);
+            if ($img->image_path && file_exists($diskPath)) {
+                $row['image_data'] = base64_encode(file_get_contents($diskPath));
+                $row['image_mime'] = mime_content_type($diskPath);
+            }
+            return $row;
+        })->values();
+
         return response()->json([
             'success' => true,
                 'data' => [
@@ -60,6 +73,7 @@ class DataTransferController extends Controller
                 'plots' => Plot::all()->map(fn ($p) => $this->filterColumns($p, 'plots'))->values(),
                 'path_connections' => PathConnection::all()->map(fn ($e) => $this->filterColumns($e, 'path_connections'))->values(),
                 'plot_connections' => PlotConnection::all()->map(fn ($c) => $this->filterColumns($c, 'plot_connections'))->values(),
+                'reference_images' => $referenceImages,
             ],
         ]);
     }
@@ -77,6 +91,7 @@ class DataTransferController extends Controller
             'data.border_nodes' => ['nullable', 'array'],
             'data.path_connections' => ['nullable', 'array'],
             'data.plot_connections' => ['nullable', 'array'],
+            'data.reference_images' => ['nullable', 'array'],
         ]);
 
         $bundle = $data['data'];
@@ -88,6 +103,36 @@ class DataTransferController extends Controller
                 foreach (['ordinances', 'cemetery_maps', 'path_nodes', 'border_nodes', 'plots', 'apartment_stacks'] as $table) {
                     foreach ($this->rowsFor($bundle, $table) as $row) {
                         DB::table($table)->updateOrInsert(
+                            ['id' => $row['id']],
+                            $row
+                        );
+                    }
+                }
+
+                // Restore reference images — decode base64 image data and write files to disk.
+                foreach ($this->rowsFor($bundle, 'reference_images') as $row) {
+                    $imageData = $row['image_data'] ?? null;
+                    $imageMime = $row['image_mime'] ?? 'image/png';
+                    unset($row['image_data'], $row['image_mime']);
+
+                    if ($imageData && !empty($row['id'])) {
+                        $ext = match (true) {
+                            str_contains($imageMime, 'jpeg') => 'jpg',
+                            str_contains($imageMime, 'png')  => 'png',
+                            str_contains($imageMime, 'webp') => 'webp',
+                            default => 'png',
+                        };
+                        $filename = $row['id'] . '.' . $ext;
+                        $dir = storage_path('app/public/reference-images');
+                        if (!is_dir($dir)) {
+                            mkdir($dir, 0755, true);
+                        }
+                        file_put_contents($dir . '/' . $filename, base64_decode($imageData));
+                        $row['image_path'] = 'reference-images/' . $filename;
+                    }
+
+                    if (!empty($row['id'])) {
+                        DB::table('reference_images')->updateOrInsert(
                             ['id' => $row['id']],
                             $row
                         );
@@ -122,6 +167,7 @@ class DataTransferController extends Controller
                 'path_connections' => count($this->rowsFor($bundle, 'path_connections')),
                 'plot_connections' => count($this->rowsFor($bundle, 'plot_connections')),
                 'cemetery_maps' => count($this->rowsFor($bundle, 'cemetery_maps')),
+                'reference_images' => count($this->rowsFor($bundle, 'reference_images')),
             ],
         ]);
     }

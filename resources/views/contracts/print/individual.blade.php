@@ -180,7 +180,7 @@ function imgDataUri(string $r):string{$p=public_path($r);if(!file_exists($p))ret
     $preparedByName = $contract->preparedBy?->full_name
         ?? $contract->prepared_by_name
         ?? '';
-    $preparedByPosition = $contract->preparedBy?->title ?? 'RCC';
+    $preparedByPosition = $contract->prepared_by_title ?? $contract->preparedBy?->title ?? 'RCC';
     $addressParts = array_map('trim', explode(',', $contract->client?->address ?? ''));
     $barangay = $addressParts[0] ?? '';
     $municipality = $addressParts[1] ?? '';
@@ -217,7 +217,7 @@ function imgDataUri(string $r):string{$p=public_path($r);if(!file_exists($p))ret
   <tr>
     <td class="label" style="width:120px;">Name of Deceased:</td>
     <td class="tag" style="width:35px;">New:</td>
-    <td class="fill">{{ $contract->deceased_name_new ?? '' }}</td>
+    <td class="fill">{{ $contract->deceasedRecord?->full_name ?? $contract->deceased_name_new ?? '' }}</td>
   </tr>
   <tr>
     <td></td>
@@ -227,7 +227,7 @@ function imgDataUri(string $r):string{$p=public_path($r);if(!file_exists($p))ret
   <tr>
     <td class="label" style="width:120px;">Died on:</td>
     <td class="tag" style="width:35px;">New:</td>
-    <td class="fill">{{ $contract->died_on_new ? $contract->died_on_new->format('F j, Y') : '' }}</td>
+    <td class="fill">{{ ($contract->deceasedRecord?->date_of_death ?? $contract->died_on_new) ? ($contract->deceasedRecord?->date_of_death ?? $contract->died_on_new)->format('F j, Y') : '' }}</td>
   </tr>
   <tr>
     <td></td>

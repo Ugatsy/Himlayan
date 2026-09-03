@@ -2,11 +2,14 @@
 
 namespace Tests\Feature;
 
+use App\Models\CemeteryMap;
 use App\Models\Plot;
+use App\Models\Setting;
 use App\Models\User;
-use Database\Seeders\DatabaseSeeder;
+use Database\Seeders\UserSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Str;
 use Tests\TestCase;
 
 class HimlayanApiTest extends TestCase
@@ -17,7 +20,12 @@ class HimlayanApiTest extends TestCase
     {
         parent::setUp();
 
-        $this->seed(DatabaseSeeder::class);
+        $this->seed(UserSeeder::class);
+    }
+
+    private function admin(): User
+    {
+        return User::where('email', 'admin@himlayan.gov.ph')->firstOrFail();
     }
 
     private function rccUser(): User
@@ -32,30 +40,38 @@ class HimlayanApiTest extends TestCase
         ]);
     }
 
-    public function test_plots_index_returns_paginated_seed_data(): void
+    public function test_plots_index_returns_paginated_data(): void
     {
+        Plot::factory()->count(12)->create(['section' => 'A']);
+        Plot::factory()->count(5)->create(['section' => 'B']);
+
         $response = $this->getJson('/api/plots');
 
         $response->assertOk()
             ->assertJsonPath('success', true)
-            ->assertJsonPath('pagination.total', 80);
+            ->assertJsonPath('pagination.total', 17);
 
         $section = $this->getJson('/api/plots?section=A&limit=5');
 
         $section->assertOk()
-            ->assertJsonPath('pagination.total', 20)
+            ->assertJsonPath('pagination.total', 12)
             ->assertJsonCount(5, 'data');
     }
 
     public function test_plot_show_by_id_and_plot_number(): void
     {
-        $this->getJson('/api/plots/plot-1')
-            ->assertOk()
-            ->assertJsonPath('data.plot_number', 'A-01');
+        $plot = Plot::factory()->create([
+            'plot_number' => 'X-01',
+            'section' => 'X',
+        ]);
 
-        $this->getJson('/api/plots/D-20')
+        $this->getJson("/api/plots/{$plot->id}")
             ->assertOk()
-            ->assertJsonPath('data.id', 'plot-80');
+            ->assertJsonPath('data.plot_number', 'X-01');
+
+        $this->getJson("/api/plots/{$plot->plot_number}")
+            ->assertOk()
+            ->assertJsonPath('data.id', $plot->id);
 
         $this->getJson('/api/plots/does-not-exist')
             ->assertNotFound();
@@ -63,6 +79,27 @@ class HimlayanApiTest extends TestCase
 
     public function test_pathfinding_returns_astar_path(): void
     {
+        $nodes = [
+            ['id' => 'node-gate-1', 'lat' => 16.5180, 'lng' => 121.1806, 'node_label' => 'Gate', 'node_type' => 'entrance', 'is_accessible' => true],
+            ['id' => 'node-1', 'lat' => 16.5181, 'lng' => 121.1807, 'node_label' => 'N1', 'node_type' => 'path', 'is_accessible' => true],
+            ['id' => 'node-12', 'lat' => 16.5190, 'lng' => 121.1820, 'node_label' => 'N12', 'node_type' => 'path', 'is_accessible' => true],
+        ];
+        foreach ($nodes as $n) {
+            \App\Models\PathNode::create($n);
+        }
+        \App\Models\PathConnection::create([
+            'id' => 'pc-test-1',
+            'from_node_id' => 'node-gate-1',
+            'to_node_id' => 'node-1',
+            'distance_weight' => 150,
+        ]);
+        \App\Models\PathConnection::create([
+            'id' => 'pc-test-2',
+            'from_node_id' => 'node-1',
+            'to_node_id' => 'node-12',
+            'distance_weight' => 200,
+        ]);
+
         $response = $this->getJson('/api/pathfinding/find-path?from=node-gate-1&to=node-12');
 
         $response->assertOk()
@@ -85,23 +122,32 @@ class HimlayanApiTest extends TestCase
 
     public function test_map_usage_and_cemetery_map_endpoints(): void
     {
+        Setting::set('map_usage_count', 0);
+        CemeteryMap::create([
+            'id' => 'map-test-1',
+            'name' => 'Test Cemetery Boundary',
+            'boundary_data' => ['type' => 'FeatureCollection', 'features' => []],
+        ]);
+
         $this->getJson('/api/stats/map-usage')
             ->assertOk()
             ->assertJsonPath('count', 0);
 
         $this->getJson('/api/cemetery-map')
             ->assertOk()
-            ->assertJsonPath('data.0.name', 'Himlayan Memorial Park Master Boundary');
+            ->assertJsonPath('data.0.name', 'Test Cemetery Boundary');
     }
 
     public function test_public_inquiry_submission_creates_client_and_inquiry(): void
     {
+        $plot = Plot::factory()->create();
+
         $response = $this->postJson('/api/inquiries', [
             'full_name' => 'Pedro Bautista',
             'contact_number' => '+63 900 111 2222',
             'email' => 'pedro.bautista@gmail.com',
-            'plot_id' => 'plot-2',
-            'message' => 'Interested in Family Lot A-02.',
+            'plot_id' => $plot->id,
+            'message' => 'Interested in a lot.',
         ]);
 
         $response->assertOk()
@@ -117,14 +163,15 @@ class HimlayanApiTest extends TestCase
             'contact_number' => '+63 900 111 2222',
         ])->assertOk();
 
-        $this->assertDatabaseCount('clients', 4);
+        $this->assertDatabaseCount('clients', 1);
     }
 
     public function test_authenticated_dashboard_returns_stats(): void
     {
-        $user = User::where('email', 'admin@himlayan.gov.ph')->firstOrFail();
+        Plot::factory()->count(5)->create();
+        Plot::factory()->count(3)->occupied()->create();
 
-        $this->actingAs($user)
+        $this->actingAs($this->admin())
             ->getJson('/api/dashboard')
             ->assertOk()
             ->assertJsonPath('success', true)
@@ -132,7 +179,6 @@ class HimlayanApiTest extends TestCase
                 'data' => [
                     'totalPlots',
                     'availablePlots',
-                    'reservedPlots',
                     'occupiedPlots',
                     'occupancyRate',
                     'totalRevenue',
@@ -143,7 +189,7 @@ class HimlayanApiTest extends TestCase
                     'recentActivity',
                 ],
             ])
-            ->assertJsonPath('data.totalPlots', 80);
+            ->assertJsonPath('data.totalPlots', 8);
 
         auth()->logout();
 
@@ -152,12 +198,14 @@ class HimlayanApiTest extends TestCase
 
     public function test_authenticated_contract_flow(): void
     {
+        $client = \App\Models\Client::factory()->create();
+        $plot = Plot::factory()->create();
         $user = $this->rccUser();
 
         $this->actingAs($user)
             ->postJson('/api/contracts', [
-                'client_id' => 'cli-3',
-                'plot_id' => 'plot-2',
+                'client_id' => $client->id,
+                'plot_id' => $plot->id,
                 'contract_type' => 'new',
                 'total_amount' => 15000,
                 'payment_type' => 'cash',
@@ -165,27 +213,37 @@ class HimlayanApiTest extends TestCase
             ->assertOk()
             ->assertJsonPath('data.status', 'draft');
 
-        // Plot should be reserved after a contract is created.
-        $this->assertDatabaseHas('plots', ['id' => 'plot-2', 'status' => 'reserved']);
+        $this->assertDatabaseHas('plots', ['id' => $plot->id, 'status' => 'occupied']);
 
         $this->actingAs($user)
             ->getJson('/api/contracts')
             ->assertOk()
-            ->assertJsonCount(3, 'data');
+            ->assertJsonCount(1, 'data');
     }
 
     public function test_inquiry_approval_reserves_plot(): void
     {
+        $plot = Plot::factory()->create();
         $user = $this->rccUser();
 
+        $client = \App\Models\Client::factory()->create();
+        $inquiry = \App\Models\Inquiry::create([
+            'id' => 'inq-test-1',
+            'client_id' => $client->id,
+            'full_name' => 'Test Inquiry',
+            'contact_number' => '+63 911 111 1111',
+            'plot_id' => $plot->id,
+            'inquiry_date' => now()->toDateString(),
+            'status' => 'pending',
+        ]);
+
         $this->actingAs($user)
-            ->patchJson('/api/inquiries/inq-2', ['status' => 'approved'])
+            ->patchJson("/api/inquiries/{$inquiry->id}", ['status' => 'approved'])
             ->assertOk()
             ->assertJsonPath('data.status', 'approved');
 
-        $plot = Plot::find('plot-25');
-        $this->assertSame('reserved', $plot->status);
-        $this->assertSame('Elena Ramos', $plot->inquirer_name);
+        $plot->refresh();
+        $this->assertSame('occupied', $plot->status);
     }
 
     public function test_plot_mutation_requires_auth(): void
@@ -202,9 +260,7 @@ class HimlayanApiTest extends TestCase
 
     public function test_super_admin_can_save_and_read_cemetery_address_setting(): void
     {
-        $admin = User::where('email', 'admin@himlayan.gov.ph')->firstOrFail();
-
-        $this->actingAs($admin)
+        $this->actingAs($this->admin())
             ->putJson('/api/settings', [
                 'cemetery_name' => 'Himlayan Memorial Park',
                 'address' => 'Solano, Nueva Vizcaya, Cagayan Valley, 3709, Philippines',
@@ -212,7 +268,7 @@ class HimlayanApiTest extends TestCase
             ->assertOk()
             ->assertJsonPath('data.address', 'Solano, Nueva Vizcaya, Cagayan Valley, 3709, Philippines');
 
-        $this->actingAs($admin)
+        $this->actingAs($this->admin())
             ->getJson('/api/settings')
             ->assertOk()
             ->assertJsonPath('data.address', 'Solano, Nueva Vizcaya, Cagayan Valley, 3709, Philippines');
@@ -220,8 +276,6 @@ class HimlayanApiTest extends TestCase
 
     public function test_settings_geocode_returns_philippine_suggestions(): void
     {
-        $admin = User::where('email', 'admin@himlayan.gov.ph')->firstOrFail();
-
         Http::fake([
             'nominatim.openstreetmap.org/*' => Http::response([
                 [
@@ -233,7 +287,7 @@ class HimlayanApiTest extends TestCase
             ]),
         ]);
 
-        $this->actingAs($admin)
+        $this->actingAs($this->admin())
             ->getJson('/api/settings/geocode?q=Solano')
             ->assertOk()
             ->assertJsonPath('success', true)
@@ -252,15 +306,13 @@ class HimlayanApiTest extends TestCase
 
     public function test_created_user_address_is_forced_from_settings(): void
     {
-        $admin = User::where('email', 'admin@himlayan.gov.ph')->firstOrFail();
-
-        $this->actingAs($admin)
+        $this->actingAs($this->admin())
             ->putJson('/api/settings', [
                 'address' => 'Solano, Nueva Vizcaya, Cagayan Valley, 3709, Philippines',
             ])
             ->assertOk();
 
-        $response = $this->actingAs($admin)
+        $response = $this->actingAs($this->admin())
             ->postJson('/api/users', [
                 'name' => 'Address Forced Staff',
                 'email' => 'forced-address@himlayan.gov.ph',
@@ -281,16 +333,15 @@ class HimlayanApiTest extends TestCase
 
     public function test_updated_user_address_is_forced_from_settings(): void
     {
-        $admin = User::where('email', 'admin@himlayan.gov.ph')->firstOrFail();
         $staff = $this->rccUser();
 
-        $this->actingAs($admin)
+        $this->actingAs($this->admin())
             ->putJson('/api/settings', [
                 'address' => 'Bayombong, Nueva Vizcaya, Cagayan Valley, 3700, Philippines',
             ])
             ->assertOk();
 
-        $this->actingAs($admin)
+        $this->actingAs($this->admin())
             ->putJson("/api/users/{$staff->id}", [
                 'name' => $staff->name,
                 'email' => $staff->email,
@@ -308,10 +359,9 @@ class HimlayanApiTest extends TestCase
 
     public function test_profile_address_is_forced_from_settings(): void
     {
-        $admin = User::where('email', 'admin@himlayan.gov.ph')->firstOrFail();
         $staff = $this->rccUser();
 
-        $this->actingAs($admin)
+        $this->actingAs($this->admin())
             ->putJson('/api/settings', [
                 'address' => 'Solano, Nueva Vizcaya, Cagayan Valley, 3709, Philippines',
             ])

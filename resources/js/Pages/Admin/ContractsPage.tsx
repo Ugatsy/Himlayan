@@ -128,6 +128,10 @@ export default function ContractsPage() {
   const [lotCount, setLotCount] = useState(1);
   const [location, setLocation] = useState('');
   const [deceasedNameNew, setDeceasedNameNew] = useState('');
+  const [deceasedFirstName, setDeceasedFirstName] = useState('');
+  const [deceasedLastName, setDeceasedLastName] = useState('');
+  const [deceasedMiddleInitial, setDeceasedMiddleInitial] = useState('');
+  const [deceasedGender, setDeceasedGender] = useState('');
   const [deceasedNameOld, setDeceasedNameOld] = useState('');
   const [diedOnNew, setDiedOnNew] = useState('');
   const [diedOnOld, setDiedOnOld] = useState('');
@@ -191,9 +195,14 @@ export default function ContractsPage() {
   const [rccStaff, setRccStaff] = useState<{ id: string; name: string; title: string | null }[]>([]);
   const [editPreparerChoice, setEditPreparerChoice] = useState('__manual__');
   const [editPreparerName, setEditPreparerName] = useState('');
+  const [editPreparerTitle, setEditPreparerTitle] = useState('');
   const [editLotCount, setEditLotCount] = useState(1);
   const [editLocation, setEditLocation] = useState('');
   const [editDeceasedNameNew, setEditDeceasedNameNew] = useState('');
+  const [editDeceasedFirstName, setEditDeceasedFirstName] = useState('');
+  const [editDeceasedLastName, setEditDeceasedLastName] = useState('');
+  const [editDeceasedMiddleInitial, setEditDeceasedMiddleInitial] = useState('');
+  const [editDeceasedGender, setEditDeceasedGender] = useState('');
   const [editDeceasedNameOld, setEditDeceasedNameOld] = useState('');
   const [editDiedOnNew, setEditDiedOnNew] = useState('');
   const [editDiedOnOld, setEditDiedOnOld] = useState('');
@@ -227,6 +236,7 @@ export default function ContractsPage() {
   const [installments, setInstallments] = useState(12);
   const [preparerChoice, setPreparerChoice] = useState('__manual__');
   const [preparerName, setPreparerName] = useState('');
+  const [preparerTitle, setPreparerTitle] = useState('');
 
   // Apartment stacks for the selected plot in the walk-in modal
   const [selectedPlotStacks, setSelectedPlotStacks] = useState<PlotStack[]>([]);
@@ -529,7 +539,7 @@ export default function ContractsPage() {
   }, [editStagedPlot?.id]);
 
   // Stage a plot picked in the PlotPickerModal. Nothing is persisted here —
-  // the plot flips to "reserved" server-side only when the contract is saved.
+  // the plot flips to "occupied" server-side only when the contract is saved.
   const handleConfirmPlotSelection = (plot: Plot) => {
     setStagedPlot(plot);
     setPlotId(plot.id);
@@ -654,7 +664,11 @@ export default function ContractsPage() {
         plot_width_m: plotWidthM ? parseFloat(plotWidthM) : null,
         lot_count: lotCount,
         location: location || null,
-        deceased_name_new: deceasedNameNew || null,
+        deceased_name_new: deceasedLastName || deceasedFirstName ? null : deceasedNameNew || null,
+        deceased_first_name: deceasedFirstName || null,
+        deceased_last_name: deceasedLastName || null,
+        deceased_middle_initial: deceasedMiddleInitial || null,
+        deceased_gender: deceasedGender || null,
         deceased_name_old: deceasedNameOld || null,
         died_on_new: diedOnNew || null,
         died_on_old: diedOnOld || null,
@@ -666,7 +680,9 @@ export default function ContractsPage() {
         expiration_date: expirationDate || null,
         total_amount: parseFloat(totalAmount),
         amount_paid: parseFloat(amountPaid) || 0,
-        preparer_name: preparerChoice === '__manual__' ? preparerName || null : (rccStaff.find((s) => s.id === preparerChoice)?.name ?? null),
+        preparer_name: preparerChoice === '__manual__' ? preparerName || null : null,
+        prepared_by: preparerChoice !== '__manual__' ? preparerChoice : null,
+        prepared_by_title: preparerTitle || null,
         payment_type: paymentType,
         installments: paymentType === 'installment' ? installments : undefined,
         collected_by: collectedBy || null,
@@ -724,6 +740,7 @@ export default function ContractsPage() {
         setCollectedBy('');
         setPreparerChoice('__manual__');
         setPreparerName('');
+        setPreparerTitle('');
         setNewClientLastName('');
         setNewClientFirstName('');
         setNewClientMiddleInitial('');
@@ -770,11 +787,15 @@ export default function ContractsPage() {
     setEditAf51Date(toDateInput(ctr.af_51_date));
     setEditLotCount(ctr.lot_count || 1);
     setEditLocation(ctr.location || '');
-    setEditDeceasedNameNew(ctr.deceased_name_new || '');
+    setEditDeceasedNameNew(ctr.deceased_record?.full_name || ctr.deceased_name_new || '');
+    setEditDeceasedFirstName(ctr.deceased_record?.first_name || '');
+    setEditDeceasedLastName(ctr.deceased_record?.last_name || '');
+    setEditDeceasedMiddleInitial(ctr.deceased_record?.middle_initial || '');
+    setEditDeceasedGender(ctr.deceased_record?.gender || '');
     setEditDeceasedNameOld(ctr.deceased_name_old || '');
-    setEditDiedOnNew(toDateInput(ctr.died_on_new));
+    setEditDiedOnNew(toDateInput(ctr.deceased_record?.date_of_death || ctr.died_on_new));
     setEditDiedOnOld(toDateInput(ctr.died_on_old));
-    setEditBornOnNew(toDateInput(ctr.born_on_new));
+    setEditBornOnNew(toDateInput(ctr.deceased_record?.date_of_birth || ctr.born_on_new));
     setEditCommencementDate(toDateInput(ctr.commencement_date));
     setEditExpirationDate(toDateInput(ctr.expiration_date));
     setEditStagedPlot(ctr.plot ?? null);
@@ -786,6 +807,7 @@ export default function ContractsPage() {
     void fetchPlotDeathDate((ctr.plot?.id) ?? null);
     setEditPreparerChoice(typeof ctr.prepared_by === 'string' && ctr.prepared_by ? ctr.prepared_by : '__manual__');
     setEditPreparerName(ctr.prepared_by_name || (typeof ctr.preparedBy === 'object' && ctr.preparedBy ? ctr.preparedBy.full_name : ''));
+    setEditPreparerTitle(ctr.prepared_by_title || (typeof ctr.preparedBy === 'object' && ctr.preparedBy ? ctr.preparedBy.title || '' : ''));
     void fetchContractPayments(ctr.id);
   };
 
@@ -806,7 +828,11 @@ export default function ContractsPage() {
         dimension: editDimension || null,
         lot_count: editLotType === 'family' ? editLotCount : 1,
         location: editLocation || null,
-        deceased_name_new: editDeceasedNameNew || null,
+        deceased_name_new: editDeceasedLastName || editDeceasedFirstName ? null : editDeceasedNameNew || null,
+        deceased_first_name: editDeceasedFirstName || null,
+        deceased_last_name: editDeceasedLastName || null,
+        deceased_middle_initial: editDeceasedMiddleInitial || null,
+        deceased_gender: editDeceasedGender || null,
         deceased_name_old:
           editContractType === 'renewal' && plotHasDeceasedRecord ? editDeceasedNameOld || null : null,
         died_on_new: editDiedOnNew || null,
@@ -822,6 +848,7 @@ export default function ContractsPage() {
         prepared_by: editPreparerChoice !== '__manual__' ? editPreparerChoice : null,
         prepared_by_name:
           editPreparerChoice === '__manual__' && editPreparerName.trim() ? editPreparerName.trim() : null,
+        prepared_by_title: editPreparerTitle || null,
         or_number: editOrNumber || null,
         date_paid: editDatePaid || null,
       });
@@ -1484,13 +1511,15 @@ export default function ContractsPage() {
                             <Eye className="w-3.5 h-3.5" />
                           </button>
 
-                          <button
-                            onClick={() => handleConvertToContract(inq)}
-                            className="p-1.5 bg-emerald-600 hover:bg-emerald-500 text-white rounded-lg transition-colors cursor-pointer inline-flex shadow-sm"
-                            title="Convert to Contract"
-                          >
-                            <CheckCircle2 className="w-3.5 h-3.5" />
-                          </button>
+                          {inq.status === 'approved' && (
+                            <button
+                              onClick={() => handleConvertToContract(inq)}
+                              className="p-1.5 bg-emerald-600 hover:bg-emerald-500 text-white rounded-lg transition-colors cursor-pointer inline-flex shadow-sm"
+                              title="Proceed to Contract"
+                            >
+                              <CheckCircle2 className="w-3.5 h-3.5" />
+                            </button>
+                          )}
 
                           <button
                             onClick={async () => {
@@ -1580,7 +1609,7 @@ export default function ContractsPage() {
                             </span>
                             {!c.approved_by_treasurer_at && (
                               <button
-                                onClick={() => handleApproveTreasurer(c)}
+                                onClick={(e) => { e.stopPropagation(); handleApproveTreasurer(c); }}
                                 title="Check once the Treasurer has signed the printed contract"
                                 className="w-5 h-5 inline-flex items-center justify-center rounded-full border-2 border-slate-300 bg-white text-slate-500 hover:border-emerald-500 hover:bg-emerald-500 hover:text-white transition-colors cursor-pointer"
                               >
@@ -1594,7 +1623,7 @@ export default function ContractsPage() {
                             </span>
                             {!c.approved_by_mayor_at && (
                               <button
-                                onClick={() => handleApproveMayor(c)}
+                                onClick={(e) => { e.stopPropagation(); handleApproveMayor(c); }}
                                 disabled={!c.approved_by_treasurer_at}
                                 title={c.approved_by_treasurer_at ? 'Check once the Mayor has signed the printed contract' : 'Check the Treasurer first'}
                                 className="w-5 h-5 inline-flex items-center justify-center rounded-full border-2 border-slate-300 bg-white text-slate-500 hover:border-emerald-500 hover:bg-emerald-500 hover:text-white transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-default disabled:hover:border-slate-300 disabled:hover:bg-white disabled:hover:text-slate-400"
@@ -1610,7 +1639,7 @@ export default function ContractsPage() {
                       <td className="p-4 text-right pr-6 space-x-1.5 whitespace-nowrap">
                         {c.approved_by_treasurer_at && c.approved_by_mayor_at && c.status !== 'released' && (
                           <button
-                            onClick={() => handleFinalize(c)}
+                            onClick={(e) => { e.stopPropagation(); handleFinalize(c); }}
                             className="p-1.5 bg-emerald-600 hover:bg-emerald-500 text-white rounded-lg transition-colors cursor-pointer inline-flex shadow-sm"
                             title="Finalize — Create Burial Record & Lot Ledger Entry"
                           >
@@ -1619,7 +1648,7 @@ export default function ContractsPage() {
                         )}
 
                         <button
-                          onClick={() => window.open(`/api/contracts/${c.id}/preview`, '_blank')}
+                          onClick={(e) => { e.stopPropagation(); window.open(`/api/contracts/${c.id}/preview`, '_blank'); }}
                           className="p-1.5 bg-slate-50 hover:bg-slate-100 text-slate-600 hover:text-slate-950 rounded-lg transition-colors cursor-pointer inline-flex border border-slate-150"
                           title="Print Preview"
                         >
@@ -1627,7 +1656,7 @@ export default function ContractsPage() {
                         </button>
 
                         <button
-                          onClick={() => setDeletingContractId(c.id)}
+                          onClick={(e) => { e.stopPropagation(); setDeletingContractId(c.id); }}
                           className="p-1.5 bg-slate-50 hover:bg-rose-50 text-slate-600 hover:text-rose-700 rounded-lg transition-colors cursor-pointer inline-flex border border-slate-150"
                           title="Delete Deed Record"
                         >
@@ -2054,17 +2083,51 @@ export default function ContractsPage() {
               <ContractFormSection title="Deceased Record" description="Details of the deceased interred or previously on the lot">
                 {/* NEW DECEASED — always visible, editable */}
                 <p className="text-[9px] font-bold text-emerald-700 uppercase tracking-wider mb-1.5">New Deceased</p>
-                <div className="grid grid-cols-3 gap-3 mb-4">
+                <div className="grid grid-cols-4 gap-3 mb-3">
                   <div>
-                    <label className="block text-[11px] font-bold text-slate-600 mb-1">Deceased Name (New)</label>
+                    <label className="block text-[11px] font-bold text-slate-600 mb-1">Last Name</label>
                     <input
                       type="text"
-                      value={deceasedNameNew}
-                      onChange={(e) => setDeceasedNameNew(e.target.value)}
-                      placeholder="Name to be interred now"
+                      value={deceasedLastName}
+                      onChange={(e) => setDeceasedLastName(e.target.value)}
+                      placeholder="Last name"
                       className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 focus:outline-none"
                     />
                   </div>
+                  <div>
+                    <label className="block text-[11px] font-bold text-slate-600 mb-1">First Name</label>
+                    <input
+                      type="text"
+                      value={deceasedFirstName}
+                      onChange={(e) => setDeceasedFirstName(e.target.value)}
+                      placeholder="First name"
+                      className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 focus:outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-bold text-slate-600 mb-1">Middle Initial</label>
+                    <input
+                      type="text"
+                      value={deceasedMiddleInitial}
+                      onChange={(e) => setDeceasedMiddleInitial(e.target.value)}
+                      placeholder="M.I."
+                      className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 focus:outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-bold text-slate-600 mb-1">Gender</label>
+                    <select
+                      value={deceasedGender}
+                      onChange={(e) => setDeceasedGender(e.target.value)}
+                      className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 focus:outline-none"
+                    >
+                      <option value="">Select</option>
+                      <option value="male">Male</option>
+                      <option value="female">Female</option>
+                    </select>
+                  </div>
+                </div>
+                <div className="grid grid-cols-2 gap-3 mb-4">
                   <div>
                     <label className="block text-[11px] font-bold text-slate-600 mb-1">Date of Birth</label>
                     <input
@@ -2215,7 +2278,17 @@ export default function ContractsPage() {
                     <label className="block text-[10px] font-bold text-slate-500 mb-1">Preparer — Staff</label>
                     <select
                       value={preparerChoice}
-                      onChange={(e) => setPreparerChoice(e.target.value)}
+                      onChange={(e) => {
+                        setPreparerChoice(e.target.value);
+                        if (e.target.value !== '__manual__') {
+                          const staff = rccStaff.find((s) => s.id === e.target.value);
+                          setPreparerName(staff?.name ?? '');
+                          setPreparerTitle(staff?.title ?? '');
+                        } else {
+                          setPreparerName('');
+                          setPreparerTitle('');
+                        }
+                      }}
                       className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-900 cursor-pointer focus:outline-none"
                     >
                       <option value="__manual__">Other (type manually)</option>
@@ -2226,14 +2299,25 @@ export default function ContractsPage() {
                   </div>
 
                   <div>
-                    <label className="block text-[10px] font-bold text-slate-500 mb-1">Preparer Name (manual)</label>
+                    <label className="block text-[10px] font-bold text-slate-500 mb-1">Preparer Name</label>
                     <input
                       type="text"
-                      disabled={preparerChoice !== '__manual__'}
-                      value={preparerChoice === '__manual__' ? preparerName : (rccStaff.find((s) => s.id === preparerChoice)?.name ?? '')}
+                      value={preparerChoice === '__manual__' ? preparerName : (rccStaff.find((s) => s.id === preparerChoice)?.name ?? preparerName)}
                       onChange={(e) => setPreparerName(e.target.value)}
                       placeholder="Cashier / RCC name"
-                      className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs focus:outline-none disabled:opacity-60"
+                      className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs focus:outline-none"
+                    />
+                  </div>
+                </div>
+                <div className="grid grid-cols-2 gap-3 mt-3">
+                  <div>
+                    <label className="block text-[10px] font-bold text-slate-500 mb-1">Title</label>
+                    <input
+                      type="text"
+                      value={preparerChoice === '__manual__' ? preparerTitle : (rccStaff.find((s) => s.id === preparerChoice)?.title ?? preparerTitle)}
+                      onChange={(e) => setPreparerTitle(e.target.value)}
+                      placeholder="Position / Title"
+                      className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs focus:outline-none"
                     />
                   </div>
                 </div>
@@ -2537,17 +2621,51 @@ export default function ContractsPage() {
               <ContractFormSection title="Deceased Record" description="Details of the deceased interred or previously on the lot">
                 {/* NEW DECEASED — always visible, editable */}
                 <p className="text-[9px] font-bold text-emerald-700 uppercase tracking-wider mb-1.5">New Deceased</p>
-                <div className="grid grid-cols-3 gap-3 mb-4">
+                <div className="grid grid-cols-4 gap-3 mb-3">
                   <div>
-                    <label className="block text-[11px] font-bold text-slate-600 mb-1">Deceased Name (New)</label>
+                    <label className="block text-[11px] font-bold text-slate-600 mb-1">Last Name</label>
                     <input
                       type="text"
-                      value={editDeceasedNameNew}
-                      onChange={(e) => setEditDeceasedNameNew(e.target.value)}
-                      placeholder="Name to be interred now"
+                      value={editDeceasedLastName}
+                      onChange={(e) => setEditDeceasedLastName(e.target.value)}
+                      placeholder="Last name"
                       className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 focus:outline-none"
                     />
                   </div>
+                  <div>
+                    <label className="block text-[11px] font-bold text-slate-600 mb-1">First Name</label>
+                    <input
+                      type="text"
+                      value={editDeceasedFirstName}
+                      onChange={(e) => setEditDeceasedFirstName(e.target.value)}
+                      placeholder="First name"
+                      className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 focus:outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-bold text-slate-600 mb-1">Middle Initial</label>
+                    <input
+                      type="text"
+                      value={editDeceasedMiddleInitial}
+                      onChange={(e) => setEditDeceasedMiddleInitial(e.target.value)}
+                      placeholder="M.I."
+                      className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 focus:outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-bold text-slate-600 mb-1">Gender</label>
+                    <select
+                      value={editDeceasedGender}
+                      onChange={(e) => setEditDeceasedGender(e.target.value)}
+                      className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 focus:outline-none"
+                    >
+                      <option value="">Select</option>
+                      <option value="male">Male</option>
+                      <option value="female">Female</option>
+                    </select>
+                  </div>
+                </div>
+                <div className="grid grid-cols-2 gap-3 mb-4">
                   <div>
                     <label className="block text-[11px] font-bold text-slate-600 mb-1">Date of Birth</label>
                     <input
@@ -2687,7 +2805,17 @@ export default function ContractsPage() {
                     <label className="block text-[10px] font-bold text-slate-500 mb-1">Preparer — Staff</label>
                     <select
                       value={editPreparerChoice}
-                      onChange={(e) => setEditPreparerChoice(e.target.value)}
+                      onChange={(e) => {
+                        setEditPreparerChoice(e.target.value);
+                        if (e.target.value !== '__manual__') {
+                          const staff = rccStaff.find((s) => s.id === e.target.value);
+                          setEditPreparerName(staff?.name ?? '');
+                          setEditPreparerTitle(staff?.title ?? '');
+                        } else {
+                          setEditPreparerName('');
+                          setEditPreparerTitle('');
+                        }
+                      }}
                       className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-900 cursor-pointer focus:outline-none"
                     >
                       <option value="__manual__">Other (type manually)</option>
@@ -2698,14 +2826,25 @@ export default function ContractsPage() {
                   </div>
 
                   <div>
-                    <label className="block text-[10px] font-bold text-slate-500 mb-1">Preparer Name (manual)</label>
+                    <label className="block text-[10px] font-bold text-slate-500 mb-1">Preparer Name</label>
                     <input
                       type="text"
-                      disabled={editPreparerChoice !== '__manual__'}
-                      value={editPreparerChoice === '__manual__' ? editPreparerName : (rccStaff.find((s) => s.id === editPreparerChoice)?.name ?? '')}
+                      value={editPreparerChoice === '__manual__' ? editPreparerName : (rccStaff.find((s) => s.id === editPreparerChoice)?.name ?? editPreparerName)}
                       onChange={(e) => setEditPreparerName(e.target.value)}
                       placeholder="Cashier / RCC name"
-                      className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs focus:outline-none disabled:opacity-60"
+                      className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs focus:outline-none"
+                    />
+                  </div>
+                </div>
+                <div className="grid grid-cols-2 gap-3 mt-3">
+                  <div>
+                    <label className="block text-[10px] font-bold text-slate-500 mb-1">Title</label>
+                    <input
+                      type="text"
+                      value={editPreparerChoice === '__manual__' ? editPreparerTitle : (rccStaff.find((s) => s.id === editPreparerChoice)?.title ?? editPreparerTitle)}
+                      onChange={(e) => setEditPreparerTitle(e.target.value)}
+                      placeholder="Position / Title"
+                      className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs focus:outline-none"
                     />
                   </div>
                 </div>
@@ -2845,19 +2984,23 @@ export default function ContractsPage() {
                   <div>
                     <label className="block text-[11px] font-bold text-slate-600 mb-1">Deceased Name</label>
                     <div className="bg-slate-100 border border-slate-200 rounded-xl px-3 py-2.5 font-bold text-slate-800 min-h-[42px] flex items-center">
-                      {viewingContract.deceased_name_new || '—'}
+                      {viewingContract.deceased_record?.full_name || viewingContract.deceased_name_new || '—'}
                     </div>
                   </div>
                   <div>
                     <label className="block text-[11px] font-bold text-slate-600 mb-1">Date of Birth</label>
                     <div className="bg-slate-100 border border-slate-200 rounded-xl px-3 py-2.5 font-bold text-slate-800 min-h-[42px] flex items-center">
-                      {viewingContract.born_on_new ? new Date(viewingContract.born_on_new).toLocaleDateString('en-PH', { month: 'short', day: 'numeric', year: 'numeric' }) : '—'}
+                      {(viewingContract.deceased_record?.date_of_birth || viewingContract.born_on_new)
+                        ? new Date(viewingContract.deceased_record?.date_of_birth || viewingContract.born_on_new!).toLocaleDateString('en-PH', { month: 'short', day: 'numeric', year: 'numeric' })
+                        : '—'}
                     </div>
                   </div>
                   <div>
                     <label className="block text-[11px] font-bold text-slate-600 mb-1">Date Died</label>
                     <div className="bg-slate-100 border border-slate-200 rounded-xl px-3 py-2.5 font-bold text-slate-800 min-h-[42px] flex items-center">
-                      {viewingContract.died_on_new ? new Date(viewingContract.died_on_new).toLocaleDateString('en-PH', { month: 'short', day: 'numeric', year: 'numeric' }) : '—'}
+                      {(viewingContract.deceased_record?.date_of_death || viewingContract.died_on_new)
+                        ? new Date(viewingContract.deceased_record?.date_of_death || viewingContract.died_on_new!).toLocaleDateString('en-PH', { month: 'short', day: 'numeric', year: 'numeric' })
+                        : '—'}
                     </div>
                   </div>
                 </div>
@@ -2943,7 +3086,7 @@ export default function ContractsPage() {
                   <div>
                     <label className="block text-[10px] font-bold text-slate-500 mb-1">Title</label>
                     <div className="bg-slate-100 border border-slate-200 rounded-xl px-3 py-2.5 font-bold text-slate-800 min-h-[42px] flex items-center">
-                      {viewingContract.preparedBy?.title || '—'}
+                      {viewingContract.prepared_by_title || viewingContract.preparedBy?.title || '—'}
                     </div>
                   </div>
                 </div>
@@ -3024,8 +3167,8 @@ export default function ContractsPage() {
                 <div className="grid grid-cols-2 gap-2">
                   <div><span className="text-slate-500">Name:</span> <span className="font-bold text-slate-900">{[viewingInquiry.deceased_last_name, viewingInquiry.deceased_first_name, viewingInquiry.deceased_middle_initial].filter(Boolean).join(', ') || '—'}</span></div>
                   <div><span className="text-slate-500">Gender:</span> <span className="font-bold text-slate-900">{viewingInquiry.deceased_gender || '—'}</span></div>
-                  <div><span className="text-slate-500">Date of Birth:</span> <span className="font-bold text-slate-900">{viewingInquiry.deceased_date_of_birth || '—'}</span></div>
-                  <div><span className="text-slate-500">Date of Death:</span> <span className="font-bold text-slate-900">{viewingInquiry.deceased_date_of_death || '—'}</span></div>
+                  <div><span className="text-slate-500">Date of Birth:</span> <span className="font-bold text-slate-900">{viewingInquiry.deceased_date_of_birth ? new Date(viewingInquiry.deceased_date_of_birth).toLocaleDateString('en-PH', { month: 'long', day: 'numeric', year: 'numeric' }) : '—'}</span></div>
+                  <div><span className="text-slate-500">Date of Death:</span> <span className="font-bold text-slate-900">{viewingInquiry.deceased_date_of_death ? new Date(viewingInquiry.deceased_date_of_death).toLocaleDateString('en-PH', { month: 'long', day: 'numeric', year: 'numeric' }) : '—'}</span></div>
                 </div>
               </div>
 
@@ -3043,16 +3186,18 @@ export default function ContractsPage() {
             </div>
 
             <div className="flex justify-end gap-2 pt-2 border-t border-slate-100">
-              <button
-                onClick={() => {
-                  setViewingInquiry(null);
-                  handleConvertToContract(viewingInquiry);
-                }}
-                className="bg-emerald-600 hover:bg-emerald-500 text-white font-bold px-4 py-2 rounded-xl text-xs flex items-center gap-2 transition-all cursor-pointer shadow-sm"
-              >
-                <CheckCircle2 className="w-3.5 h-3.5" />
-                Convert to Contract
-              </button>
+              {viewingInquiry.status === 'approved' && (
+                <button
+                  onClick={() => {
+                    setViewingInquiry(null);
+                    handleConvertToContract(viewingInquiry);
+                  }}
+                  className="bg-emerald-600 hover:bg-emerald-500 text-white font-bold px-4 py-2 rounded-xl text-xs flex items-center gap-2 transition-all cursor-pointer shadow-sm"
+                >
+                  <CheckCircle2 className="w-3.5 h-3.5" />
+                  Proceed to Contract
+                </button>
+              )}
               <button onClick={() => setViewingInquiry(null)} className="border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-bold px-4 py-2 rounded-xl text-xs transition-all cursor-pointer">
                 Close
               </button>

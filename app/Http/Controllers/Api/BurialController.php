@@ -139,7 +139,7 @@ class BurialController extends Controller
         $plot = $data['plot_id'] ? Plot::find($data['plot_id']) : null;
         if ($plot) {
             $plot->current_occupants += 1;
-            $plot->status = $plot->current_occupants >= $plot->capacity ? 'full' : 'occupied';
+            $plot->status = 'occupied';
             $plot->save();
         }
 

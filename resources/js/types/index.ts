@@ -27,7 +27,7 @@ export type EngineerToolKey =
   | 'select'
   | 'pan';
 
-export type MapVisibilityKey = 'prices' | 'deceased_names' | 'dates' | 'burial_schedule' | 'available' | 'reserved' | 'occupied';
+export type MapVisibilityKey = 'prices' | 'deceased_names' | 'dates' | 'burial_schedule' | 'available' | 'occupied';
 
 export interface FeatureFlagEntry {
     label: string;
@@ -48,7 +48,7 @@ export interface FeaturesConfig {
     admin_modules: Array<FeatureFlagEntry & { key: AdminModuleKey }>;
 }
 
-export type PlotStatus = 'available' | 'reserved' | 'occupied' | 'full';
+export type PlotStatus = 'available' | 'occupied';
 
 /**
  * Lot types that persist in the `plots` table — real, sellable burial lots.
@@ -312,6 +312,7 @@ export interface Contract {
     term_status?: 'active' | 'expiring_soon' | 'expired' | 'renewed';
     prepared_by?: string | User | null;
     prepared_by_name?: string;
+    prepared_by_title?: string;
     preparedBy?: User;
     approved_by_superadmin_at?: string;
     death_certificate_number?: string;
@@ -323,8 +324,24 @@ export interface Contract {
     payments?: Payment[];
     burials?: Burial[];
     burial_permit?: BurialPermit | null;
+    deceased_record?: DeceasedRecord | null;
     createdAt: string;
     created_at?: string;
+}
+
+export interface DeceasedRecord {
+    id: string;
+    full_name?: string | null;
+    first_name?: string | null;
+    last_name?: string | null;
+    middle_initial?: string | null;
+    gender?: string | null;
+    date_of_birth?: string | null;
+    date_of_death?: string | null;
+    contract_id?: string | null;
+    inquiry_id?: string | null;
+    created_at?: string;
+    updated_at?: string;
 }
 
 export interface Inquiry {
@@ -543,7 +560,6 @@ export interface PathFindingResult {
 export interface DashboardStats {
     totalPlots: number;
     availablePlots: number;
-    reservedPlots: number;
     occupiedPlots: number;
     occupancyRate: number;
     totalRevenue: number;

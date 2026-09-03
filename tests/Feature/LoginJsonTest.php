@@ -2,6 +2,9 @@
 
 namespace Tests\Feature;
 
+use App\Models\Plot;
+use App\Models\User;
+use Database\Seeders\UserSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
@@ -12,11 +15,13 @@ class LoginJsonTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
-        $this->seed(\Database\Seeders\DatabaseSeeder::class);
+        $this->seed(UserSeeder::class);
     }
 
     public function test_json_login_authenticates_and_dashboard_accessible(): void
     {
+        Plot::factory()->count(5)->create();
+
         $this->postJson('/login', [
             'email' => 'admin@himlayan.gov.ph',
             'password' => 'Admin@123',
@@ -26,7 +31,7 @@ class LoginJsonTest extends TestCase
 
         $this->getJson('/api/dashboard')
             ->assertOk()
-            ->assertJsonPath('data.totalPlots', 80);
+            ->assertJsonPath('data.totalPlots', 5);
 
         $this->getJson('/api/audit')->assertOk();
         $this->getJson('/api/users')->assertOk()->assertJsonCount(1, 'data');

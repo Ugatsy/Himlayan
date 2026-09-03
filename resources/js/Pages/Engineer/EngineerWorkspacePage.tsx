@@ -1064,11 +1064,10 @@ const createPlotIcon = (
   zoomLevel: number = 16,
   isEntrance?: boolean,
   showAvailable: boolean = true,
-  showReserved: boolean = true,
   showOccupied: boolean = true
 ) => {
   const { id, status, lot_type: lotType, lot_view: lotView, rotation, color: customColor, capacity } = plot;
-  const key = `${id}_${status}_${lotType}_${lotView ?? ''}_${plot.width}_${plot.height}_${rotation}_${customColor || ''}_${isSelected ? 1 : 0}_${zoomLevel}_${capacity}_${plot.stacks_count ?? ''}_${isEntrance ? 1 : 0}_${showAvailable ? 1 : 0}_${showReserved ? 1 : 0}_${showOccupied ? 1 : 0}`;
+  const key = `${id}_${status}_${lotType}_${lotView ?? ''}_${plot.width}_${plot.height}_${rotation}_${customColor || ''}_${isSelected ? 1 : 0}_${zoomLevel}_${capacity}_${plot.stacks_count ?? ''}_${isEntrance ? 1 : 0}_${showAvailable ? 1 : 0}_${showOccupied ? 1 : 0}`;
   if (iconCache.has(key)) {
     return iconCache.get(key)!;
   }
@@ -1077,8 +1076,7 @@ const createPlotIcon = (
   }
 
   let color = customColor || (showAvailable ? '#00c853' : '#94a3b8'); // available (green) or neutral gray
-  if (status === 'reserved' && showReserved) color = '#f59e0b'; // reserved (amber)
-  if ((status === 'occupied' || status === 'full') && showOccupied) color = '#ff1744'; // occupied (red)
+  if (status === 'occupied' && showOccupied) color = '#ff1744'; // occupied (red)
 
   const activeStyle = isSelected
     ? 'outline: 2px solid #3b82f6; z-index: 1000;'
@@ -1458,9 +1456,8 @@ const MapEventsCapture: React.FC<{
 export default function EngineerWorkspacePage() {
   const user = usePage().props.auth.user as AuthUser | null;
   const features = usePage().props.features as FeaturesConfig | undefined;
-  const mapVisibility = usePage().props.mapVisibility as { available?: { enabled?: boolean }; reserved?: { enabled?: boolean }; occupied?: { enabled?: boolean } } | undefined;
+  const mapVisibility = usePage().props.mapVisibility as { available?: { enabled?: boolean }; occupied?: { enabled?: boolean } } | undefined;
   const showAvailable = mapVisibility?.available?.enabled ?? true;
-  const showReserved = mapVisibility?.reserved?.enabled ?? true;
   const showOccupied = mapVisibility?.occupied?.enabled ?? true;
 
   const isToolEnabled = (tool: EngineerToolKey): boolean =>
@@ -4531,6 +4528,7 @@ export default function EngineerWorkspacePage() {
             onUpload={handleUploadReferenceImage}
             isUploading={isUploadingRefImage}
           />
+
         </div>
 
         <MapContainer
@@ -4846,7 +4844,6 @@ ignoreMapClickRef={ignoreMapClickRef}
                   zoomLevel,
                   firstPathPlotId === plot.id,
                   showAvailable,
-                  showReserved,
                   showOccupied
                 )}
                 draggable={(!isShiftPressed || selectedPlots.some((p) => p.id === plot.id)) && !ws.isLayerLocked[lotTypeToLayer(plot.lot_type)]}
@@ -5200,93 +5197,68 @@ ignoreMapClickRef={ignoreMapClickRef}
 
 
 
-        {/* Floating Bottom Left Group: Legend Box + Tile Layer Selector */}
+        {/* Floating Bottom Right: Legend + Tile Layer Selector */}
         <div
           onMouseDown={(e) => e.stopPropagation()}
           onMouseUp={(e) => e.stopPropagation()}
           onClick={(e) => e.stopPropagation()}
-          className="absolute bottom-6 left-4 sm:left-8 z-30 flex flex-col items-start gap-3"
+          className="absolute bottom-16 right-4 sm:right-8 z-30 flex flex-col items-end gap-3"
         >
           {/* Legend Box */}
-          <div className="bg-white/95 backdrop-blur-md border border-slate-200/90 rounded-2xl shadow-xl w-56 sm:w-60 overflow-hidden text-slate-900 transition-all">
-            {/* Header */}
+          <div className="bg-slate-900/95 backdrop-blur-md border border-slate-700/50 rounded-xl p-3 shadow-2xl w-56 sm:w-60 overflow-hidden text-white transition-all">
             <div
               onClick={() => setIsLegendOpen(!isLegendOpen)}
-              className="px-4 py-3 flex items-center justify-between cursor-pointer hover:bg-slate-50 transition-colors border-b border-slate-200/80"
+              className="px-1 py-2 flex items-center justify-between cursor-pointer hover:bg-slate-800 transition-colors border-b border-slate-700/50"
             >
-              <span className="font-heading text-base font-semibold text-slate-900 tracking-tight">
+              <span className="font-heading text-base font-semibold text-white tracking-tight">
                 Legend:
               </span>
               {isLegendOpen ? (
-                <ChevronUp className="w-5 h-5 text-slate-800 stroke-[2.2]" />
+                <ChevronUp className="w-5 h-5 text-slate-300 stroke-[2.2]" />
               ) : (
-                <ChevronDown className="w-5 h-5 text-slate-800 stroke-[2.2]" />
+                <ChevronDown className="w-5 h-5 text-slate-300 stroke-[2.2]" />
               )}
             </div>
-
-            {/* Legend Content */}
             {isLegendOpen && (
-              <div className="divide-y divide-slate-100 text-xs sm:text-sm font-body">
-                {/* Available */}
+              <div className="divide-y divide-slate-700/50 text-xs sm:text-sm font-body">
                 {showAvailable && (
-                  <div className="px-4 py-2.5 flex items-center justify-between">
+                  <div className="px-1 py-2.5 flex items-center justify-between">
                     <div className="flex items-center gap-2">
-                      <span className="text-slate-900 font-bold">•</span>
-                      <span className="text-slate-800 font-medium">Available</span>
+                      <span className="text-slate-200 font-bold">•</span>
+                      <span className="text-slate-300 font-medium">Available</span>
                     </div>
                     <div className="w-4 h-5 bg-[#00c853] rounded-[2px] shadow-2xs" />
                   </div>
                 )}
-
-                {/* Reserved */}
-                {showReserved && (
-                  <div className="px-4 py-2.5 flex items-center justify-between">
-                    <div className="flex items-center gap-2">
-                      <span className="text-slate-900 font-bold">•</span>
-                      <span className="text-slate-800 font-medium">Reserved</span>
-                    </div>
-                    <div className="w-4 h-5 bg-[#f59e0b] rounded-[2px] shadow-2xs" />
-                  </div>
-                )}
-
-                {/* Occupied */}
                 {showOccupied && (
-                  <div className="px-4 py-2.5 flex items-center justify-between">
+                  <div className="px-1 py-2.5 flex items-center justify-between">
                     <div className="flex items-center gap-2">
-                      <span className="text-slate-900 font-bold">•</span>
-                      <span className="text-slate-800 font-medium">Occupied</span>
+                      <span className="text-slate-200 font-bold">•</span>
+                      <span className="text-slate-300 font-medium">Occupied</span>
                     </div>
                     <div className="w-4 h-5 bg-[#ff1744] rounded-[2px] shadow-2xs" />
                   </div>
                 )}
-
-                {/* Apartment Type */}
-                <div className="px-4 py-2.5 flex items-center justify-between">
+                <div className="px-1 py-2.5 flex items-center justify-between">
                   <div className="flex items-center gap-2">
-                    <span className="text-slate-900 font-bold">•</span>
-                    <span className="text-slate-800 font-medium">Apartment Type</span>
+                    <span className="text-slate-200 font-bold">•</span>
+                    <span className="text-slate-300 font-medium">Apartment Type</span>
                   </div>
-                  <div className="w-5 h-6 border-2 border-slate-900 rounded-[3px] bg-white flex items-center justify-center font-bold text-xs text-slate-900">
-                    2
+                  <div className="w-5 h-6 border-2 border-slate-300 rounded-[3px] bg-transparent flex items-center justify-center font-bold text-xs text-slate-200">2</div>
+                </div>
+                <div className="px-1 py-2.5 flex items-center justify-between">
+                  <div className="flex items-center gap-2">
+                    <span className="text-slate-200 font-bold">•</span>
+                    <span className="text-slate-300 font-medium">Ground Type</span>
+                  </div>
+                  <div className="w-5 h-6 border-2 border-slate-300 rounded-[3px] bg-transparent flex items-center justify-center">
+                    <div className="w-2.5 h-2.5 border-[1.5px] border-slate-300 rotate-45" />
                   </div>
                 </div>
-
-                {/* Ground Type */}
-                <div className="px-4 py-2.5 flex items-center justify-between">
+                <div className="px-1 py-2 flex items-center justify-between bg-teal-900/20">
                   <div className="flex items-center gap-2">
-                    <span className="text-slate-900 font-bold">•</span>
-                    <span className="text-slate-800 font-medium">Ground Type</span>
-                  </div>
-                  <div className="w-5 h-6 border-2 border-slate-900 rounded-[3px] bg-white flex items-center justify-center">
-                    <div className="w-2.5 h-2.5 border-[1.5px] border-slate-900 rotate-45" />
-                  </div>
-                </div>
-
-                {/* Entrance Node */}
-                <div className="px-4 py-2 flex items-center justify-between bg-teal-50/50">
-                  <div className="flex items-center gap-2">
-                    <span className="text-slate-900 font-bold">•</span>
-                    <span className="text-slate-900 font-bold text-xs">Entrance Node</span>
+                    <span className="text-slate-200 font-bold">•</span>
+                    <span className="text-slate-200 font-bold text-xs">Entrance Node</span>
                   </div>
                   <div className="w-5 h-5 rounded-full border-2 border-amber-500 bg-teal-600 shadow-2xs flex items-center justify-center shrink-0">
                     <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="#ffffff" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
@@ -5295,21 +5267,17 @@ ignoreMapClickRef={ignoreMapClickRef}
                     </svg>
                   </div>
                 </div>
-
-                {/* Path */}
-                <div className="px-4 py-2.5 flex items-center justify-between">
+                <div className="px-1 py-2.5 flex items-center justify-between">
                   <div className="flex items-center gap-2">
-                    <span className="text-slate-900 font-bold">•</span>
-                    <span className="text-slate-800 font-medium">Path</span>
+                    <span className="text-slate-200 font-bold">•</span>
+                    <span className="text-slate-300 font-medium">Path</span>
                   </div>
                   <div className="w-5 h-5 rounded-full border-2 border-teal-700 bg-teal-500 shadow-2xs" />
                 </div>
-
-                {/* Border */}
-                <div className="px-4 py-2.5 flex items-center justify-between">
+                <div className="px-1 py-2.5 flex items-center justify-between">
                   <div className="flex items-center gap-2">
-                    <span className="text-slate-900 font-bold">•</span>
-                    <span className="text-slate-800 font-medium">Border</span>
+                    <span className="text-slate-200 font-bold">•</span>
+                    <span className="text-slate-300 font-medium">Border</span>
                   </div>
                   <div className="w-5 h-5 rounded-full border-2 border-emerald-700 bg-emerald-500 shadow-2xs" />
                 </div>
@@ -5784,7 +5752,7 @@ ignoreMapClickRef={ignoreMapClickRef}
             >
               <div className="flex items-center justify-between border-b border-slate-100 pb-2.5">
                 <div className="flex items-center gap-2">
-                  <div className={`w-2.5 h-2.5 rounded-full ${activePlot.status === 'reserved' && showReserved ? 'bg-amber-500 animate-pulse' : activePlot.status === 'occupied' && showOccupied ? 'bg-rose-500' : 'bg-emerald-500 animate-pulse'}`} />
+                  <div className={`w-2.5 h-2.5 rounded-full ${activePlot.status === 'occupied' && showOccupied ? 'bg-rose-500' : 'bg-emerald-500 animate-pulse'}`} />
                   <h3 className="font-heading font-bold text-sm text-slate-900">
                     Selected Lot #{activePlot.plot_number}
                   </h3>
@@ -5797,8 +5765,8 @@ ignoreMapClickRef={ignoreMapClickRef}
                 </button>
               </div>
 
-              {/* Reserved / Scheduled Burial Info Box */}
-              {(activePlot.status === 'reserved' || activePlot.burial_date) && (
+              {/* Scheduled Burial Info Box */}
+              {activePlot.burial_date && (
                 <div className="bg-amber-50/90 border border-amber-300 rounded-xl p-3 space-y-2 text-xs">
                   <div className="flex items-center justify-between font-bold text-amber-950 border-b border-amber-200 pb-1.5">
                     <span className="flex items-center gap-1.5">
@@ -5841,7 +5809,7 @@ ignoreMapClickRef={ignoreMapClickRef}
                 </div>
               )}
 
-              {/* Deceased Person Names per Stack Level Editor (only editable when reserved/occupied/full) */}
+              {/* Deceased Person Names per Stack Level Editor (only editable when occupied) */}
               {(() => {
                 if (activePlot.status === 'available') return null;
                 let currentDeceased = getPlotDeceasedNames(activePlot);
@@ -5939,11 +5907,9 @@ ignoreMapClickRef={ignoreMapClickRef}
                   <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
                     activePlot.status === 'available'
                       ? 'bg-emerald-100 text-emerald-800'
-                      : activePlot.status === 'reserved'
-                        ? 'bg-amber-100 text-amber-800'
-                        : 'bg-red-100 text-red-800'
+                      : 'bg-red-100 text-red-800'
                   }`}>
-                    {activePlot.status === 'full' ? 'Full' : activePlot.status.charAt(0).toUpperCase() + activePlot.status.slice(1)}
+                    {activePlot.status === 'occupied' ? 'Occupied' : 'Available'}
                   </span>
                 </div>
               </div>
@@ -6316,12 +6282,12 @@ ignoreMapClickRef={ignoreMapClickRef}
                     <MapContainer
                       center={selectedLocationCoords || DEFAULT_MAP_CENTER}
                       zoom={16}
-                      zoomControl={false}
+          zoomControl={false}
+          attributionControl={false}
                       dragging={!isLocationLocked}
                       touchZoom={!isLocationLocked}
                       doubleClickZoom={!isLocationLocked}
                       scrollWheelZoom={!isLocationLocked}
-                      attributionControl={false}
                       className="w-full h-full"
                     >
                       <TileLayer url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png" />
@@ -6850,11 +6816,9 @@ ignoreMapClickRef={ignoreMapClickRef}
                     <span className={`text-xs font-bold px-2 py-0.5 rounded-full ${
                       editingPlotDetails.status === 'available'
                         ? 'bg-emerald-100 text-emerald-800'
-                        : editingPlotDetails.status === 'reserved'
-                          ? 'bg-amber-100 text-amber-800'
-                          : 'bg-red-100 text-red-800'
+                        : 'bg-red-100 text-red-800'
                     }`}>
-                      {editingPlotDetails.status === 'full' ? 'Full' : editingPlotDetails.status.charAt(0).toUpperCase() + editingPlotDetails.status.slice(1)}
+                      {editingPlotDetails.status === 'occupied' ? 'Occupied' : 'Available'}
                     </span>
                     <span className="text-[10px] text-slate-400">Managed by contracts &amp; burials</span>
                   </div>

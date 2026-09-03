@@ -96,7 +96,7 @@ class ReserveController extends Controller
         ]);
 
         if ($plotId) {
-            Plot::where('id', $plotId)->update(['status' => 'reserved']);
+            Plot::where('id', $plotId)->update(['status' => 'occupied']);
         }
         if ($nicheId) {
             ColumbaryNiche::where('id', $nicheId)->update(['status' => 'reserved']);

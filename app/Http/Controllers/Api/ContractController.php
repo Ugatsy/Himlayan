@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\ActivityLog;
 use App\Models\BurialPermit;
 use App\Models\Contract;
+use App\Models\DeceasedRecord;
 use App\Models\Plot;
 use App\Notifications\ContractApproved;
 use App\Notifications\ContractReleased;
@@ -19,7 +20,7 @@ class ContractController extends Controller
 {
     public function index(): JsonResponse
     {
-        $contracts = Contract::with(['client', 'plot', 'preparedBy'])
+        $contracts = Contract::with(['client', 'plot', 'preparedBy', 'deceasedRecord'])
             ->orderByDesc('created_at')
             ->get()
             ->each(function (Contract $contract, int $idx) {
@@ -48,6 +49,10 @@ class ContractController extends Controller
             'lot_count' => ['nullable', 'integer', 'min:1', 'max:5'],
             'location' => ['nullable', 'string'],
             'deceased_name_new' => ['nullable', 'string'],
+            'deceased_first_name' => ['nullable', 'string', 'max:255'],
+            'deceased_last_name' => ['nullable', 'string', 'max:255'],
+            'deceased_middle_initial' => ['nullable', 'string', 'max:10'],
+            'deceased_gender' => ['nullable', 'string', 'in:male,female'],
             'deceased_name_old' => ['nullable', 'string'],
             'died_on_new' => ['nullable', 'date'],
             'died_on_old' => ['nullable', 'date'],
@@ -63,7 +68,12 @@ class ContractController extends Controller
             'or_number' => ['nullable', 'string'],
             'date_paid' => ['nullable', 'date'],
             'collected_by' => ['nullable', 'string'],
+            'prepared_by_title' => ['nullable', 'string', 'max:255'],
         ]);
+
+        if (! empty($data['deceased_first_name']) || ! empty($data['deceased_last_name'])) {
+            $data['deceased_name_new'] = self::combineDeceasedName($data);
+        }
 
         $commencementDate = $data['commencement_date'] ?? now()->toDateString();
 
@@ -110,7 +120,9 @@ class ContractController extends Controller
             'payment_type' => $data['payment_type'] ?? 'cash',
             'status' => 'draft',
             'term_status' => null,
-            'prepared_by' => $request->user()?->id,
+            'prepared_by' => $data['prepared_by'] ?? $request->user()?->id,
+            'prepared_by_name' => $data['prepared_by_name'] ?? null,
+            'prepared_by_title' => $data['prepared_by_title'] ?? null,
             'death_certificate_number' => $data['death_certificate_number'] ?? null,
             'af_51_number' => $data['af_51_number'] ?? null,
             'af_51_date' => $data['af_51_date'] ?? null,
@@ -142,12 +154,26 @@ class ContractController extends Controller
         }
 
         if ($contract->plot_id) {
-            Plot::where('id', $contract->plot_id)->update(['status' => 'reserved']);
+            Plot::where('id', $contract->plot_id)->update(['status' => 'occupied']);
+        }
+
+        if (! empty($data['deceased_name_new']) || ! empty($data['born_on_new']) || ! empty($data['died_on_new'])) {
+            DeceasedRecord::create([
+                'id' => 'dr-'.Str::uuid(),
+                'full_name' => $data['deceased_name_new'] ?? null,
+                'first_name' => $data['deceased_first_name'] ?? null,
+                'last_name' => $data['deceased_last_name'] ?? null,
+                'middle_initial' => $data['deceased_middle_initial'] ?? null,
+                'gender' => $data['deceased_gender'] ?? null,
+                'date_of_birth' => $data['born_on_new'] ?? null,
+                'date_of_death' => $data['died_on_new'] ?? null,
+                'contract_id' => $contract->id,
+            ]);
         }
 
         ActivityLog::record('CREATE_CONTRACT', 'Contracts', "Created contract {$contract->id} for plot {$contract->plot?->plot_number}", $request);
 
-        return response()->json(['success' => true, 'data' => $contract->load(['client', 'plot', 'preparedBy', 'installmentSchedules'])]);
+        return response()->json(['success' => true, 'data' => $contract->load(['client', 'plot', 'preparedBy', 'installmentSchedules', 'deceasedRecord'])]);
     }
 
     public function update(Request $request, string $id): JsonResponse
@@ -170,6 +196,10 @@ class ContractController extends Controller
             'lot_count' => ['nullable', 'integer', 'min:1', 'max:5'],
             'location' => ['nullable', 'string'],
             'deceased_name_new' => ['nullable', 'string'],
+            'deceased_first_name' => ['sometimes', 'nullable', 'string', 'max:255'],
+            'deceased_last_name' => ['sometimes', 'nullable', 'string', 'max:255'],
+            'deceased_middle_initial' => ['sometimes', 'nullable', 'string', 'max:10'],
+            'deceased_gender' => ['sometimes', 'nullable', 'string', 'in:male,female'],
             'deceased_name_old' => ['nullable', 'string'],
             'died_on_new' => ['nullable', 'date'],
             'died_on_old' => ['nullable', 'date'],
@@ -177,7 +207,6 @@ class ContractController extends Controller
             'commencement_date' => ['nullable', 'date'],
             'expiration_date' => ['nullable', 'date'],
             'total_amount' => ['nullable', 'numeric', 'min:0'],
-            'amount_paid' => ['nullable', 'numeric', 'min:0'],
             'payment_type' => ['nullable', 'string', 'in:cash,installment'],
             'installments' => ['nullable', 'integer', 'min:2', 'max:60'],
             'death_certificate_number' => ['nullable', 'string'],
@@ -185,10 +214,15 @@ class ContractController extends Controller
             'af_51_date' => ['nullable', 'date'],
             'prepared_by' => ['nullable', 'string', 'exists:users,id'],
             'prepared_by_name' => ['nullable', 'string', 'max:255'],
+            'prepared_by_title' => ['nullable', 'string', 'max:255'],
             'or_number' => ['nullable', 'string'],
             'date_paid' => ['nullable', 'date'],
             'collected_by' => ['nullable', 'string'],
         ]);
+
+        if (! empty($data['deceased_first_name']) || ! empty($data['deceased_last_name'])) {
+            $data['deceased_name_new'] = self::combineDeceasedName($data);
+        }
 
         $previousPlotId = $contract->plot_id;
         $contract->fill($data);
@@ -233,14 +267,32 @@ class ContractController extends Controller
 
         $contract->save();
 
+        $hasDeceasedData = ! empty($data['deceased_name_new']) || ! empty($data['born_on_new']) || ! empty($data['died_on_new'])
+            || ! empty($data['deceased_first_name']) || ! empty($data['deceased_last_name']);
+        if ($hasDeceasedData) {
+            $contract->deceasedRecord()->updateOrCreate(
+                ['contract_id' => $contract->id],
+                [
+                    'id' => $contract->deceasedRecord?->id ?? 'dr-'.Str::uuid(),
+                    'full_name' => $data['deceased_name_new'] ?? null,
+                    'first_name' => $data['deceased_first_name'] ?? $contract->deceasedRecord?->first_name,
+                    'last_name' => $data['deceased_last_name'] ?? $contract->deceasedRecord?->last_name,
+                    'middle_initial' => $data['deceased_middle_initial'] ?? $contract->deceasedRecord?->middle_initial,
+                    'gender' => $data['deceased_gender'] ?? $contract->deceasedRecord?->gender,
+                    'date_of_birth' => $data['born_on_new'] ?? null,
+                    'date_of_death' => $data['died_on_new'] ?? null,
+                ]
+            );
+        }
+
         if (! empty($data['plot_id']) && $data['plot_id'] !== $previousPlotId) {
             $oldPlot = $previousPlotId ? Plot::find($previousPlotId) : null;
 
-            if ($oldPlot && $oldPlot->status === 'reserved') {
+            if ($oldPlot && $oldPlot->status === 'occupied') {
                 $oldPlot->update(['status' => 'available']);
             }
 
-            Plot::where('id', $data['plot_id'])->update(['status' => 'reserved']);
+            Plot::where('id', $data['plot_id'])->update(['status' => 'occupied']);
         }
 
         if ($contract->lot_type && $contract->ordinance_period && $contract->total_amount && $contract->canTransitionTo(Contract::STATUS_RENTAL_COMPUTED)) {
@@ -249,7 +301,7 @@ class ContractController extends Controller
 
         ActivityLog::record('UPDATE_CONTRACT', 'Contracts', "Updated contract {$id} status to {$contract->status}", $request);
 
-        return response()->json(['success' => true, 'data' => $contract->load(['client', 'plot', 'preparedBy'])]);
+        return response()->json(['success' => true, 'data' => $contract->load(['client', 'plot', 'preparedBy', 'deceasedRecord'])]);
     }
 
     /**
@@ -296,8 +348,8 @@ class ContractController extends Controller
             'id' => 'bpr-'.Str::uuid(),
             'contract_id' => $contract->id,
             'permit_number' => 'AF58-'.strtoupper(Str::random(6)),
-            'deceased_name' => $contract->deceased_name_new ?? $contract->deceased_name_old ?? ($contract->client?->full_name ?? 'Unknown'),
-            'date_of_death' => $contract->died_on_new ?? now()->toDateString(),
+            'deceased_name' => $contract->deceasedRecord?->full_name ?? $contract->deceased_name_new ?? $contract->deceased_name_old ?? ($contract->client?->full_name ?? 'Unknown'),
+            'date_of_death' => $contract->deceasedRecord?->date_of_death ?? $contract->died_on_new ?? now()->toDateString(),
             'death_certificate_number' => $data['death_certificate_number'] ?? $contract->death_certificate_number,
             'burial_permit_fee' => $data['burial_permit_fee'] ?? 0,
             'status' => 'issued',
@@ -717,14 +769,15 @@ TOOLBAR;
         $user = $request->user();
 
         // Create Burial record in Deceased Records
+        $dr = $contract->deceasedRecord;
         $burial = \App\Models\Burial::create([
             'id' => 'bur-'.Str::uuid(),
             'contract_id' => $contract->id,
             'plot_id' => $contract->plot_id,
-            'deceased_name' => $contract->deceased_name_old ?? $contract->deceased_name_new ?? $contract->client?->full_name ?? 'Unknown',
-            'deceased_name_new' => $contract->deceased_name_new,
+            'deceased_name' => $dr?->full_name ?? $contract->deceased_name_old ?? $contract->client?->full_name ?? 'Unknown',
+            'deceased_name_new' => $dr?->full_name ?? $contract->deceased_name_new,
             'date_of_death' => $contract->died_on_old,
-            'date_of_death_new' => $contract->died_on_new,
+            'date_of_death_new' => $dr?->date_of_death ?? $contract->died_on_new,
             'burial_date' => now(),
             'burial_status' => 'completed',
             'scheduled_by' => $user?->id,
@@ -756,5 +809,18 @@ TOOLBAR;
                 'contract' => $contract->load(['client', 'plot', 'preparedBy']),
             ],
         ]);
+    }
+
+    private static function combineDeceasedName(array $data): string
+    {
+        $last = $data['deceased_last_name'] ?? '';
+        $first = $data['deceased_first_name'] ?? '';
+        $mi = $data['deceased_middle_initial'] ?? '';
+
+        if ($last && $first) {
+            return $mi ? "{$last}, {$first} {$mi}." : "{$last}, {$first}";
+        }
+
+        return $data['deceased_name_new'] ?? '';
     }
 }

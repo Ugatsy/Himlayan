@@ -9,8 +9,6 @@ import {
     CheckCircle2,
     Search,
     MapPin,
-    FileText,
-    Upload,
     X,
     ClipboardList,
     Info,
@@ -53,7 +51,6 @@ export const InquirerFormPage: React.FC = () => {
     const [deceasedDateOfDeath, setDeceasedDateOfDeath] = useState('');
     const [lotType, setLotType] = useState<'single' | 'family'>('single');
     const [lotCount, setLotCount] = useState(1);
-    const [message, setMessage] = useState('');
 
     const [cemeteries, setCemeteries] = useState<CemeteryOption[]>([]);
     const [cemeterySearch, setCemeterySearch] = useState('');
@@ -61,7 +58,6 @@ export const InquirerFormPage: React.FC = () => {
     const [dropdownOpen, setDropdownOpen] = useState(false);
     const [cemeteryLoading, setCemeteryLoading] = useState(true);
 
-    const [certificateFile, setCertificateFile] = useState<File | null>(null);
     const [lotQuote, setLotQuote] = useState<LotQuote | null>(null);
 
     const [submitting, setSubmitting] = useState(false);
@@ -145,23 +141,6 @@ export const InquirerFormPage: React.FC = () => {
         setDropdownOpen(true);
     };
 
-    const handleCertificateChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-        const file = e.target.files?.[0] ?? null;
-        if (!file) return;
-        if (!['application/pdf', 'image/jpeg', 'image/png', 'image/webp'].includes(file.type)) {
-            setError('Certificate of Death must be a PDF, JPG, PNG or WebP file.');
-            e.target.value = '';
-            return;
-        }
-        if (file.size > 10 * 1024 * 1024) {
-            setError('Certificate of Death must be 10MB or smaller.');
-            e.target.value = '';
-            return;
-        }
-        setError(null);
-        setCertificateFile(file);
-    };
-
     const updateContactNumber = (index: number, value: string) => {
         const digits = value.replace(/\D/g, '').slice(0, 11);
         setContactNumbers((prev) => prev.map((p, i) => (i === index ? digits : p)));
@@ -221,8 +200,6 @@ export const InquirerFormPage: React.FC = () => {
         formData.append('deceased_gender', deceasedGender);
         if (deceasedDateOfBirth) formData.append('deceased_date_of_birth', deceasedDateOfBirth);
         if (deceasedDateOfDeath) formData.append('deceased_date_of_death', deceasedDateOfDeath);
-        if (message) formData.append('message', message);
-        if (certificateFile) formData.append('certificate_of_death', certificateFile);
 
         try {
             const res = await window.axios.post('/api/inquirer-inquiries', formData);
@@ -663,63 +640,6 @@ export const InquirerFormPage: React.FC = () => {
                                     )}
                                 </div>
                             )}
-                        </div>
-
-                        {/* Certificate of Death upload */}
-                        <div>
-                            <label className="block text-xs font-semibold text-slate-700 mb-1">
-                                Certificate of Death (Optional)
-                            </label>
-                            <label
-                                className={`flex flex-col items-center justify-center border-2 border-dashed rounded-2xl px-4 py-6 cursor-pointer transition-colors ${
-                                    certificateFile
-                                        ? 'border-emerald-300 bg-emerald-50/60'
-                                        : 'border-slate-300 bg-slate-50 hover:border-emerald-400 hover:bg-emerald-50/40'
-                                }`}
-                            >
-                                <input
-                                    type="file"
-                                    accept=".pdf,.jpg,.jpeg,.png,.webp,application/pdf,image/jpeg,image/png,image/webp"
-                                    onChange={handleCertificateChange}
-                                    className="hidden"
-                                />
-                                {certificateFile ? (
-                                    <div className="flex items-center gap-3 w-full justify-center">
-                                        <FileText className="w-8 h-8 text-emerald-700" />
-                                        <div className="text-left">
-                                            <span className="text-xs font-bold text-emerald-800 block max-w-[220px] truncate">
-                                                {certificateFile.name}
-                                            </span>
-                                            <span className="text-[10px] text-emerald-700 font-semibold">
-                                                {(certificateFile.size / 1024).toFixed(0)} KB · attached
-                                            </span>
-                                        </div>
-                                    </div>
-                                ) : (
-                                    <div className="flex flex-col items-center gap-1.5 text-center">
-                                        <Upload className="w-8 h-8 text-slate-400" />
-                                        <span className="text-xs font-bold text-slate-600">
-                                            Click to upload the Certificate of Death
-                                        </span>
-                                        <span className="text-[10px] text-slate-400 font-semibold">
-                                            PDF, JPG, PNG or WebP · max 10MB
-                                        </span>
-                                    </div>
-                                )}
-                            </label>
-                        </div>
-
-                        <div>
-                            <label className="block text-xs font-semibold text-slate-700 mb-1">
-                                Additional Message (Optional)
-                            </label>
-                            <textarea
-                                rows={4}
-                                value={message}
-                                onChange={(e) => setMessage(e.target.value)}
-                                placeholder="Any additional details for the RCC Memorial Clerk..."
-                                className="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-xs text-slate-900 focus:outline-none focus:border-emerald-600"
-                            />
                         </div>
 
                         <button

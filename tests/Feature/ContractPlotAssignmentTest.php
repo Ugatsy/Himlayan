@@ -73,7 +73,7 @@ class ContractPlotAssignmentTest extends TestCase
 
         $this->assertSame('draft', $res['status']);
         $this->assertSame($plot->id, $res['plot_id']);
-        $this->assertSame('reserved', $plot->refresh()->status);
+        $this->assertSame('occupied', $plot->refresh()->status);
     }
 
     public function test_store_rejects_plot_reserved_in_the_meantime(): void
@@ -81,7 +81,7 @@ class ContractPlotAssignmentTest extends TestCase
         $this->actingAs($this->rccUser());
         // Race: the plot was staged as available in the picker, but another
         // contract reserved it before this one was saved.
-        $plot = $this->createPlot(['status' => 'reserved']);
+        $plot = $this->createPlot(['status' => 'occupied']);
         $client = $this->createClient();
 
         $res = $this->postJson('/api/contracts', [
@@ -108,14 +108,14 @@ class ContractPlotAssignmentTest extends TestCase
             'contract_type' => 'new',
         ])->assertOk()->json('data');
 
-        $this->assertSame('reserved', $old->refresh()->status);
+        $this->assertSame('occupied', $old->refresh()->status);
 
         $updated = $this->putJson("/api/contracts/{$contract['id']}", [
             'plot_id' => $replacement->id,
         ])->assertOk()->json('data');
 
         $this->assertSame($replacement->id, $updated['plot_id']);
-        $this->assertSame('reserved', $replacement->refresh()->status);
+        $this->assertSame('occupied', $replacement->refresh()->status);
         $this->assertSame('available', $old->refresh()->status);
     }
 
@@ -137,9 +137,9 @@ class ContractPlotAssignmentTest extends TestCase
             'plot_id' => $taken->id,
         ])->assertStatus(422)->assertJsonPath('code', 'PLOT_UNAVAILABLE');
 
-        // Nothing changed: the old assignment stays intact and reserved.
+        // Nothing changed: the old assignment stays intact and occupied.
         $this->assertSame($old->id, \App\Models\Contract::find($contract['id'])->plot_id);
-        $this->assertSame('reserved', $old->refresh()->status);
+        $this->assertSame('occupied', $old->refresh()->status);
         $this->assertSame('occupied', $taken->refresh()->status);
     }
 

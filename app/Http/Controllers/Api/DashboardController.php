@@ -19,12 +19,11 @@ class DashboardController extends Controller
 
         $totalPlots = Plot::count();
         $availablePlots = Plot::where('status', 'available')->count();
-        $reservedPlots = Plot::where('status', 'reserved')->count();
-        $occupiedPlots = Plot::whereIn('status', ['occupied', 'full'])->count();
+        $occupiedPlots = Plot::where('status', 'occupied')->count();
         $totalRevenue = (float) Payment::sum('amount');
 
         $occupancyRate = $totalPlots > 0
-            ? (int) round((($reservedPlots + $occupiedPlots) / $totalPlots) * 100)
+            ? (int) round(($occupiedPlots / $totalPlots) * 100)
             : 0;
 
         return response()->json([
@@ -32,7 +31,6 @@ class DashboardController extends Controller
             'data' => [
                 'totalPlots' => $totalPlots,
                 'availablePlots' => $availablePlots,
-                'reservedPlots' => $reservedPlots,
                 'occupiedPlots' => $occupiedPlots,
                 'occupancyRate' => $occupancyRate,
                 'totalRevenue' => $totalRevenue,

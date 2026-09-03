@@ -8,7 +8,6 @@ import {
   Square,
   Hexagon,
   Route,
-  Image as ImageIcon,
 } from 'lucide-react';
 import type { LayerVisibility, ToolVisibility, PlacementTool, EditableLayer } from '../../types/workspace';
 
@@ -215,32 +214,6 @@ const LayerManagementPanel: React.FC<LayerManagementPanelProps> = ({
             </div>
           );
         })}
-      </div>
-
-      {/* Divider */}
-      <div className="border-t border-slate-700/50 my-2" />
-
-      {/* Other toggles */}
-      <div className="space-y-0.5">
-        {[
-          { key: 'selectionOverlay' as const, label: 'Selection Overlay' },
-          { key: 'cadPreview' as const, label: 'CAD Preview' },
-          { key: 'referenceImages' as const, label: 'Reference Images', icon: <ImageIcon size={11} className="text-violet-400" /> },
-        ].map(({ key, label, icon }) => (
-          <label
-            key={key}
-            className="flex items-center gap-2 text-xs text-slate-300 hover:text-white cursor-pointer py-1 px-1 rounded hover:bg-slate-800/40 transition-colors"
-          >
-            <input
-              type="checkbox"
-              checked={visibility[key]}
-              onChange={() => onToggleLayer(key)}
-              className="w-3 h-3 rounded border-slate-500 bg-slate-700 text-blue-500 focus:ring-blue-500 focus:ring-offset-0"
-            />
-            {icon}
-            {label}
-          </label>
-        ))}
       </div>
     </div>
   );

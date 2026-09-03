@@ -138,7 +138,7 @@
                 <span class="fill">{{ $contract->rental_due_date->format('Y') }}</span>
             </td>
             <td style="width:20%;">Name of Deceased:</td>
-            <td>New: <span class="fill">{{ $contract->deceased_name_new }}</span></td>
+            <td>New: <span class="fill">{{ $contract->deceasedRecord?->full_name ?? $contract->deceased_name_new ?? '' }}</span></td>
         </tr>
         <tr>
             <td></td>
