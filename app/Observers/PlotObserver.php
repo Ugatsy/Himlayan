@@ -27,31 +27,22 @@ class PlotObserver
 
     private function deriveStatus(Plot $plot): ?string
     {
-        $hasActiveLease = Contract::query()
+        $occupyingCount = Contract::query()
             ->where('plot_id', $plot->id)
-            ->where('status', '!=', Contract::STATUS_CANCELLED)
-            ->where(function ($q) {
-                $q->whereIn('status', [
-                    Contract::STATUS_APPROVED,
-                    Contract::STATUS_RELEASED,
-                ])
-                ->orWhere(function ($q2) {
-                    $q2->whereNotNull('commencement_date')
-                        ->whereNotNull('expiration_date')
-                        ->where('commencement_date', '<=', now())
-                        ->where('expiration_date', '>=', now());
-                });
-            })
-            ->exists();
+            ->whereNotIn('status', [
+                Contract::STATUS_DRAFT,
+                Contract::STATUS_CANCELLED,
+            ])
+            ->count();
 
-        if ($hasActiveLease) {
-            return 'occupied';
+        if ($occupyingCount === 0) {
+            return 'available';
         }
 
-        if ($plot->current_occupants > 0) {
-            return 'occupied';
+        if ($occupyingCount >= (int) $plot->capacity) {
+            return 'full';
         }
 
-        return 'available';
+        return 'occupied';
     }
 }

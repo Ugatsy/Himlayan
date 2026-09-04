@@ -7,11 +7,87 @@ use App\Models\Plot;
 
 class ContractObserver
 {
+    public function created(Contract $contract): void
+    {
+        if ($contract->plot_id) {
+            $this->recomputePlotStatus($contract->plot_id);
+        }
+    }
+
     public function saved(Contract $contract): void
     {
         $this->restoreSoftDeletedPlotIfActiveLease($contract);
         $this->relinkByPlotNumber($contract);
+        $this->recomputePlotStatusAfterChange($contract);
     }
+
+    public function deleted(Contract $contract): void
+    {
+        if ($contract->plot_id) {
+            $this->recomputePlotStatus($contract->plot_id);
+        }
+    }
+
+    // ── Plot status recomputation ──────────────────────────────────────
+
+    /**
+     * Recompute and persist the status of a plot whenever a related
+     * contract is created, updated, or deleted.
+     */
+    private function recomputePlotStatusAfterChange(Contract $contract): void
+    {
+        if (! $contract->plot_id) {
+            return;
+        }
+
+        // Only recompute if the fields that affect occupancy changed.
+        $wasChanged = $contract->wasChanged(['plot_id', 'status']);
+
+        if (! $wasChanged) {
+            return;
+        }
+
+        $this->recomputePlotStatus($contract->plot_id);
+
+        // If plot_id changed, also recompute the old plot's status.
+        if ($contract->wasChanged('plot_id') && $contract->getOriginal('plot_id')) {
+            $this->recomputePlotStatus($contract->getOriginal('plot_id'));
+        }
+    }
+
+    /**
+     * Derive and persist the correct status for a plot based on its
+     * active contracts and capacity.
+     */
+    private function recomputePlotStatus(string $plotId): void
+    {
+        $plot = Plot::find($plotId);
+        if (! $plot) {
+            return;
+        }
+
+        $occupyingCount = Contract::query()
+            ->where('plot_id', $plot->id)
+            ->whereNotIn('status', [
+                Contract::STATUS_DRAFT,
+                Contract::STATUS_CANCELLED,
+            ])
+            ->count();
+
+        if ($occupyingCount === 0) {
+            $status = 'available';
+        } elseif ($occupyingCount >= (int) $plot->capacity) {
+            $status = 'full';
+        } else {
+            $status = 'occupied';
+        }
+
+        if ($plot->status !== $status) {
+            Plot::withoutEvents(fn () => $plot->update(['status' => $status]));
+        }
+    }
+
+    // ── Existing logic ─────────────────────────────────────────────────
 
     private function restoreSoftDeletedPlotIfActiveLease(Contract $contract): void
     {

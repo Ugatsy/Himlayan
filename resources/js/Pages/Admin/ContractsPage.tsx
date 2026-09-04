@@ -683,8 +683,7 @@ export default function ContractsPage() {
   // Renewal gathers the deceased already recorded on the selected plot; a New
   // contract starts with an empty plot (manual entry only).
   const plotHasDeceasedRecord = Boolean(
-    (editStagedPlot?.deceased_names ?? []).some((n) => n && n.trim()) ||
-      editStagedPlot?.deceased_name ||
+    (editStagedPlot?.occupants?.filter(o => o.label !== 'Available').length ?? 0) > 0 ||
       latestDeathOnPlot,
   );
 
@@ -695,9 +694,7 @@ export default function ContractsPage() {
     if (!q) return true;
     const haystack = [
       p.plot_number,
-      p.inquirer_name,
-      p.deceased_name,
-      ...(p.deceased_names ?? []),
+      ...(p.occupants?.filter(o => o.label !== 'Available').map(o => o.label) ?? []),
     ]
       .filter(Boolean)
       .join(' ')
@@ -714,7 +711,7 @@ export default function ContractsPage() {
     [mapPlots, plotSearch],
   );
   const mapSelectablePlots = useMemo(
-    () => searchedMapPlots.filter((p) => p.status === 'available' && (p.lot_type === 'single' || p.lot_type === 'family' || p.lot_type === 'apartment')),
+    () => searchedMapPlots.filter((p) => p.status !== 'full' && (p.lot_type === 'single' || p.lot_type === 'family' || p.lot_type === 'apartment')),
     [searchedMapPlots],
   );
   const mapSelectableIds = useMemo(() => new Set(mapSelectablePlots.map((p) => p.id)), [mapSelectablePlots]);
@@ -726,11 +723,9 @@ export default function ContractsPage() {
   useEffect(() => {
     if (!editingContract) return;
     if (editContractType === 'renewal') {
-      const names = (editStagedPlot?.deceased_names ?? []).filter((n): n is string => Boolean(n && n.trim()));
+      const names = (editStagedPlot?.occupants?.filter(o => o.label !== 'Available').map(o => o.label) ?? []);
       if (names.length > 0) {
         setEditDeceasedNameOld(names.join(', '));
-      } else if (editStagedPlot?.deceased_name) {
-        setEditDeceasedNameOld(editStagedPlot.deceased_name);
       }
       if (latestDeathOnPlot) {
         setEditDiedOnOld(latestDeathOnPlot);

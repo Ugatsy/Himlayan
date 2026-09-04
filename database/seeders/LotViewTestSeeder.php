@@ -88,7 +88,6 @@ class LotViewTestSeeder extends Seeder
                 'lot_kind' => $p['lot_kind'],
                 'lot_view' => $p['lot_view'],
                 'capacity' => $p['capacity'],
-                'current_occupants' => 0,
                 'status' => 'available',
                 'price' => $p['lot_kind'] === 'family' ? 35000 : 15000,
                 'lat' => round($baseLat + $row * 0.0004, 7),

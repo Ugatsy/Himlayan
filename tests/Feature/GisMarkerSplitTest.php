@@ -607,8 +607,6 @@ class GisMarkerSplitTest extends TestCase
 
     public function test_new_plots_default_to_policy_capacity_and_standard_dims(): void
     {
-        Plot::syncReservedToOccupied();
-
         $res = $this->actingAs($this->superAdmin())
             ->postJson('/api/plots', [
                 'plot_number' => 'DEF-1',
@@ -665,8 +663,6 @@ class GisMarkerSplitTest extends TestCase
         $this->assertSame('Juan Dela Cruz', $stacks[2]['deceased_name']);
 
         $plot = Plot::find($plotId)->refresh();
-        $this->assertSame(1, (int) $plot->current_occupants);
-        $this->assertSame(['Juan Dela Cruz'], $plot->deceased_names);
 
         // Shrinking below an occupied position is refused.
         $this->actingAs($admin)
@@ -906,9 +902,6 @@ class GisMarkerSplitTest extends TestCase
         $this->assertSame('occupied', $stacks[0]->status);
         $this->assertSame(0, $stacks[1]->occupiedCount());
         $this->assertSame('available', $stacks[1]->status);
-        $this->assertSame(2, (int) Plot::find($plotId)->current_occupants);
-        // Parent mirrors flattened names for public pages.
-        $this->assertSame(['Maria Santos', 'Jose Santos'], Plot::find($plotId)->deceased_names);
 
         // Growing 5 -> 6 preserves existing space numbers; only -06 is new.
         $before = ApartmentStack::where('plot_id', $plotId)->orderBy('stack_number')->pluck('space_number')->all();

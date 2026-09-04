@@ -56,12 +56,12 @@ class ContractController extends Controller
         if (! empty($data['plot_id'])) {
             $stagedPlot = Plot::find($data['plot_id']);
 
-            if (! $stagedPlot || $stagedPlot->status !== 'available') {
+            if (! $stagedPlot || $stagedPlot->remaining_capacity <= 0) {
                 return response()->json([
                     'success' => false,
                     'code' => 'PLOT_UNAVAILABLE',
                     'error' => $stagedPlot
-                        ? "Lot #{$stagedPlot->plot_number} is no longer available (currently {$stagedPlot->status}). Please select another plot."
+                        ? "Lot #{$stagedPlot->plot_number} is no longer available ({$stagedPlot->remaining_capacity} slots remaining). Please select another plot."
                         : 'The selected plot no longer exists. Please select another plot.',
                 ], 422);
             }
@@ -128,9 +128,8 @@ class ContractController extends Controller
                 }
             }
 
-            if ($contract->plot_id) {
-                Plot::where('id', $contract->plot_id)->update(['status' => 'occupied']);
-            }
+            // Plot status is recomputed by the ContractObserver — no manual
+            // write needed here.
 
             // If created from an inquiry, create deceased record from inquiry data
             if (! empty($data['inquiry_id'])) {
@@ -248,18 +247,17 @@ class ContractController extends Controller
             $contract->balance_remaining = max(0, (float) $contract->total_amount - (float) $contract->amount_paid);
         }
 
-        // Plot reassignment: the replacement lot must still be available
-        // (race-condition guard), and a merely-reserved previous plot is
-        // released back to available so an edit never strands inventory.
+        // Plot reassignment: the replacement lot must still have remaining
+        // capacity (race-condition guard).
         if (! empty($data['plot_id']) && $data['plot_id'] !== $previousPlotId) {
             $replacement = Plot::find($data['plot_id']);
 
-            if (! $replacement || $replacement->status !== 'available') {
+            if (! $replacement || $replacement->remaining_capacity <= 0) {
                 return response()->json([
                     'success' => false,
                     'code' => 'PLOT_UNAVAILABLE',
                     'error' => $replacement
-                        ? "Lot #{$replacement->plot_number} is no longer available (currently {$replacement->status}). Please select another plot."
+                        ? "Lot #{$replacement->plot_number} is no longer available ({$replacement->remaining_capacity} slots remaining). Please select another plot."
                         : 'The selected plot no longer exists. Please select another plot.',
                 ], 422);
             }
@@ -289,15 +287,9 @@ class ContractController extends Controller
             );
         }
 
-        if (! empty($data['plot_id']) && $data['plot_id'] !== $previousPlotId) {
-            $oldPlot = $previousPlotId ? Plot::find($previousPlotId) : null;
-
-            if ($oldPlot && $oldPlot->status === 'occupied') {
-                $oldPlot->update(['status' => 'available']);
-            }
-
-            Plot::where('id', $data['plot_id'])->update(['status' => 'occupied']);
-        }
+        // Plot status is recomputed by the ContractObserver — no manual
+        // status writes needed here. The observer detects plot_id and
+        // status changes and recomputes both old and new plot statuses.
 
         if ($contract->lot_type && $contract->ordinance_period && $contract->total_amount && $contract->canTransitionTo(Contract::STATUS_RENTAL_COMPUTED)) {
             $contract->markRentalComputed();

@@ -20,10 +20,10 @@ class PlotController extends Controller
 
     /** Whitelist of fields the update endpoint is allowed to change.
      *
-     * `status` is deliberately excluded: plot availability is driven by the
-     * RCC contract / burial workflows (reserve on contract, occupied on burial
-     * completion, synced by Plot::syncReservedToOccupied). The map editor has
-     * no business mutating it.
+     * `status` is deliberately excluded: plot availability is derived from
+     * contracts by the ContractObserver/PlotObserver. The map editor has
+     * no business mutating it. Deceased/interment columns have been
+     * removed — occupancy is contract-driven via deceased_records.
      */
     private const UPDATABLE_FIELDS = [
         'plot_number',
@@ -42,7 +42,6 @@ class PlotController extends Controller
         'ordinance_id',
         'capacity',
         'stacks_count',
-        'current_occupants',
         'price',
         'nearest_path_node_id',
         'notes',
@@ -51,11 +50,6 @@ class PlotController extends Controller
         'rotation',
         'color',
         'cemetery_id',
-        'deceased_names',
-        'burial_date',
-        'burial_time',
-        'inquirer_name',
-        'deceased_name',
         'lease_started_at',
         'lease_expires_at',
         'last_renewed_at',
@@ -63,8 +57,6 @@ class PlotController extends Controller
 
     public function index(Request $request): JsonResponse
     {
-        Plot::syncReservedToOccupied();
-
         $query = Plot::query();
 
         if ($section = $request->query('section')) {
@@ -108,8 +100,6 @@ class PlotController extends Controller
 
     public function show(string $idOrPlotNumber): JsonResponse
     {
-        Plot::syncReservedToOccupied();
-
         $plot = Plot::where('id', $idOrPlotNumber)
             ->orWhere('plot_number', $idOrPlotNumber)
             ->first();
@@ -128,8 +118,6 @@ class PlotController extends Controller
      */
     public function nextAvailable(Request $request): JsonResponse
     {
-        Plot::syncReservedToOccupied();
-
         $query = Plot::query()
             ->where('status', 'available')
             ->whereIn('lot_type', ['single', 'family', 'apartment', 'ground']);
@@ -171,7 +159,6 @@ class PlotController extends Controller
                 'capacity' => ['nullable', 'integer', 'min:1'],
                 'stacks_count' => ['sometimes', 'nullable', 'integer', 'min:0', 'max:8'],
                 'price' => ['nullable', 'numeric', 'min:0'],
-                'status' => ['nullable', 'string', 'in:available,occupied'],
                 'lat' => ['nullable', 'numeric'],
                 'lng' => ['nullable', 'numeric'],
                 'notes' => ['nullable', 'string'],
@@ -206,8 +193,7 @@ class PlotController extends Controller
                 'ordinance_reference' => $data['ordinance_reference'] ?? null,
                 'capacity' => $data['capacity'] ?? ($kind === 'family' ? 8 : 5),
                 'stacks_count' => $view === 'apartment' ? ($data['capacity'] ?? 8) : null,
-                'current_occupants' => 0,
-                'status' => $data['status'] ?? 'available',
+                'status' => 'available',
                 'price' => $data['price'] ?? 15000,
                 'lat' => $data['lat'] ?? 16.52559,
                 'lng' => $data['lng'] ?? 121.18897,
@@ -268,7 +254,6 @@ class PlotController extends Controller
                 'ordinance_id' => ['sometimes', 'nullable', 'integer', 'exists:ordinances,id'],
                 'capacity' => ['sometimes', 'integer', 'min:1'],
                 'stacks_count' => ['sometimes', 'nullable', 'integer', 'min:0', 'max:8'],
-                'current_occupants' => ['sometimes', 'integer', 'min:0'],
                 'price' => ['sometimes', 'numeric', 'min:0'],
                 'nearest_path_node_id' => ['sometimes', 'nullable', 'string'],
                 'notes' => ['sometimes', 'string'],
@@ -277,17 +262,7 @@ class PlotController extends Controller
                 'rotation' => ['sometimes', 'numeric'],
                 'color' => ['sometimes', 'nullable', 'string'],
                 'cemetery_id' => ['sometimes', 'string'],
-                'deceased_names' => ['sometimes', 'array', 'max:'.self::MAX_STACKS],
-                'deceased_names.*' => ['string'],
-                'burial_date' => ['sometimes', 'nullable', 'date'],
-                'burial_time' => ['sometimes', 'nullable', 'string'],
-                'inquirer_name' => ['sometimes', 'nullable', 'string'],
-                'deceased_name' => ['sometimes', 'nullable', 'string'],
             ]);
-
-            if (isset($data['deceased_names'])) {
-                $data['deceased_names'] = array_slice($data['deceased_names'], 0, self::MAX_STACKS);
-            }
 
             // lot_type and lot_view are independent — changing one must never
             // overwrite the other.  Only handle apartment stacks_count here.
@@ -375,8 +350,7 @@ class PlotController extends Controller
             ->merge(DB::table('contracts')->whereNotNull('deceased_name_new')->where('deceased_name_new', '!=', '')->pluck('deceased_name_new'))
             ->merge(DB::table('contracts')->whereNotNull('deceased_name_old')->where('deceased_name_old', '!=', '')->pluck('deceased_name_old'))
             ->merge(DeceasedRecord::query()->whereNotNull('full_name')->where('full_name', '!=', '')->pluck('full_name'))
-            ->merge(ApartmentStack::query()->whereNotNull('deceased_name')->pluck('deceased_name'))
-            ->merge(Plot::query()->whereNotNull('deceased_name')->pluck('deceased_name'));
+            ->merge(ApartmentStack::query()->whereNotNull('deceased_name')->pluck('deceased_name'));
 
         $list = $names
             ->map(fn ($n) => trim((string) $n))
@@ -492,23 +466,12 @@ class PlotController extends Controller
                 $model->save();
             }
 
-            // Mirror into the parent record for existing consumers.
-            $allNames = $plot->stacks()->get()
-                ->sortBy('stack_number')
-                ->flatMap(fn (ApartmentStack $s) => collect($s->deceased_names ?? []))
-                ->map(fn ($v) => trim((string) $v))
-                ->filter(fn ($v) => $v !== '')
-                ->values()
-                ->all();
-
+            // Mirror into the parent record for capacity tracking.
             $totalCapacity = (int) $plot->stacks()->get()->sum(fn (ApartmentStack $s) => $s->capacity ?? 8);
 
             $userNotes = $plot->notes ? (json_decode($plot->notes, true)['user_notes'] ?? null) : null;
-            $plot->deceased_names = $allNames;
-            $plot->current_occupants = count($allNames);
             $plot->capacity = max(1, $totalCapacity);
             $plot->notes = json_encode([
-                'deceased_names' => $allNames,
                 'user_notes' => $userNotes,
             ]);
             $plot->save();

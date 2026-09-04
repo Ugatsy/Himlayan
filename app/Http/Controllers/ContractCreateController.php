@@ -18,7 +18,7 @@ class ContractCreateController extends Controller
             ->orderByDesc('created_at')
             ->get();
 
-        $plots = Plot::where('status', 'available')
+        $plots = Plot::where('status', '!=', 'full')
             ->orderBy('plot_number')
             ->get();
 

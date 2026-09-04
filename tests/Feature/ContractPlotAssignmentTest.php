@@ -76,22 +76,34 @@ class ContractPlotAssignmentTest extends TestCase
         $this->assertSame('occupied', $plot->refresh()->status);
     }
 
-    public function test_store_rejects_plot_reserved_in_the_meantime(): void
+    public function test_store_rejects_full_plot(): void
     {
         $this->actingAs($this->rccUser());
-        // Race: the plot was staged as available in the picker, but another
-        // contract reserved it before this one was saved.
-        $plot = $this->createPlot(['status' => 'occupied']);
+        // The plot is at full capacity (capacity=1, one active contract already).
+        $plot = $this->createPlot(['capacity' => 1]);
         $client = $this->createClient();
+        $client2 = Client::create([
+            'id' => 'cli-test-2',
+            'full_name' => 'Maria Santos',
+            'contact_number' => '09170000002',
+        ]);
 
-        $res = $this->postJson('/api/contracts', [
+        // First contract occupies the single slot.
+        $this->postJson('/api/contracts', [
             'client_id' => $client->id,
+            'plot_id' => $plot->id,
+            'contract_type' => 'new',
+        ])->assertOk();
+
+        // Second contract should be rejected — plot is full.
+        $res = $this->postJson('/api/contracts', [
+            'client_id' => $client2->id,
             'plot_id' => $plot->id,
             'contract_type' => 'new',
         ]);
 
         $res->assertStatus(422)->assertJsonPath('code', 'PLOT_UNAVAILABLE');
-        $this->assertSame(0, \App\Models\Contract::where('plot_id', $plot->id)->count());
+        $this->assertSame(1, \App\Models\Contract::where('plot_id', $plot->id)->count());
     }
 
     public function test_update_swap_releases_previous_and_reserves_replacement(): void
@@ -125,7 +137,15 @@ class ContractPlotAssignmentTest extends TestCase
         $client = $this->createClient();
 
         $old = $this->createPlot();
-        $taken = $this->createPlot(['status' => 'occupied']);
+        // The replacement is at full capacity (capacity=1 with an active contract).
+        $taken = $this->createPlot(['plot_number' => 'FULL-1', 'capacity' => 1]);
+
+        // Occupy the taken plot with a contract.
+        $this->postJson('/api/contracts', [
+            'client_id' => $this->createClient()->id,
+            'plot_id' => $taken->id,
+            'contract_type' => 'new',
+        ])->assertOk();
 
         $contract = $this->postJson('/api/contracts', [
             'client_id' => $client->id,
@@ -137,10 +157,8 @@ class ContractPlotAssignmentTest extends TestCase
             'plot_id' => $taken->id,
         ])->assertStatus(422)->assertJsonPath('code', 'PLOT_UNAVAILABLE');
 
-        // Nothing changed: the old assignment stays intact and occupied.
+        // Nothing changed: the old assignment stays intact.
         $this->assertSame($old->id, \App\Models\Contract::find($contract['id'])->plot_id);
-        $this->assertSame('occupied', $old->refresh()->status);
-        $this->assertSame('occupied', $taken->refresh()->status);
     }
 
     public function test_update_amount_paid_recomputes_balance(): void

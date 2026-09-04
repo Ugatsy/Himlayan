@@ -111,7 +111,7 @@ class PlotContractStatusSyncTest extends TestCase
     {
         $plot = $this->createPlot(['status' => 'occupied']);
 
-        // Save the plot — observer sees no active lease + 0 occupants → available
+        // Save the plot — observer sees no active contracts → available
         $plot->save();
 
         $this->assertSame('available', $plot->fresh()->status);
@@ -147,9 +147,24 @@ class PlotContractStatusSyncTest extends TestCase
         $plot1 = $this->createPlot(['status' => 'available']);
         $this->assertSame('available', $plot1->status);
 
-        $plot2 = $this->createPlot(['status' => 'occupied', 'current_occupants' => 1]);
-        // Observer may override based on contracts, but current_occupants > 0 → occupied
-        $this->assertSame('occupied', $plot2->fresh()->status);
+        // A plot with an active contract gets occupied via the observer.
+        $client = $this->createClient();
+        $contract = Contract::create([
+            'id' => 'ctr-status-test-'.Str::random(6),
+            'contract_number' => 'HMC-STATUS-'.random_int(1000, 9999),
+            'client_id' => $client->id,
+            'plot_id' => $plot1->id,
+            'contract_date' => now()->toDateString(),
+            'contract_type' => 'new',
+            'total_amount' => 15000,
+            'payment_type' => 'installment',
+            'status' => 'approved',
+            'amount_paid' => 0,
+            'balance_remaining' => 15000,
+        ]);
+
+        $plot1->save();
+        $this->assertSame('occupied', $plot1->fresh()->status);
     }
 
     // ── Task 4: Observer doesn't recurse ────────────────────────────────

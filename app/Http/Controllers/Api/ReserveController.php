@@ -95,9 +95,7 @@ class ReserveController extends Controller
             'balance_remaining' => $price,
         ]);
 
-        if ($plotId) {
-            Plot::where('id', $plotId)->update(['status' => 'occupied']);
-        }
+        // Plot status is recomputed by ContractObserver — no manual write needed.
         if ($nicheId) {
             ColumbaryNiche::where('id', $nicheId)->update(['status' => 'reserved']);
         }

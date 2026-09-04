@@ -136,28 +136,15 @@ class BurialController extends Controller
             'af_date' => $data['af_date'] ?? null,
         ]);
 
-        $plot = $data['plot_id'] ? Plot::find($data['plot_id']) : null;
-        if ($plot) {
-            $plot->current_occupants += 1;
-            $plot->status = 'occupied';
-            $plot->save();
-        }
-
-        if ($plot) {
-            UserNotifier::notifyRole(
-                User::ROLE_ENGINEER,
-                'occupation',
-                'Lot Occupation Scheduled',
-                "Plot {$plot->plot_number} was assigned for {$burial->deceased_name}; it is now {$plot->status}.",
-                '/engineer/workspace'
-            );
-        }
+        // Plot occupancy is contract-driven — no manual status or
+        // current_occupants write needed here.
 
         if ($burial->contract?->client) {
             $burial->contract->client->notify(new BurialScheduled($burial));
         }
 
-        ActivityLog::record('SCHEDULE_BURIAL', 'Burials', "Scheduled burial for {$burial->deceased_name} in Plot {$plot?->plot_number}", $request);
+        $plotNumber = $burial->plot?->plot_number ?? ($data['plot_id'] ? Plot::find($data['plot_id'])?->plot_number : null);
+        ActivityLog::record('SCHEDULE_BURIAL', 'Burials', "Scheduled burial for {$burial->deceased_name} in Plot {$plotNumber}", $request);
 
         return response()->json(['success' => true, 'data' => $burial->load(['plot', 'contract'])]);
     }
@@ -245,12 +232,8 @@ class BurialController extends Controller
             return response()->json(['success' => false, 'error' => 'Burial record not found'], 404);
         }
 
-        $plot = Plot::find($burial->plot_id);
-        if ($plot) {
-            $plot->current_occupants = max(0, (int) $plot->current_occupants - 1);
-            $plot->status = $plot->current_occupants === 0 ? 'available' : 'occupied';
-            $plot->save();
-        }
+        // Plot occupancy is contract-driven — no manual status or
+        // current_occupants write needed here.
 
         ActivityLog::record('DELETE_BURIAL', 'Burials', "Deleted burial record for {$burial->deceased_name}", $request);
 

@@ -74,9 +74,9 @@ export default function PlotsPage() {
                       <td className="p-4 text-slate-600 font-semibold">Section {p.section}</td>
                       <td className="p-4 capitalize text-slate-600">{p.lot_type}</td>
                       <td className="p-4 text-slate-600">{p.capacity}</td>
-                      <td className="p-4 text-slate-600">{p.current_occupants}</td>
+                      <td className="p-4 text-slate-600">{p.occupant_count ?? 0}</td>
                       <td className="p-4">
-                        <span className="px-2.5 py-1 rounded-full text-[10px] font-bold uppercase bg-emerald-50 text-emerald-700 border border-emerald-200">
+                        <span className={`px-2.5 py-1 rounded-full text-[10px] font-bold uppercase ${p.status === 'full' ? 'bg-rose-50 text-rose-700 border border-rose-200' : p.status === 'occupied' ? 'bg-amber-50 text-amber-700 border border-amber-200' : 'bg-emerald-50 text-emerald-700 border border-emerald-200'}`}>
                           {p.status}
                         </span>
                       </td>
@@ -93,12 +93,12 @@ export default function PlotsPage() {
                   <div className="min-w-0 space-y-1">
                     <div className="flex items-center gap-2">
                       <span className="font-bold text-slate-900">#{p.plot_number}</span>
-                      <span className="text-[9px] px-2 py-0.5 rounded-full font-extrabold uppercase bg-emerald-50 text-emerald-700 border border-emerald-200">
+                      <span className={`text-[9px] px-2 py-0.5 rounded-full font-extrabold uppercase ${p.status === 'full' ? 'bg-rose-50 text-rose-700 border border-rose-200' : p.status === 'occupied' ? 'bg-amber-50 text-amber-700 border border-amber-200' : 'bg-emerald-50 text-emerald-700 border border-emerald-200'}`}>
                         {p.status}
                       </span>
                     </div>
                     <div className="text-[11px] text-slate-500 font-medium">
-                      Section {p.section} • {p.lot_type} • {p.capacity} cap / {p.current_occupants} occ
+                      Section {p.section} • {p.lot_type} • {p.capacity} cap / {p.occupant_count ?? 0} occ
                     </div>
                   </div>
                   <span className="font-bold text-slate-900 shrink-0">₱{p.price?.toLocaleString()}</span>

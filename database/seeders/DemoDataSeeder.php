@@ -142,25 +142,11 @@ class DemoDataSeeder extends Seeder
                 };
 
                 $status = 'available';
-                $currentOccupants = 0;
-                $burialDate = null;
-                $burialTime = null;
-                $inquirerName = null;
-                $deceasedName = null;
 
                 if ($i % 4 === 0) {
                     $status = 'occupied';
-                    $currentOccupants = 1;
-                } elseif ($i % 7 === 0) {
-                    $status = 'occupied';
-                    $daysAhead = ($i % 3) + 1;
-                    $burialDate = now()->addDays($daysAhead)->setTime(10, 0);
-                    $burialTime = '10:00 AM';
-                    $inquirerName = $i % 2 === 0 ? 'Elena Ramos' : 'Juan Dela Cruz';
-                    $deceasedName = $i % 2 === 0 ? 'Mateo Ramos' : 'Rosalina Dela Cruz';
                 } elseif ($i % 11 === 0) {
-                    $status = 'occupied';
-                    $currentOccupants = $capacity;
+                    $status = 'full';
                 }
 
                 $lat = 14.6700 + $sec['latOffset']
@@ -178,15 +164,10 @@ class DemoDataSeeder extends Seeder
                     'lng' => round($lng, 7),
                     'lot_type' => $lotType,
                     'capacity' => $capacity,
-                    'current_occupants' => $currentOccupants,
                     'status' => $status,
                     'price' => $price,
                     'nearest_path_node_id' => $sec['node'],
                     'notes' => "Himlayan Memorial Section {$sec['name']} plot lot #{$pNum}",
-                    'burial_date' => $burialDate,
-                    'burial_time' => $burialTime,
-                    'inquirer_name' => $inquirerName,
-                    'deceased_name' => $deceasedName,
                 ]);
 
                 $plotId++;

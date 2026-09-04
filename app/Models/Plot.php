@@ -7,9 +7,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
-use App\Models\User;
 use App\Models\ApartmentStack;
-use App\Services\UserNotifier;
 
 class Plot extends Model
 {
@@ -19,7 +17,7 @@ class Plot extends Model
 
     public $incrementing = false;
 
-        protected $fillable = [
+    protected $fillable = [
         'id',
         'plot_number',
         'name',
@@ -37,7 +35,6 @@ class Plot extends Model
         'ordinance_id',
         'capacity',
         'stacks_count',
-        'current_occupants',
         'status',
         'price',
         'nearest_path_node_id',
@@ -47,11 +44,6 @@ class Plot extends Model
         'rotation',
         'color',
         'cemetery_id',
-        'deceased_names',
-        'burial_date',
-        'burial_time',
-        'inquirer_name',
-        'deceased_name',
         'lease_started_at',
         'lease_expires_at',
         'last_renewed_at',
@@ -71,11 +63,8 @@ class Plot extends Model
             'actual_width_m' => 'float',
             'actual_length_m' => 'float',
             'actual_area_sqm' => 'float',
-            'current_occupants' => 'integer',
             'capacity' => 'integer',
             'stacks_count' => 'integer',
-            'deceased_names' => 'array',
-            'burial_date' => 'datetime',
             'lease_started_at' => 'datetime',
             'lease_expires_at' => 'datetime',
             'last_renewed_at' => 'datetime',
@@ -148,6 +137,18 @@ class Plot extends Model
         return $this->hasMany(Contract::class);
     }
 
+    /**
+     * Contracts that hold a slot on this plot — excludes draft and cancelled.
+     */
+    public function occupyingContracts(): HasMany
+    {
+        return $this->contracts()
+            ->whereNotIn('status', [
+                Contract::STATUS_DRAFT,
+                Contract::STATUS_CANCELLED,
+            ]);
+    }
+
     public function inquiries(): HasMany
     {
         return $this->hasMany(Inquiry::class);
@@ -158,31 +159,77 @@ class Plot extends Model
         return $this->hasMany(Burial::class);
     }
 
+    // ── Computed occupancy helpers ──────────────────────────────────────
+
     /**
-     * Transition plots with an elapsed burial date to occupied.
-     *
-     * After the status enum was simplified to available/occupied, this method
-     * is retained as a safety net for any legacy rows and for plots whose
-     * status drifted before the PlotObserver was introduced.
+     * Number of slots occupied by active contracts.
      */
-    public static function syncReservedToOccupied(): void
+    public function getOccupantCountAttribute(): int
     {
-        $now = now();
+        return $this->occupyingContracts()->count();
+    }
 
-        $base = static::query()
-            ->where('status', 'occupied')
-            ->whereNotNull('burial_date')
-            ->where('burial_date', '<=', $now);
+    /**
+     * Remaining capacity before the plot is full.
+     */
+    public function getRemainingCapacityAttribute(): int
+    {
+        return max(0, (int) $this->capacity - $this->occupant_count);
+    }
 
-        if (! $base->exists()) {
-            return;
+    /**
+     * Computed status derived from contracts and capacity.
+     */
+    public function getComputedStatusAttribute(): string
+    {
+        $occupants = $this->occupant_count;
+
+        if ($occupants === 0) {
+            return 'available';
         }
 
-        $base->get()->each(function (Plot $plot) {
-            if ((int) $plot->current_occupants === 0) {
-                $plot->current_occupants = 1;
-                $plot->save();
-            }
-        });
+        if ($occupants >= (int) $this->capacity) {
+            return 'full';
+        }
+
+        return 'occupied';
+    }
+
+    /**
+     * List of occupants with their contract references, padded with
+     * "Available" slots up to capacity.
+     *
+     * @return array<int, array{label: string, contract_id?: string, contract_number?: string}>
+     */
+    public function getOccupantsListAttribute(): array
+    {
+        $occupants = [];
+        $contracts = $this->occupyingContracts()
+            ->with('deceasedRecord')
+            ->get();
+
+        foreach ($contracts as $contract) {
+            $name = $contract->deceasedRecord?->full_name
+                ?? $contract->deceased_name_new
+                ?? $contract->deceased_name_old
+                ?? 'Unknown';
+
+            $occupants[] = [
+                'label' => $name,
+                'contract_id' => $contract->id,
+                'contract_number' => $contract->contract_number,
+            ];
+        }
+
+        $capacity = (int) $this->capacity;
+        $remaining = $capacity - count($occupants);
+
+        for ($i = 0; $i < $remaining; $i++) {
+            $occupants[] = [
+                'label' => 'Available',
+            ];
+        }
+
+        return $occupants;
     }
 }

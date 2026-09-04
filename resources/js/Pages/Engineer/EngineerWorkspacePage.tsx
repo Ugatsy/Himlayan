@@ -69,7 +69,6 @@ import {
   Settings,
   RotateCw,
   Pencil,
-  Clock,
   LogOut,
   DoorOpen,
   Share2,
@@ -354,22 +353,9 @@ const nextBorderNumber = (plots: Plot[], cemeteryId: string): number => {
   return max + 1;
 };
 
-// Helper: parse deceased occupant names array from plot object or notes
+// Helper: get non-available occupant names from plot.occupants
 const getPlotDeceasedNames = (plot: Plot): string[] => {
-  if (plot.deceased_names && Array.isArray(plot.deceased_names) && plot.deceased_names.length > 0) {
-    return plot.deceased_names;
-  }
-  if (plot.notes) {
-    try {
-      const parsed = JSON.parse(plot.notes);
-      if (parsed && Array.isArray(parsed.deceased_names) && parsed.deceased_names.length > 0) {
-        return parsed.deceased_names;
-      }
-    } catch {
-      // not json
-    }
-  }
-  return Array(plot.capacity || 1).fill('');
+  return plot.occupants?.filter(o => o.label !== 'Available').map(o => o.label) ?? [];
 };
 
 // Helper: extract raw user notes from plot notes JSON, or return plot notes as-is if not JSON
@@ -2481,12 +2467,9 @@ export default function EngineerWorkspacePage() {
       nextNames = nextNames.slice(0, MAX_STACKS);
       nextCapacity = Math.min(nextCapacity, MAX_STACKS);
     }
-    const filledCount = nextNames.filter((n) => n.trim().length > 0).length;
     const userNotes = getPlotUserNotes(targetPlot.notes);
     const updated = {
-      deceased_names: nextNames,
       capacity: Math.max(1, nextCapacity),
-      current_occupants: filledCount,
       notes: JSON.stringify({ deceased_names: nextNames, user_notes: userNotes }),
     };
     setPlots((prev) => prev.map((p) => p.id === targetPlot.id ? { ...p, ...updated } : p));
@@ -2622,7 +2605,6 @@ export default function EngineerWorkspacePage() {
       actual_width_m: actualW,
       actual_length_m: actualL,
       capacity,
-      current_occupants: 0,
       status: 'available',
       price,
       lat: latlng.lat,
@@ -2741,7 +2723,6 @@ export default function EngineerWorkspacePage() {
       section: finalSec,
       lot_type: lotType,
       capacity,
-      current_occupants: 0,
       price,
       status: 'available',
       lat: latlng.lat,
@@ -2931,7 +2912,6 @@ export default function EngineerWorkspacePage() {
           section: 'IMPORT',
           lot_type: 'single',
           capacity: 1,
-          current_occupants: 0,
           status: 'available',
           price: 85000,
           lat: p.lat,
@@ -3138,16 +3118,14 @@ export default function EngineerWorkspacePage() {
           lot_type: p.lot_type,
           status: p.status,
           capacity: p.capacity,
-          current_occupants: p.current_occupants,
+          occupant_count: p.occupant_count,
           price: p.price ?? null,
           width: p.width ?? null,
           height: p.height ?? null,
           rotation: p.rotation ?? 0,
           color: p.color ?? null,
           cemetery_id: p.cemetery_id ?? DEFAULT_CEMETERY_ID,
-          deceased_names: p.deceased_names ?? [],
-          inquirer_name: p.inquirer_name ?? null,
-          deceased_name: p.deceased_name ?? null,
+          occupants: p.occupants ?? [],
           notes: p.notes ?? null,
         },
       };
@@ -5765,47 +5743,28 @@ ignoreMapClickRef={ignoreMapClickRef}
                 </button>
               </div>
 
-              {/* Scheduled Burial Info Box */}
-              {activePlot.burial_date && (
-                <div className="bg-amber-50/90 border border-amber-300 rounded-xl p-3 space-y-2 text-xs">
-                  <div className="flex items-center justify-between font-bold text-amber-950 border-b border-amber-200 pb-1.5">
+              {/* Occupants Info */}
+              {activePlot.occupants && activePlot.occupants.length > 0 && (
+                <div className="bg-slate-50 border border-slate-200/90 rounded-xl p-3 space-y-2 text-xs">
+                  <div className="flex items-center justify-between font-bold text-slate-800 border-b border-slate-200 pb-1.5">
                     <span className="flex items-center gap-1.5">
-                      <Clock className="w-4 h-4 text-amber-600 shrink-0" />
-                      <span>Scheduled Burial Info</span>
-                    </span>
-                    <span className="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-amber-200 text-amber-900 uppercase">
-                      Reserved
+                      <User className="w-4 h-4 text-emerald-600 shrink-0" />
+                      <span>Occupants</span>
                     </span>
                   </div>
-
-                  <div className="space-y-1.5 text-slate-800">
-                    <div className="flex justify-between items-center text-[11px]">
-                      <span className="text-slate-500 font-semibold">Scheduled Date & Time:</span>
-                      <span className="font-extrabold text-amber-950">
-                        {activePlot.burial_date
-                          ? new Date(activePlot.burial_date).toLocaleString('en-US', {
-                              dateStyle: 'medium',
-                              timeStyle: 'short',
-                            })
-                          : 'Not set'}
-                      </span>
-                    </div>
-
-                    {activePlot.inquirer_name && (
-                      <div className="flex justify-between items-center text-[11px]">
-                        <span className="text-slate-500 font-semibold">Reserved By / Inquirer:</span>
-                        <span className="font-bold text-slate-900">{activePlot.inquirer_name}</span>
+                  <div className="space-y-1">
+                    {activePlot.occupants.map((o, i) => (
+                      <div key={i} className="flex items-center gap-1 text-[11px]">
+                        <span className="text-slate-600">{i + 1}.</span>
+                        <span className={o.label === 'Available' ? 'text-slate-400 italic' : 'font-bold text-emerald-800'}>
+                          {o.label}
+                        </span>
+                        {o.contract_number && (
+                          <span className="text-slate-400">(Contract #{o.contract_number})</span>
+                        )}
                       </div>
-                    )}
-
-                    {activePlot.deceased_name && (
-                      <div className="flex justify-between items-center text-[11px]">
-                        <span className="text-slate-500 font-semibold">Deceased:</span>
-                        <span className="font-bold text-emerald-800">{activePlot.deceased_name}</span>
-                      </div>
-                    )}
-
-                    </div>
+                    ))}
+                  </div>
                 </div>
               )}
 
@@ -6793,14 +6752,9 @@ ignoreMapClickRef={ignoreMapClickRef}
                         </label>
                         <input
                           type="number"
-                          value={editingPlotDetails.current_occupants}
-                          onChange={(e) =>
-                            setEditingPlotDetails({
-                              ...editingPlotDetails,
-                              current_occupants: Number(e.target.value),
-                            })
-                          }
-                          className="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-slate-900 focus:outline-none focus:border-emerald-600 focus:bg-white transition-all"
+                          value={editingPlotDetails.occupant_count ?? 0}
+                          readOnly
+                          className="w-full bg-slate-100 border border-slate-300 rounded-xl px-3 py-2 text-slate-500 cursor-not-allowed"
                         />
                       </div>
                     </>
@@ -6996,17 +6950,12 @@ ignoreMapClickRef={ignoreMapClickRef}
                   }
 
                   // Non-apartment views keep the simple deceased-name field.
-                  let currentDeceased = editingPlotDetails.deceased_names && Array.isArray(editingPlotDetails.deceased_names)
-                    ? editingPlotDetails.deceased_names
-                    : getPlotDeceasedNames(editingPlotDetails);
+                  let currentDeceased = getPlotDeceasedNames(editingPlotDetails);
                   currentDeceased = currentDeceased.slice(0, MAX_STACKS);
                   const updateDeceased = (nextNames: string[]) => {
-                    const trimmed = nextNames.filter((n) => n.trim().length > 0);
                     const userNotes = getPlotUserNotes(editingPlotDetails.notes);
                     setEditingPlotDetails({
                       ...editingPlotDetails,
-                      deceased_names: nextNames,
-                      current_occupants: trimmed.length,
                       notes: JSON.stringify({ deceased_names: nextNames, user_notes: userNotes }),
                     });
                   };
@@ -7195,9 +7144,7 @@ ignoreMapClickRef={ignoreMapClickRef}
                       });
                       if (isApartment) {
                         // Stack sync owns these mirrored fields for apartments.
-                        const rest = payload as Partial<Record<'deceased_names' | 'current_occupants' | 'capacity' | 'notes', unknown>>;
-                        delete rest.deceased_names;
-                        delete rest.current_occupants;
+                        const rest = payload as Partial<Record<'capacity' | 'notes', unknown>>;
                         delete rest.capacity;
                         delete rest.notes;
                       }

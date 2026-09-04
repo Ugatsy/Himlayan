@@ -341,8 +341,7 @@ export default function ContractEditForm({
 
   // ── Helper: plotHasDeceasedRecord ──
   const plotHasDeceasedRecord = Boolean(
-    (editStagedPlot?.deceased_names ?? []).some((n) => n && n.trim()) ||
-      editStagedPlot?.deceased_name ||
+    (editStagedPlot?.occupants?.filter(o => o.label !== 'Available').length ?? 0) > 0 ||
       latestDeathOnPlot,
   );
 
@@ -351,9 +350,7 @@ export default function ContractEditForm({
     if (!q) return true;
     const haystack = [
       p.plot_number,
-      p.inquirer_name,
-      p.deceased_name,
-      ...(p.deceased_names ?? []),
+      ...(p.occupants?.filter(o => o.label !== 'Available').map(o => o.label) ?? []),
     ]
       .filter(Boolean)
       .join(' ')
@@ -383,7 +380,7 @@ export default function ContractEditForm({
     () =>
       searchedMapPlots.filter(
         (p) =>
-          p.status === 'available' &&
+          p.status !== 'full' &&
           (p.lot_type === 'single' || p.lot_type === 'family' || p.lot_type === 'apartment'),
       ),
     [searchedMapPlots],
@@ -546,13 +543,9 @@ export default function ContractEditForm({
   // ── useEffect: Auto-populate old deceased from plot records for renewal ──
   useEffect(() => {
     if (editContractType === 'renewal') {
-      const names = (editStagedPlot?.deceased_names ?? []).filter(
-        (n): n is string => Boolean(n && n.trim()),
-      );
+      const names = (editStagedPlot?.occupants?.filter(o => o.label !== 'Available').map(o => o.label) ?? []);
       if (names.length > 0) {
         setEditDeceasedNameOld(names.join(', '));
-      } else if (editStagedPlot?.deceased_name) {
-        setEditDeceasedNameOld(editStagedPlot.deceased_name);
       }
       if (latestDeathOnPlot) {
         setEditDiedOnOld(latestDeathOnPlot);

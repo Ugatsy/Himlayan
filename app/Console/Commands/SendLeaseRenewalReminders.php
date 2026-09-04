@@ -38,8 +38,12 @@ class SendLeaseRenewalReminders extends Command
             $area = $plot->lot_type === 'family' ? $plot->capacity : null;
             $fee = (new RentalComputationService())->computeDecadeRenewal($lotType, $area);
 
-            $deceasedName = $plot->deceased_name
-                ?? $plot->deceased_names[0]
+            $deceasedName = $plot->occupyingContracts()
+                ->with('deceasedRecord')
+                ->get()
+                ->map(fn ($c) => $c->deceasedRecord?->full_name ?? $c->deceased_name_new ?? $c->deceased_name_old)
+                ->filter()
+                ->first()
                 ?? 'the occupant';
 
             $staffUsers = User::where('is_active', true)

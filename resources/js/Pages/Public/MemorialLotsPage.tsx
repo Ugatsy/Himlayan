@@ -41,23 +41,6 @@ const getSectionImage = (sec: string) => {
     }
 };
 
-const getGracePeriodText = (burialDateStr?: string) => {
-    if (!burialDateStr) return 'Pending burial schedule';
-    const bDate = new Date(burialDateStr);
-    const now = new Date();
-    const diffMs = bDate.getTime() - now.getTime();
-    if (diffMs <= 0) {
-        return 'Grace period completed (Transferring to Occupied)';
-    }
-    const totalHours = Math.floor(diffMs / (1000 * 60 * 60));
-    const days = Math.floor(totalHours / 24);
-    const hours = totalHours % 24;
-    if (days > 0) {
-        return `${days}d ${hours}h until burial`;
-    }
-    return `${hours}h until burial`;
-};
-
 export const MemorialLotsPage: React.FC = () => {
     const { url } = usePage();
     const initialSearch = (() => {
@@ -125,8 +108,7 @@ export const MemorialLotsPage: React.FC = () => {
             if (res.data?.success) {
                 let result: Plot[] = res.data.data;
 
-                // Filter out occupied lots (only available are shown on catalog)
-                result = result.filter((p) => p.status !== 'occupied');
+                result = result.filter((p) => p.status === 'available' || p.status === 'full');
 
                 // Client-side sorting
                 if (sortBy === 'price_asc') {
@@ -171,10 +153,16 @@ export const MemorialLotsPage: React.FC = () => {
                 );
             case 'occupied':
                 return (
-                    <span className="px-2.5 py-1 rounded-full text-[11px] font-bold bg-rose-100 text-rose-800 border border-rose-300 flex items-center gap-1">
-                        <Ban className="w-3 h-3" /> Occupied
+                    <span className="px-2.5 py-1 rounded-full text-[11px] font-bold bg-amber-100 text-amber-800 border border-amber-300 flex items-center gap-1">
+                        <Clock className="w-3 h-3" /> Occupied
                     </span>
                 );
+            case 'full':
+                                        return (
+                                            <span className="px-2.5 py-1 rounded-full text-[11px] font-bold bg-rose-100 text-rose-800 border border-rose-300 flex items-center gap-1">
+                                                <Ban className="w-3 h-3" /> Full
+                                            </span>
+                                        );
             default:
                 return null;
         }
@@ -447,29 +435,13 @@ export const MemorialLotsPage: React.FC = () => {
                                     </div>
 
                                     <div className="p-5">
-                                        {plot.status === 'occupied' && plot.burial_date && (
+                                        {plot.status === 'occupied' && (
                                             <div className="mb-3 bg-amber-50 border border-amber-200/90 rounded-xl p-2.5 text-xs text-amber-900 space-y-1.5 shadow-2xs">
-                                                <div className="flex items-center justify-between gap-2 border-b border-amber-200/80 pb-1">
+                                                <div className="flex items-center justify-between gap-2">
                                                     <div className="flex items-center gap-1.5 font-bold">
                                                         <Clock className="w-3.5 h-3.5 text-amber-600 shrink-0" />
-                                                        <span>Burial Schedule:</span>
+                                                        <span>Occupied — Not Available</span>
                                                     </div>
-                                                    <span className="font-extrabold text-amber-950">
-                                                        {plot.burial_date
-                                                            ? new Date(
-                                                                  plot.burial_date,
-                                                              ).toLocaleString('en-US', {
-                                                                  dateStyle: 'medium',
-                                                                  timeStyle: 'short',
-                                                              })
-                                                            : 'Pending schedule'}
-                                                    </span>
-                                                </div>
-                                                <div className="flex items-center justify-between text-[11px] font-semibold text-amber-800">
-                                                    <span>Waiting Grace Period:</span>
-                                                    <span className="font-bold text-amber-950">
-                                                        {getGracePeriodText(plot.burial_date)}
-                                                    </span>
                                                 </div>
                                             </div>
                                         )}
@@ -484,8 +456,8 @@ export const MemorialLotsPage: React.FC = () => {
                                             <div className="flex items-center justify-between py-1 border-b border-slate-100">
                                                 <span className="text-slate-500">Capacity:</span>
                                                 <span className="font-semibold text-slate-800">
-                                                    {plot.capacity} Occupants (
-                                                    {plot.current_occupants} current)
+                                                                            {plot.capacity} Occupants (
+                                                    {plot.occupant_count ?? 0} current)
                                                 </span>
                                             </div>
                                             <div className="flex items-center justify-between py-1 border-b border-slate-100">

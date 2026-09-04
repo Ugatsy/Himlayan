@@ -47,8 +47,6 @@ class InquiryController extends Controller
 
     public function index(): JsonResponse
     {
-        Plot::syncReservedToOccupied();
-
         // Ticket semantics: an inquiry leaves the queue once it has been
         // converted into a contract — it lives under the Contracts module then.
         $inquiries = Inquiry::with(['client', 'plot', 'contract'])
@@ -356,8 +354,6 @@ class InquiryController extends Controller
             $this->reservePlotForInquiry($inquiry);
         }
 
-        Plot::syncReservedToOccupied();
-
         ActivityLog::record('UPDATE_INQUIRY', 'Inquiries', "Updated inquiry {$inquiry->id} status to {$inquiry->status}", $request);
 
         return response()->json(['success' => true, 'data' => $inquiry->refresh()]);
@@ -382,31 +378,15 @@ class InquiryController extends Controller
 
     /**
      * Reserve the referenced plot when an inquiry is approved.
+     *
+     * Plot status is contract-driven — no manual status or deceased data
+     * is written here. The status will update when a contract is created
+     * for this plot via the ContractObserver.
      */
     private function reservePlotForInquiry(Inquiry $inquiry): void
     {
-        $plot = $inquiry->plot_id ? Plot::find($inquiry->plot_id) : null;
-
-        if (! $plot && $inquiry->message) {
-            preg_match('/Lot\s*#?([A-Z0-9-]+)/i', $inquiry->message, $matches);
-
-            if (isset($matches[1])) {
-                $plot = Plot::whereRaw('LOWER(plot_number) = ?', [strtolower($matches[1])])->first();
-            }
-        }
-
-        if (! $plot) {
-            return;
-        }
-
-        $plot->status = 'occupied';
-        $plot->burial_date = $inquiry->requested_burial_date ?? now()->addDays(3)->setTime(10, 0);
-        $plot->burial_time = '10:00 AM';
-        $plot->inquirer_name = $inquiry->client?->full_name ?? $inquiry->full_name ?? 'Inquirer';
-        if ($inquiry->deceased_name) {
-            $plot->deceased_name = $inquiry->deceased_name;
-        }
-        $plot->save();
+        // Plot occupancy is derived from contracts → deceased_records.
+        // No direct writes to the plots table are needed here.
     }
 
     /**

@@ -313,14 +313,13 @@ export default function ContractForm({
   // ── Plot helpers ──
   const mapSelectablePlots = useMemo(() => {
     if (!plots) return [];
-    let filtered = plots.filter((p) => p.status === 'available');
+    let filtered = plots.filter((p) => p.status !== 'full');
     if (selectedMapId) filtered = filtered.filter((p) => p.cemetery_id === selectedMapId);
     if (plotSearch.trim()) {
       const q = plotSearch.toLowerCase();
       filtered = filtered.filter((p) =>
         String(p.plot_number).toLowerCase().includes(q) ||
-        String(p.inquirer_name ?? '').toLowerCase().includes(q) ||
-        String(p.deceased_name ?? '').toLowerCase().includes(q)
+        (p.occupants?.filter(o => o.label !== 'Available').some(o => o.label.toLowerCase().includes(q)) ?? false)
       );
     }
     return filtered;

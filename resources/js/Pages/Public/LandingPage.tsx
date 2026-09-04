@@ -40,20 +40,10 @@ import cemeteryMemorialBgImg from '@/assets/images/cemetery_memorial_bg_17849664
 
 // Helper: parse deceased occupant names array from plot object or notes
 const getPlotDeceasedNames = (plot: any): string[] => {
-    if (plot.deceased_names && Array.isArray(plot.deceased_names) && plot.deceased_names.length > 0) {
-        return plot.deceased_names;
+    if (plot.occupants && Array.isArray(plot.occupants)) {
+        return plot.occupants.filter((o: any) => o.label !== 'Available').map((o: any) => o.label).filter(Boolean);
     }
-    if (plot.notes) {
-        try {
-            const parsed = JSON.parse(plot.notes);
-            if (parsed && Array.isArray(parsed.deceased_names) && parsed.deceased_names.length > 0) {
-                return parsed.deceased_names;
-            }
-        } catch {
-            // not json
-        }
-    }
-    return plot.deceased_name ? [plot.deceased_name] : [];
+    return [];
 };
 
 interface GalleryItem {
@@ -274,7 +264,6 @@ export const LandingPage: React.FC = () => {
             const deceasedNames = getPlotDeceasedNames(p).filter((n) => n && n.trim().length > 0);
             const matchedDeceasedName = deceasedNames.find((name) => name.toLowerCase().includes(q));
 
-            const inqName = p.inquirer_name;
             const pNum = p.plot_number;
             const sec = p.section;
 
@@ -290,17 +279,16 @@ export const LandingPage: React.FC = () => {
                     seenPlots.add(p.id);
                 }
             } else if (
-                (inqName && inqName.toLowerCase().includes(q)) ||
                 (pNum && pNum.toLowerCase().includes(q)) ||
                 (sec && sec.toLowerCase().includes(q))
             ) {
                 if (!seenPlots.has(p.id)) {
                     results.push({
                         id: `plot-${p.id}`,
-                        name: inqName ? `${inqName} (Reserved)` : `Grave Lot #${pNum}`,
+                        name: `Grave Lot #${pNum}`,
                         plotNumber: pNum,
                         section: sec,
-                        type: inqName ? 'deceased' : 'plot',
+                        type: 'plot',
                     });
                     seenPlots.add(p.id);
                 }

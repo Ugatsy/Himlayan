@@ -15,11 +15,9 @@ class DashboardController extends Controller
 {
     public function show(): JsonResponse
     {
-        Plot::syncReservedToOccupied();
-
         $totalPlots = Plot::count();
         $availablePlots = Plot::where('status', 'available')->count();
-        $occupiedPlots = Plot::where('status', 'occupied')->count();
+        $occupiedPlots = Plot::whereIn('status', ['occupied', 'full'])->count();
         $totalRevenue = (float) Payment::sum('amount');
 
         $occupancyRate = $totalPlots > 0

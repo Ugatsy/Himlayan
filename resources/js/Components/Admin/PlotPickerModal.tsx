@@ -81,7 +81,7 @@ export default function PlotPickerModal({
         () =>
             allPlots.filter(
                 (p) =>
-                    p.status === 'available' &&
+                    p.status !== 'full' &&
                     (!sectionFilter || p.section === sectionFilter) &&
                     (!lotKindFilter || inferLotKind(p) === lotKindFilter),
             ),

@@ -17,7 +17,6 @@ class PlotSeeder extends Seeder
             'lot_kind' => 'individual',
             'lot_view' => 'single',
             'capacity' => 5,
-            'current_occupants' => 0,
             'status' => 'available',
             'price' => 2000,
             'width' => 0.66,

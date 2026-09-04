@@ -48,7 +48,7 @@ export interface FeaturesConfig {
     admin_modules: Array<FeatureFlagEntry & { key: AdminModuleKey }>;
 }
 
-export type PlotStatus = 'available' | 'occupied';
+export type PlotStatus = 'available' | 'occupied' | 'full';
 
 /**
  * Lot types that persist in the `plots` table — real, sellable burial lots.
@@ -161,8 +161,13 @@ export interface Plot {
     capacity: number;
     /** Apartment structures: number of stack positions shown on the map. */
     stacks_count?: number | null;
-    current_occupants: number;
     status: PlotStatus;
+    /** Computed: number of slots occupied by active contracts. */
+    occupant_count?: number;
+    /** Computed: remaining capacity before the plot is full. */
+    remaining_capacity?: number;
+    /** Computed: occupants list padded with "Available" up to capacity. */
+    occupants?: Array<{ label: string; contract_id?: string; contract_number?: string }>;
     price?: number;
     nearest_path_node_id?: string;
     notes?: string;
@@ -171,11 +176,6 @@ export interface Plot {
     rotation?: number;
     color?: string;
     cemetery_id?: string;
-    deceased_names?: string[];
-    burial_date?: string;
-    burial_time?: string;
-    inquirer_name?: string;
-    deceased_name?: string;
     createdAt?: string;
     updatedAt?: string;
     created_at?: string;

@@ -17,7 +17,7 @@ class ContractEditController extends Controller
         $contract = Contract::with(['client', 'plot', 'preparedBy', 'inquiry', 'deceasedRecord'])
             ->findOrFail($id);
 
-        $plots = Plot::where('status', 'available')
+        $plots = Plot::where('status', '!=', 'full')
             ->orWhere('id', $contract->plot_id)
             ->orderBy('plot_number')
             ->get();

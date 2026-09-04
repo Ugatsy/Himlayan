@@ -27,7 +27,6 @@ class PlotFactory extends Factory
             'lat' => $this->faker->latitude(16.4, 16.6),
             'lng' => $this->faker->longitude(121.0, 121.3),
             'capacity' => $lotType === 'single' ? 1 : ($lotType === 'family' ? 4 : 8),
-            'current_occupants' => 0,
             'status' => 'available',
             'price' => $this->faker->randomFloat(2, 10000, 60000),
             'ordinance_price' => $this->faker->randomFloat(2, 5000, 50000),
@@ -40,7 +39,6 @@ class PlotFactory extends Factory
     {
         return $this->state(fn () => [
             'status' => 'occupied',
-            'current_occupants' => 1,
         ]);
     }
 
