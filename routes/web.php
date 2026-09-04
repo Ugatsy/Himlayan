@@ -116,6 +116,10 @@ Route::prefix('admin')->middleware(['auth', 'verified', 'role:rcc,super_admin'])
         ->middleware(['role:rcc', 'feature_for_role:records'])->name('admin.records');
     Route::get('/contracts', fn () => Inertia::render('Admin/ContractsPage'))
         ->middleware(['role:rcc', 'feature_for_role:contracts'])->name('admin.contracts');
+    Route::get('/contracts/create', [\App\Http\Controllers\ContractCreateController::class, 'index'])
+        ->middleware(['role:rcc', 'feature_for_role:contracts'])->name('admin.contracts.create');
+    Route::get('/contracts/{id}/edit', [\App\Http\Controllers\ContractEditController::class, 'index'])
+        ->middleware(['role:rcc', 'feature_for_role:contracts'])->name('admin.contracts.edit');
     Route::get('/payments', fn () => Inertia::render('Admin/PaymentsPage'))
         ->middleware(['role:rcc', 'feature_for_role:payments'])->name('admin.payments');
     Route::get('/burials', fn () => Inertia::render('Admin/BurialSchedulingPage'))
@@ -169,6 +173,8 @@ Route::prefix('api')->middleware('web')->group(function () {
     Route::get('plots/deceased-records', [PlotController::class, 'deceasedRecords']);
     Route::get('plots/{plot}', [PlotController::class, 'show'])->where('plot', '[^/]+');
     Route::get('burials', [BurialController::class, 'index']);
+    Route::get('deceased-records', [\App\Http\Controllers\Api\DeceasedRecordController::class, 'index']);
+    Route::get('deceased-records/{record}', [\App\Http\Controllers\Api\DeceasedRecordController::class, 'show'])->where('record', '[^/]+');
     Route::get('pathfinding/nodes', [PathfindingController::class, 'nodes'])->middleware('feature:map');
     Route::get('pathfinding/edges', [PathfindingController::class, 'edges'])->middleware('feature:map');
     Route::get('pathfinding/find-path', [PathfindingController::class, 'findPath'])->middleware('feature:map');
@@ -261,7 +267,6 @@ Route::prefix('api')->middleware('web')->group(function () {
         Route::put('inquiries/{inquiry}', [InquiryController::class, 'update'])->middleware('feature_for_role:inquiries')->where('inquiry', '[^/]+');
         Route::patch('inquiries/{inquiry}', [InquiryController::class, 'update'])->middleware('feature_for_role:inquiries')->where('inquiry', '[^/]+');
         Route::delete('inquiries/{inquiry}', [InquiryController::class, 'destroy'])->middleware('feature_for_role:inquiries')->where('inquiry', '[^/]+');
-        Route::post('inquiries/{inquiry}/create-contract', [InquiryController::class, 'createContract'])->middleware('feature_for_role:inquiries')->where('inquiry', '[^/]+');
         Route::get('inquiries/by-plot/{plot}', [InquiryController::class, 'byPlot'])->middleware('feature_for_role:contracts')->where('plot', '[^/]+');
 
         // Map editor mutations

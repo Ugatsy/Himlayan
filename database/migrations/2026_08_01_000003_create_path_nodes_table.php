@@ -6,9 +6,6 @@ use Illuminate\Support\Facades\Schema;
 
 return new class extends Migration
 {
-    /**
-     * Run the migrations.
-     */
     public function up(): void
     {
         Schema::create('path_nodes', function (Blueprint $table) {
@@ -17,13 +14,16 @@ return new class extends Migration
             $table->decimal('lng', 10, 7);
             $table->string('node_label')->nullable();
             $table->boolean('is_accessible')->default(true);
+            $table->string('cemetery_id')->nullable()->index();
+            $table->enum('node_type', ['path', 'entrance'])->default('path');
+            $table->decimal('rotation', 8, 2)->nullable();
+            $table->decimal('width', 8, 2)->nullable();
+            $table->decimal('height', 8, 2)->nullable();
+            $table->string('color')->nullable();
             $table->timestamps();
         });
     }
 
-    /**
-     * Reverse the migrations.
-     */
     public function down(): void
     {
         Schema::dropIfExists('path_nodes');

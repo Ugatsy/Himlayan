@@ -5,9 +5,6 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use App\Models\ActivityLog;
 use App\Models\CemeteryMap;
-use App\Models\Client;
-use App\Models\Contract;
-use App\Models\DeceasedRecord;
 use App\Models\Plot;
 use App\Models\Inquiry;
 use App\Models\User;
@@ -32,6 +29,10 @@ class InquiryController extends Controller
         'inquirer_gender',
         'contact_number',
         'email',
+        'informant_address_no',
+        'informant_address_street',
+        'informant_address_brgy',
+        'informant_address_town',
         'requested_burial_date',
         'deceased_name',
         'deceased_first_name',
@@ -85,34 +86,18 @@ class InquiryController extends Controller
             'deceased_middle_initial' => ['nullable', 'string'],
             'deceased_gender' => ['required', 'string', 'in:male,female'],
             'message' => ['nullable', 'string'],
+            'informant_address_no' => ['nullable', 'string'],
+            'informant_address_street' => ['nullable', 'string'],
+            'informant_address_brgy' => ['nullable', 'string'],
+            'informant_address_town' => ['nullable', 'string'],
         ]);
 
         $combinedFullName = self::combineName($data) ?? $data['full_name'] ?? '';
         $combinedDeceasedName = self::combineDeceasedName($data) ?? $data['deceased_name'] ?? '';
 
-        $clientQuery = Client::where('contact_number', $data['contact_number']);
-
-        if (! empty($data['email'])) {
-            $clientQuery->orWhere('email', $data['email']);
-        }
-
-        $client = $clientQuery->first();
-
-        if (! $client) {
-            $client = Client::create([
-                'id' => 'cli-'.Str::uuid(),
-                'full_name' => $combinedFullName,
-                'contact_number' => $data['contact_number'],
-                'email' => $data['email'] ?? null,
-                'address' => $data['address'] ?? null,
-            ]);
-        } elseif (! empty($data['address']) && empty($client->address)) {
-            $client->update(['address' => $data['address']]);
-        }
-
         $inquiry = Inquiry::create([
             'id' => 'inq-'.Str::uuid(),
-            'client_id' => $client->id,
+            'client_id' => null,
             'plot_id' => $data['plot_id'] ?? null,
             'full_name' => $combinedFullName,
             'inquirer_first_name' => $data['inquirer_first_name'] ?? null,
@@ -121,6 +106,10 @@ class InquiryController extends Controller
             'inquirer_gender' => $data['inquirer_gender'] ?? null,
             'contact_number' => $data['contact_number'],
             'email' => $data['email'] ?? null,
+            'informant_address_no' => $data['informant_address_no'] ?? null,
+            'informant_address_street' => $data['informant_address_street'] ?? null,
+            'informant_address_brgy' => $data['informant_address_brgy'] ?? null,
+            'informant_address_town' => $data['informant_address_town'] ?? null,
             'inquiry_date' => now()->toDateString(),
             'requested_burial_date' => $data['requested_burial_date'] ?? null,
             'deceased_name' => $combinedDeceasedName,
@@ -213,7 +202,6 @@ class InquiryController extends Controller
             'inquirer_last_name' => ['required', 'string', 'max:255'],
             'inquirer_middle_initial' => ['nullable', 'string', 'max:10'],
             'inquirer_gender' => ['required', 'string', 'in:male,female'],
-            'address' => ['nullable', 'string', 'max:500'],
             'contact_number' => ['required', 'string', 'regex:/^\d{11}$/'],
             'email' => ['nullable', 'email', 'max:255'],
             'cemetery_id' => ['required', 'string', 'max:255'],
@@ -230,6 +218,10 @@ class InquiryController extends Controller
             'additional_contact_numbers.*' => ['string', 'regex:/^\d{11}$/'],
             'additional_emails' => ['nullable', 'array', 'max:2'],
             'additional_emails.*' => ['email', 'max:255'],
+            'informant_address_no' => ['nullable', 'string'],
+            'informant_address_street' => ['nullable', 'string'],
+            'informant_address_brgy' => ['nullable', 'string'],
+            'informant_address_town' => ['nullable', 'string'],
         ]);
 
         $combinedFullName = self::combineName($data);
@@ -242,29 +234,9 @@ class InquiryController extends Controller
         }
         $quote = self::quoteLot($lotType, $lotCount);
 
-        $clientQuery = Client::where('contact_number', $data['contact_number']);
-
-        if (! empty($data['email'])) {
-            $clientQuery->orWhere('email', $data['email']);
-        }
-
-        $client = $clientQuery->first();
-
-        if (! $client) {
-            $client = Client::create([
-                'id' => 'cli-'.Str::uuid(),
-                'full_name' => $combinedFullName,
-                'contact_number' => $data['contact_number'],
-                'email' => $data['email'] ?? null,
-                'address' => $data['address'] ?? null,
-            ]);
-        } elseif (! empty($data['address']) && empty($client->address)) {
-            $client->update(['address' => $data['address']]);
-        }
-
         $inquiry = Inquiry::create([
             'id' => 'inq-'.Str::uuid(),
-            'client_id' => $client->id,
+            'client_id' => null,
             'cemetery_id' => $data['cemetery_id'],
             'cemetery_name' => $data['cemetery_name'] ?? null,
             'lot_type' => $lotType,
@@ -279,6 +251,10 @@ class InquiryController extends Controller
             'email' => $data['email'] ?? null,
             'additional_contact_numbers' => $data['additional_contact_numbers'] ?? null,
             'additional_emails' => $data['additional_emails'] ?? null,
+            'informant_address_no' => $data['informant_address_no'] ?? null,
+            'informant_address_street' => $data['informant_address_street'] ?? null,
+            'informant_address_brgy' => $data['informant_address_brgy'] ?? null,
+            'informant_address_town' => $data['informant_address_town'] ?? null,
             'inquiry_date' => now()->toDateString(),
             'deceased_name' => $combinedDeceasedName,
             'deceased_first_name' => $data['deceased_first_name'],
@@ -357,6 +333,10 @@ class InquiryController extends Controller
             'deceased_date_of_birth' => ['sometimes', 'nullable', 'date'],
             'deceased_date_of_death' => ['sometimes', 'nullable', 'date'],
             'message' => ['sometimes', 'nullable', 'string'],
+            'informant_address_no' => ['sometimes', 'nullable', 'string'],
+            'informant_address_street' => ['sometimes', 'nullable', 'string'],
+            'informant_address_brgy' => ['sometimes', 'nullable', 'string'],
+            'informant_address_town' => ['sometimes', 'nullable', 'string'],
             'status' => ['sometimes', 'string', 'in:pending,contacted,approved,rejected,completed,closed'],
         ]);
 
@@ -374,7 +354,6 @@ class InquiryController extends Controller
 
         if ($inquiry->status === 'approved') {
             $this->reservePlotForInquiry($inquiry);
-            $this->createContractForInquiry($inquiry, $request);
         }
 
         Plot::syncReservedToOccupied();
@@ -399,30 +378,6 @@ class InquiryController extends Controller
         $inquiry->delete();
 
         return response()->json(['success' => true]);
-    }
-
-    /**
-     * Ensure a draft contract exists for the inquiry and return it so the RCC
-     * can continue filling the lot rental contract form from the Deed button.
-     * Idempotent: returns the existing contract when one is already linked.
-     */
-    public function createContract(Request $request, string $id): JsonResponse
-    {
-        $inquiry = Inquiry::find($id);
-
-        if (! $inquiry) {
-            return response()->json(['success' => false, 'error' => 'Inquiry not found'], 404);
-        }
-
-        $this->createContractForInquiry($inquiry, $request);
-
-        $contract = $inquiry->contract()->with(['client', 'plot', 'preparedBy'])->first();
-
-        if (! $contract) {
-            return response()->json(['success' => false, 'error' => 'Could not create a contract for this inquiry.'], 422);
-        }
-
-        return response()->json(['success' => true, 'data' => $contract]);
     }
 
     /**
@@ -452,64 +407,6 @@ class InquiryController extends Controller
             $plot->deceased_name = $inquiry->deceased_name;
         }
         $plot->save();
-    }
-
-    /**
-     * Auto-create a draft Contract linked to the inquiry once the RCC approves it.
-     * Idempotent: skips when a contract already exists for this inquiry.
-     */
-    private function createContractForInquiry(Inquiry $inquiry, Request $request): void
-    {
-        if (! $inquiry->client_id || $inquiry->contract()->exists()) {
-            return;
-        }
-
-        $plot = $inquiry->plot_id ? Plot::find($inquiry->plot_id) : null;
-
-        $contract = Contract::create([
-            'id' => 'ctr-'.Str::uuid(),
-            'contract_number' => 'HMC-2026-'.random_int(1000, 9999),
-            'client_id' => $inquiry->client_id,
-            'plot_id' => $inquiry->plot_id,
-            'inquiry_id' => $inquiry->id,
-            'contract_date' => now()->toDateString(),
-            'contract_type' => 'new',
-            'lot_count' => 1,
-            'location' => $inquiry->cemetery_name ?? null,
-            'deceased_name_new' => $inquiry->deceased_name ?? null,
-            'born_on_new' => $inquiry->deceased_date_of_birth?->format('Y-m-d') ?? null,
-            'died_on_new' => $inquiry->deceased_date_of_death?->format('Y-m-d') ?? null,
-            'commencement_date' => now()->toDateString(),
-            'expiration_date' => now()->addYears(10)->toDateString(),
-            'total_amount' => $plot?->price ?? 0,
-            'payment_type' => 'installment',
-            'status' => Contract::STATUS_DRAFT,
-            'prepared_by' => $request->user()?->id,
-            'amount_paid' => 0,
-            'balance_remaining' => $plot?->price ?? 0,
-        ]);
-
-        if ($plot) {
-            $plot->status = 'occupied';
-            $plot->save();
-        }
-
-        if ($inquiry->deceased_name || $inquiry->deceased_date_of_birth || $inquiry->deceased_date_of_death) {
-            DeceasedRecord::create([
-                'id' => 'dr-'.Str::uuid(),
-                'full_name' => $inquiry->deceased_full_name,
-                'first_name' => $inquiry->deceased_first_name,
-                'last_name' => $inquiry->deceased_last_name,
-                'middle_initial' => $inquiry->deceased_middle_initial,
-                'gender' => $inquiry->deceased_gender,
-                'date_of_birth' => $inquiry->deceased_date_of_birth,
-                'date_of_death' => $inquiry->deceased_date_of_death,
-                'contract_id' => $contract->id,
-                'inquiry_id' => $inquiry->id,
-            ]);
-        }
-
-        ActivityLog::record('CREATE_CONTRACT', 'Contracts', "Auto-created contract {$contract->id} from approved inquiry {$inquiry->id}", $request);
     }
 
     /**

@@ -3,15 +3,20 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
+use App\Http\Requests\StoreContractRequest;
 use App\Models\ActivityLog;
 use App\Models\BurialPermit;
 use App\Models\Contract;
 use App\Models\DeceasedRecord;
+use App\Models\Inquiry;
 use App\Models\Plot;
+use App\Models\User;
 use App\Notifications\ContractApproved;
 use App\Notifications\ContractReleased;
+use App\Services\InquiryToContractMapper;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\View;
 use Illuminate\Support\Str;
 use Barryvdh\DomPDF\Facade\Pdf;
@@ -34,42 +39,9 @@ class ContractController extends Controller
         return response()->json(['success' => true, 'data' => $contracts]);
     }
 
-    public function store(Request $request): JsonResponse
+    public function store(StoreContractRequest $request): JsonResponse
     {
-        $data = $request->validate([
-            'client_id' => ['required', 'string', 'exists:clients,id'],
-            'plot_id' => ['nullable', 'string', 'exists:plots,id'],
-            'space_number' => ['nullable', 'string'],
-            'contract_date' => ['nullable', 'date'],
-            'contract_type' => ['required', 'string', 'in:new,renewal'],
-            'ordinance_period' => ['nullable', 'string', 'in:pre_2002,2002_2013,2013_present'],
-            'lot_type' => ['nullable', 'string', 'in:individual,family'],
-            'lot_area' => ['nullable', 'numeric', 'min:0'],
-            'dimension' => ['nullable', 'string'],
-            'lot_count' => ['nullable', 'integer', 'min:1', 'max:5'],
-            'location' => ['nullable', 'string'],
-            'deceased_name_new' => ['nullable', 'string'],
-            'deceased_first_name' => ['nullable', 'string', 'max:255'],
-            'deceased_last_name' => ['nullable', 'string', 'max:255'],
-            'deceased_middle_initial' => ['nullable', 'string', 'max:10'],
-            'deceased_gender' => ['nullable', 'string', 'in:male,female'],
-            'deceased_name_old' => ['nullable', 'string'],
-            'died_on_new' => ['nullable', 'date'],
-            'died_on_old' => ['nullable', 'date'],
-            'born_on_new' => ['nullable', 'date'],
-            'commencement_date' => ['nullable', 'date'],
-            'expiration_date' => ['nullable', 'date'],
-            'total_amount' => ['nullable', 'numeric', 'min:0'],
-            'payment_type' => ['nullable', 'string', 'in:cash,installment'],
-            'installments' => ['nullable', 'integer', 'min:2', 'max:60'],
-            'death_certificate_number' => ['nullable', 'string'],
-            'af_51_number' => ['nullable', 'string'],
-            'af_51_date' => ['nullable', 'date'],
-            'or_number' => ['nullable', 'string'],
-            'date_paid' => ['nullable', 'date'],
-            'collected_by' => ['nullable', 'string'],
-            'prepared_by_title' => ['nullable', 'string', 'max:255'],
-        ]);
+        $data = $request->validated();
 
         if (! empty($data['deceased_first_name']) || ! empty($data['deceased_last_name'])) {
             $data['deceased_name_new'] = self::combineDeceasedName($data);
@@ -95,81 +67,113 @@ class ContractController extends Controller
             }
         }
 
-        $contract = Contract::create([
-            'id' => 'ctr-'.Str::uuid(),
-            'contract_number' => 'HMC-2026-'.random_int(1000, 9999),
-            'client_id' => $data['client_id'],
-            'plot_id' => $data['plot_id'] ?? null,
-            'space_number' => $data['space_number'] ?? null,
-            'contract_date' => $data['contract_date'] ?? now()->toDateString(),
-            'contract_type' => $data['contract_type'],
-            'ordinance_period' => $data['ordinance_period'] ?? null,
-            'lot_type' => $data['lot_type'] ?? null,
-            'lot_area' => $data['lot_area'] ?? null,
-            'dimension' => $data['dimension'] ?? null,
-            'lot_count' => $data['lot_count'] ?? 1,
-            'location' => $data['location'] ?? null,
-            'deceased_name_new' => $data['deceased_name_new'] ?? null,
-            'deceased_name_old' => $data['deceased_name_old'] ?? null,
-            'died_on_new' => $data['died_on_new'] ?? null,
-            'died_on_old' => $data['died_on_old'] ?? null,
-            'born_on_new' => $data['born_on_new'] ?? null,
-            'commencement_date' => $commencementDate,
-            'expiration_date' => $data['expiration_date'] ?? \Carbon\Carbon::parse($commencementDate)->addYears(10)->toDateString(),
-            'total_amount' => $data['total_amount'] ?? 0,
-            'payment_type' => $data['payment_type'] ?? 'cash',
-            'status' => 'draft',
-            'term_status' => null,
-            'prepared_by' => $data['prepared_by'] ?? $request->user()?->id,
-            'prepared_by_name' => $data['prepared_by_name'] ?? null,
-            'prepared_by_title' => $data['prepared_by_title'] ?? null,
-            'death_certificate_number' => $data['death_certificate_number'] ?? null,
-            'af_51_number' => $data['af_51_number'] ?? null,
-            'af_51_date' => $data['af_51_date'] ?? null,
-            'or_number' => $data['or_number'] ?? null,
-            'date_paid' => $data['date_paid'] ?? null,
-            'collected_by' => $data['collected_by'] ?? null,
-            'amount_paid' => 0,
-            'balance_remaining' => $data['total_amount'] ?? 0,
-        ]);
+        $contract = DB::transaction(function () use ($data, $commencementDate, $request) {
+            $contract = Contract::create([
+                'id' => 'ctr-'.Str::uuid(),
+                'contract_number' => 'HMC-2026-'.random_int(1000, 9999),
+                'client_id' => $data['client_id'],
+                'plot_id' => $data['plot_id'] ?? null,
+                'space_number' => $data['space_number'] ?? null,
+                'inquiry_id' => $data['inquiry_id'] ?? null,
+                'contract_date' => $data['contract_date'] ?? now()->toDateString(),
+                'contract_type' => $data['contract_type'],
+                'ordinance_period' => $data['ordinance_period'] ?? null,
+                'lot_type' => $data['lot_type'] ?? null,
+                'lot_view' => $data['lot_view'] ?? null,
+                'lot_area' => $data['lot_area'] ?? null,
+                'dimension' => $data['dimension'] ?? null,
+                'lot_count' => $data['lot_count'] ?? 1,
+                'location' => $data['location'] ?? null,
+                'deceased_name_new' => $data['deceased_name_new'] ?? null,
+                'deceased_name_old' => $data['deceased_name_old'] ?? null,
+                'died_on_new' => $data['died_on_new'] ?? null,
+                'died_on_old' => $data['died_on_old'] ?? null,
+                'born_on_new' => $data['born_on_new'] ?? null,
+                'commencement_date' => $commencementDate,
+                'expiration_date' => $data['expiration_date'] ?? \Carbon\Carbon::parse($commencementDate)->addYears(10)->toDateString(),
+                'total_amount' => $data['total_amount'] ?? 0,
+                'payment_type' => $data['payment_type'] ?? 'cash',
+                'status' => 'draft',
+                'term_status' => null,
+                'prepared_by' => $data['prepared_by'] ?? null,
+                'prepared_by_name' => $data['prepared_by_name'] ?? null,
+                'prepared_by_title' => $data['prepared_by_title'] ?? null,
+                'death_certificate_number' => $data['death_certificate_number'] ?? null,
+                'af_51_number' => $data['af_51_number'] ?? null,
+                'af_51_date' => $data['af_51_date'] ?? null,
+                'or_number' => $data['or_number'] ?? null,
+                'date_paid' => $data['date_paid'] ?? null,
+                'collected_by' => $data['collected_by'] ?? null,
+                'amount_paid' => 0,
+                'balance_remaining' => $data['total_amount'] ?? 0,
+            ]);
 
-        $contract->computeTermStatus();
+            $contract->computeTermStatus();
 
-        if ($contract->lot_type && $contract->ordinance_period && $contract->total_amount && $contract->canTransitionTo(Contract::STATUS_RENTAL_COMPUTED)) {
-            $contract->markRentalComputed();
-        }
+            if ($contract->lot_type && $contract->ordinance_period && $contract->total_amount && $contract->canTransitionTo(Contract::STATUS_RENTAL_COMPUTED)) {
+                $contract->markRentalComputed();
+            }
 
-        if (($data['payment_type'] ?? 'cash') === 'installment') {
-            $installments = $data['installments'] ?? 12;
-            $monthly = ($data['total_amount'] ?? 0) / $installments;
-            for ($i = 1; $i <= $installments; $i++) {
-                $contract->installmentSchedules()->create([
-                    'id' => 'sch-'.Str::uuid(),
-                    'due_date' => now()->addMonths($i)->format('Y-m-d'),
-                    'amount_due' => round($monthly, 2),
-                    'amount_paid' => 0,
-                    'status' => 'unpaid',
+            if (($data['payment_type'] ?? 'cash') === 'installment') {
+                $installments = $data['installments'] ?? 12;
+                $monthly = ($data['total_amount'] ?? 0) / $installments;
+                for ($i = 1; $i <= $installments; $i++) {
+                    $contract->installmentSchedules()->create([
+                        'id' => 'sch-'.Str::uuid(),
+                        'due_date' => now()->addMonths($i)->format('Y-m-d'),
+                        'amount_due' => round($monthly, 2),
+                'amount_paid' => $data['amount_paid'] ?? 0,
+                        'status' => 'unpaid',
+                    ]);
+                }
+            }
+
+            if ($contract->plot_id) {
+                Plot::where('id', $contract->plot_id)->update(['status' => 'occupied']);
+            }
+
+            // If created from an inquiry, create deceased record from inquiry data
+            if (! empty($data['inquiry_id'])) {
+                $inquiry = Inquiry::find($data['inquiry_id']);
+                if ($inquiry) {
+                    $deceasedData = InquiryToContractMapper::toDeceasedRecord($inquiry, $contract->id);
+                    if ($deceasedData) {
+                        DeceasedRecord::create($deceasedData);
+                    }
+
+                    // Sync updated fields back to the inquiry
+                    $syncFields = collect([
+                        'contact_number' => $data['contact_number'] ?? null,
+                        'lot_type' => $data['lot_type'] ?? null,
+                        'lot_count' => $data['lot_count'] ?? null,
+                        'deceased_first_name' => $data['deceased_first_name'] ?? null,
+                        'deceased_last_name' => $data['deceased_last_name'] ?? null,
+                        'deceased_middle_initial' => $data['deceased_middle_initial'] ?? null,
+                        'deceased_gender' => $data['deceased_gender'] ?? null,
+                        'deceased_date_of_birth' => $data['born_on_new'] ?? null,
+                        'deceased_date_of_death' => $data['died_on_new'] ?? null,
+                    ])->filter()->toArray();
+
+                    if ($syncFields) {
+                        $inquiry->update($syncFields);
+                    }
+                }
+            } elseif (! empty($data['deceased_name_new']) || ! empty($data['born_on_new']) || ! empty($data['died_on_new'])) {
+                DeceasedRecord::create([
+                    'id' => 'dr-'.Str::uuid(),
+                    'full_name' => $data['deceased_name_new'] ?? null,
+                    'first_name' => $data['deceased_first_name'] ?? null,
+                    'last_name' => $data['deceased_last_name'] ?? null,
+                    'middle_initial' => $data['deceased_middle_initial'] ?? null,
+                    'gender' => $data['deceased_gender'] ?? null,
+                    'date_of_birth' => $data['born_on_new'] ?? null,
+                    'date_of_death' => $data['died_on_new'] ?? null,
+                    'contract_id' => $contract->id,
                 ]);
             }
-        }
 
-        if ($contract->plot_id) {
-            Plot::where('id', $contract->plot_id)->update(['status' => 'occupied']);
-        }
-
-        if (! empty($data['deceased_name_new']) || ! empty($data['born_on_new']) || ! empty($data['died_on_new'])) {
-            DeceasedRecord::create([
-                'id' => 'dr-'.Str::uuid(),
-                'full_name' => $data['deceased_name_new'] ?? null,
-                'first_name' => $data['deceased_first_name'] ?? null,
-                'last_name' => $data['deceased_last_name'] ?? null,
-                'middle_initial' => $data['deceased_middle_initial'] ?? null,
-                'gender' => $data['deceased_gender'] ?? null,
-                'date_of_birth' => $data['born_on_new'] ?? null,
-                'date_of_death' => $data['died_on_new'] ?? null,
-                'contract_id' => $contract->id,
-            ]);
-        }
+            return $contract;
+        });
 
         ActivityLog::record('CREATE_CONTRACT', 'Contracts', "Created contract {$contract->id} for plot {$contract->plot?->plot_number}", $request);
 

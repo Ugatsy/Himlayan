@@ -7,11 +7,19 @@ use Illuminate\Database\Seeder;
 class DatabaseSeeder extends Seeder
 {
     /**
-     * Seed the application's database with the admin user only.
-     * For full demo data, run: php artisan db:seed --class=DemoDataSeeder
+     * Seed the application's database.
+     *
+     * @return void
      */
     public function run(): void
     {
-        $this->call(UserSeeder::class);
+        $this->call([
+            UserSeeder::class,
+            SettingSeeder::class,
+            CemeterySectionSeeder::class,
+            OrdinanceSeeder::class,
+            CemeteryMapSeeder::class,
+            PlotSeeder::class,
+        ]);
     }
 }

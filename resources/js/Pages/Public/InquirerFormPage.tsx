@@ -184,8 +184,10 @@ export const InquirerFormPage: React.FC = () => {
         formData.append('inquirer_last_name', inquirerLastName);
         if (inquirerMiddleInitial) formData.append('inquirer_middle_initial', inquirerMiddleInitial);
         formData.append('inquirer_gender', inquirerGender);
-        const addressParts = [addressNo, street, barangay, town].filter(Boolean).join(', ');
-        if (addressParts) formData.append('address', addressParts);
+        if (addressNo) formData.append('informant_address_no', addressNo);
+        if (street) formData.append('informant_address_street', street);
+        if (barangay) formData.append('informant_address_brgy', barangay);
+        if (town) formData.append('informant_address_town', town);
         formData.append('contact_number', primaryContact);
         if (primaryEmail) formData.append('email', primaryEmail);
         additionalContactNumbers.forEach((num) => formData.append('additional_contact_numbers[]', num));

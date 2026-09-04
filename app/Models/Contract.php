@@ -106,6 +106,11 @@ class Contract extends Model
         return $this->belongsTo(Plot::class);
     }
 
+    public function inquiry(): BelongsTo
+    {
+        return $this->belongsTo(Inquiry::class);
+    }
+
     public function payments(): HasMany
     {
         return $this->hasMany(Payment::class);

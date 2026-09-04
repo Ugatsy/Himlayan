@@ -1,0 +1,38 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Models\CemeteryMap;
+use App\Models\Inquiry;
+use App\Models\Plot;
+use App\Models\User;
+use App\Services\RentalComputationService;
+use Illuminate\Http\Request;
+use Inertia\Inertia;
+
+class ContractCreateController extends Controller
+{
+    public function index(Request $request)
+    {
+        $inquiries = Inquiry::with(['client', 'plot', 'contract'])
+            ->orderByDesc('created_at')
+            ->get();
+
+        $plots = Plot::where('status', 'available')
+            ->orderBy('plot_number')
+            ->get();
+
+        $cemeteryMaps = CemeteryMap::orderBy('name')->get(['id', 'name']);
+
+        $rccStaff = User::where('role', 'rcc')->orderBy('name')->get();
+        $ordinanceFees = RentalComputationService::fees();
+
+        return Inertia::render('Admin/ContractCreatePage', [
+            'inquiries' => $inquiries,
+            'plots' => $plots,
+            'cemeteryMaps' => $cemeteryMaps,
+            'rccStaff' => $rccStaff,
+            'ordinanceFees' => $ordinanceFees,
+        ]);
+    }
+}

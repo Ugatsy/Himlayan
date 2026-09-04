@@ -357,6 +357,10 @@ export interface Inquiry {
     additional_contact_numbers?: string[];
     email?: string;
     additional_emails?: string[];
+    informant_address_no?: string;
+    informant_address_street?: string;
+    informant_address_brgy?: string;
+    informant_address_town?: string;
     plot_id?: string;
     plot?: Plot;
     contract?: Contract;

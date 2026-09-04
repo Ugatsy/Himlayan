@@ -138,7 +138,7 @@ class HimlayanApiTest extends TestCase
             ->assertJsonPath('data.0.name', 'Test Cemetery Boundary');
     }
 
-    public function test_public_inquiry_submission_creates_client_and_inquiry(): void
+    public function test_public_inquiry_submission_creates_inquiry_without_client(): void
     {
         $plot = Plot::factory()->create();
 
@@ -148,22 +148,17 @@ class HimlayanApiTest extends TestCase
             'email' => 'pedro.bautista@gmail.com',
             'plot_id' => $plot->id,
             'message' => 'Interested in a lot.',
+            'deceased_first_name' => 'Maria',
+            'deceased_last_name' => 'Bautista',
+            'deceased_gender' => 'female',
         ]);
 
         $response->assertOk()
             ->assertJsonPath('success', true)
             ->assertJsonPath('data.status', 'pending');
 
-        $this->assertDatabaseHas('clients', ['full_name' => 'Pedro Bautista']);
         $this->assertDatabaseHas('inquiries', ['contact_number' => '+63 900 111 2222']);
-
-        // Submitting again with the same contact number reuses the client.
-        $this->postJson('/api/inquiries', [
-            'full_name' => 'Pedro Bautista',
-            'contact_number' => '+63 900 111 2222',
-        ])->assertOk();
-
-        $this->assertDatabaseCount('clients', 1);
+        $this->assertDatabaseCount('clients', 0);
     }
 
     public function test_authenticated_dashboard_returns_stats(): void
