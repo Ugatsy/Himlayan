@@ -4,7 +4,6 @@ import {
   Plus,
   Printer,
   CreditCard,
-  Eye,
   CheckCircle2,
   Search,
   Edit,
@@ -1142,7 +1141,7 @@ export default function ContractsPage() {
                     const personName = inq.full_name || [inq.inquirer_last_name, inq.inquirer_first_name].filter(Boolean).join(', ') || 'N/A';
                     const deceasedName = [inq.deceased_last_name, inq.deceased_first_name].filter(Boolean).join(', ') || '—';
                     return (
-                      <tr key={`inq-${inq.id}`} className="hover:bg-slate-50/50 transition-colors">
+                      <tr key={`inq-${inq.id}`} className="hover:bg-slate-50/50 transition-colors cursor-pointer" onClick={() => setViewingInquiry(inq)}>
                         {/* Status badge */}
                         <td className="p-4 pl-6">
                           <span className="px-2.5 py-1 rounded-full text-[9px] font-extrabold uppercase tracking-wider border bg-blue-50 text-blue-700 border-blue-200">
@@ -1191,24 +1190,14 @@ export default function ContractsPage() {
                         <td className="p-4" />
 
                         {/* Actions */}
-                        <td className="p-4 text-right pr-6 space-x-1.5 whitespace-nowrap">
+                        <td className="p-4 text-right pr-6 space-x-1.5 whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
                           <button
-                            onClick={() => setViewingInquiry(inq)}
-                            className="p-1.5 bg-slate-50 hover:bg-blue-50 text-slate-600 hover:text-blue-700 rounded-lg transition-colors cursor-pointer inline-flex border border-slate-150"
-                            title="View Inquiry Details"
+                            onClick={() => router.get('/admin/contracts/create', { inquiry_id: inq.id })}
+                            className="p-1.5 bg-emerald-600 hover:bg-emerald-500 text-white rounded-lg transition-colors cursor-pointer inline-flex shadow-sm"
+                            title="Create Contract from Inquiry"
                           >
-                            <Eye className="w-3.5 h-3.5" />
+                            <CheckCircle2 className="w-3.5 h-3.5" />
                           </button>
-
-                          {inq.status === 'approved' && (
-                            <button
-                              onClick={() => router.get('/admin/contracts/create', { inquiry_id: inq.id })}
-                              className="p-1.5 bg-emerald-600 hover:bg-emerald-500 text-white rounded-lg transition-colors cursor-pointer inline-flex shadow-sm"
-                              title="Proceed to Contract"
-                            >
-                              <CheckCircle2 className="w-3.5 h-3.5" />
-                            </button>
-                          )}
 
                           <button
                             onClick={async () => {
@@ -1470,6 +1459,7 @@ export default function ContractsPage() {
                         selectedPlotStacks={editPlotStacks}
                         onSelectStack={(st) => setEditSelectedSpaceNumber((prev) => prev === st.space_number ? '' : st.space_number)}
                         selectedSpaceNumber={editSelectedSpaceNumber}
+                        cemeteryId={selectedMapId || plots[0]?.cemetery_id}
                       />
                     </Suspense>
                   )}
@@ -2205,18 +2195,16 @@ export default function ContractsPage() {
             </div>
 
             <div className="flex justify-end gap-2 pt-2 border-t border-slate-100">
-              {viewingInquiry.status === 'approved' && (
-                <button
-                  onClick={() => {
-                    setViewingInquiry(null);
-                    router.get('/admin/contracts/create', { inquiry_id: viewingInquiry.id });
-                  }}
-                  className="bg-emerald-600 hover:bg-emerald-500 text-white font-bold px-4 py-2 rounded-xl text-xs flex items-center gap-2 transition-all cursor-pointer shadow-sm"
-                >
-                  <CheckCircle2 className="w-3.5 h-3.5" />
-                  Proceed to Contract
-                </button>
-              )}
+              <button
+                onClick={() => {
+                  setViewingInquiry(null);
+                  router.get('/admin/contracts/create', { inquiry_id: viewingInquiry.id });
+                }}
+                className="bg-emerald-600 hover:bg-emerald-500 text-white font-bold px-4 py-2 rounded-xl text-xs flex items-center gap-2 transition-all cursor-pointer shadow-sm"
+              >
+                <CheckCircle2 className="w-3.5 h-3.5" />
+                Create Contract
+              </button>
               <button onClick={() => setViewingInquiry(null)} className="border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-bold px-4 py-2 rounded-xl text-xs transition-all cursor-pointer">
                 Close
               </button>

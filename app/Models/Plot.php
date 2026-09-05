@@ -17,6 +17,8 @@ class Plot extends Model
 
     public $incrementing = false;
 
+    protected $appends = ['computed_status', 'occupant_count', 'remaining_capacity', 'occupying_contracts'];
+
     protected $fillable = [
         'id',
         'plot_number',
@@ -149,6 +151,14 @@ class Plot extends Model
             ]);
     }
 
+    /**
+     * Eager-loadable variant for API index responses.
+     */
+    public function occupyingContractsWithDeceased(): HasMany
+    {
+        return $this->occupyingContracts()->with('deceasedRecord');
+    }
+
     public function inquiries(): HasMany
     {
         return $this->hasMany(Inquiry::class);
@@ -178,24 +188,6 @@ class Plot extends Model
     }
 
     /**
-     * Computed status derived from contracts and capacity.
-     */
-    public function getComputedStatusAttribute(): string
-    {
-        $occupants = $this->occupant_count;
-
-        if ($occupants === 0) {
-            return 'available';
-        }
-
-        if ($occupants >= (int) $this->capacity) {
-            return 'full';
-        }
-
-        return 'occupied';
-    }
-
-    /**
      * List of occupants with their contract references, padded with
      * "Available" slots up to capacity.
      *
@@ -204,9 +196,11 @@ class Plot extends Model
     public function getOccupantsListAttribute(): array
     {
         $occupants = [];
-        $contracts = $this->occupyingContracts()
-            ->with('deceasedRecord')
-            ->get();
+
+        // Use eager-loaded relation if available, otherwise query.
+        $contracts = $this->relationLoaded('occupyingContractsWithDeceased')
+            ? $this->getRelation('occupyingContractsWithDeceased')
+            : $this->occupyingContracts()->with('deceasedRecord')->get();
 
         foreach ($contracts as $contract) {
             $name = $contract->deceasedRecord?->full_name
@@ -231,5 +225,57 @@ class Plot extends Model
         }
 
         return $occupants;
+    }
+
+    /**
+     * Full list of occupying contracts with their deceased records.
+     * Provides the structured data the frontend needs to display
+     * contract details alongside deceased information.
+     *
+     * @return array<int, array{id: string, contract_number?: string, status: string, deceased?: array{full_name?: string|null, date_of_birth?: string|null, date_of_death?: string|null}|null}>
+     */
+    public function getOccupyingContractsAttribute(): array
+    {
+        $contracts = $this->relationLoaded('occupyingContractsWithDeceased')
+            ? $this->getRelation('occupyingContractsWithDeceased')
+            : $this->occupyingContracts()->with('deceasedRecord')->get();
+
+        return $contracts->map(function ($contract) {
+            $deceased = $contract->deceasedRecord;
+            return [
+                'id' => $contract->id,
+                'contract_number' => $contract->contract_number,
+                'status' => $contract->status,
+                'deceased' => $deceased ? [
+                    'full_name' => $deceased->full_name,
+                    'date_of_birth' => $deceased->date_of_birth,
+                    'date_of_death' => $deceased->date_of_death,
+                ] : null,
+            ];
+        })->toArray();
+    }
+
+    /**
+     * Computed status derived from contracts. This is the authoritative
+     * value — the raw DB `status` column is a denormalized cache that
+     * may be stale.
+     */
+    public function getComputedStatusAttribute(): string
+    {
+        $contracts = $this->relationLoaded('occupyingContractsWithDeceased')
+            ? $this->getRelation('occupyingContractsWithDeceased')
+            : $this->occupyingContracts()->select('id')->get();
+
+        $count = $contracts->count();
+
+        if ($count === 0) {
+            return 'available';
+        }
+
+        if ($count >= (int) $this->capacity) {
+            return 'full';
+        }
+
+        return 'occupied';
     }
 }

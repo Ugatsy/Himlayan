@@ -1,7 +1,7 @@
-import React, { useEffect, useMemo } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { MapContainer, TileLayer, Polygon, Marker, Popup, Tooltip, useMap } from 'react-leaflet';
 import L from 'leaflet';
-import { Plot } from '@/types';
+import { Plot, ReferenceImage } from '@/types';
 import { DEFAULT_MAP_CENTER, FALLBACK_PLOT_LAT, FALLBACK_PLOT_LNG, DEFAULT_MAP_ZOOM } from '@/constants/geo';
 
 const INFRA_TYPES = new Set(['path', 'border', 'entrance', 'block']);
@@ -15,6 +15,7 @@ const defaultMeterSize = (lotType: Plot['lot_type']): { w: number; h: number } =
 
 const statusColor = (status: Plot['status']): string => {
   if (status === 'occupied') return '#ff1744';
+  if (status === 'full') return '#f59e0b';
   return '#00c853';
 };
 
@@ -98,6 +99,33 @@ const plotPopup = (plot: Plot): React.ReactNode => (
   </div>
 );
 
+/** Read-only reference image overlay for the mini map. */
+function RefImageOverlay({ image }: { image: ReferenceImage }) {
+  const map = useMap();
+  useEffect(() => {
+    if (!image.visible) return;
+    const lat = image.center_lat;
+    const lng = image.center_lng;
+    const halfW = (image.width_m || 100) / 2;
+    const halfH = (image.height_m || 100) / 2;
+    const metersPerDegLat = 111320;
+    const metersPerDegLng = 111320 * Math.cos((lat * Math.PI) / 180);
+    const dLat = halfH / metersPerDegLat;
+    const dLng = halfW / metersPerDegLng;
+    const bounds = L.latLngBounds([lat - dLat, lng - dLng], [lat + dLat, lng + dLng]);
+    const url = image.image_path.startsWith('http')
+      ? image.image_path
+      : `/storage/${image.image_path}`;
+    const overlay = L.imageOverlay(url, bounds, {
+      opacity: (image.opacity ?? 50) / 100,
+      interactive: false,
+    });
+    overlay.addTo(map);
+    return () => { overlay.remove(); };
+  }, [map, image]);
+  return null;
+}
+
 export interface PlotStack {
   stack_number: number;
   space_number: string;
@@ -141,6 +169,8 @@ interface MiniCemeteryMapProps {
   onSelectStack?: (stack: PlotStack) => void;
   /** Currently selected stack space number (for highlight). */
   selectedSpaceNumber?: string;
+  /** Cemetery ID to fetch reference images for. */
+  cemeteryId?: string;
 }
 
 export default function MiniCemeteryMap({
@@ -154,7 +184,19 @@ export default function MiniCemeteryMap({
   selectedPlotStacks,
   onSelectStack,
   selectedSpaceNumber,
+  cemeteryId,
 }: MiniCemeteryMapProps) {
+  const [referenceImages, setReferenceImages] = useState<ReferenceImage[]>([]);
+
+  useEffect(() => {
+    if (!cemeteryId) { setReferenceImages([]); return; }
+    let cancelled = false;
+    window.axios.get('/api/reference-images', { params: { cemetery_id: cemeteryId } })
+      .then((res) => { if (!cancelled) setReferenceImages(res.data?.data ?? []); })
+      .catch(() => { if (!cancelled) setReferenceImages([]); });
+    return () => { cancelled = true; };
+  }, [cemeteryId]);
+
   const mapPlots = useMemo(() => plots.filter((p) => !INFRA_TYPES.has(p.lot_type || '')), [plots]);
 
   const ctxPlots = useMemo(
@@ -204,6 +246,10 @@ export default function MiniCemeteryMap({
           maxZoom={24}
           maxNativeZoom={19}
         />
+
+        {referenceImages.filter((img) => img.visible).map((img) => (
+          <RefImageOverlay key={img.id} image={img} />
+        ))}
 
         <FitBounds plots={mapPlots} trigger={`${fitTrigger ?? ''}|${selectedPlot ? '' : 'all'}`} />
 

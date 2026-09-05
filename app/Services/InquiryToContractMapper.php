@@ -55,12 +55,14 @@ class InquiryToContractMapper
 
     private static function combineName(Inquiry $inquiry): ?string
     {
-        $parts = array_filter([
-            $inquiry->deceased_last_name,
-            $inquiry->deceased_first_name,
-            $inquiry->deceased_middle_initial ? trim($inquiry->deceased_middle_initial, '.').'.' : null,
-        ]);
+        $first = $inquiry->deceased_first_name ?? '';
+        $mi = $inquiry->deceased_middle_initial ? trim($inquiry->deceased_middle_initial, '.').'.' : '';
+        $last = $inquiry->deceased_last_name ?? '';
 
-        return $parts ? implode(', ', $parts) : null;
+        if ($first || $last) {
+            return trim("{$first}{$mi} {$last}");
+        }
+
+        return null;
     }
 }

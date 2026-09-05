@@ -3,7 +3,7 @@ import { usePage } from '@inertiajs/react';
 import { MapContainer, TileLayer, Marker, Popup, Polyline, Polygon, useMap, ZoomControl } from 'react-leaflet';
 import L from 'leaflet';
 import { Navbar } from '@/Components/Public/Navbar';
-import { Plot, PathStep, Burial, PlotConnection } from '@/types';
+import { Plot, PathStep, Burial, PlotConnection, ReferenceImage } from '@/types';
 import { incrementMapUsageCount } from '@/utils/mapUsageTracker';
 import {
     DEFAULT_CEMETERY_ID,
@@ -41,6 +41,33 @@ const MapFlyToController = ({ center, zoom }: { center: [number, number] | null;
     return null;
 };
 
+/** Read-only reference image overlay for the public map. */
+const RefImageOverlay = ({ image }: { image: ReferenceImage }) => {
+    const map = useMap();
+    useEffect(() => {
+        if (!image.visible) return;
+        const lat = image.center_lat;
+        const lng = image.center_lng;
+        const halfW = (image.width_m || 100) / 2;
+        const halfH = (image.height_m || 100) / 2;
+        const metersPerDegLat = 111320;
+        const metersPerDegLng = 111320 * Math.cos((lat * Math.PI) / 180);
+        const dLat = halfH / metersPerDegLat;
+        const dLng = halfW / metersPerDegLng;
+        const bounds = L.latLngBounds([lat - dLat, lng - dLng], [lat + dLat, lng + dLng]);
+        const url = image.image_path.startsWith('http')
+            ? image.image_path
+            : `/storage/${image.image_path}`;
+        const overlay = L.imageOverlay(url, bounds, {
+            opacity: (image.opacity ?? 50) / 100,
+            interactive: false,
+        });
+        overlay.addTo(map);
+        return () => { overlay.remove(); };
+    }, [map, image]);
+    return null;
+};
+
 // Default real-world footprint (meters) per lot type, mirroring the engineer workspace.
 const defaultMeterSize = (lotType: Plot['lot_type']): { w: number; h: number } => {
     if (lotType === 'path' || lotType === 'border' || lotType === 'entrance') return { w: 2, h: 2 };
@@ -50,9 +77,11 @@ const defaultMeterSize = (lotType: Plot['lot_type']): { w: number; h: number } =
 
 // Custom Colored Markers / DivIcons for plots matching legend box
 const createPlotIcon = (plot: Plot, zoomLevel: number = 16, showAvailable: boolean = true, showOccupied: boolean = true) => {
-    const { status, lot_type: lotType, lot_view: lotView, width, height, rotation, capacity } = plot;
+    const { computed_status, lot_type: lotType, lot_view: lotView, width, height, rotation, capacity } = plot;
+    const status = computed_status ?? plot.status;
     let color = showAvailable ? '#00c853' : '#94a3b8'; // Green (available) or neutral gray
     if (status === 'occupied' && showOccupied) color = '#ff1744'; // Red
+    else if (status === 'full' && showOccupied) color = '#f59e0b'; // Amber
 
     // Width/height are real-world meters; scale to screen px at the plot's
     // latitude so the footprint stays geographically accurate when zooming.
@@ -388,6 +417,17 @@ const calculateHaversineDistance = (lat1: number, lon1: number, lat2: number, lo
     return Math.round(R * c);
 };
 
+const formatDate = (dateStr: string | null | undefined): string | null => {
+    if (!dateStr) return null;
+    try {
+        const d = new Date(dateStr);
+        if (isNaN(d.getTime())) return null;
+        return d.toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' });
+    } catch {
+        return null;
+    }
+};
+
 export const MemorialMapPage: React.FC = () => {
     const { url, props } = usePage();
     const searchParams = useMemo(() => new URL(url, window.location.origin).searchParams, [url]);
@@ -403,6 +443,7 @@ export const MemorialMapPage: React.FC = () => {
     const [plots, setPlots] = useState<Plot[]>([]);
     const [burials, setBurials] = useState<Burial[]>([]);
     const [connections, setConnections] = useState<PlotConnection[]>([]);
+    const [referenceImages, setReferenceImages] = useState<ReferenceImage[]>([]);
     const [selectedPlot, setSelectedPlot] = useState<Plot | null>(null);
     const [zoomLevel, setZoomLevel] = useState(19);
     const [isLegendOpen, setIsLegendOpen] = useState(true);
@@ -469,7 +510,7 @@ export const MemorialMapPage: React.FC = () => {
             name: string;
             plotNumber: string;
             section: string;
-            type: 'deceased' | 'plot';
+            type: 'deceased';
             plot: Plot;
             dateStr?: string;
         }
@@ -477,70 +518,30 @@ export const MemorialMapPage: React.FC = () => {
         const results: SearchSuggestionItem[] = [];
         const seenPlotIds = new Set<string>();
 
-        // 1. Search Burial records
-        burials.forEach((b) => {
-            if (
-                b.deceased_name.toLowerCase().includes(query) ||
-                (b.notes && b.notes.toLowerCase().includes(query))
-            ) {
-                const p = plots.find((plt) => plt.id === b.plot_id);
-                if (p) {
-                    seenPlotIds.add(p.id);
-                    results.push({
-                        id: `burial-${b.id}`,
-                        name: b.deceased_name,
-                        plotNumber: p.plot_number,
-                        section: p.section,
-                        type: 'deceased',
-                        plot: p,
-                        dateStr: b.burial_date ? new Date(b.burial_date).toLocaleDateString() : undefined,
-                    });
-                }
-            }
-        });
-
-        // 2. Search Plots directly
+        // Search deceased_records via contracts → plots
         plots.forEach((p) => {
-            const deceasedNames = (p.occupants?.filter(o => o.label !== 'Available').map(o => o.label) ?? []).filter((n) => n && n.trim().length > 0);
-            const matchedDeceasedName = deceasedNames.find((name) => name.toLowerCase().includes(query));
-
-            const pNum = p.plot_number;
-            const sec = p.section;
-
-            if (matchedDeceasedName) {
-                if (!seenPlotIds.has(p.id)) {
-                    results.push({
-                        id: `plot-deceased-${p.id}-${matchedDeceasedName}`,
-                        name: matchedDeceasedName,
-                        plotNumber: pNum,
-                        section: sec,
-                        type: 'deceased',
-                        plot: p,
-                        dateStr: undefined,
-                    });
-                    seenPlotIds.add(p.id);
-                }
-            } else if (
-                pNum.toLowerCase().includes(query) ||
-                sec.toLowerCase().includes(query)
-            ) {
-                if (!seenPlotIds.has(p.id)) {
-                    results.push({
-                        id: `plot-${p.id}`,
-                        name: `Grave Lot #${pNum}`,
-                        plotNumber: pNum,
-                        section: sec,
-                        type: 'plot',
-                        plot: p,
-                        dateStr: undefined,
-                    });
-                    seenPlotIds.add(p.id);
-                }
+            const contracts = p.occupying_contracts ?? [];
+            for (const contract of contracts) {
+                const deceased = contract.deceased;
+                const fullName = deceased?.full_name;
+                if (!fullName || !fullName.toLowerCase().includes(query)) continue;
+                if (seenPlotIds.has(p.id)) continue;
+                seenPlotIds.add(p.id);
+                results.push({
+                    id: `plot-deceased-${p.id}-${contract.id}`,
+                    name: fullName,
+                    plotNumber: p.plot_number,
+                    section: p.section,
+                    type: 'deceased',
+                    plot: p,
+                    dateStr: undefined,
+                });
+                break;
             }
         });
 
         return results.slice(0, 8);
-    }, [mapSearchQuery, burials, plots]);
+    }, [mapSearchQuery, plots]);
 
     const handleSelectSuggestion = (suggestion: {
         name: string;
@@ -561,7 +562,7 @@ export const MemorialMapPage: React.FC = () => {
         const pLat = suggestion.plot.lat || FALLBACK_PLOT_LAT;
         const pLng = suggestion.plot.lng || FALLBACK_PLOT_LNG;
         setFlyToCenter([pLat, pLng]);
-        setFlyToZoom(20);
+        setFlyToZoom(24);
 
         setSearchFeedback(
             `📍 Selected ${suggestion.name} at Lot #${suggestion.plot.plot_number} (Section ${suggestion.plot.section})! Map zoomed to grave box & walking path calculated.`,
@@ -578,6 +579,35 @@ export const MemorialMapPage: React.FC = () => {
         if (!selectedPlot) return null;
         return burials.find((b) => b.plot_id === selectedPlot.id);
     }, [selectedPlot, burials]);
+
+    /** Contracts + deceased records for the selected plot (authoritative source). */
+    const selectedPlotContracts = useMemo(() => {
+        return selectedPlot?.occupying_contracts ?? [];
+    }, [selectedPlot]);
+
+    /** First deceased name from contracts → deceased_records, used as primary display name. */
+    const contractDeceasedName = useMemo(() => {
+        for (const c of selectedPlotContracts) {
+            if (c.deceased?.full_name) return c.deceased.full_name;
+        }
+        return null;
+    }, [selectedPlotContracts]);
+
+    /** First DOB from contracts → deceased_records. */
+    const contractDob = useMemo(() => {
+        for (const c of selectedPlotContracts) {
+            if (c.deceased?.date_of_birth) return c.deceased.date_of_birth;
+        }
+        return null;
+    }, [selectedPlotContracts]);
+
+    /** First DOD from contracts → deceased_records. */
+    const contractDod = useMemo(() => {
+        for (const c of selectedPlotContracts) {
+            if (c.deceased?.date_of_death) return c.deceased.date_of_death;
+        }
+        return null;
+    }, [selectedPlotContracts]);
 
     const showSidebar = Boolean(selectedPlot);
 
@@ -631,10 +661,13 @@ export const MemorialMapPage: React.FC = () => {
         const nameJson = escJs(deceasedName);
         const targetNumberJson = escJs(`Lot #${selectedPlot.plot_number}`);
         const sectionJson = escJs(`Section ${selectedPlot.section}`);
+        const targetStatus = selectedPlot.computed_status ?? selectedPlot.status;
         const targetColor =
-            selectedPlot.status === 'available'
+            targetStatus === 'available'
                 ? showAvailable ? '#00c853' : '#94a3b8'
-                : showOccupied ? '#ff1744' : (showAvailable ? '#00c853' : '#94a3b8');
+                : targetStatus === 'full'
+                    ? showOccupied ? '#f59e0b' : (showAvailable ? '#00c853' : '#94a3b8')
+                    : showOccupied ? '#ff1744' : (showAvailable ? '#00c853' : '#94a3b8');
         const colorJson = escJs(targetColor);
 
         const htmlContent = `<!DOCTYPE html>
@@ -747,19 +780,22 @@ export const MemorialMapPage: React.FC = () => {
     useEffect(() => {
         const fetchData = async () => {
             try {
-                const [plotsRes, burialsRes, connRes] = await Promise.all([
+                const [plotsRes, burialsRes, connRes, refImgRes] = await Promise.all([
                     window.axios.get('/api/plots', { params: { limit: 10000 } }),
                     window.axios.get('/api/burials').catch(() => ({ data: { success: false, data: [] } })),
                     window.axios.get('/api/plot-connections').catch(() => ({ data: { success: false, data: [] } })),
+                    window.axios.get('/api/reference-images').catch(() => ({ data: { success: false, data: [] } })),
                 ]);
 
                 const loadedPlots: Plot[] = plotsRes.data?.success ? plotsRes.data.data : [];
                 const loadedBurials: Burial[] = burialsRes.data?.success ? burialsRes.data.data : [];
                 const loadedConnections: PlotConnection[] = connRes.data?.success ? connRes.data.data : [];
+                const loadedRefImages: ReferenceImage[] = refImgRes.data?.success ? refImgRes.data.data : [];
 
                 setPlots(loadedPlots);
                 setBurials(loadedBurials);
                 setConnections(loadedConnections);
+                setReferenceImages(loadedRefImages);
 
                 // Check if query params specify search
                 const searchQueryParam =
@@ -767,7 +803,7 @@ export const MemorialMapPage: React.FC = () => {
 
                 if (searchQueryParam) {
                     setMapSearchQuery(searchQueryParam);
-                    executeDeceasedSearch(searchQueryParam, loadedPlots, loadedBurials);
+                    executeDeceasedSearch(searchQueryParam, loadedPlots);
                 }
             } catch (err) {
                 console.error('Error loading map data:', err);
@@ -789,7 +825,6 @@ export const MemorialMapPage: React.FC = () => {
     const executeDeceasedSearch = async (
         queryText: string,
         plotList: Plot[] = plots,
-        burialList: Burial[] = burials,
     ) => {
         if (!queryText || !queryText.trim()) return;
         const q = queryText.trim().toLowerCase();
@@ -798,42 +833,19 @@ export const MemorialMapPage: React.FC = () => {
         let matchedPlot: Plot | undefined = undefined;
         let deceasedInfo: string | null = null;
 
-        // 1. Check burial records
-        const matchedBurial = burialList.find(
-            (b) => b.deceased_name.toLowerCase().includes(q) || (b.notes && b.notes.toLowerCase().includes(q)),
-        );
-
-        if (matchedBurial) {
-            matchedPlot = plotList.find((p) => p.id === matchedBurial.plot_id);
-            deceasedInfo = matchedBurial.deceased_name;
-        }
-
-            // 2. Check plots directly (including nested deceased occupant arrays/JSON notes)
-            if (!matchedPlot) {
-                for (const p of plotList) {
-                    const deceasedNames = (p.occupants?.filter(o => o.label !== 'Available').map(o => o.label) ?? []).filter((n) => n && n.trim().length > 0);
-                    const match = deceasedNames.find((n) => n.toLowerCase().includes(q));
-                    if (match) {
-                        matchedPlot = p;
-                        deceasedInfo = match;
-                        break;
-                    }
-                }
-
-                if (!matchedPlot) {
-                    matchedPlot = plotList.find(
-                        (p) =>
-                            (p.occupants?.some(o => o.label !== 'Available' && o.label.toLowerCase().includes(q))) ||
-                            p.plot_number.toLowerCase() === q ||
-                            p.plot_number.toLowerCase().includes(q) ||
-                            p.section.toLowerCase().includes(q) ||
-                            (p.notes && p.notes.toLowerCase().includes(q)),
-                    );
-                    if (matchedPlot) {
-                        deceasedInfo = matchedPlot.occupants?.find(o => o.label !== 'Available')?.label || null;
-                    }
+        // Search deceased_records via contracts → plots
+        for (const p of plotList) {
+            const contracts = p.occupying_contracts ?? [];
+            for (const contract of contracts) {
+                const fullName = contract.deceased?.full_name;
+                if (fullName && fullName.toLowerCase().includes(q)) {
+                    matchedPlot = p;
+                    deceasedInfo = fullName;
+                    break;
                 }
             }
+            if (matchedPlot) break;
+        }
 
         if (matchedPlot) {
             setSelectedPlot(matchedPlot);
@@ -848,7 +860,7 @@ export const MemorialMapPage: React.FC = () => {
 
             // Pan & Zoom directly to the exact grave coordinates with high detail zoom
             setFlyToCenter([pLat, pLng]);
-            setFlyToZoom(20);
+            setFlyToZoom(25);
 
             const nameDisplay = deceasedInfo ? `${deceasedInfo} ` : '';
             setSearchFeedback(
@@ -856,7 +868,7 @@ export const MemorialMapPage: React.FC = () => {
             );
         } else {
             setSearchFeedback(
-                `No grave or lot record found matching "${queryText}". Try searching for Maria or Lot A-12.`,
+                `No grave or lot record found matching "${queryText}". Try searching for a first or last name.`,
             );
         }
 
@@ -953,8 +965,7 @@ export const MemorialMapPage: React.FC = () => {
                                     ))
                                 ) : (
                                     <div className="p-4 text-center text-xs text-slate-500 italic">
-                                        No matching records found for "{mapSearchQuery}". Try "Maria", "Santos", or
-                                        "Section A".
+                                        No matching records found for "{mapSearchQuery}". Try a first or last name like "Maria" or "Santos".
                                     </div>
                                 )}
                             </div>
@@ -970,7 +981,7 @@ export const MemorialMapPage: React.FC = () => {
                     <MapContainer
                         center={defaultCenter}
                         zoom={19}
-                        maxZoom={24}
+                        maxZoom={28}
                         scrollWheelZoom={true}
                         zoomControl={false}
                         className="h-full w-full z-10"
@@ -982,9 +993,14 @@ export const MemorialMapPage: React.FC = () => {
                         <TileLayer
                             attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
                             url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
-                            maxZoom={24}
+                            maxZoom={28}
                             maxNativeZoom={19}
                         />
+
+                        {/* Reference image overlays (read-only) */}
+                        {referenceImages.filter((img) => img.visible).map((img) => (
+                            <RefImageOverlay key={img.id} image={img} />
+                        ))}
 
                         {/* Master Perimeter Polygon Overlay (grouped by cemetery_id to avoid crossover lines) */}
                         {(() => {
@@ -1129,133 +1145,20 @@ export const MemorialMapPage: React.FC = () => {
                                 if (plot.lot_type === 'entrance') return false;
                                 if (plot.lot_type === 'path' || plot.lot_type === 'border') return false;
                                 if (filterType !== 'all' && plot.lot_type !== filterType) return false;
-                                if (filterStatus !== 'all' && plot.status !== filterStatus) return false;
+                                if (filterStatus !== 'all' && (plot.computed_status ?? plot.status) !== filterStatus) return false;
                                 return true;
                             })
                             .map((plot) => {
                                 const pLat = plot.lat || FALLBACK_PLOT_LAT;
                                 const pLng = plot.lng || FALLBACK_PLOT_LNG;
-                                const burialRecord = burials.find((b) => b.plot_id === plot.id);
-
-                                const dobStr = burialRecord?.date_of_birth
-                                    ? new Date(burialRecord.date_of_birth).toLocaleDateString('en-US', {
-                                          month: 'short',
-                                          day: 'numeric',
-                                          year: 'numeric',
-                                      })
-                                    : 'May 12, 1945';
-
-                                const dodStr = burialRecord?.date_of_death
-                                    ? new Date(burialRecord.date_of_death).toLocaleDateString('en-US', {
-                                          month: 'short',
-                                          day: 'numeric',
-                                          year: 'numeric',
-                                      })
-                                    : 'October 24, 2021';
-
-                                const burialDateStr = burialRecord?.burial_date
-                                    ? new Date(burialRecord.burial_date).toLocaleString('en-US', {
-                                          dateStyle: 'medium',
-                                          timeStyle: 'short',
-                                      })
-                                    : 'To Be Scheduled';
-
-                                const isOccupied =
-                                    plot.status === 'occupied' ||
-                                    Boolean(plot.occupants?.some(o => o.label !== 'Available') || burialRecord?.deceased_name);
-                                const hasScheduledBurial = !isOccupied && Boolean(burialRecord?.burial_date);
 
                                 return (
                                     <Marker
                                         key={plot.id}
                                         position={[pLat, pLng]}
                                         icon={createPlotIcon(plot, zoomLevel, showAvailable, showOccupied)}
-                                        eventHandlers={{
-                                            click: () => {
-                                                setSelectedPlot(plot);
-                                                const names = (plot.occupants?.filter(o => o.label !== 'Available').map(o => o.label) ?? []).filter(
-                                                    (n) => n && n.trim().length > 0,
-                                                );
-                                                if (names.length > 0) {
-                                                    setSelectedDeceasedName(names[0]);
-                                                } else {
-                                                    setSelectedDeceasedName(null);
-                                                }
-                                                setFlyToCenter([pLat, pLng]);
-                                                setFlyToZoom(19);
-                                            },
-                                        }}
-                                    >
-                                        <Popup>
-                                            <div className="text-slate-900 font-body text-xs p-1 space-y-1">
-                                                {/* Popup Content */}
-                                                {isOccupied || hasScheduledBurial ? (
-                                                    <>
-                                                        <span className="font-bold text-sm block text-slate-900">
-                                                            {showDeceasedNames
-                                                                 ? (plot.occupants?.find(o => o.label !== 'Available')?.label) ||
-                                                                   burialRecord?.deceased_name ||
-                                                                  (hasScheduledBurial ? 'Scheduled Burial' : 'Occupied Lot')
-                                                                : hasScheduledBurial
-                                                                  ? 'Scheduled Burial'
-                                                                  : 'Occupied Lot'}
-                                                        </span>
-                                                        <span className="text-slate-700 font-semibold text-xs block">
-                                                            Lot #{plot.plot_number}
-                                                        </span>
-                                                        <span className="text-slate-500 text-xs block">
-                                                            Section {plot.section} • {plot.lot_type}
-                                                        </span>
-                                                    </>
-                                                ) : (
-                                                    <>
-                                                        <span className="font-bold text-sm block text-slate-900">
-                                                            Lot #{plot.plot_number}
-                                                        </span>
-                                                        <span className="text-slate-600 text-xs block">
-                                                            Section {plot.section} • {plot.lot_type}
-                                                        </span>
-                                                    </>
-                                                )}
-
-                                                {/* 1. OCCUPIED / RED BOX: Date of Birth and Death (NO Price) */}
-                                                {isOccupied && showOccupied && showDates && (
-                                                    <div className="bg-rose-50/90 border border-rose-200 rounded p-1.5 text-[11px] text-rose-950 font-medium space-y-0.5 mt-1">
-                                                        <div className="flex items-center gap-1 font-bold text-rose-900">
-                                                            <Calendar className="w-3.5 h-3.5 text-rose-600 shrink-0" />
-                                                            <span>Memorial Dates:</span>
-                                                        </div>
-                                                        <div>
-                                                            <span className="font-bold text-rose-900">Born:</span>{' '}
-                                                            {dobStr}
-                                                        </div>
-                                                        <div>
-                                                            <span className="font-bold text-rose-900">Died:</span>{' '}
-                                                            {dodStr}
-                                                        </div>
-                                                    </div>
-                                                )}
-
-                                                {/* 2. SCHEDULED BURIAL BOX: Scheduled Burial Date (NO Price) */}
-                                                {hasScheduledBurial && showBurialSchedule && (
-                                                    <div className="bg-amber-50 border border-amber-300 rounded p-1.5 text-[11px] text-amber-950 font-medium space-y-0.5 mt-1">
-                                                        <div className="flex items-center gap-1 font-bold text-amber-900">
-                                                            <Calendar className="w-3.5 h-3.5 text-amber-600 shrink-0" />
-                                                            <span>Scheduled Burial:</span>
-                                                        </div>
-                                                        <div className="font-semibold text-amber-900">{burialDateStr}</div>
-                                                    </div>
-                                                )}
-
-                                                {/* 3. AVAILABLE / GREEN BOX: Show Price */}
-                                                {plot.status === 'available' && !isOccupied && !hasScheduledBurial && showPrices && (
-                                                    <span className="font-bold text-emerald-700 block mt-1 text-sm">
-                                                        ₱{plot.price?.toLocaleString() || '35,000'}
-                                                    </span>
-                                                )}
-                                            </div>
-                                        </Popup>
-                                    </Marker>
+                                        interactive={false}
+                                    />
                                 );
                             })}
 
@@ -1263,21 +1166,17 @@ export const MemorialMapPage: React.FC = () => {
                         {selectedPlot &&
                             (() => {
                                 const selectedBurialRecord = burials.find((b) => b.plot_id === selectedPlot.id);
-                                const selDobStr = selectedBurialRecord?.date_of_birth
-                                    ? new Date(selectedBurialRecord.date_of_birth).toLocaleDateString('en-US', {
-                                          month: 'short',
-                                          day: 'numeric',
-                                          year: 'numeric',
-                                      })
-                                    : 'May 12, 1945';
+                                const selContracts = selectedPlot.occupying_contracts ?? [];
+                                const selCDob = selContracts.find(c => c.deceased?.date_of_birth)?.deceased?.date_of_birth;
+                                const selCDod = selContracts.find(c => c.deceased?.date_of_death)?.deceased?.date_of_death;
 
-                                const selDodStr = selectedBurialRecord?.date_of_death
-                                    ? new Date(selectedBurialRecord.date_of_death).toLocaleDateString('en-US', {
-                                          month: 'short',
-                                          day: 'numeric',
-                                          year: 'numeric',
-                                      })
-                                    : 'October 24, 2021';
+                                const selDobStr = formatDate(selCDob)
+                                    || formatDate(selectedBurialRecord?.date_of_birth)
+                                    || '—';
+
+                                const selDodStr = formatDate(selCDod)
+                                    || formatDate(selectedBurialRecord?.date_of_death)
+                                    || '—';
 
                                 const selBurialDateStr = selectedBurialRecord?.burial_date
                                     ? new Date(selectedBurialRecord.burial_date).toLocaleString('en-US', {
@@ -1287,7 +1186,8 @@ export const MemorialMapPage: React.FC = () => {
                                     : 'To Be Scheduled';
 
                                 const isSelOccupied =
-                                    selectedPlot.status === 'occupied' ||
+                                    (selectedPlot.computed_status ?? selectedPlot.status) === 'occupied' ||
+                                    (selectedPlot.computed_status ?? selectedPlot.status) === 'full' ||
                                     Boolean(selectedPlot.occupants?.some(o => o.label !== 'Available') || selectedBurialRecord?.deceased_name);
                                 const isSelHasScheduledBurial = !isSelOccupied && Boolean(selectedBurialRecord?.burial_date);
 
@@ -1363,7 +1263,7 @@ export const MemorialMapPage: React.FC = () => {
                                                     )}
 
                                                     {/* 3. AVAILABLE (GREEN): Price */}
-                                                    {selectedPlot.status === 'available' &&
+                                                    {(selectedPlot.computed_status ?? selectedPlot.status) === 'available' &&
                                                         !isSelOccupied &&
                                                         !isSelHasScheduledBurial &&
                                                         showPrices && (
@@ -1380,7 +1280,7 @@ export const MemorialMapPage: React.FC = () => {
                                                                 selectedPlot.lat || FALLBACK_PLOT_LAT,
                                                                 selectedPlot.lng || FALLBACK_PLOT_LNG,
                                                             ]);
-                                                            setFlyToZoom(20);
+                                                            setFlyToZoom(28);
                                                         }}
                                                         className="w-full bg-emerald-700 hover:bg-emerald-800 text-white font-bold py-1.5 px-2 rounded text-[11px] flex items-center justify-center gap-1 cursor-pointer transition-all shadow-sm"
                                                     >
@@ -1572,6 +1472,7 @@ export const MemorialMapPage: React.FC = () => {
                                     <h3 className="text-lg font-bold font-heading text-white">
                                         {showDeceasedNames
                                             ? selectedDeceasedName ||
+                                              contractDeceasedName ||
                                               selectedBurial?.deceased_name ||
                                               selectedPlot?.occupants?.find(o => o.label !== 'Available')?.label ||
                                               (selectedPlot ? `Grave Lot #${selectedPlot.plot_number}` : 'Selected Record')
@@ -1579,32 +1480,19 @@ export const MemorialMapPage: React.FC = () => {
                                               ? `Grave Lot #${selectedPlot.plot_number}`
                                               : 'Selected Record'}
                                     </h3>
-                                    {showDates && (
-                                        <div className="text-xs text-emerald-200/90 font-medium flex items-center gap-2 mt-1">
-                                            <Calendar className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
-                                            <span>
-                                                Born:{' '}
-                                                {selectedBurial?.date_of_birth
-                                                    ? new Date(selectedBurial.date_of_birth).toLocaleDateString('en-US', {
-                                                          month: 'short',
-                                                          day: 'numeric',
-                                                          year: 'numeric',
-                                                      })
-                                                    : 'May 12, 1945'}
-                                            </span>
-                                            <span>•</span>
-                                                <span>
-                                                    Died:{' '}
-                                                    {selectedBurial?.date_of_death
-                                                        ? new Date(selectedBurial.date_of_death).toLocaleDateString('en-US', {
-                                                              month: 'short',
-                                                              day: 'numeric',
-                                                              year: 'numeric',
-                                                          })
-                                                        : 'October 24, 2021'}
-                                            </span>
-                                        </div>
-                                    )}
+                                    {showDates && (() => {
+                                        const dob = formatDate(contractDob) || formatDate(selectedBurial?.date_of_birth);
+                                        const dod = formatDate(contractDod) || formatDate(selectedBurial?.date_of_death);
+                                        if (!dob && !dod) return null;
+                                        return (
+                                            <div className="text-xs text-emerald-200/90 font-medium flex items-center gap-2 mt-1">
+                                                <Calendar className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+                                                {dob && <span>Born: {dob}</span>}
+                                                {dob && dod && <span>•</span>}
+                                                {dod && <span>Died: {dod}</span>}
+                                            </div>
+                                        );
+                                    })()}
                                 </div>
 
                                 {selectedPlot &&

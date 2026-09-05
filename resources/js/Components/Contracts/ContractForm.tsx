@@ -240,6 +240,15 @@ export default function ContractForm({
     if (g('payment_type')) setPaymentType(g('payment_type'));
   }, [defaults]);
 
+  // ── Auto-fill from pre-selected inquiry (e.g. via ?inquiry_id=... URL param) ──
+  useEffect(() => {
+    if (inquiry && origin === 'inquiry') {
+      handlePickInquiry(inquiry);
+    }
+    // Only run on mount — handlePickInquiry is stable enough for this.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   // ── Emit form snapshot to parent for live preview ──
   useEffect(() => {
     if (!onFormChange) return;
@@ -514,9 +523,9 @@ export default function ContractForm({
                   <div className="text-[11px]">
                     <span className="text-blue-500 font-bold">Selected Inquiry:</span>{' '}
                     <span className="font-bold text-blue-800">
-                      #{inquiry.id.slice(-5)} — {inquiry.full_name || [inquiry.inquirer_last_name, inquiry.inquirer_first_name].filter(Boolean).join(', ')}
+                      {inquiry.full_name || [inquiry.inquirer_first_name, inquiry.inquirer_middle_initial, inquiry.inquirer_last_name].filter(Boolean).join(' ')}
                     </span>
-                    <span className="text-blue-500 ml-2">Auto-populated</span>
+                    <span className="text-blue-500 ml-2"></span>
                   </div>
                   <button
                     type="button"
@@ -703,125 +712,138 @@ export default function ContractForm({
 
         {/* ── SECTION 3: Plots ── */}
         <ContractFormSection title="Plots" description="Location, plot selection, lot type, ordinance, and auto-computed price">
-          <div>
-            <label className="block text-[11px] font-bold text-slate-600 mb-1">Plot Location</label>
-            <select value={selectedMapId} onChange={(e) => setSelectedMapId(e.target.value)} className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 text-xs font-semibold text-slate-900 cursor-pointer focus:outline-none focus:border-emerald-600 mb-2">
-              {(!cemeteryMaps || cemeteryMaps.length === 0) && <option value="">No cemetery maps available</option>}
-              {cemeteryMaps?.map((m) => (
-                <option key={m.id} value={m.id}>{m.name}</option>
-              ))}
-            </select>
-
-            <input type="text" value={plotSearch} onChange={(e) => setPlotSearch(e.target.value)} placeholder="Search plot no., informant, or deceased name..." className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2 text-xs focus:outline-none focus:border-emerald-600 mb-2" />
-
-            {selectingPlot && (
-              <div className="mb-2 bg-amber-50 border border-amber-300 rounded-xl px-3 py-2 flex items-center justify-between gap-2">
-                <p className="text-[10px] font-bold text-amber-800">Plot selection active - click an available (green) lot on the map.</p>
-                <button type="button" onClick={() => setSelectingPlot(false)} className="shrink-0 bg-amber-600 hover:bg-amber-500 text-white font-bold px-2.5 py-1 rounded-lg text-[10px] cursor-pointer">Done</button>
-              </div>
-            )}
-
-            {plots && plots.length > 0 && (
-              <Suspense fallback={<div className="bg-slate-100 rounded-xl h-[260px] animate-pulse" />}>
-                <MiniCemeteryMap
-                  plots={mapSelectablePlots}
-                  contextPlots={mapContextPlots}
-                  selectedPlotId={stagedPlot?.id ?? undefined}
-                  onSelectPlot={selectingPlot ? (id) => {
-                    const picked = mapSelectablePlots.find((p) => p.id === id);
-                    if (picked) handleConfirmPlotSelection(picked);
-                  } : undefined}
-                  infoPopup
-                  fitTrigger={selectedMapId}
-                  height="260px"
-                  selectedPlotStacks={selectedPlotStacks}
-                  onSelectStack={(st) => setSelectedSpaceNumber((prev) => prev === st.space_number ? '' : st.space_number)}
-                  selectedSpaceNumber={selectedSpaceNumber}
-                />
-              </Suspense>
-            )}
-            {plotSearch.trim() !== '' && (
-              <p className="mt-1.5 text-[9px] text-slate-400 font-medium">
-                {mapSelectablePlots.length} available / {mapContextPlots.length} other lot(s) match &quot;{plotSearch.trim()}&quot;.
-              </p>
-            )}
-          </div>
-
-          <div className="bg-slate-50 p-3.5 rounded-2xl border border-slate-150 space-y-1 text-[11px]">
-            <div className="flex items-center justify-between gap-2">
-              <span className="min-w-0 truncate">
-                Plot:{' '}
-                {stagedPlot ? (
-                  <span className="font-bold text-emerald-800">
-                    #{stagedPlot.plot_number} (Sec {stagedPlot.section})
-                    {Number(stagedPlot.ordinance_price ?? stagedPlot.price ?? 0) > 0 && (
-                      <> · ₱{Number(stagedPlot.ordinance_price ?? stagedPlot.price).toLocaleString()}</>
+          <div className="flex flex-col lg:flex-row gap-4">
+            {/* ── Left: Fields ── */}
+            <div className="flex-1 min-w-0 space-y-3">
+              {/* Selected plot info */}
+              <div className="bg-slate-50 p-3.5 rounded-2xl border border-slate-150 space-y-1 text-[11px]">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="min-w-0 truncate">
+                    Plot:{' '}
+                    {stagedPlot ? (
+                      <span className="font-bold text-emerald-800">
+                        #{stagedPlot.plot_number} (Sec {stagedPlot.section})
+                        {Number(stagedPlot.ordinance_price ?? stagedPlot.price ?? 0) > 0 && (
+                          <> · ₱{Number(stagedPlot.ordinance_price ?? stagedPlot.price).toLocaleString()}</>
+                        )}
+                      </span>
+                    ) : (
+                      <span className="italic text-slate-400">No plot assigned</span>
                     )}
                   </span>
-                ) : (
-                  <span className="italic text-slate-400">No plot assigned</span>
-                )}
-              </span>
-              <button type="button" onClick={() => setSelectingPlot((v) => !v)} className={`shrink-0 flex items-center gap-1 text-white font-bold px-2.5 py-1 rounded-lg text-[10px] transition-colors cursor-pointer ${selectingPlot ? 'bg-amber-600 hover:bg-amber-500' : 'bg-emerald-700 hover:bg-emerald-800'}`}>
-                <MapPin className="w-3 h-3" />
-                {selectingPlot ? 'Done Selecting' : stagedPlot ? 'Change Plot' : 'Select Plot'}
-              </button>
-            </div>
-          </div>
-
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label className="block text-[11px] font-bold text-slate-600 mb-1">Plot Type</label>
-              <select value={lotView} onChange={(e) => setLotView(e.target.value as 'single' | 'apartment' | 'ground' | '')} className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 text-xs font-semibold text-slate-900 cursor-pointer focus:outline-none">
-                <option value="">Not Set</option>
-                <option value="single">Single</option>
-                <option value="apartment">Apartment</option>
-                <option value="ground">Ground</option>
-              </select>
-            </div>
-            <div>
-              <label className="block text-[11px] font-bold text-slate-600 mb-1">Ordinance Selection</label>
-              <select value={ordinancePeriod} onChange={(e) => { const period = e.target.value; setOrdinancePeriod(period); recalcRental(lotType || 'individual', period, plotWidthM, plotHeightM, stagedPlot); }} className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 text-xs font-semibold text-slate-900 cursor-pointer focus:outline-none">
-                {individualRates.map((r) => {
-                  const key = periodKeyForRate(r);
-                  return <option key={key} value={key}>{periodLabelForKey(key)}</option>;
-                })}
-              </select>
-            </div>
-          </div>
-
-          <div>
-            <label className="block text-[11px] font-bold text-slate-600 mb-1">Lot Type</label>
-            <div className="grid grid-cols-2 gap-3">
-              <button type="button" onClick={() => { setLotType('individual'); setLotCount(1); recalcRental('individual', ordinancePeriod, '', '', stagedPlot); }} className={`px-3 py-2.5 rounded-xl border text-[11px] font-bold transition-all cursor-pointer text-left ${lotType !== 'family' ? 'bg-emerald-700 border-emerald-700 text-white shadow-sm' : 'bg-slate-50 border border-slate-200 text-slate-600 hover:border-emerald-600'}`}>
-                [ {lotType !== 'family' ? 'X' : '  '} ] Individual
-              </button>
-              <button type="button" onClick={() => setLotType('family')} className={`px-3 py-2.5 rounded-xl border text-[11px] font-bold transition-all cursor-pointer text-left ${lotType === 'family' ? 'bg-emerald-700 border-emerald-700 text-white shadow-sm' : 'bg-slate-50 border border-slate-200 text-slate-600 hover:border-emerald-600'}`}>
-                [ {lotType === 'family' ? 'X' : '  '} ] Family
-              </button>
-            </div>
-            {lotType === 'family' && (
-              <div className="grid grid-cols-2 gap-3 mt-3">
-                <div>
-                  <label className="block text-[11px] font-bold text-slate-600 mb-1">Width (m)</label>
-                  <input type="number" min={0} step={0.01} value={plotWidthM} onChange={(e) => { setPlotWidthM(e.target.value); recalcRental('family', ordinancePeriod, e.target.value, plotHeightM, stagedPlot); }} className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 focus:outline-none" placeholder="0.00" />
-                </div>
-                <div>
-                  <label className="block text-[11px] font-bold text-slate-600 mb-1">Height (m)</label>
-                  <input type="number" min={0} step={0.01} value={plotHeightM} onChange={(e) => { setPlotHeightM(e.target.value); recalcRental('family', ordinancePeriod, plotWidthM, e.target.value, stagedPlot); }} className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 focus:outline-none" placeholder="0.00" />
                 </div>
               </div>
-            )}
-          </div>
 
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label className="block text-[11px] font-bold text-slate-600 mb-1">Lot Count</label>
-              <input type="number" min={1} max={5} value={lotCount} onChange={(e) => setLotCount(parseInt(e.target.value) || 1)} className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 focus:outline-none" />
+              {/* Cemetery Map Selection */}
+              <div>
+                <label className="block text-[11px] font-bold text-slate-600 mb-1">Cemetery Map</label>
+                <select value={selectedMapId} onChange={(e) => setSelectedMapId(e.target.value)} className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 text-xs font-semibold text-slate-900 cursor-pointer focus:outline-none focus:border-emerald-600">
+                  {(!cemeteryMaps || cemeteryMaps.length === 0) && <option value="">No cemetery maps available</option>}
+                  {cemeteryMaps?.map((m) => (
+                    <option key={m.id} value={m.id}>{m.name}</option>
+                  ))}
+                </select>
+              </div>
+
+              {/* Plot search */}
+              <div>
+                <label className="block text-[11px] font-bold text-slate-600 mb-1">Search Plot</label>
+                <input type="text" value={plotSearch} onChange={(e) => setPlotSearch(e.target.value)} placeholder="Search plot no., informant, or deceased name..." className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2 text-xs focus:outline-none focus:border-emerald-600" />
+                {plotSearch.trim() !== '' && (
+                  <p className="mt-1 text-[9px] text-slate-400 font-medium">
+                    {mapSelectablePlots.length} available / {mapContextPlots.length} other lot(s) match &quot;{plotSearch.trim()}&quot;.
+                  </p>
+                )}
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-600 mb-1">Plot Type</label>
+                  <select value={lotView} onChange={(e) => setLotView(e.target.value as 'single' | 'apartment' | 'ground' | '')} className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 text-xs font-semibold text-slate-900 cursor-pointer focus:outline-none">
+                    <option value="">Not Set</option>
+                    <option value="single">Single</option>
+                    <option value="apartment">Apartment</option>
+                    <option value="ground">Ground</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-600 mb-1">Ordinance Selection</label>
+                  <select value={ordinancePeriod} onChange={(e) => { const period = e.target.value; setOrdinancePeriod(period); recalcRental(lotType || 'individual', period, plotWidthM, plotHeightM, stagedPlot); }} className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 text-xs font-semibold text-slate-900 cursor-pointer focus:outline-none">
+                    {individualRates.map((r) => {
+                      const key = periodKeyForRate(r);
+                      return <option key={key} value={key}>{periodLabelForKey(key)}</option>;
+                    })}
+                  </select>
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-[11px] font-bold text-slate-600 mb-1">Lot Type</label>
+                <div className="grid grid-cols-2 gap-3">
+                  <button type="button" onClick={() => { setLotType('individual'); setLotCount(1); recalcRental('individual', ordinancePeriod, '', '', stagedPlot); }} className={`px-3 py-2.5 rounded-xl border text-[11px] font-bold transition-all cursor-pointer text-left ${lotType !== 'family' ? 'bg-emerald-700 border-emerald-700 text-white shadow-sm' : 'bg-slate-50 border border-slate-200 text-slate-600 hover:border-emerald-600'}`}>
+                    [ {lotType !== 'family' ? 'X' : '  '} ] Individual
+                  </button>
+                  <button type="button" onClick={() => setLotType('family')} className={`px-3 py-2.5 rounded-xl border text-[11px] font-bold transition-all cursor-pointer text-left ${lotType === 'family' ? 'bg-emerald-700 border-emerald-700 text-white shadow-sm' : 'bg-slate-50 border border-slate-200 text-slate-600 hover:border-emerald-600'}`}>
+                    [ {lotType === 'family' ? 'X' : '  '} ] Family
+                  </button>
+                </div>
+                {lotType === 'family' && (
+                  <div className="grid grid-cols-2 gap-3 mt-3">
+                    <div>
+                      <label className="block text-[11px] font-bold text-slate-600 mb-1">Width (m)</label>
+                      <input type="number" min={0} step={0.01} value={plotWidthM} onChange={(e) => { setPlotWidthM(e.target.value); recalcRental('family', ordinancePeriod, e.target.value, plotHeightM, stagedPlot); }} className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 focus:outline-none" placeholder="0.00" />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-bold text-slate-600 mb-1">Height (m)</label>
+                      <input type="number" min={0} step={0.01} value={plotHeightM} onChange={(e) => { setPlotHeightM(e.target.value); recalcRental('family', ordinancePeriod, plotWidthM, e.target.value, stagedPlot); }} className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 focus:outline-none" placeholder="0.00" />
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-600 mb-1">Lot Count</label>
+                  <input type="number" min={1} max={5} value={lotCount} onChange={(e) => setLotCount(parseInt(e.target.value) || 1)} className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 focus:outline-none" />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-600 mb-1">Total Amount (₱)</label>
+                  <input type="number" min={0} value={totalAmount} onChange={(e) => setTotalAmount(e.target.value)} className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 focus:outline-none" />
+                </div>
+              </div>
             </div>
-            <div>
-              <label className="block text-[11px] font-bold text-slate-600 mb-1">Total Amount (₱)</label>
-              <input type="number" min={0} value={totalAmount} onChange={(e) => setTotalAmount(e.target.value)} className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 focus:outline-none" />
+
+            {/* ── Right: Mini Map ── */}
+            <div className="flex-1 min-w-0 space-y-2">
+              {plots && plots.length > 0 ? (
+                <Suspense fallback={<div className="bg-slate-100 rounded-xl h-[380px] animate-pulse" />}>
+                  <MiniCemeteryMap
+                    plots={mapSelectablePlots}
+                    contextPlots={mapContextPlots}
+                    selectedPlotId={stagedPlot?.id ?? undefined}
+                    onSelectPlot={selectingPlot ? (id) => {
+                      const picked = mapSelectablePlots.find((p) => p.id === id);
+                      if (picked) handleConfirmPlotSelection(picked);
+                    } : undefined}
+                    infoPopup
+                    fitTrigger={selectedMapId}
+                    height="380px"
+                    selectedPlotStacks={selectedPlotStacks}
+                    onSelectStack={(st) => setSelectedSpaceNumber(st.space_number)}
+                    selectedSpaceNumber={selectedSpaceNumber}
+                    cemeteryId={selectedMapId || plots[0]?.cemetery_id}
+                  />
+                </Suspense>
+              ) : (
+                <div className="bg-slate-100 rounded-xl h-[380px] flex items-center justify-center text-[11px] text-slate-400">
+                  No map data available
+                </div>
+              )}
+
+              <button type="button" onClick={() => setSelectingPlot((v) => !v)} className={`w-full flex items-center justify-center gap-1.5 text-white font-bold px-3 py-2 rounded-xl text-[11px] transition-colors cursor-pointer ${selectingPlot ? 'bg-amber-600 hover:bg-amber-500' : 'bg-emerald-700 hover:bg-emerald-800'}`}>
+                <MapPin className="w-3.5 h-3.5" />
+                {selectingPlot ? 'Done Selecting' : stagedPlot ? 'Change Plot' : 'Select Plot'}
+              </button>
             </div>
           </div>
         </ContractFormSection>

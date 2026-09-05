@@ -16,8 +16,14 @@ class DashboardController extends Controller
     public function show(): JsonResponse
     {
         $totalPlots = Plot::count();
-        $availablePlots = Plot::where('status', 'available')->count();
-        $occupiedPlots = Plot::whereIn('status', ['occupied', 'full'])->count();
+        // Compute occupancy from live contract relationships, not the cached plots.status column.
+        $availablePlots = Plot::whereDoesntHave('occupyingContracts')->count();
+        $occupiedPlots = Plot::whereHas('occupyingContracts', function ($q) {
+            $q->whereRaw(
+                '(SELECT COUNT(*) FROM contracts WHERE contracts.plot_id = plots.id AND contracts.status NOT IN (?, ?)) < plots.capacity',
+                [Contract::STATUS_DRAFT, Contract::STATUS_CANCELLED]
+            );
+        })->count();
         $totalRevenue = (float) Payment::sum('amount');
 
         $occupancyRate = $totalPlots > 0

@@ -81,6 +81,8 @@ import {
   MousePointer2,
   Hand,
   Image,
+  FileText,
+  Calendar,
 } from 'lucide-react';
 
 // Fix Leaflet icon URLs
@@ -372,6 +374,18 @@ const getPlotUserNotes = (notes: string | undefined): string => {
     // not json
   }
   return notes;
+};
+
+// Helper: format ISO date string to readable format like "November 11, 1952"
+const formatDate = (dateStr: string | null | undefined): string | null => {
+  if (!dateStr) return null;
+  try {
+    const d = new Date(dateStr);
+    if (isNaN(d.getTime())) return null;
+    return d.toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' });
+  } catch {
+    return null;
+  }
 };
 
 // Helper: default real-world footprint (meters) per lot type when placing a new asset.
@@ -1961,21 +1975,12 @@ export default function EngineerWorkspacePage() {
     spaceNumbers: string[];
   } | null>(null);
 
-  /** Known deceased names (burials/contracts/old stacks) for slot autocomplete. */
-  const [deceasedOptions, setDeceasedOptions] = useState<string[]>([]);
-
-  // Load (or lazily synthesize) the stack editor whenever an apartment is opened.
+  // Load (or lazily synthesize) the stack viewer whenever an apartment is opened.
   useEffect(() => {
     const pd = editingPlotDetails;
     if (!pd || (pd.lot_view ?? pd.lot_type) !== 'apartment') {
       return;
     }
-    window.axios.get('/api/plots/deceased-records?limit=500')
-      .then((res) => {
-        const list: string[] = res.data?.data ?? [];
-        setDeceasedOptions(list);
-      })
-      .catch(() => { /* autocomplete is optional */ });
     const synthesize = () => {
       const count = Math.max(1, Math.min(MAX_STACKS, pd.capacity && pd.capacity <= MAX_STACKS ? pd.capacity : 8));
       setApartmentStacks({
@@ -2455,32 +2460,6 @@ export default function EngineerWorkspacePage() {
       })
     );
     updatePlotField(blockId, { plot_number: newName, section: newName });
-  };
-
-  // Build and persist the deceased-names update payload for an apartment lot (shared by add/rename/remove stack).
-  const applyDeceasedNamesUpdate = async (
-    targetPlot: Plot,
-    nextNames: string[],
-    nextCapacity: number
-  ) => {
-    if (nextNames.length > MAX_STACKS) {
-      nextNames = nextNames.slice(0, MAX_STACKS);
-      nextCapacity = Math.min(nextCapacity, MAX_STACKS);
-    }
-    const userNotes = getPlotUserNotes(targetPlot.notes);
-    const updated = {
-      capacity: Math.max(1, nextCapacity),
-      notes: JSON.stringify({ deceased_names: nextNames, user_notes: userNotes }),
-    };
-    setPlots((prev) => prev.map((p) => p.id === targetPlot.id ? { ...p, ...updated } : p));
-    setSelectedPlot((p) => p && p.id === targetPlot.id ? { ...p, ...updated } : p);
-    if (!targetPlot.id.startsWith('plot-new-')) {
-      try {
-        await window.axios.put('/api/plots/' + targetPlot.id, updated);
-      } catch (err: any) {
-        console.error('Failed to save deceased stack:', err?.response?.data || err);
-      }
-    }
   };
 
   const addPlotAtLocation = async (tool: 'standard' | 'apartment' | 'ground' | 'block' | 'entrance' | 'point' | 'border', latlng: L.LatLng, customW?: number, customH?: number) => {
@@ -5730,7 +5709,7 @@ ignoreMapClickRef={ignoreMapClickRef}
             >
               <div className="flex items-center justify-between border-b border-slate-100 pb-2.5">
                 <div className="flex items-center gap-2">
-                  <div className={`w-2.5 h-2.5 rounded-full ${activePlot.status === 'occupied' && showOccupied ? 'bg-rose-500' : 'bg-emerald-500 animate-pulse'}`} />
+                  <div className={`w-2.5 h-2.5 rounded-full ${(activePlot.computed_status ?? activePlot.status) === 'available' ? 'bg-emerald-500 animate-pulse' : (activePlot.computed_status ?? activePlot.status) === 'full' ? 'bg-red-500' : 'bg-rose-500'}`} />
                   <h3 className="font-heading font-bold text-sm text-slate-900">
                     Selected Lot #{activePlot.plot_number}
                   </h3>
@@ -5743,95 +5722,94 @@ ignoreMapClickRef={ignoreMapClickRef}
                 </button>
               </div>
 
-              {/* Occupants Info */}
-              {activePlot.occupants && activePlot.occupants.length > 0 && (
-                <div className="bg-slate-50 border border-slate-200/90 rounded-xl p-3 space-y-2 text-xs">
-                  <div className="flex items-center justify-between font-bold text-slate-800 border-b border-slate-200 pb-1.5">
-                    <span className="flex items-center gap-1.5">
-                      <User className="w-4 h-4 text-emerald-600 shrink-0" />
-                      <span>Occupants</span>
-                    </span>
+              {/* Occupants Info — enhanced with contract status from occupying_contracts */}
+              {activePlot.occupants && activePlot.occupants.length > 0 && (() => {
+                const contractMap = new Map((activePlot.occupying_contracts ?? []).map(c => [c.id, c]));
+                const contractStatusColor = (s?: string) => {
+                  if (s === 'approved' || s === 'released') return 'text-emerald-700';
+                  if (s === 'pending_approval') return 'text-amber-600';
+                  return 'text-blue-600';
+                };
+                return (
+                  <div className="bg-slate-50 border border-slate-200/90 rounded-xl p-3 space-y-2 text-xs">
+                    <div className="flex items-center justify-between font-bold text-slate-800 border-b border-slate-200 pb-1.5">
+                      <span className="flex items-center gap-1.5">
+                        <User className="w-4 h-4 text-emerald-600 shrink-0" />
+                        <span>Occupants</span>
+                      </span>
+                    </div>
+                    <div className="space-y-1">
+                      {activePlot.occupants.map((o, i) => {
+                        const contract = o.contract_id ? contractMap.get(o.contract_id) : undefined;
+                        return (
+                          <div key={i} className="flex items-center gap-1 text-[11px]">
+                            <span className="text-slate-600">{i + 1}.</span>
+                            <span className={o.label === 'Available' ? 'text-slate-400 italic' : 'font-bold text-emerald-800'}>
+                              {o.label}
+                            </span>
+                            {contract && (
+                              <span className={`text-[10px] ${contractStatusColor(contract.status)}`}>
+                                ({(contract.status ?? '').replace(/_/g, ' ')})
+                              </span>
+                            )}
+                            {o.contract_number && !contract && (
+                              <span className="text-slate-400">(Contract #{o.contract_number})</span>
+                            )}
+                          </div>
+                        );
+                      })}
+                    </div>
                   </div>
-                  <div className="space-y-1">
-                    {activePlot.occupants.map((o, i) => (
-                      <div key={i} className="flex items-center gap-1 text-[11px]">
-                        <span className="text-slate-600">{i + 1}.</span>
-                        <span className={o.label === 'Available' ? 'text-slate-400 italic' : 'font-bold text-emerald-800'}>
-                          {o.label}
-                        </span>
-                        {o.contract_number && (
-                          <span className="text-slate-400">(Contract #{o.contract_number})</span>
-                        )}
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              )}
+                );
+              })()}
 
-              {/* Deceased Person Names per Stack Level Editor (only editable when occupied) */}
+              {/* Contracts & Deceased Records — read-only (sourced from contracts → deceased_records) */}
               {(() => {
-                if (activePlot.status === 'available') return null;
-                let currentDeceased = getPlotDeceasedNames(activePlot);
-                currentDeceased = currentDeceased.slice(0, MAX_STACKS);
-                const isApartment = activePlot.lot_type === 'apartment';
+                const cs = activePlot.computed_status ?? activePlot.status;
+                if (cs === 'available') return null;
+                const linkedContracts = activePlot.occupying_contracts ?? [];
+                const contractStatusColor = (s?: string) => {
+                  if (s === 'approved' || s === 'released') return 'bg-emerald-100 text-emerald-800';
+                  if (s === 'pending_approval') return 'bg-amber-100 text-amber-800';
+                  if (s === 'cancelled') return 'bg-slate-100 text-slate-500';
+                  return 'bg-blue-100 text-blue-800';
+                };
                 return (
                   <div className="bg-slate-50 border border-slate-200/90 rounded-xl p-2.5 space-y-2 text-xs">
                     <div className="flex items-center justify-between">
                       <span className="font-bold text-slate-800 text-[11px] uppercase tracking-wider flex items-center gap-1">
                         <User className="w-3.5 h-3.5 text-emerald-600" />
-                        <span>Deceased {isApartment ? `Names (${currentDeceased.length} Stacks)` : 'Names'}</span>
+                        <span>Contracts &amp; Deceased</span>
+                        <span className="text-[9px] font-normal text-slate-400 ml-1">({linkedContracts.length})</span>
                       </span>
-                      {isApartment && (
-                        <button
-                          onClick={async () => {
-                            if (currentDeceased.length >= MAX_STACKS) return;
-                            const nextNames = [...currentDeceased, ''];
-                            const newCap = Math.max(activePlot.capacity || 1, nextNames.length);
-                            await applyDeceasedNamesUpdate(activePlot, nextNames, newCap);
-                          }}
-                          disabled={currentDeceased.length >= MAX_STACKS}
-                          className={`text-[10px] font-bold text-white px-2 py-0.5 rounded-lg transition-all cursor-pointer flex items-center gap-1 shadow-2xs ${
-                            currentDeceased.length >= MAX_STACKS
-                              ? 'bg-slate-300 cursor-not-allowed'
-                              : 'bg-emerald-600 hover:bg-emerald-700'
-                          }`}
-                          title={currentDeceased.length >= MAX_STACKS ? `Maximum ${MAX_STACKS} stacks` : 'Add Stack Level'}
-                        >
-                          <Plus className="w-3 h-3" />
-                          <span>Add Stack</span>
-                        </button>
-                      )}
                     </div>
 
-                    <div className="space-y-1.5 max-h-36 overflow-y-auto pr-1">
-                      {currentDeceased.map((name, idx) => (
-                        <div key={idx} className="flex items-center gap-1.5">
-                          <span className="w-10 shrink-0 font-bold text-[10px] text-slate-600 bg-slate-200/80 px-1 py-1 rounded text-center">
-                            #{idx + 1}
-                          </span>
-                          <input
-                            type="text"
-                            placeholder={`Deceased name ${idx + 1}`}
-                            value={name}
-                            onChange={async (e) => {
-                              const nextNames = [...currentDeceased];
-                              nextNames[idx] = e.target.value;
-                              await applyDeceasedNamesUpdate(activePlot, nextNames, activePlot.capacity || nextNames.length);
-                            }}
-                            className="min-w-0 flex-1 bg-white border border-slate-300 rounded-lg px-2 py-1 text-xs text-slate-900 focus:outline-none focus:border-emerald-600 focus:ring-1 focus:ring-emerald-500"
-                          />
-                          {currentDeceased.length > 1 && (
-                            <button
-                              onClick={async () => {
-                                const nextNames = currentDeceased.filter((_, i) => i !== idx);
-                                const newCap = Math.max(1, nextNames.length);
-                                await applyDeceasedNamesUpdate(activePlot, nextNames, newCap);
-                              }}
-                              className="p-1 text-slate-400 hover:text-rose-600 rounded cursor-pointer"
-                              title="Remove Level"
-                            >
-                              <X className="w-3 h-3" />
-                            </button>
+                    <div className="space-y-2 max-h-52 overflow-y-auto pr-1">
+                      {linkedContracts.length === 0 ? (
+                        <p className="text-[11px] text-slate-400 italic">No deceased records linked.</p>
+                      ) : linkedContracts.map((c) => (
+                        <div key={c.id} className="bg-white border border-slate-200 rounded-lg p-2 space-y-1">
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="flex items-center gap-1 font-bold text-[11px] text-slate-700">
+                              <FileText className="w-3 h-3 text-slate-400" />
+                              {c.contract_number ?? c.id.slice(0, 8)}
+                            </span>
+                            <span className={`text-[9px] font-bold px-1.5 py-0.5 rounded-full ${contractStatusColor(c.status)}`}>
+                              {(c.status ?? 'unknown').replace(/_/g, ' ')}
+                            </span>
+                          </div>
+                          {c.deceased ? (
+                            <div className="pl-4 space-y-0.5">
+                              <p className="font-semibold text-emerald-800 text-[11px]">{c.deceased.full_name || 'Unknown'}</p>
+                              {formatDate(c.deceased.date_of_birth) && (
+                                <p className="text-[10px] text-slate-500">Born: {formatDate(c.deceased.date_of_birth)}</p>
+                              )}
+                              {formatDate(c.deceased.date_of_death) && (
+                                <p className="text-[10px] text-slate-500">Died: {formatDate(c.deceased.date_of_death)}</p>
+                              )}
+                            </div>
+                          ) : (
+                            <p className="pl-4 text-[10px] text-slate-400 italic">No deceased record</p>
                           )}
                         </div>
                       ))}
@@ -5863,13 +5841,20 @@ ignoreMapClickRef={ignoreMapClickRef}
               <div className="pt-1 border-t border-slate-100">
                 <div className="flex justify-between items-center">
                   <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Status</span>
-                  <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
-                    activePlot.status === 'available'
-                      ? 'bg-emerald-100 text-emerald-800'
-                      : 'bg-red-100 text-red-800'
-                  }`}>
-                    {activePlot.status === 'occupied' ? 'Occupied' : 'Available'}
-                  </span>
+                  {(() => {
+                    const cs = activePlot.computed_status ?? activePlot.status;
+                    return (
+                      <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
+                        cs === 'available'
+                          ? 'bg-emerald-100 text-emerald-800'
+                          : cs === 'full'
+                            ? 'bg-red-100 text-red-800'
+                            : 'bg-amber-100 text-amber-800'
+                      }`}>
+                        {cs === 'available' ? 'Available' : cs === 'full' ? 'Full' : 'Occupied'}
+                      </span>
+                    );
+                  })()}
                 </div>
               </div>
 
@@ -6767,13 +6752,20 @@ ignoreMapClickRef={ignoreMapClickRef}
                   </label>
                   {/* Read-only — plot availability is driven by RCC contracts/burials, not the map editor */}
                   <div className="flex items-center justify-between bg-slate-50 border border-slate-200 rounded-xl px-3 py-2">
-                    <span className={`text-xs font-bold px-2 py-0.5 rounded-full ${
-                      editingPlotDetails.status === 'available'
-                        ? 'bg-emerald-100 text-emerald-800'
-                        : 'bg-red-100 text-red-800'
-                    }`}>
-                      {editingPlotDetails.status === 'occupied' ? 'Occupied' : 'Available'}
-                    </span>
+                    {(() => {
+                      const cs = editingPlotDetails.computed_status ?? editingPlotDetails.status;
+                      return (
+                        <span className={`text-xs font-bold px-2 py-0.5 rounded-full ${
+                          cs === 'available'
+                            ? 'bg-emerald-100 text-emerald-800'
+                            : cs === 'full'
+                              ? 'bg-red-100 text-red-800'
+                              : 'bg-amber-100 text-amber-800'
+                        }`}>
+                          {cs === 'available' ? 'Available' : cs === 'full' ? 'Full' : 'Occupied'}
+                        </span>
+                      );
+                    })()}
                     <span className="text-[10px] text-slate-400">Managed by contracts &amp; burials</span>
                   </div>
                 </div>
@@ -6787,37 +6779,6 @@ ignoreMapClickRef={ignoreMapClickRef}
                     if (!st) return null;
 
                     const cap0 = st.caps[0] ?? 8;
-                    const setCount = (n: number) => {
-                      const count = Math.max(1, Math.min(MAX_STACKS, n || 1));
-                      setApartmentStacks({
-                        ...st,
-                        count,
-                        names: Array.from({ length: count }, (_, i) => st.names[i] ?? []),
-                        caps: Array.from({ length: count }, (_, i) => st.caps[i] ?? 8),
-                        spaceNumbers: Array.from({ length: count }, (_, i) =>
-                          st.spaceNumbers[i] ?? `${editingPlotDetails.plot_number}-${String(i + 1).padStart(2, '0')}`),
-                      });
-                    };
-                    const setAllCaps = (c: number) => {
-                      const cap = Math.max(1, Math.min(MAX_STACKS, c || 8));
-                      setApartmentStacks({ ...st, caps: Array.from({ length: st.count }, () => cap) });
-                    };
-                    // Write one deceased slot; grow the stack's capacity if needed.
-                    const setSlot = (idx: number, slot: number, value: string) => {
-                      const names = st.names.map((arr, i) => [...(i === idx ? (arr ?? []) : (arr ?? []))]);
-                      while (names[idx].length <= slot) names[idx].push('');
-                      names[idx][slot] = value;
-                      const caps = [...st.caps];
-                      caps[idx] = Math.max(caps[idx] ?? 8, Math.min(MAX_STACKS, slot + 1));
-                      setApartmentStacks({ ...st, names, caps });
-                    };
-                    const totalOccupied = st.names.reduce(
-                      (sum, arr) => sum + (arr ?? []).filter((n) => n.trim() !== '').length, 0);
-                    // Names may ONLY come from existing records — never typed.
-                    const usedNames = new Set(
-                      st.names.flatMap((arr) => (arr ?? []).filter((n) => n.trim() !== ''))
-                    );
-                    const availableRecords = deceasedOptions.filter((n) => !usedNames.has(n));
 
                     return (
                       <div className="md:col-span-2 bg-emerald-50/60 border border-emerald-200 rounded-xl p-3.5 space-y-3 text-xs">
@@ -6825,37 +6786,24 @@ ignoreMapClickRef={ignoreMapClickRef}
                           <span className="font-bold text-[11px] uppercase tracking-wider text-emerald-800 flex items-center gap-1">
                             <User className="w-3.5 h-3.5 text-emerald-600" />
                             Apartment Stack Positions
+                            <span className="text-[9px] font-normal text-slate-400 ml-1">(read-only)</span>
                           </span>
                           <div className="flex items-center gap-4">
-                            <label className="flex items-center gap-1.5 text-[10px] font-bold text-slate-600 uppercase">
-                              Spaces / Stacks
-                              <input
-                                type="number"
-                                min={1}
-                                max={MAX_STACKS}
-                                value={st.count}
-                                onChange={(e) => setCount(Number(e.target.value))}
-                                className="w-16 bg-white border border-slate-300 rounded-lg px-2 py-1 text-xs text-slate-900 focus:outline-none focus:border-emerald-600"
-                              />
-                            </label>
-                            <label className="flex items-center gap-1.5 text-[10px] font-bold text-slate-600 uppercase">
-                              Capacity per Stack
-                              <input
-                                type="number"
-                                min={1}
-                                max={MAX_STACKS}
-                                value={cap0}
-                                onChange={(e) => setAllCaps(Number(e.target.value))}
-                                className="w-16 bg-white border border-slate-300 rounded-lg px-2 py-1 text-xs text-slate-900 focus:outline-none focus:border-emerald-600"
-                              />
+                            <span className="flex items-center gap-1.5 text-[10px] font-bold text-slate-600 uppercase">
+                              Spaces / Stacks:
+                              <span className="font-mono text-emerald-800 bg-emerald-100 px-1.5 py-0.5 rounded">{st.count}</span>
+                            </span>
+                            <span className="flex items-center gap-1.5 text-[10px] font-bold text-slate-600 uppercase">
+                              Capacity per Stack:
+                              <span className="font-mono text-emerald-800 bg-emerald-100 px-1.5 py-0.5 rounded">{cap0}</span>
                               <span className="normal-case font-medium text-slate-400">deceased</span>
-                            </label>
+                            </span>
                           </div>
                         </div>
 
                         <p className="text-[10px] text-emerald-700/80 leading-snug">
                           Each stack is its own numbered, assignable space — priced as an individual lot by the ordinance.
-                          One field per deceased; typing suggests existing records (burials, contracts, old stacks). Existing space numbers are never regenerated.
+                          Deceased names are sourced from contracts and shown read-only. Existing space numbers are never regenerated.
                         </p>
 
                         <div className="bg-white border border-emerald-200/80 rounded-xl divide-y divide-slate-100 max-h-56 overflow-y-auto">
@@ -6866,9 +6814,6 @@ ignoreMapClickRef={ignoreMapClickRef}
                             const occ = namesArr.filter((n) => (n ?? '').trim() !== '').length;
                             const cap = st.caps[idx] ?? 8;
                             const isOcc = occ > 0;
-                            // One input per deceased; an extra blank slot is
-                            // always ready. Widths follow their content.
-                            const slotCount = Math.min(cap, Math.max(occ + 1, 1));
                             return (
                               <div key={spaceNo} className="px-3 py-2 space-y-1.5">
                                 <div className="flex items-center gap-2 flex-wrap">
@@ -6876,48 +6821,15 @@ ignoreMapClickRef={ignoreMapClickRef}
                                     {spaceNo}
                                   </span>
                                   <div className="min-w-0 flex-1 flex flex-wrap items-center gap-1.5">
-                                    {Array.from({ length: slotCount }, (_, si) => {
-                                      const val = (namesArr[si] ?? '').trim();
-                                      // Assigned record -> read-only chip.
-                                      if (val !== '') {
-                                        return (
-                                          <span key={si} className="inline-flex items-center gap-1 h-8 max-w-full bg-emerald-100 border border-emerald-300 rounded-lg px-2 text-xs text-emerald-900">
-                                            <span className="truncate" title={val}>{val}</span>
-                                            <button
-                                              type="button"
-                                              title="Remove this deceased from the stack"
-                                              onClick={() => setSlot(idx, si, '')}
-                                              className="text-emerald-500 hover:text-rose-600 transition-colors cursor-pointer shrink-0"
-                                            >
-                                              <X className="w-3 h-3" />
-                                            </button>
-                                          </span>
-                                        );
-                                      }
-                                      // Empty slot -> pick ONLY from existing records.
-                                      return (
-                                        <select
-                                          key={si}
-                                          value=""
-                                          disabled={availableRecords.length === 0}
-                                          onChange={(e) => {
-                                            if (e.target.value !== '') setSlot(idx, si, e.target.value);
-                                          }}
-                                          className={`h-8 rounded-lg border px-2 text-xs focus:outline-none focus:border-emerald-600 transition-all ${
-                                            availableRecords.length === 0
-                                              ? 'bg-slate-100 border-slate-200 text-slate-400 cursor-not-allowed'
-                                              : 'bg-slate-50 border-slate-200 text-slate-600 cursor-pointer'
-                                          }`}
-                                        >
-                                          <option value="">
-                                            {availableRecords.length === 0 ? 'No records available' : '+ Select deceased record…'}
-                                          </option>
-                                          {availableRecords.map((n) => (
-                                            <option key={n} value={n}>{n}</option>
-                                          ))}
-                                        </select>
-                                      );
-                                    })}
+                                    {namesArr.filter((n) => (n ?? '').trim() !== '').length > 0 ? (
+                                      namesArr.filter((n) => (n ?? '').trim() !== '').map((val, si) => (
+                                        <span key={si} className="inline-flex items-center h-8 max-w-full bg-emerald-100 border border-emerald-300 rounded-lg px-2 text-xs text-emerald-900">
+                                          <span className="truncate" title={val ?? ''}>{val}</span>
+                                        </span>
+                                      ))
+                                    ) : (
+                                      <span className="text-[10px] text-slate-400 italic">No deceased assigned</span>
+                                    )}
                                     {occ >= cap && (
                                       <span className="text-[9px] text-slate-400 italic">stack full</span>
                                     )}
@@ -6942,49 +6854,74 @@ ignoreMapClickRef={ignoreMapClickRef}
                         </div>
 
                         <div className="flex flex-wrap justify-between gap-x-6 gap-y-1 text-[10px] text-slate-500 pt-0.5">
-                          <span>Total capacity: <b className="text-slate-700">{st.count * cap0}</b> deceased ({st.count} spaces × {cap0})</span>
-                          <span>Total occupied: <b className={totalOccupied > 0 ? 'text-rose-600' : 'text-slate-700'}>{totalOccupied}</b></span>
+                          {(() => {
+                            const totalOccupied = st.names.reduce(
+                              (sum, arr) => sum + (arr ?? []).filter((n) => n.trim() !== '').length, 0);
+                            return (
+                              <>
+                                <span>Total capacity: <b className="text-slate-700">{st.count * cap0}</b> deceased ({st.count} spaces × {cap0})</span>
+                                <span>Total occupied: <b className={totalOccupied > 0 ? 'text-rose-600' : 'text-slate-700'}>{totalOccupied}</b></span>
+                              </>
+                            );
+                          })()}
                         </div>
                       </div>
                     );
                   }
 
-                  // Non-apartment views keep the simple deceased-name field.
-                  let currentDeceased = getPlotDeceasedNames(editingPlotDetails);
-                  currentDeceased = currentDeceased.slice(0, MAX_STACKS);
-                  const updateDeceased = (nextNames: string[]) => {
-                    const userNotes = getPlotUserNotes(editingPlotDetails.notes);
-                    setEditingPlotDetails({
-                      ...editingPlotDetails,
-                      notes: JSON.stringify({ deceased_names: nextNames, user_notes: userNotes }),
-                    });
+                  // Non-apartment views: show contracts with their deceased records.
+                  const linkedContracts = editingPlotDetails.occupying_contracts ?? [];
+                  const contractStatusColor = (s?: string) => {
+                    if (s === 'approved' || s === 'released') return 'bg-emerald-100 text-emerald-800';
+                    if (s === 'pending_approval') return 'bg-amber-100 text-amber-800';
+                    if (s === 'cancelled') return 'bg-slate-100 text-slate-500';
+                    return 'bg-blue-100 text-blue-800';
                   };
                   return (
                     <div className="col-span-2 bg-slate-50 border border-slate-200/90 rounded-xl p-2.5 space-y-2 text-xs">
                       <span className="font-bold text-slate-800 text-[11px] uppercase tracking-wider flex items-center gap-1">
                         <User className="w-3.5 h-3.5 text-emerald-600" />
-                        <span>Deceased Names</span>
+                        <span>Contracts &amp; Deceased Records</span>
+                        <span className="text-[9px] font-normal text-slate-400 ml-1">({linkedContracts.length})</span>
                       </span>
-                      <div className="space-y-1.5 max-h-36 overflow-y-auto pr-1">
-                        {(currentDeceased.length > 0 ? currentDeceased : ['']).map((name, idx) => (
-                          <div key={idx} className="flex items-center gap-1.5">
-                            <span className="w-10 shrink-0 font-bold text-[10px] text-slate-600 bg-slate-200/80 px-1 py-1 rounded text-center">
-                              #{idx + 1}
-                            </span>
-                            <input
-                              type="text"
-                              placeholder={`Deceased name ${idx + 1}`}
-                              value={name}
-                              onChange={(e) => {
-                                const nextNames = [...currentDeceased];
-                                nextNames[idx] = e.target.value;
-                                updateDeceased(nextNames);
-                              }}
-                              className="min-w-0 flex-1 bg-white border border-slate-300 rounded-lg px-2 py-1 text-xs text-slate-900 focus:outline-none focus:border-emerald-600 focus:ring-1 focus:ring-emerald-500"
-                            />
-                          </div>
-                        ))}
-                      </div>
+                      {linkedContracts.length === 0 ? (
+                        <p className="text-[11px] text-slate-400 italic py-1">No contracts linked to this plot.</p>
+                      ) : (
+                        <div className="space-y-2 max-h-52 overflow-y-auto pr-1">
+                          {linkedContracts.map((c) => (
+                            <div key={c.id} className="bg-white border border-slate-200 rounded-lg p-2 space-y-1.5">
+                              <div className="flex items-center justify-between gap-2">
+                                <span className="flex items-center gap-1 font-bold text-[11px] text-slate-700">
+                                  <FileText className="w-3 h-3 text-slate-400" />
+                                  {c.contract_number ?? c.id.slice(0, 8)}
+                                </span>
+                                <span className={`text-[9px] font-bold px-1.5 py-0.5 rounded-full ${contractStatusColor(c.status)}`}>
+                                  {(c.status ?? 'unknown').replace(/_/g, ' ')}
+                                </span>
+                              </div>
+                              {c.deceased ? (
+                                <div className="pl-4 space-y-0.5">
+                                  <p className="font-semibold text-emerald-800 text-[11px]">{c.deceased.full_name || 'Unknown'}</p>
+                                  {formatDate(c.deceased.date_of_birth) && (
+                                    <p className="text-[10px] text-slate-500 flex items-center gap-1">
+                                      <Calendar className="w-2.5 h-2.5" />
+                                      Born: {formatDate(c.deceased.date_of_birth)}
+                                    </p>
+                                  )}
+                                  {formatDate(c.deceased.date_of_death) && (
+                                    <p className="text-[10px] text-slate-500 flex items-center gap-1">
+                                      <Calendar className="w-2.5 h-2.5" />
+                                      Died: {formatDate(c.deceased.date_of_death)}
+                                    </p>
+                                  )}
+                                </div>
+                              ) : (
+                                <p className="pl-4 text-[10px] text-slate-400 italic">No deceased record</p>
+                              )}
+                            </div>
+                          ))}
+                        </div>
+                      )}
                     </div>
                   );
                 })()}
@@ -7117,37 +7054,15 @@ ignoreMapClickRef={ignoreMapClickRef}
                 </button>
                 <button
                   onClick={async () => {
-                    const isApartment = (editingPlotDetails.lot_view ?? editingPlotDetails.lot_type) === 'apartment';
                     try {
-                      // Apartments: persist stack positions + per-stack deceased lists first.
-                      if (isApartment && apartmentStacks && apartmentStacks.plotId === editingPlotDetails.id) {
-                        await window.axios.post(`/api/plots/${editingPlotDetails.id}/stacks/sync`, {
-                          count: apartmentStacks.count,
-                          stacks: apartmentStacks.names.map((names, i) => ({
-                            stack_number: i + 1,
-                            capacity: apartmentStacks.caps[i] ?? 8,
-                            deceased_names: (names ?? [])
-                              .filter((n): n is string => typeof n === 'string' && n.trim() !== '')
-                              .map((n) => n.trim()),
-                          })),
-                        });
-                      }
-
                       // Status is contract/burial-driven — never sent from the editor.
                       // Price comes from the applied ordinance snapshot (per kind).
+                      // Deceased data is read-only (sourced from contracts → deceased_records).
                       const { status: _ignoredStatus, ...rawPayload } = editingPlotDetails;
-                      // Null means "unchanged" — strip so `sometimes` rules don't
-                      // reject absent-string fields (name/color/etc.) with null.
                       const payload: Record<string, unknown> = {};
                       Object.entries(rawPayload).forEach(([k, v]) => {
                         if (v !== null && v !== undefined) payload[k] = v;
                       });
-                      if (isApartment) {
-                        // Stack sync owns these mirrored fields for apartments.
-                        const rest = payload as Partial<Record<'capacity' | 'notes', unknown>>;
-                        delete rest.capacity;
-                        delete rest.notes;
-                      }
                       await updatePlotField(editingPlotDetails.id, payload as unknown as Plot);
                       setEditingPlotDetails(null);
                     } catch (err: any) {

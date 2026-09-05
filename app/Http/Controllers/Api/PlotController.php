@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\ApartmentStack;
 use App\Models\Burial;
 use App\Models\DeceasedRecord;
+use App\Models\Contract;
 use App\Models\Plot;
 use App\Services\RentalComputationService;
 use Illuminate\Http\JsonResponse;
@@ -66,7 +67,21 @@ class PlotController extends Controller
             $query->where('lot_type', $lotType);
         }
         if ($status = $request->query('status')) {
-            $query->where('status', $status);
+            // Filter by computed_status (live contract relationships), not the cached plots.status column.
+            match ($status) {
+                'available' => $query->whereDoesntHave('occupyingContracts'),
+                'full' => $query->whereHas('occupyingContracts')
+                    ->whereRaw(
+                        '(SELECT COUNT(*) FROM contracts WHERE contracts.plot_id = plots.id AND contracts.status NOT IN (?, ?)) >= plots.capacity',
+                        [Contract::STATUS_DRAFT, Contract::STATUS_CANCELLED]
+                    ),
+                'occupied' => $query->whereHas('occupyingContracts')
+                    ->whereRaw(
+                        '(SELECT COUNT(*) FROM contracts WHERE contracts.plot_id = plots.id AND contracts.status NOT IN (?, ?)) < plots.capacity',
+                        [Contract::STATUS_DRAFT, Contract::STATUS_CANCELLED]
+                    ),
+                default => null,
+            };
         }
         if ($minPrice = $request->query('minPrice')) {
             $query->where('price', '>=', (float) $minPrice);
@@ -84,7 +99,9 @@ class PlotController extends Controller
         $page = max(1, (int) $request->query('page', 1));
         $limit = min(max(1, (int) $request->query('limit', 100)), 10000);
 
-        $paginator = $query->orderBy('plot_number')->paginate($limit, ['*'], 'page', $page);
+        $paginator = $query->with('occupyingContractsWithDeceased')
+            ->orderBy('plot_number')
+            ->paginate($limit, ['*'], 'page', $page);
 
         return response()->json([
             'success' => true,
@@ -100,7 +117,8 @@ class PlotController extends Controller
 
     public function show(string $idOrPlotNumber): JsonResponse
     {
-        $plot = Plot::where('id', $idOrPlotNumber)
+        $plot = Plot::with('occupyingContractsWithDeceased')
+            ->where('id', $idOrPlotNumber)
             ->orWhere('plot_number', $idOrPlotNumber)
             ->first();
 
@@ -119,7 +137,7 @@ class PlotController extends Controller
     public function nextAvailable(Request $request): JsonResponse
     {
         $query = Plot::query()
-            ->where('status', 'available')
+            ->whereDoesntHave('occupyingContracts')
             ->whereIn('lot_type', ['single', 'family', 'apartment', 'ground']);
 
         if ($section = $request->query('section')) {

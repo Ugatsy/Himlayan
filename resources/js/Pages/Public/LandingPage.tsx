@@ -38,14 +38,6 @@ import flowerGardenImg from '@/assets/images/peaceful_flower_garden_178491392260
 import himlayanBackdropImg from '@/assets/images/himlayan_hero_bg_top_text_1785132444974.jpg';
 import cemeteryMemorialBgImg from '@/assets/images/cemetery_memorial_bg_1784966447707.jpg';
 
-// Helper: parse deceased occupant names array from plot object or notes
-const getPlotDeceasedNames = (plot: any): string[] => {
-    if (plot.occupants && Array.isArray(plot.occupants)) {
-        return plot.occupants.filter((o: any) => o.label !== 'Available').map((o: any) => o.label).filter(Boolean);
-    }
-    return [];
-};
-
 interface GalleryItem {
     id: string;
     title: string;
@@ -168,7 +160,6 @@ export const LandingPage: React.FC = () => {
     const [availablePlotsCount, setAvailablePlotsCount] = useState<number>(52);
 
     // Search dropdown auto-suggest state
-    const [allBurials, setAllBurials] = useState<any[]>([]);
     const [allPlots, setAllPlots] = useState<any[]>([]);
     const [isDropdownOpen, setIsDropdownOpen] = useState(false);
     const dropdownRef = useRef<HTMLDivElement>(null);
@@ -180,26 +171,20 @@ export const LandingPage: React.FC = () => {
         };
         loadUsage();
 
-        const fetchPlotsAndBurials = async () => {
+        const fetchPlots = async () => {
             if (!lotsEnabled) return;
             try {
-                const [plotsRes, burialsRes] = await Promise.all([
-                    window.axios.get('/api/plots', { params: { limit: 1000 } }),
-                    window.axios.get('/api/burials').catch(() => ({ data: { success: false, data: [] } })),
-                ]);
+                const plotsRes = await window.axios.get('/api/plots', { params: { limit: 1000 } });
                 if (plotsRes.data?.success) {
                     setAllPlots(plotsRes.data.data);
                     const avail = plotsRes.data.data.filter((p: any) => p.status === 'available').length;
                     setAvailablePlotsCount(avail);
                 }
-                if (burialsRes.data?.success) {
-                    setAllBurials(burialsRes.data.data);
-                }
             } catch (err) {
-                console.warn('Failed to fetch plots or burials:', err);
+                console.warn('Failed to fetch plots:', err);
             }
         };
-        fetchPlotsAndBurials();
+        fetchPlots();
 
         const handleUpdate = (e: Event) => {
             const detail = (e as CustomEvent).detail;
@@ -208,12 +193,12 @@ export const LandingPage: React.FC = () => {
             }
         };
         window.addEventListener('himlayan_map_usage_updated', handleUpdate);
-        window.addEventListener('himlayan_plots_updated', fetchPlotsAndBurials);
-        window.addEventListener('storage', fetchPlotsAndBurials);
+        window.addEventListener('himlayan_plots_updated', fetchPlots);
+        window.addEventListener('storage', fetchPlots);
         return () => {
             window.removeEventListener('himlayan_map_usage_updated', handleUpdate);
-            window.removeEventListener('himlayan_plots_updated', fetchPlotsAndBurials);
-            window.removeEventListener('storage', fetchPlotsAndBurials);
+            window.removeEventListener('himlayan_plots_updated', fetchPlots);
+            window.removeEventListener('storage', fetchPlots);
         };
     }, []);
 
@@ -238,65 +223,31 @@ export const LandingPage: React.FC = () => {
             name: string;
             plotNumber: string;
             section: string;
-            type: 'deceased' | 'plot';
+            type: 'deceased';
         }> = [];
         const seenPlots = new Set<string>();
 
-        // 1. Search Burial records
-        allBurials.forEach((b) => {
-            if (b.deceased_name && b.deceased_name.toLowerCase().includes(q)) {
-                const p = allPlots.find((plt) => plt.id === b.plot_id);
-                if (p) {
-                    seenPlots.add(p.id);
-                    results.push({
-                        id: `burial-${b.id}`,
-                        name: b.deceased_name,
-                        plotNumber: p.plot_number,
-                        section: p.section,
-                        type: 'deceased',
-                    });
-                }
-            }
-        });
-
-        // 2. Search Plots directly
-        allPlots.forEach((p) => {
-            const deceasedNames = getPlotDeceasedNames(p).filter((n) => n && n.trim().length > 0);
-            const matchedDeceasedName = deceasedNames.find((name) => name.toLowerCase().includes(q));
-
-            const pNum = p.plot_number;
-            const sec = p.section;
-
-            if (matchedDeceasedName) {
-                if (!seenPlots.has(p.id)) {
-                    results.push({
-                        id: `plot-deceased-${p.id}-${matchedDeceasedName}`,
-                        name: matchedDeceasedName,
-                        plotNumber: pNum,
-                        section: sec,
-                        type: 'deceased',
-                    });
-                    seenPlots.add(p.id);
-                }
-            } else if (
-                (pNum && pNum.toLowerCase().includes(q)) ||
-                (sec && sec.toLowerCase().includes(q))
-            ) {
-                if (!seenPlots.has(p.id)) {
-                    results.push({
-                        id: `plot-${p.id}`,
-                        name: `Grave Lot #${pNum}`,
-                        plotNumber: pNum,
-                        section: sec,
-                        type: 'plot',
-                    });
-                    seenPlots.add(p.id);
-                }
+        // Search deceased_records via contracts → plots
+        allPlots.forEach((p: any) => {
+            const contracts = p.occupying_contracts ?? [];
+            for (const contract of contracts) {
+                const fullName = contract.deceased?.full_name;
+                if (!fullName || !fullName.toLowerCase().includes(q)) continue;
+                if (seenPlots.has(p.id)) continue;
+                seenPlots.add(p.id);
+                results.push({
+                    id: `plot-deceased-${p.id}-${contract.id}`,
+                    name: fullName,
+                    plotNumber: p.plot_number,
+                    section: p.section,
+                    type: 'deceased',
+                });
+                break;
             }
         });
 
         return results.slice(0, 8);
-    }, [searchQuery, allBurials, allPlots]);
+    }, [searchQuery, allPlots]);
 
     const handleSelectSuggestion = async (name: string) => {
         setSearchQuery(name);
@@ -420,8 +371,7 @@ export const LandingPage: React.FC = () => {
                                     ))
                                 ) : (
                                     <div className="p-4 text-center text-xs text-slate-500 italic">
-                                        No matching records found for "{searchQuery}". Try "Maria", "Santos", or
-                                        "Section A".
+                                        No matching records found for "{searchQuery}". Try a first or last name like "Maria" or "Santos".
                                     </div>
                                 )}
                             </div>

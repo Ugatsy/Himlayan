@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { Link, usePage } from '@inertiajs/react';
 import { ArrowLeft, UserRound, MapPin, CalendarDays, Wallet, Landmark } from 'lucide-react';
 import type { Inquiry, Plot } from '@/types';
@@ -34,9 +34,31 @@ export default function ContractCreatePage() {
   const { inquiries, plots, cemeteryMaps, rccStaff, ordinanceFees } =
     usePage().props as unknown as ContractCreatePageProps;
 
-  const [activeTab, setActiveTab] = useState<'walkin' | 'inquiry'>('walkin');
-  const [selectedInquiry, setSelectedInquiry] = useState<Inquiry | null>(null);
+  // Read inquiry_id from URL query params to auto-select an inquiry.
+  const urlInquiryId = useMemo(() => {
+    try {
+      return new URL(window.location.href).searchParams.get('inquiry_id');
+    } catch {
+      return null;
+    }
+  }, []);
+
+  const preselectedInquiry = useMemo(() => {
+    if (!urlInquiryId) return null;
+    return inquiries.find((inq) => inq.id === urlInquiryId) ?? null;
+  }, [urlInquiryId, inquiries]);
+
+  const [activeTab, setActiveTab] = useState<'walkin' | 'inquiry'>(preselectedInquiry ? 'inquiry' : 'walkin');
+  const [selectedInquiry, setSelectedInquiry] = useState<Inquiry | null>(preselectedInquiry);
   const [formSnapshot, setFormSnapshot] = useState<ContractFormSnapshot | null>(null);
+
+  // If URL has inquiry_id, auto-pick the inquiry in the form on mount.
+  useEffect(() => {
+    if (preselectedInquiry && !selectedInquiry) {
+      setSelectedInquiry(preselectedInquiry);
+      setActiveTab('inquiry');
+    }
+  }, [preselectedInquiry]);
 
   return (
     <AdminLayout>
@@ -92,9 +114,9 @@ export default function ContractCreatePage() {
         </div>
 
         {/* ── Two-column layout ── */}
-        <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[minmax(0,1fr)_320px]">
+        <div className="flex flex-col lg:flex-row gap-6 items-start">
           {/* ── Form ── */}
-          <div className="min-w-0">
+          <div className="min-w-0 flex-1">
             <ContractForm
               key={activeTab}
               defaults={{
@@ -117,7 +139,7 @@ export default function ContractCreatePage() {
           </div>
 
           {/* ── Sticky summary sidebar ── */}
-          <aside className="flex flex-col gap-4 lg:sticky lg:top-6">
+          <aside className="flex flex-col gap-4 lg:sticky lg:top-6 lg:shrink-0 lg:w-[320px]">
             <div className="rounded-2xl border border-slate-200 bg-white shadow-sm">
               <header className="border-b border-slate-100 px-5 py-4">
                 <h2 className="text-sm font-bold tracking-tight text-slate-900">Contract Summary</h2>

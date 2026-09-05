@@ -162,12 +162,25 @@ export interface Plot {
     /** Apartment structures: number of stack positions shown on the map. */
     stacks_count?: number | null;
     status: PlotStatus;
+    /** Computed: authoritatively derived from contracts (may differ from raw DB status). */
+    computed_status?: PlotStatus;
     /** Computed: number of slots occupied by active contracts. */
     occupant_count?: number;
     /** Computed: remaining capacity before the plot is full. */
     remaining_capacity?: number;
     /** Computed: occupants list padded with "Available" up to capacity. */
     occupants?: Array<{ label: string; contract_id?: string; contract_number?: string }>;
+    /** Computed: full contracts with deceased record details for this plot. */
+    occupying_contracts?: Array<{
+        id: string;
+        contract_number?: string;
+        status?: string;
+        deceased?: {
+            full_name?: string | null;
+            date_of_birth?: string | null;
+            date_of_death?: string | null;
+        } | null;
+    }>;
     price?: number;
     nearest_path_node_id?: string;
     notes?: string;

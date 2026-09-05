@@ -782,6 +782,7 @@ export default function ContractEditForm({
                           )
                         }
                         selectedSpaceNumber={editSelectedSpaceNumber}
+                        cemeteryId={selectedMapId || plots[0]?.cemetery_id}
                       />
                     </Suspense>
                   )}

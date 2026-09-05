@@ -433,7 +433,7 @@ class InquiryController extends Controller
         $mi = $data['deceased_middle_initial'] ?? '';
 
         if ($last && $first) {
-            return $mi ? "{$last}, {$first} {$mi}." : "{$last}, {$first}";
+            return $mi ? "{$first} {$mi}. {$last}" : "{$first} {$last}";
         }
 
         return $data['deceased_name'] ?? '';
