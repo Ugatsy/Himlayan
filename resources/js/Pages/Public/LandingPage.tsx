@@ -177,7 +177,7 @@ export const LandingPage: React.FC = () => {
                 const plotsRes = await window.axios.get('/api/plots', { params: { limit: 1000 } });
                 if (plotsRes.data?.success) {
                     setAllPlots(plotsRes.data.data);
-                    const avail = plotsRes.data.data.filter((p: any) => p.status === 'available').length;
+                    const avail = plotsRes.data.data.filter((p: any) => p.computed_status === 'available').length;
                     setAvailablePlotsCount(avail);
                 }
             } catch (err) {

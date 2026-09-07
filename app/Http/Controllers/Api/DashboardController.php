@@ -17,17 +17,13 @@ class DashboardController extends Controller
     {
         $totalPlots = Plot::count();
         // Compute occupancy from live contract relationships, not the cached plots.status column.
-        $availablePlots = Plot::whereDoesntHave('occupyingContracts')->count();
-        $occupiedPlots = Plot::whereHas('occupyingContracts', function ($q) {
-            $q->whereRaw(
-                '(SELECT COUNT(*) FROM contracts WHERE contracts.plot_id = plots.id AND contracts.status NOT IN (?, ?)) < plots.capacity',
-                [Contract::STATUS_DRAFT, Contract::STATUS_CANCELLED]
-            );
-        })->count();
+        $availablePlots = Plot::whereAvailable()->count();
+        $occupiedPlots = Plot::whereOccupied()->count();
+        $fullPlots = Plot::whereFull()->count();
         $totalRevenue = (float) Payment::sum('amount');
 
         $occupancyRate = $totalPlots > 0
-            ? (int) round(($occupiedPlots / $totalPlots) * 100)
+            ? (int) round((($occupiedPlots + $fullPlots) / $totalPlots) * 100)
             : 0;
 
         return response()->json([
@@ -36,6 +32,7 @@ class DashboardController extends Controller
                 'totalPlots' => $totalPlots,
                 'availablePlots' => $availablePlots,
                 'occupiedPlots' => $occupiedPlots,
+                'fullPlots' => $fullPlots,
                 'occupancyRate' => $occupancyRate,
                 'totalRevenue' => $totalRevenue,
                 'pendingInquiries' => Inquiry::where('status', 'pending')->count(),

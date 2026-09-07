@@ -25,8 +25,8 @@ interface LayerManagementPanelProps {
 }
 
 const LAYER_TOOLS: Record<EditableLayer, PlacementTool[]> = {
-  plots: ['standard', 'apartment', 'ground', 'block'],
-  polygon: ['border'],
+  plots: ['standard', 'apartment', 'ground'],
+  polygon: ['block', 'border'],
   pathing: ['entrance', 'point'],
 };
 

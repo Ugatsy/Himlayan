@@ -23,11 +23,10 @@ export type PlotSubLayer =
   | 'single'
   | 'apartment'
   | 'ground'
-  | 'block'
   | 'labels'
   | 'numbers';
 
-export type PolygonSubLayer = 'borderNodes' | 'polygonFill' | 'polygonOutline';
+export type PolygonSubLayer = 'borderNodes' | 'block' | 'polygonFill' | 'polygonOutline';
 export type PathSubLayer = 'nodes' | 'connections';
 
 export interface LayerVisibility {
@@ -49,8 +48,8 @@ export const DEFAULT_LAYER_VISIBILITY: LayerVisibility = {
   selectionOverlay: true,
   cadPreview: true,
   referenceImages: true,
-  polygonSub: { borderNodes: true, polygonFill: true, polygonOutline: true },
-  plotSub: { single: true, apartment: true, ground: true, block: true, labels: true, numbers: true },
+  polygonSub: { borderNodes: true, block: true, polygonFill: true, polygonOutline: true },
+  plotSub: { single: true, apartment: true, ground: true, labels: true, numbers: true },
   pathSub: { nodes: true, connections: true },
 };
 
@@ -80,10 +79,10 @@ export const DEFAULT_TOOL_VISIBILITY: ToolVisibility = {
 // Used to compute derived visibility: tool is visible only if its parent layer is visible.
 export const TOOL_LAYER_MAP: Record<PlacementTool, 'polygon' | 'plots' | 'pathing'> = {
   border: 'polygon',
+  block: 'polygon',
   standard: 'plots',
   apartment: 'plots',
   ground: 'plots',
-  block: 'plots',
   entrance: 'pathing',
   point: 'pathing',
 };

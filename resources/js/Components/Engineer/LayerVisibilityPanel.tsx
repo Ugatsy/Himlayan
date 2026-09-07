@@ -145,10 +145,12 @@ const LayerVisibilityPanel: React.FC<LayerVisibilityPanelProps> = ({
           </div>
           {polygonOpen && (
             <div className="ml-2 space-y-0.5">
+              <ToggleRow label="Block" checked={visibility.polygonSub.block} onChange={() => onTogglePolygonSub('block')} indent disabled={!visibility.polygon} />
               <ToggleRow label="Border Nodes" checked={visibility.polygonSub.borderNodes} onChange={() => onTogglePolygonSub('borderNodes')} indent disabled={!visibility.polygon} />
               <ToggleRow label="Polygon Fill" checked={visibility.polygonSub.polygonFill} onChange={() => onTogglePolygonSub('polygonFill')} indent disabled={!visibility.polygon} />
               <ToggleRow label="Polygon Outline" checked={visibility.polygonSub.polygonOutline} onChange={() => onTogglePolygonSub('polygonOutline')} indent disabled={!visibility.polygon} />
               <div className="border-t border-slate-800/50 my-0.5" />
+              <ToolToggleRow label="Block Tool" checked={toolVisibility.block} onChange={() => onToggleTool('block')} disabled={!visibility.polygon} />
               <ToolToggleRow label="Border Tool" checked={toolVisibility.border} onChange={() => onToggleTool('border')} disabled={!visibility.polygon} />
             </div>
           )}
@@ -176,14 +178,12 @@ const LayerVisibilityPanel: React.FC<LayerVisibilityPanelProps> = ({
               <ToggleRow label="Single" checked={visibility.plotSub.single} onChange={() => onTogglePlotSub('single')} indent disabled={!visibility.plots} />
               <ToggleRow label="Apartment" checked={visibility.plotSub.apartment} onChange={() => onTogglePlotSub('apartment')} indent disabled={!visibility.plots} />
               <ToggleRow label="Ground" checked={visibility.plotSub.ground} onChange={() => onTogglePlotSub('ground')} indent disabled={!visibility.plots} />
-              <ToggleRow label="Block" checked={visibility.plotSub.block} onChange={() => onTogglePlotSub('block')} indent disabled={!visibility.plots} />
               <ToggleRow label="Labels" checked={visibility.plotSub.labels} onChange={() => onTogglePlotSub('labels')} indent disabled={!visibility.plots} />
               <ToggleRow label="Numbers" checked={visibility.plotSub.numbers} onChange={() => onTogglePlotSub('numbers')} indent disabled={!visibility.plots} />
               <div className="border-t border-slate-800/50 my-0.5" />
               <ToolToggleRow label="Standard Tool" checked={toolVisibility.standard} onChange={() => onToggleTool('standard')} disabled={!visibility.plots} />
               <ToolToggleRow label="Apartment Tool" checked={toolVisibility.apartment} onChange={() => onToggleTool('apartment')} disabled={!visibility.plots} />
               <ToolToggleRow label="Ground Tool" checked={toolVisibility.ground} onChange={() => onToggleTool('ground')} disabled={!visibility.plots} />
-              <ToolToggleRow label="Block Tool" checked={toolVisibility.block} onChange={() => onToggleTool('block')} disabled={!visibility.plots} />
             </div>
           )}
         </div>

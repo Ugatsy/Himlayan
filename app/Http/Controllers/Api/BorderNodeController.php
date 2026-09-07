@@ -50,7 +50,7 @@ class BorderNodeController extends Controller
             $data = $request->validate([
                 'cemetery_id' => ['nullable', 'string'],
                 'section' => ['nullable', 'string'],
-                'border_type' => ['nullable', 'string', 'in:cemetery_boundary,block_border,section_border'],
+                'border_type' => ['nullable', 'string', 'in:cemetery_boundary,section_border'],
                 'label' => ['nullable', 'string'],
                 'sequence' => ['nullable', 'integer', 'min:0'],
                 'lat' => ['required', 'numeric'],
@@ -58,6 +58,8 @@ class BorderNodeController extends Controller
                 'width' => ['nullable', 'numeric'],
                 'height' => ['nullable', 'numeric'],
                 'rotation' => ['nullable', 'numeric'],
+                'vertices' => ['nullable', 'array'],
+                'vertices.*' => ['array', 'size:2'],
                 'color' => ['nullable', 'string'],
             ]);
 
@@ -72,6 +74,8 @@ class BorderNodeController extends Controller
                 'lng' => $data['lng'],
                 'width' => $data['width'] ?? null,
                 'height' => $data['height'] ?? null,
+                'rotation' => $data['rotation'] ?? null,
+                'vertices' => $data['vertices'] ?? null,
                 'rotation' => $data['rotation'] ?? null,
                 'color' => $data['color'] ?? null,
             ]);
@@ -104,7 +108,7 @@ class BorderNodeController extends Controller
             $data = $request->validate([
                 'cemetery_id' => ['sometimes', 'nullable', 'string'],
                 'section' => ['sometimes', 'nullable', 'string'],
-                'border_type' => ['sometimes', 'string', 'in:cemetery_boundary,block_border,section_border'],
+                'border_type' => ['sometimes', 'string', 'in:cemetery_boundary,section_border'],
                 'label' => ['sometimes', 'nullable', 'string'],
                 'sequence' => ['sometimes', 'integer', 'min:0'],
                 'lat' => ['sometimes', 'numeric'],
@@ -112,6 +116,8 @@ class BorderNodeController extends Controller
                 'width' => ['sometimes', 'nullable', 'numeric'],
                 'height' => ['sometimes', 'nullable', 'numeric'],
                 'rotation' => ['sometimes', 'nullable', 'numeric'],
+                'vertices' => ['sometimes', 'nullable', 'array'],
+                'vertices.*' => ['array', 'size:2'],
                 'color' => ['sometimes', 'nullable', 'string'],
             ]);
 

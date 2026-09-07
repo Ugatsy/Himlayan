@@ -7,8 +7,8 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 /**
- * A boundary marker on the cemetery map: cemetery perimeter points,
- * section borders, and legacy block rectangles (block_border).
+ * A boundary marker on the cemetery map: cemetery perimeter points
+ * and section borders. Blocks now live in their own `blocks` table.
  */
 class BorderNode extends Model
 {
@@ -30,6 +30,7 @@ class BorderNode extends Model
         'width',
         'height',
         'rotation',
+        'vertices',
         'color',
     ];
 
@@ -42,6 +43,7 @@ class BorderNode extends Model
             'width' => 'float',
             'height' => 'float',
             'rotation' => 'float',
+            'vertices' => 'array',
         ];
     }
 

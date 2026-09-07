@@ -78,7 +78,7 @@ const defaultMeterSize = (lotType: Plot['lot_type']): { w: number; h: number } =
 // Custom Colored Markers / DivIcons for plots matching legend box
 const createPlotIcon = (plot: Plot, zoomLevel: number = 16, showAvailable: boolean = true, showOccupied: boolean = true) => {
     const { computed_status, lot_type: lotType, lot_view: lotView, width, height, rotation, capacity } = plot;
-    const status = computed_status ?? plot.status;
+    const status = computed_status;
     let color = showAvailable ? '#00c853' : '#94a3b8'; // Green (available) or neutral gray
     if (status === 'occupied' && showOccupied) color = '#ff1744'; // Red
     else if (status === 'full' && showOccupied) color = '#f59e0b'; // Amber
@@ -661,7 +661,7 @@ export const MemorialMapPage: React.FC = () => {
         const nameJson = escJs(deceasedName);
         const targetNumberJson = escJs(`Lot #${selectedPlot.plot_number}`);
         const sectionJson = escJs(`Section ${selectedPlot.section}`);
-        const targetStatus = selectedPlot.computed_status ?? selectedPlot.status;
+        const targetStatus = selectedPlot.computed_status;
         const targetColor =
             targetStatus === 'available'
                 ? showAvailable ? '#00c853' : '#94a3b8'
@@ -1145,7 +1145,7 @@ export const MemorialMapPage: React.FC = () => {
                                 if (plot.lot_type === 'entrance') return false;
                                 if (plot.lot_type === 'path' || plot.lot_type === 'border') return false;
                                 if (filterType !== 'all' && plot.lot_type !== filterType) return false;
-                                if (filterStatus !== 'all' && (plot.computed_status ?? plot.status) !== filterStatus) return false;
+                                if (filterStatus !== 'all' && plot.computed_status !== filterStatus) return false;
                                 return true;
                             })
                             .map((plot) => {
@@ -1186,8 +1186,8 @@ export const MemorialMapPage: React.FC = () => {
                                     : 'To Be Scheduled';
 
                                 const isSelOccupied =
-                                    (selectedPlot.computed_status ?? selectedPlot.status) === 'occupied' ||
-                                    (selectedPlot.computed_status ?? selectedPlot.status) === 'full' ||
+                                    selectedPlot.computed_status === 'occupied' ||
+                                    selectedPlot.computed_status === 'full' ||
                                     Boolean(selectedPlot.occupants?.some(o => o.label !== 'Available') || selectedBurialRecord?.deceased_name);
                                 const isSelHasScheduledBurial = !isSelOccupied && Boolean(selectedBurialRecord?.burial_date);
 
@@ -1263,7 +1263,7 @@ export const MemorialMapPage: React.FC = () => {
                                                     )}
 
                                                     {/* 3. AVAILABLE (GREEN): Price */}
-                                                    {(selectedPlot.computed_status ?? selectedPlot.status) === 'available' &&
+                                                    {selectedPlot.computed_status === 'available' &&
                                                         !isSelOccupied &&
                                                         !isSelHasScheduledBurial &&
                                                         showPrices && (

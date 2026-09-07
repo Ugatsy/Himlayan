@@ -278,4 +278,53 @@ class Plot extends Model
 
         return 'occupied';
     }
+
+    // ── Occupancy query scopes ─────────────────────────────────────────
+    // Single source of truth for occupancy filtering.
+    // Uses SQL subqueries counting active contracts vs capacity.
+
+    private static function activeContractCountSql(): string
+    {
+        return '(SELECT COUNT(*) FROM contracts WHERE contracts.plot_id = plots.id AND contracts.status NOT IN (\''.Contract::STATUS_DRAFT.'\', \''.Contract::STATUS_CANCELLED.'\'))';
+    }
+
+    /**
+     * Filter plots by computed occupancy status (available / occupied / full).
+     * Derived from live contract relationships, not the cached plots.status column.
+     */
+    public function scopeWherePlotStatus($query, string $status): void
+    {
+        $countSql = self::activeContractCountSql();
+
+        match ($status) {
+            'available' => $query->whereRaw("{$countSql} = 0"),
+            'occupied' => $query->whereRaw("{$countSql} > 0 AND {$countSql} < plots.capacity"),
+            'full' => $query->whereRaw("{$countSql} >= plots.capacity"),
+            default => null,
+        };
+    }
+
+    /**
+     * Shorthand: plots with zero active contracts.
+     */
+    public function scopeWhereAvailable($query): void
+    {
+        $query->wherePlotStatus('available');
+    }
+
+    /**
+     * Shorthand: plots where active contracts >= capacity.
+     */
+    public function scopeWhereFull($query): void
+    {
+        $query->wherePlotStatus('full');
+    }
+
+    /**
+     * Shorthand: plots where 0 < active contracts < capacity.
+     */
+    public function scopeWhereOccupied($query): void
+    {
+        $query->wherePlotStatus('occupied');
+    }
 }

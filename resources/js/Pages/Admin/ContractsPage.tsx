@@ -710,7 +710,7 @@ export default function ContractsPage() {
     [mapPlots, plotSearch],
   );
   const mapSelectablePlots = useMemo(
-    () => searchedMapPlots.filter((p) => p.status !== 'full' && (p.lot_type === 'single' || p.lot_type === 'family' || p.lot_type === 'apartment')),
+    () => searchedMapPlots.filter((p) => p.computed_status !== 'full' && (p.lot_type === 'single' || p.lot_type === 'family' || p.lot_type === 'apartment')),
     [searchedMapPlots],
   );
   const mapSelectableIds = useMemo(() => new Set(mapSelectablePlots.map((p) => p.id)), [mapSelectablePlots]);

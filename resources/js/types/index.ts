@@ -163,7 +163,7 @@ export interface Plot {
     stacks_count?: number | null;
     status: PlotStatus;
     /** Computed: authoritatively derived from contracts (may differ from raw DB status). */
-    computed_status?: PlotStatus;
+    computed_status: PlotStatus;
     /** Computed: number of slots occupied by active contracts. */
     occupant_count?: number;
     /** Computed: remaining capacity before the plot is full. */
@@ -187,6 +187,8 @@ export interface Plot {
     width?: number;
     height?: number;
     rotation?: number;
+    /** Ordered polygon vertices for block-type markers. Each entry is [lat, lng]. */
+    polygon_vertices?: Array<[number, number]>;
     color?: string;
     cemetery_id?: string;
     createdAt?: string;
@@ -226,6 +228,8 @@ export interface BorderNode {
     width?: number;
     height?: number;
     rotation?: number;
+    /** Ordered polygon vertices for block_border. Each entry is [lat, lng]. */
+    vertices?: Array<[number, number]>;
     color?: string;
 }
 

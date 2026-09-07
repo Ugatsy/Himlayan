@@ -227,8 +227,8 @@ export default function MiniCemeteryMap({
     <div className="rounded-xl border border-slate-200 overflow-hidden relative" style={{ height }}>
       <div className="absolute top-1.5 left-1.5 z-[1000] bg-white/90 backdrop-blur rounded-lg px-2 py-1 text-[9px] font-bold text-slate-600 flex items-center gap-2 shadow-sm">
         <span className="flex items-center gap-1"><span className="inline-block w-2 h-2 rounded-sm" style={{ background: '#00c853' }} /> Available</span>
-        <span className="flex items-center gap-1"><span className="inline-block w-2 h-2 rounded-sm" style={{ background: '#f59e0b' }} /> Reserved</span>
         <span className="flex items-center gap-1"><span className="inline-block w-2 h-2 rounded-sm" style={{ background: '#ff1744' }} /> Occupied</span>
+        <span className="flex items-center gap-1"><span className="inline-block w-2 h-2 rounded-sm" style={{ background: '#f59e0b' }} /> Full</span>
         <span className="flex items-center gap-1"><span className="inline-block w-2 h-2 rounded-sm border border-slate-400" style={{ background: 'transparent' }} />◇ Ground</span>
         <span className="flex items-center gap-1"><span className="inline-block w-2 h-2 rounded-sm text-[6px] flex items-center justify-center font-bold text-slate-600" style={{ background: 'transparent' }}>#</span> Apartment</span>
       </div>
@@ -281,7 +281,7 @@ export default function MiniCemeteryMap({
             pathOptions={{
               color: '#ffffff',
               weight: 1,
-              fillColor: statusColor(plot.status),
+              fillColor: statusColor(plot.computed_status),
               fillOpacity: 0.22,
             }}
             interactive={false}
@@ -291,7 +291,7 @@ export default function MiniCemeteryMap({
         {/* Selectable shapes: polygon footprint */}
         {mapPlots.map((plot) => {
           const isSelected = plot.id === selectedPlotId;
-          const color = isSelected ? '#10b981' : statusColor(plot.status);
+          const color = isSelected ? '#10b981' : statusColor(plot.computed_status);
           return (
             <Polygon
               key={plot.id}
@@ -328,7 +328,7 @@ export default function MiniCemeteryMap({
           if (!isApt && !isGround) return null;
 
           const isSelected = plot.id === selectedPlotId;
-          const color = isSelected ? '#10b981' : statusColor(plot.status);
+          const color = isSelected ? '#10b981' : statusColor(plot.computed_status);
           const lat = plot.lat || FALLBACK_PLOT_LAT;
           const lng = plot.lng || FALLBACK_PLOT_LNG;
 

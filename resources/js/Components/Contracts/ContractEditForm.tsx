@@ -380,7 +380,7 @@ export default function ContractEditForm({
     () =>
       searchedMapPlots.filter(
         (p) =>
-          p.status !== 'full' &&
+          p.computed_status !== 'full' &&
           (p.lot_type === 'single' || p.lot_type === 'family' || p.lot_type === 'apartment'),
       ),
     [searchedMapPlots],

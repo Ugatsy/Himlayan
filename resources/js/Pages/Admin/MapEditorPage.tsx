@@ -200,7 +200,7 @@ export default function MapEditorPage() {
               <div>
                 <label className="block text-slate-500 mb-1 font-semibold">Status</label>
                 <div className="w-full bg-slate-50 border border-slate-200 rounded-xl p-2 text-slate-900 text-sm">
-                  {selectedPlot.status === 'occupied' ? 'Occupied' : 'Available'}
+                  {(() => { const selStatus = selectedPlot.computed_status; return selStatus === 'occupied' ? 'Occupied' : selStatus === 'full' ? 'Full' : 'Available'; })()}
                   <span className="block text-[10px] text-slate-400 mt-0.5">Driven by contract & burial state</span>
                 </div>
               </div>

@@ -14,6 +14,7 @@ use App\Http\Controllers\Api\InquiryController;
 use App\Http\Controllers\Api\InviteController;
 use App\Http\Controllers\Api\MapUsageController;
 use App\Http\Controllers\Api\OrdinanceController;
+use App\Http\Controllers\Api\BlockController;
 use App\Http\Controllers\Api\BorderNodeController;
 use App\Http\Controllers\Api\PathNodeController;
 use App\Http\Controllers\Api\PathfindingController;
@@ -179,6 +180,7 @@ Route::prefix('api')->middleware('web')->group(function () {
     Route::get('pathfinding/edges', [PathfindingController::class, 'edges'])->middleware('feature:map');
     Route::get('pathfinding/find-path', [PathfindingController::class, 'findPath'])->middleware('feature:map');
     Route::get('plot-connections', [PlotConnectionController::class, 'index'])->middleware('feature:map');
+    Route::get('blocks', [BlockController::class, 'index'])->middleware('feature:map');
     Route::get('border-nodes', [BorderNodeController::class, 'index'])->middleware('feature:map');
     Route::get('path-nodes', [PathNodeController::class, 'index'])->middleware('feature:map');
     Route::get('path-connections', [PathNodeController::class, 'connections'])->middleware('feature:map');
@@ -278,6 +280,11 @@ Route::prefix('api')->middleware('web')->group(function () {
         Route::delete('plots/{plot}', [PlotController::class, 'destroy'])->middleware('feature_for_role:map_editor')->where('plot', '[^/]+');
 
         Route::post('plot-connections/sync', [PlotConnectionController::class, 'sync'])->middleware('feature_for_role:map_editor');
+
+        // Block CRUD (dedicated table)
+        Route::post('blocks', [BlockController::class, 'store'])->middleware('feature_for_role:map_editor');
+        Route::put('blocks/{block}', [BlockController::class, 'update'])->middleware('feature_for_role:map_editor')->where('block', '[^/]+');
+        Route::delete('blocks/{block}', [BlockController::class, 'destroy'])->middleware('feature_for_role:map_editor')->where('block', '[^/]+');
 
         // GIS marker mutations (boundary + routing graph)
         Route::post('border-nodes', [BorderNodeController::class, 'store'])->middleware('feature_for_role:map_editor');

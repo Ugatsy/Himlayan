@@ -6,7 +6,6 @@ use App\Http\Controllers\Controller;
 use App\Models\ApartmentStack;
 use App\Models\Burial;
 use App\Models\DeceasedRecord;
-use App\Models\Contract;
 use App\Models\Plot;
 use App\Services\RentalComputationService;
 use Illuminate\Http\JsonResponse;
@@ -68,20 +67,7 @@ class PlotController extends Controller
         }
         if ($status = $request->query('status')) {
             // Filter by computed_status (live contract relationships), not the cached plots.status column.
-            match ($status) {
-                'available' => $query->whereDoesntHave('occupyingContracts'),
-                'full' => $query->whereHas('occupyingContracts')
-                    ->whereRaw(
-                        '(SELECT COUNT(*) FROM contracts WHERE contracts.plot_id = plots.id AND contracts.status NOT IN (?, ?)) >= plots.capacity',
-                        [Contract::STATUS_DRAFT, Contract::STATUS_CANCELLED]
-                    ),
-                'occupied' => $query->whereHas('occupyingContracts')
-                    ->whereRaw(
-                        '(SELECT COUNT(*) FROM contracts WHERE contracts.plot_id = plots.id AND contracts.status NOT IN (?, ?)) < plots.capacity',
-                        [Contract::STATUS_DRAFT, Contract::STATUS_CANCELLED]
-                    ),
-                default => null,
-            };
+            $query->wherePlotStatus($status);
         }
         if ($minPrice = $request->query('minPrice')) {
             $query->where('price', '>=', (float) $minPrice);
@@ -137,7 +123,7 @@ class PlotController extends Controller
     public function nextAvailable(Request $request): JsonResponse
     {
         $query = Plot::query()
-            ->whereDoesntHave('occupyingContracts')
+            ->whereAvailable()
             ->whereIn('lot_type', ['single', 'family', 'apartment', 'ground']);
 
         if ($section = $request->query('section')) {

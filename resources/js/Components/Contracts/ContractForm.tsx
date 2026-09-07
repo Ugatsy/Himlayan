@@ -322,7 +322,7 @@ export default function ContractForm({
   // ── Plot helpers ──
   const mapSelectablePlots = useMemo(() => {
     if (!plots) return [];
-    let filtered = plots.filter((p) => p.status !== 'full');
+    let filtered = plots.filter((p) => p.computed_status !== 'full');
     if (selectedMapId) filtered = filtered.filter((p) => p.cemetery_id === selectedMapId);
     if (plotSearch.trim()) {
       const q = plotSearch.toLowerCase();

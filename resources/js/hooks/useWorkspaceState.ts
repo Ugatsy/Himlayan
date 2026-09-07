@@ -15,8 +15,8 @@ import {
 
 // Reverse map: layer → tools belonging to it
 const TOOL_LAYER_MAP_KEYS: Record<EditableLayer, PlacementTool[]> = {
-  polygon: ['border'],
-  plots: ['standard', 'apartment', 'ground', 'block'],
+  polygon: ['block', 'border'],
+  plots: ['standard', 'apartment', 'ground'],
   pathing: ['entrance', 'point'],
 };
 
@@ -103,14 +103,14 @@ export function useWorkspaceState() {
     });
   }, []);
 
-  const togglePolygonSub = useCallback((key: 'borderNodes' | 'polygonFill' | 'polygonOutline') => {
+  const togglePolygonSub = useCallback((key: 'borderNodes' | 'block' | 'polygonFill' | 'polygonOutline') => {
     setLayerVisibility((prev) => ({
       ...prev,
       polygonSub: { ...prev.polygonSub, [key]: !prev.polygonSub[key] },
     }));
   }, []);
 
-  const togglePlotSub = useCallback((key: 'single' | 'apartment' | 'ground' | 'block' | 'labels' | 'numbers') => {
+  const togglePlotSub = useCallback((key: 'single' | 'apartment' | 'ground' | 'labels' | 'numbers') => {
     setLayerVisibility((prev) => ({
       ...prev,
       plotSub: { ...prev.plotSub, [key]: !prev.plotSub[key] },
@@ -166,8 +166,8 @@ export function useWorkspaceState() {
       selectionOverlay: true,
       cadPreview: true,
       referenceImages: true,
-      polygonSub: { borderNodes: true, polygonFill: true, polygonOutline: true },
-      plotSub: { single: true, apartment: true, ground: true, block: true, labels: true, numbers: true },
+      polygonSub: { borderNodes: true, block: true, polygonFill: true, polygonOutline: true },
+      plotSub: { single: true, apartment: true, ground: true, labels: true, numbers: true },
       pathSub: { nodes: true, connections: true },
     });
   }, []);
@@ -180,8 +180,8 @@ export function useWorkspaceState() {
       pathing: false,
       cadPreview: false,
       referenceImages: false,
-      polygonSub: { borderNodes: false, polygonFill: false, polygonOutline: false },
-      plotSub: { single: false, apartment: false, ground: false, block: false, labels: false, numbers: false },
+      polygonSub: { borderNodes: false, block: false, polygonFill: false, polygonOutline: false },
+      plotSub: { single: false, apartment: false, ground: false, labels: false, numbers: false },
       pathSub: { nodes: false, connections: false },
     }));
   }, []);

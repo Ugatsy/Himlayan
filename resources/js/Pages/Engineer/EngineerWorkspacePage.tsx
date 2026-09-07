@@ -17,6 +17,7 @@ import {
   deleteGisMarker,
   gisKindOf,
   isGisMarker,
+  normalizeBlock,
   normalizeBorderNode,
   normalizePathNode,
   splitConnections,
@@ -391,7 +392,6 @@ const formatDate = (dateStr: string | null | undefined): string | null => {
 // Helper: default real-world footprint (meters) per lot type when placing a new asset.
 const defaultPlotSize = (lotType: Plot['lot_type']): { w: number; h: number } => {
   if (lotType === 'path' || lotType === 'border' || lotType === 'entrance') return { w: 2, h: 2 };
-  if (lotType === 'block') return { w: 30, h: 20 };
   return { w: 2.5, h: 3 };
 };
 
@@ -427,35 +427,27 @@ const BLOCK_COLORS = [
   '#ef4444', // 8. Red
 ];
 
-// Helper: check if a (lat, lng) point falls inside a block box plot.
-// Width/height are real-world meters; convert to screen px (or degrees for
-// the mapless fallback) at the block's own latitude.
-const isPointInBlockBox = (lat: number, lng: number, blockPlot: Plot, mapInstance?: L.Map | null, zoomLevel: number = 16): boolean => {
-  if (!blockPlot.lat || !blockPlot.lng) return false;
-  const wM = blockPlot.width || defaultPlotSize(blockPlot.lot_type).w;
-  const hM = blockPlot.height || defaultPlotSize(blockPlot.lot_type).h;
-  if (mapInstance) {
-    try {
-      const pt = mapInstance.latLngToContainerPoint([lat, lng]);
-      const blockPt = mapInstance.latLngToContainerPoint([blockPlot.lat, blockPlot.lng]);
-      const ppm = pixelsPerMeter(blockPlot.lat ?? FALLBACK_PLOT_LAT, mapInstance.getZoom());
-      const wPx = wM * ppm;
-      const hPx = hM * ppm;
-      return Math.abs(pt.x - blockPt.x) <= wPx / 2 && Math.abs(pt.y - blockPt.y) <= hPx / 2;
-    } catch {
-      // fallback to lat/lng math
-    }
-  }
-  const metersPerDegLat = 111320;
-  const metersPerDegLng = metersPerDegLat * Math.cos((blockPlot.lat ?? FALLBACK_PLOT_LAT) * (Math.PI / 180));
-  const halfLat = (hM / 2) / metersPerDegLat;
-  const halfLng = (wM / 2) / metersPerDegLng;
-  return Math.abs(lat - blockPlot.lat) <= halfLat && Math.abs(lng - blockPlot.lng) <= halfLng;
+// Helper: compute the centroid of polygon vertices.
+const computeCentroid = (vertices: Array<[number, number]>): [number, number] => {
+  if (vertices.length === 0) return [FALLBACK_PLOT_LAT, FALLBACK_PLOT_LNG];
+  const sumLat = vertices.reduce((s, v) => s + v[0], 0);
+  const sumLng = vertices.reduce((s, v) => s + v[1], 0);
+  return [sumLat / vertices.length, sumLng / vertices.length];
 };
 
-const PlotEditorOverlay: React.FC<{ 
-  plot: Plot, 
-  map: L.Map | null, 
+// Helper: check if a (lat, lng) point falls inside a block polygon.
+const isPointInBlockBox = (lat: number, lng: number, blockPlot: Plot, _mapInstance?: L.Map | null, _zoomLevel: number = 16): boolean => {
+  if (!blockPlot.lat || !blockPlot.lng) return false;
+
+  if (blockPlot.polygon_vertices && blockPlot.polygon_vertices.length >= 3) {
+    return isPointInPolygon([lat, lng], blockPlot.polygon_vertices);
+  }
+  return false;
+};
+
+const PlotEditorOverlay: React.FC<{
+  plot: Plot,
+  map: L.Map | null,
   onUpdate: (id: string, updates: Partial<Plot>) => void,
   zoomLevel: number,
   onDelete?: (plot: Plot) => void,
@@ -660,13 +652,13 @@ const PlotEditorOverlay: React.FC<{
          onUpdate(plot.id, { rotation: finalR, _isFinal: true } as any);
       }
     };
-    
+
     window.addEventListener('mousemove', onMove);
     window.addEventListener('mouseup', onUp);
   };
 
   return (
-    <div 
+    <div
       style={{
         position: 'absolute',
         left: pos.x,
@@ -677,7 +669,7 @@ const PlotEditorOverlay: React.FC<{
         pointerEvents: 'none'
       }}
     >
-      <div 
+      <div
         style={{
           position: 'absolute',
           left: -w/2,
@@ -722,10 +714,10 @@ const PlotEditorOverlay: React.FC<{
             <div onMouseDown={(e) => startDrag(e, 'resize', 'e')} onMouseEnter={handleMouseEnter} onMouseLeave={handleMouseLeave} style={{ position: 'absolute', right: -8, top: '50%', transform: 'translateY(-50%)', width: 8, height: 16, backgroundColor: 'white', border: '2px solid #8b5cf6', borderRadius: '4px', pointerEvents: 'auto', cursor: 'pointer', boxShadow: '0 2px 6px rgba(139,92,246,0.4)' }} />
           </>
         )}
-        
+
         {/* Rotate Handle */}
         {!hideControls && !locked && (
-          <div 
+          <div
             onMouseDown={(e) => startDrag(e, 'rotate')}
             onMouseEnter={handleMouseEnter}
             onMouseLeave={handleMouseLeave}
@@ -804,8 +796,8 @@ const PlotEditorOverlay: React.FC<{
 };
 
 const LOT_TYPE_LAYER: Record<string, EditableLayer> = {
-  standard: 'plots', apartment: 'plots', ground: 'plots', family: 'plots', block: 'plots',
-  border: 'polygon',
+  standard: 'plots', apartment: 'plots', ground: 'plots', family: 'plots',
+  block: 'polygon', border: 'polygon',
   entrance: 'pathing', point: 'pathing', path: 'pathing',
 };
 
@@ -1066,7 +1058,8 @@ const createPlotIcon = (
   showAvailable: boolean = true,
   showOccupied: boolean = true
 ) => {
-  const { id, status, lot_type: lotType, lot_view: lotView, rotation, color: customColor, capacity } = plot;
+  const { id, computed_status, lot_type: lotType, lot_view: lotView, rotation, color: customColor, capacity } = plot;
+  const status = computed_status;
   const key = `${id}_${status}_${lotType}_${lotView ?? ''}_${plot.width}_${plot.height}_${rotation}_${customColor || ''}_${isSelected ? 1 : 0}_${zoomLevel}_${capacity}_${plot.stacks_count ?? ''}_${isEntrance ? 1 : 0}_${showAvailable ? 1 : 0}_${showOccupied ? 1 : 0}`;
   if (iconCache.has(key)) {
     return iconCache.get(key)!;
@@ -1077,6 +1070,7 @@ const createPlotIcon = (
 
   let color = customColor || (showAvailable ? '#00c853' : '#94a3b8'); // available (green) or neutral gray
   if (status === 'occupied' && showOccupied) color = '#ff1744'; // occupied (red)
+  else if (status === 'full' && showOccupied) color = '#f59e0b'; // full (amber)
 
   const activeStyle = isSelected
     ? 'outline: 2px solid #3b82f6; z-index: 1000;'
@@ -1113,17 +1107,6 @@ const createPlotIcon = (
     icon = L.divIcon({
       className: 'custom-engineer-plot-marker',
       html: `<div style="background-color: #14b8a6; border-radius: 50%; border: 2.5px solid #0f766e; box-shadow: 0 0 8px #14b8a6; cursor: pointer; ${styleStr}"></div>`,
-      iconSize: [w, h],
-      iconAnchor: [w / 2, h / 2],
-    });
-  } else if (lotType === 'block') {
-    const blockColor = customColor || '#facc15';
-    const fontSize = Math.max(12, Math.min(Math.floor(w / 4), 26));
-    icon = L.divIcon({
-      className: 'custom-engineer-plot-marker custom-block-marker',
-      html: `<div style="background-color: ${blockColor}24; border: 2.5px dashed ${blockColor}; border-radius: 6px; display: flex; align-items: center; justify-content: center; font-weight: 900; font-size: ${fontSize}px; color: #9ca3af; letter-spacing: 0.08em; text-transform: uppercase; user-select: none; pointer-events: auto; cursor: pointer; ${styleStr}" title="${escapeHtml(plot.plot_number || 'Block')}">
-        <span style="opacity: 0.75; font-family: sans-serif;">${plot.plot_number || 'A-1'}</span>
-      </div>`,
       iconSize: [w, h],
       iconAnchor: [w / 2, h / 2],
     });
@@ -1190,16 +1173,17 @@ const TILE_URLS: Record<TileProvider, { url: string; attribution: string; name: 
 const MapEventsCapture: React.FC<{
   setMapInstance: (map: L.Map) => void;
   onMapClick: (latlng: L.LatLng) => void;
-  onDropTool: (tool: 'standard' | 'apartment' | 'ground' | 'block' | 'entrance' | 'point' | 'border', latlng: L.LatLng) => void;
-  onAddPlot?: (tool: 'standard' | 'apartment' | 'ground' | 'block' | 'entrance' | 'point' | 'border', latlng: L.LatLng, customW?: number, customH?: number) => void;
+  onDropTool: (tool: 'standard' | 'apartment' | 'ground' | 'entrance' | 'point' | 'border', latlng: L.LatLng) => void;
+  onAddPlot?: (tool: 'standard' | 'apartment' | 'ground' | 'entrance' | 'point' | 'border', latlng: L.LatLng, customW?: number, customH?: number) => void;
   activeGisTool: string;
   setActiveGisTool?: (tool: 'standard' | 'apartment' | 'ground' | 'block' | 'entrance' | 'point' | 'border' | 'select' | 'pan' | 'fill') => void;
   plots: Plot[];
   onPlotsSelected: (selected: Plot[], isAppend?: boolean) => void;
   ignoreMapClickRef: React.MutableRefObject<boolean>;
-}> = ({ setMapInstance, onMapClick, onDropTool, onAddPlot, activeGisTool, setActiveGisTool, plots, onPlotsSelected, ignoreMapClickRef }) => {
+  onBlockMouseMove?: (latlng: L.LatLng) => void;
+}> = ({ setMapInstance, onMapClick, onDropTool, onAddPlot, activeGisTool, setActiveGisTool, plots, onPlotsSelected, ignoreMapClickRef, onBlockMouseMove }) => {
   const map = useMap();
-  
+
   useEffect(() => {
     setMapInstance(map);
   }, [map, setMapInstance]);
@@ -1219,7 +1203,11 @@ const MapEventsCapture: React.FC<{
     const handleDomDrop = (e: DragEvent) => {
       e.preventDefault();
       const tool = e.dataTransfer?.getData('text/plain') || '';
-      if (!['standard', 'apartment', 'ground', 'block', 'entrance', 'point', 'border'].includes(tool)) return;
+      // Block placement requires click-to-draw (see handleMapClick) so it
+      // always gets real polygon_vertices; dropping it here would otherwise
+      // silently create a vertex-less rectangle block (renders as a plain
+      // marker/marquee instead of the drawn shape).
+      if (!['standard', 'apartment', 'ground', 'entrance', 'point', 'border'].includes(tool)) return;
 
       const rect = container.getBoundingClientRect();
       const x = e.clientX - rect.left;
@@ -1252,12 +1240,37 @@ const MapEventsCapture: React.FC<{
       }
       onMapClick(e.latlng);
     };
-    
+
     map.on('click', handleMapClick);
     return () => {
       map.off('click', handleMapClick);
     };
   }, [map, onMapClick, activeGisTool, ignoreMapClickRef]);
+
+  // Block polygon drawing: track mouse move for vertex preview
+  useEffect(() => {
+    if (!map || activeGisTool !== 'block' || !onBlockMouseMove) return;
+    const handleMouseMove = (e: L.LeafletMouseEvent) => {
+      onBlockMouseMove(e.latlng);
+    };
+    map.on('mousemove', handleMouseMove);
+    return () => {
+      map.off('mousemove', handleMouseMove);
+    };
+  }, [map, activeGisTool, onBlockMouseMove]);
+
+  // Block polygon drawing: double-click to finish polygon
+  useEffect(() => {
+    if (!map || activeGisTool !== 'block') return;
+    const handleDblClick = () => {
+      // Dispatch a custom event that the main component can handle
+      window.dispatchEvent(new CustomEvent('block-polygon-finish'));
+    };
+    map.on('dblclick', handleDblClick);
+    return () => {
+      map.off('dblclick', handleDblClick);
+    };
+  }, [map, activeGisTool]);
 
   // Custom Shift + Drag or Select Map Tool Multi-Selection
   useEffect(() => {
@@ -1279,7 +1292,9 @@ const MapEventsCapture: React.FC<{
     };
 
     const handleMouseDown = (e: MouseEvent) => {
-      if (activeGisTool !== 'select' && activeGisTool !== 'block' && !e.shiftKey) return;
+      if (activeGisTool !== 'select' && !e.shiftKey) return;
+      // Block tool uses polygon drawing, not marquee
+      if (activeGisTool === 'block') return;
 
       // Ensure the click started inside the map container
       const rect = container.getBoundingClientRect();
@@ -1322,7 +1337,7 @@ const MapEventsCapture: React.FC<{
       startX = e.clientX;
       startY = e.clientY;
       justFinishedDrag = false;
-      
+
       // Temporarily disable map interactions
       map.dragging.disable();
       if (map.scrollWheelZoom) map.scrollWheelZoom.disable();
@@ -1402,16 +1417,6 @@ const MapEventsCapture: React.FC<{
       const maxX = Math.max(relativeStartX, relativeEndX);
       const minY = Math.min(relativeStartY, relativeEndY);
       const maxY = Math.max(relativeStartY, relativeEndY);
-
-      if (activeGisTool === 'block' && onAddPlot) {
-        // Marquee pixels -> real-world meters so the drawn block keeps its
-        // geographic footprint at every zoom level.
-        const centerPoint = map.containerPointToLatLng([(minX + maxX) / 2, (minY + maxY) / 2]);
-        const widthPx = Math.max(30, maxX - minX);
-        const heightPx = Math.max(20, maxY - minY);
-        onAddPlot('block', centerPoint, pixelsToMeters(widthPx, centerPoint.lat, map.getZoom()), pixelsToMeters(heightPx, centerPoint.lat, map.getZoom()));
-        return;
-      }
 
       // Select all plots and nodes inside boundary box
       const selected = plots.filter(plot => {
@@ -1494,6 +1499,12 @@ export default function EngineerWorkspacePage() {
   const [activeTile, setActiveTile] = useState<TileProvider>('osm');
   const [isLegendOpen, setIsLegendOpen] = useState(true);
   const [activeGisTool, setActiveGisTool] = useState<'standard' | 'apartment' | 'ground' | 'block' | 'entrance' | 'point' | 'border' | 'select' | 'pan' | 'fill'>('border');
+
+  // Block polygon drawing state: vertex-by-vertex polygon creation
+  const [drawingVertices, setDrawingVertices] = useState<Array<[number, number]>>([]);
+  const [drawingMouseLatLng, setDrawingMouseLatLng] = useState<L.LatLng | null>(null);
+  const isDrawingPolygon = activeGisTool === 'block' && ws.mode === 'place';
+
   const [plots, setPlots] = useState<Plot[]>([]);
   const [selectedPlot, setSelectedPlot] = useState<Plot | null>(null);
   const [selectedPlots, setSelectedPlots] = useState<Plot[]>([]);
@@ -1529,6 +1540,8 @@ export default function EngineerWorkspacePage() {
   // overwrite local geometry mid-drag, or the box snaps back to the server size.
   const editorDragRef = useRef(false);
   const ignoreMapClickRef = useRef(false);
+  const activeCemeteryIdRef = useRef<string>(DEFAULT_CEMETERY_ID);
+  const polygonCoordsRef = useRef<[number, number][]>([]);
   const tempIdSwapRef = useRef<Map<string, string>>(new Map());
   // Temp ids whose server save is still in flight. The live-collab sync and
   // remote-update fetch replace/merge with server data; without this set they
@@ -1869,8 +1882,8 @@ export default function EngineerWorkspacePage() {
 
       // If user is focused on an input/textarea, ignore Delete/Backspace and tool shortcuts
       const isTyping = document.activeElement && (
-        document.activeElement.tagName === 'INPUT' || 
-        document.activeElement.tagName === 'TEXTAREA' || 
+        document.activeElement.tagName === 'INPUT' ||
+        document.activeElement.tagName === 'TEXTAREA' ||
         document.activeElement.tagName === 'SELECT' ||
         document.activeElement.getAttribute('contenteditable') === 'true'
       );
@@ -1886,14 +1899,14 @@ export default function EngineerWorkspacePage() {
       } else if (e.key === '3' && isToolEnabled('ground') && ws.isToolVisible('ground')) {
         ws.setActivePlacementTool('ground');
         ws.setPlaceMode();
-      } else if (e.key === '4' && isToolEnabled('block') && ws.isToolVisible('block')) {
-        ws.setActivePlacementTool('block');
-        ws.setPlaceMode();
-      } else if (e.key === '5' && isToolEnabled('entrance') && ws.isToolVisible('entrance')) {
+      } else if (e.key === '4' && isToolEnabled('entrance') && ws.isToolVisible('entrance')) {
         ws.setActivePlacementTool('entrance');
         ws.setPlaceMode();
-      } else if (e.key === '6' && isToolEnabled('point') && ws.isToolVisible('point')) {
+      } else if (e.key === '5' && isToolEnabled('point') && ws.isToolVisible('point')) {
         ws.setActivePlacementTool('point');
+        ws.setPlaceMode();
+      } else if (e.key === '6' && isToolEnabled('block') && ws.isToolVisible('block')) {
+        ws.setActivePlacementTool('block');
         ws.setPlaceMode();
       } else if (e.key === '7' && isToolEnabled('border') && ws.isToolVisible('border')) {
         ws.setActivePlacementTool('border');
@@ -1902,6 +1915,13 @@ export default function EngineerWorkspacePage() {
         ws.setSelectMode();
       } else if (e.key.toLowerCase() === 'w') {
         ws.setPanMode();
+      }
+
+      // Escape: cancel block polygon drawing
+      if (e.key === 'Escape' && drawingVertices.length > 0) {
+        setDrawingVertices([]);
+        setDrawingMouseLatLng(null);
+        return;
       }
 
       if (e.key === 'Delete' || e.key === 'Backspace') {
@@ -1946,7 +1966,7 @@ export default function EngineerWorkspacePage() {
       window.removeEventListener('keyup', handleKeyUp, true);
       window.removeEventListener('blur', handleBlur);
     };
-  }, [selectedPlots, selectedPlot, plots, undoStack, redoStack, features]);
+  }, [selectedPlots, selectedPlot, plots, undoStack, redoStack, features, drawingVertices]);
 
   // Right-click and Details States
   const [contextMenu, setContextMenu] = useState<{
@@ -2089,6 +2109,18 @@ export default function EngineerWorkspacePage() {
   /** Screen-space gap between an original and its duplicate (CAD-style nudge). */
   const DUPLICATE_GAP_PX = 16;
 
+  /** Increment a plot number (e.g. "A-1" → "A-2"), skipping any that already exist. */
+  const nextDuplicatePlotNumber = (sourcePlotNumber: string, existingNumbers: Set<string>): string => {
+    const match = sourcePlotNumber.match(/^(.*?)(\d+)$/);
+    if (!match) return `${sourcePlotNumber}-copy`;
+    const prefix = match[1];
+    let num = parseInt(match[2], 10) + 1;
+    while (existingNumbers.has(`${prefix}${num}`)) {
+      num++;
+    }
+    return `${prefix}${num}`;
+  };
+
   /**
    * Duplicate the given plots (1..n) with full property fidelity — width,
    * height, rotation, color, capacity, price, notes — offset to the right of
@@ -2124,11 +2156,12 @@ export default function EngineerWorkspacePage() {
     }
 
     try {
+      const existingPlotNumbers = new Set(plots.map((p) => p.plot_number));
       const created: Plot[] = [];
       for (let i = 0; i < unlocked.length; i++) {
         const plot = unlocked[i];
         const pos = targets[i];
-        const nextPlotNumber = `${plot.section}-${plots.length + PLOT_NUMBER_BASE + i}`;
+        const nextPlotNumber = nextDuplicatePlotNumber(plot.plot_number, existingPlotNumbers);
         // Border perimeter markers duplicate as walkway points; everything else keeps its type.
         const targetLotType = plot.lot_type === 'border' ? 'path' : plot.lot_type;
 
@@ -2307,6 +2340,7 @@ export default function EngineerWorkspacePage() {
       const idMap = new Map<string, string>();
 
       const boundary = getActiveBoundaryPolygon(plots, activeCemeteryId, polygonCoords);
+      const existingPlotNumbers = new Set(plots.map((p) => p.plot_number));
 
       const promises = plotsToDuplicate.map(async (plot, index) => {
         // Place each copy beside its original (to its right) at the current zoom level.
@@ -2326,7 +2360,7 @@ export default function EngineerWorkspacePage() {
           return null;
         }
 
-        const nextPlotNumber = plot.lot_type === 'border' ? `Border-${Date.now().toString().slice(-4)}-${index}` : `${plot.section}-${plots.length + PLOT_NUMBER_BASE + index}`;
+        const nextPlotNumber = plot.lot_type === 'border' ? `Border-${Date.now().toString().slice(-4)}-${index}` : nextDuplicatePlotNumber(plot.plot_number, existingPlotNumbers);
         const dupSource: Plot = {
           ...plot,
           plot_number: nextPlotNumber,
@@ -2462,7 +2496,92 @@ export default function EngineerWorkspacePage() {
     updatePlotField(blockId, { plot_number: newName, section: newName });
   };
 
-  const addPlotAtLocation = async (tool: 'standard' | 'apartment' | 'ground' | 'block' | 'entrance' | 'point' | 'border', latlng: L.LatLng, customW?: number, customH?: number) => {
+  // Finish drawing a block polygon from accumulated vertices
+  const finishBlockPolygon = useCallback(() => {
+    if (drawingVertices.length < 3 || !map) return;
+
+    const centroid = computeCentroid(drawingVertices);
+    const latlng = L.latLng(centroid[0], centroid[1]);
+    const currentCemeteryId = activeCemeteryIdRef.current;
+    const currentPolygonCoords = polygonCoordsRef.current;
+
+    // Check boundary containment
+    let activePolygonCheck: [number, number][] = [];
+    const activeBordersForPlacementCheck = plots.filter((p) => p.lot_type === 'border' && (p.cemetery_id || DEFAULT_CEMETERY_ID) === currentCemeteryId);
+    if (activeBordersForPlacementCheck.length >= 3) {
+      const sorted = sortBorderPlotsByPlacement(activeBordersForPlacementCheck);
+      activePolygonCheck = sorted.map((p) => [p.lat || FALLBACK_PLOT_LAT, p.lng || FALLBACK_PLOT_LNG] as [number, number]);
+    } else if (activeBordersForPlacementCheck.length === 0 && currentPolygonCoords.length >= 3) {
+      activePolygonCheck = currentPolygonCoords;
+    }
+    if (activePolygonCheck.length >= 3) {
+      const isInside = isPointInPolygon(centroid, activePolygonCheck);
+      if (!isInside) {
+        alert('Cannot place block outside the created cemetery border perimeter.');
+        setDrawingVertices([]);
+        return;
+      }
+    }
+
+    // Compute block name
+    const existingBlocks = plots.filter((p) => p.lot_type === 'block' && (p.cemetery_id || DEFAULT_CEMETERY_ID) === currentCemeteryId);
+    const blockCount = existingBlocks.length;
+    const assignedColor = BLOCK_COLORS[blockCount % BLOCK_COLORS.length];
+    const letterCode = String.fromCharCode(65 + (Math.floor(blockCount / 9) % 26));
+    const numberCode = (blockCount % 9) + 1;
+    const defaultBlockName = `${letterCode}-${numberCode}`;
+
+    saveToUndoStack();
+
+    const tempId = `plot-new-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`;
+    pendingTempIdsRef.current.add(tempId);
+
+    const optimisticPlot: Plot = {
+      id: tempId,
+      plot_number: defaultBlockName,
+      section: defaultBlockName,
+      lot_type: 'block',
+      capacity: 100,
+      status: 'available',
+      computed_status: 'available',
+      price: 0,
+      lat: centroid[0],
+      lng: centroid[1],
+      polygon_vertices: [...drawingVertices],
+      color: assignedColor,
+      cemetery_id: currentCemeteryId,
+      notes: `Block ${defaultBlockName}`,
+    };
+
+    setPlots((prev) => [optimisticPlot, ...prev]);
+    setSelectedPlot(optimisticPlot);
+    setDrawingVertices([]);
+    setDrawingMouseLatLng(null);
+
+    // Persist to server
+    createGisMarker(optimisticPlot).then((saved) => {
+      if (!saved) return;
+      tempIdSwapRef.current.set(tempId, saved.id);
+      pendingTempIdsRef.current.delete(tempId);
+      setPlots((prev) => {
+        if (!prev.some((p) => p.id === tempId)) {
+          deleteGisMarker(saved.id, saved.lot_type).catch(() => {});
+          return prev;
+        }
+        const local = prev.find((p) => p.id === tempId)!;
+        const merged: Plot = { ...saved, polygon_vertices: local.polygon_vertices ?? saved.polygon_vertices };
+        return prev.map((p) => p.id === tempId ? merged : p);
+      });
+      setSelectedPlot((prev) => prev && prev.id === tempId ? { ...saved, polygon_vertices: optimisticPlot.polygon_vertices } : prev);
+    }).catch((err: any) => {
+      console.error('Failed to save block to server:', err?.response?.data || err);
+      pendingTempIdsRef.current.delete(tempId);
+      setPlots((prev) => prev.filter((p) => p.id !== tempId));
+      setSelectedPlot((prev) => prev && prev.id === tempId ? null : prev);
+    });
+  }, [drawingVertices, map, plots, saveToUndoStack]);
+
+  const addPlotAtLocation = async (tool: 'standard' | 'apartment' | 'ground' | 'entrance' | 'point' | 'border', latlng: L.LatLng, customW?: number, customH?: number) => {
     // Check if plot is placed within boundary perimeter when perimeter nodes exist
     let activePolygonCheck: [number, number][] = [];
     const activeBordersForPlacementCheck = plots.filter((p) => p.lot_type === 'border' && (p.cemetery_id || DEFAULT_CEMETERY_ID) === activeCemeteryId);
@@ -2484,14 +2603,6 @@ export default function EngineerWorkspacePage() {
     saveToUndoStack();
     const totalCount = plots.length;
 
-    // Existing blocks calculation
-    const existingBlocks = plots.filter((p) => p.lot_type === 'block' && (p.cemetery_id || DEFAULT_CEMETERY_ID) === activeCemeteryId);
-    const blockCount = existingBlocks.length;
-    const assignedColor = BLOCK_COLORS[blockCount % BLOCK_COLORS.length];
-    const letterCode = String.fromCharCode(65 + (Math.floor(blockCount / 9) % 26));
-    const numberCode = (blockCount % 9) + 1;
-    const defaultBlockName = `${letterCode}-${numberCode}`;
-
     let sec = 'A';
     let lotType: Plot['lot_type'] = 'single';
     let capacity = 1;
@@ -2502,15 +2613,7 @@ export default function EngineerWorkspacePage() {
     let actualW: number | undefined = 1;
     let actualL: number | undefined = 2;
 
-    if (tool === 'block') {
-      sec = defaultBlockName;
-      lotType = 'block';
-      capacity = 100;
-      price = 0;
-      lotKind = 'individual';
-      actualW = undefined;
-      actualL = undefined;
-    } else if (tool === 'apartment') {
+    if (tool === 'apartment') {
       // The structure is a visual container; each stack inside it is an
       // individual burial space (priced per stack by the ordinance).
       sec = 'C';
@@ -2559,10 +2662,8 @@ export default function EngineerWorkspacePage() {
     let finalSec = sec;
     let finalPlotNumber = tool === 'border' ? `E-${nextBorderNumber(plots, activeCemeteryId)}` : `${sec}-${totalCount + PLOT_NUMBER_BASE}`;
 
-    if (tool === 'block') {
-      finalSec = defaultBlockName;
-      finalPlotNumber = defaultBlockName;
-    } else if (tool !== 'border' && tool !== 'point' && tool !== 'entrance') {
+    if (tool !== 'border' && tool !== 'point' && tool !== 'entrance') {
+      const existingBlocks = plots.filter((p) => p.lot_type === 'block' && (p.cemetery_id || DEFAULT_CEMETERY_ID) === activeCemeteryId);
       const containingBlock = existingBlocks.find((b) => isPointInBlockBox(latlng.lat, latlng.lng, b, map, zoomLevel));
       if (containingBlock) {
         finalSec = containingBlock.plot_number;
@@ -2585,14 +2686,15 @@ export default function EngineerWorkspacePage() {
       actual_length_m: actualL,
       capacity,
       status: 'available',
+      computed_status: 'available',
       price,
       lat: latlng.lat,
       lng: latlng.lng,
       width: customW || defaultPlotSize(lotType).w,
       height: customH || defaultPlotSize(lotType).h,
-      color: tool === 'block' ? assignedColor : undefined,
+      color: undefined,
       cemetery_id: activeCemeteryId,
-      notes: tool === 'block' ? `Block Border Box ${defaultBlockName}` : `Created via GIS ${tool} tool.`
+      notes: `Created via GIS ${tool} tool.`
     };
 
     // Optimistically update UI state immediately
@@ -2642,7 +2744,7 @@ export default function EngineerWorkspacePage() {
       const existingPathNodes = plots.filter(
         (p) => (p.lot_type === 'path' || p.lot_type === 'entrance') && (p.cemetery_id || DEFAULT_CEMETERY_ID) === activeCemeteryId
       );
-      
+
       connections.forEach((conn) => {
         if (conn.cemetery_id && conn.cemetery_id !== activeCemeteryId) return;
         const nodeA = existingPathNodes.find((p) => p.id === conn.fromId);
@@ -2704,11 +2806,11 @@ export default function EngineerWorkspacePage() {
       capacity,
       price,
       status: 'available',
+      computed_status: 'available',
       lat: latlng.lat,
       lng: latlng.lng,
       width: customW || defaultPlotSize(lotType).w,
       height: customH || defaultPlotSize(lotType).h,
-      color: tool === 'block' ? assignedColor : undefined,
       cemetery_id: activeCemeteryId,
     };
 
@@ -2790,7 +2892,6 @@ export default function EngineerWorkspacePage() {
       lng: latlng.lng,
       width: customW || defaultPlotSize(lotType).w,
       height: customH || defaultPlotSize(lotType).h,
-      color: tool === 'block' ? assignedColor : undefined,
       cemetery_id: activeCemeteryId,
       notes: `Created via GIS ${tool} tool.`
     }).then((res) => {
@@ -2892,6 +2993,7 @@ export default function EngineerWorkspacePage() {
           lot_type: 'single',
           capacity: 1,
           status: 'available',
+          computed_status: 'available',
           price: 85000,
           lat: p.lat,
           lng: p.lng,
@@ -2944,7 +3046,10 @@ export default function EngineerWorkspacePage() {
     e.preventDefault();
     if (!map) return;
     const tool = e.dataTransfer.getData('text/plain');
-    if (!['standard', 'apartment', 'ground', 'block', 'entrance', 'point', 'border'].includes(tool)) return;
+    // Same reasoning as the DOM-level drop handler above: block must be
+    // drawn (click-to-place vertices), not dropped, or it ends up without
+    // polygon_vertices and falls back to the rectangle marker.
+    if (!['standard', 'apartment', 'ground', 'entrance', 'point', 'border'].includes(tool)) return;
     if (!ws.isToolVisible(tool as any)) return;
 
     const mapContainer = map.getContainer();
@@ -2962,15 +3067,61 @@ export default function EngineerWorkspacePage() {
       return;
     }
     setPlotContextMenu(null);
-    // Only place a plot if a placement tool is active AND we're not in select/pan mode
+
+    // Block tool: add polygon vertex instead of placing a plot
     const tool = ws.activePlacementTool;
+    if (ws.mode === 'place' && tool === 'block' && ws.isToolVisible('block')) {
+      // Check if clicking near the first vertex to close the polygon
+      if (drawingVertices.length >= 3 && map) {
+        const firstPt = map.latLngToContainerPoint(L.latLng(drawingVertices[0][0], drawingVertices[0][1]));
+        const clickPt = map.latLngToContainerPoint(latlng);
+        const distPx = Math.sqrt(Math.pow(firstPt.x - clickPt.x, 2) + Math.pow(firstPt.y - clickPt.y, 2));
+        if (distPx < 12) {
+          // Close the polygon
+          finishBlockPolygon();
+          return;
+        }
+      }
+      // Add vertex
+      setDrawingVertices((prev) => [...prev, [latlng.lat, latlng.lng]]);
+      return;
+    }
+
+    // Only place a plot if a placement tool is active AND we're not in select/pan mode
     if (ws.mode === 'place' && ['standard', 'apartment', 'ground', 'entrance', 'point', 'border'].includes(tool) && ws.isToolVisible(tool)) {
-      await addPlotAtLocation(tool, latlng);
+      await addPlotAtLocation(tool as 'standard' | 'apartment' | 'ground' | 'entrance' | 'point' | 'border', latlng);
     } else {
       setSelectedPlot(null);
       setSelectedPlots([]);
     }
   };
+
+  // Block polygon drawing: listen for double-click to finish
+  useEffect(() => {
+    const handleFinish = () => {
+      if (drawingVertices.length >= 3) {
+        finishBlockPolygon();
+      }
+    };
+    window.addEventListener('block-polygon-finish', handleFinish);
+    return () => {
+      window.removeEventListener('block-polygon-finish', handleFinish);
+    };
+  }, [drawingVertices.length, finishBlockPolygon]);
+
+  // Auto-finish block polygon when switching away from block tool or place mode
+  const prevToolRef = useRef(ws.activePlacementTool);
+  const prevModeRef = useRef(ws.mode);
+  useEffect(() => {
+    const toolChanged = prevToolRef.current !== ws.activePlacementTool;
+    const modeChanged = prevModeRef.current !== ws.mode;
+    prevToolRef.current = ws.activePlacementTool;
+    prevModeRef.current = ws.mode;
+
+    if ((toolChanged || modeChanged) && drawingVertices.length >= 3) {
+      finishBlockPolygon();
+    }
+  }, [ws.activePlacementTool, ws.mode, drawingVertices.length, finishBlockPolygon]);
 
   // Boundary Metadata State
   const [cemeteryName, setCemeteryName] = useState('Himlayan Memorial Park');
@@ -3095,7 +3246,7 @@ export default function EngineerWorkspacePage() {
           name: p.name ?? null,
           section: p.section,
           lot_type: p.lot_type,
-          status: p.status,
+          status: p.computed_status,
           capacity: p.capacity,
           occupant_count: p.occupant_count,
           price: p.price ?? null,
@@ -3447,11 +3598,12 @@ export default function EngineerWorkspacePage() {
 
     const fetchMapAndPlots = async () => {
       try {
-        const [mapRes, plotsRes, connRes, bordersRes, pathNodesRes, pathConnsRes] = await Promise.all([
+        const [mapRes, plotsRes, connRes, bordersRes, blocksRes, pathNodesRes, pathConnsRes] = await Promise.all([
           window.axios.get('/api/cemetery-map'),
           window.axios.get('/api/plots', { params: { limit: 10000 } }),
           window.axios.get('/api/plot-connections').catch(() => ({ data: { success: false, data: [] } })),
           window.axios.get('/api/border-nodes').catch(() => ({ data: { success: false, data: [] } })),
+          window.axios.get('/api/blocks').catch(() => ({ data: { success: false, data: [] } })),
           window.axios.get('/api/path-nodes').catch(() => ({ data: { success: false, data: [] } })),
           window.axios.get('/api/path-connections').catch(() => ({ data: { success: false, data: [] } })),
         ]);
@@ -3459,6 +3611,7 @@ export default function EngineerWorkspacePage() {
         // GIS markers live in their own tables; normalize into the unified
         // editor shape and merge with burial plots for local state.
         const gisMarkers: Plot[] = [
+          ...((blocksRes.data?.data ?? []) as Record<string, unknown>[]).map((row) => normalizeBlock(row)),
           ...((bordersRes.data?.data ?? []) as BorderNode[]).map((row) => normalizeBorderNode(row as BorderNode)),
           ...((pathNodesRes.data?.data ?? []) as PathNode[]).map((row) => normalizePathNode(row as PathNode)),
         ];
@@ -3654,14 +3807,16 @@ export default function EngineerWorkspacePage() {
     const sync = async () => {
       if (isDraggingRef.current || editorDragRef.current) return;
       try {
-        const [plotsRes, connRes, bordersRes, pathNodesRes, pathConnsRes] = await Promise.all([
+        const [plotsRes, connRes, bordersRes, blocksRes, pathNodesRes, pathConnsRes] = await Promise.all([
           window.axios.get('/api/plots', { params: { limit: 10000 } }),
           window.axios.get('/api/plot-connections').catch(() => ({ data: { success: false, data: [] } })),
           window.axios.get('/api/border-nodes').catch(() => ({ data: { success: false, data: [] } })),
+          window.axios.get('/api/blocks').catch(() => ({ data: { success: false, data: [] } })),
           window.axios.get('/api/path-nodes').catch(() => ({ data: { success: false, data: [] } })),
           window.axios.get('/api/path-connections').catch(() => ({ data: { success: false, data: [] } })),
         ]);
         const gisMarkersSync: Plot[] = [
+          ...((blocksRes.data?.data ?? []) as Record<string, unknown>[]).map((row) => normalizeBlock(row)),
           ...((bordersRes.data?.data ?? []) as BorderNode[]).map((row) => normalizeBorderNode(row as BorderNode)),
           ...((pathNodesRes.data?.data ?? []) as PathNode[]).map((row) => normalizePathNode(row as PathNode)),
         ];
@@ -3968,18 +4123,26 @@ export default function EngineerWorkspacePage() {
           }))
           .filter((c) => !c.fromId.startsWith('plot-new-') && !c.toId.startsWith('plot-new-'));
         const { plotConnections, pathConnections } = splitConnections(resolved, kindFor);
-        await Promise.all([
-          window.axios.post('/api/plot-connections/sync', {
-            cemetery_id: activeCemeteryId,
-            connections: plotConnections,
-          }),
-          window.axios.post('/api/path-connections/sync', {
-            cemetery_id: activeCemeteryId,
-            connections: pathConnections,
-          }).catch((err: any) => {
-            console.error('Failed to sync path connections:', err?.response?.data || err);
-          }),
-        ]);
+        const syncPromises: Promise<unknown>[] = [];
+        if (plotConnections.length > 0) {
+          syncPromises.push(
+            window.axios.post('/api/plot-connections/sync', {
+              cemetery_id: activeCemeteryId,
+              connections: plotConnections,
+            })
+          );
+        }
+        if (pathConnections.length > 0) {
+          syncPromises.push(
+            window.axios.post('/api/path-connections/sync', {
+              cemetery_id: activeCemeteryId,
+              connections: pathConnections,
+            })
+          );
+        }
+        if (syncPromises.length > 0) {
+          await Promise.all(syncPromises);
+        }
       } catch (err: any) {
         console.error('Failed to sync plot connections:', err?.response?.data || err);
       }
@@ -4534,7 +4697,7 @@ export default function EngineerWorkspacePage() {
                     if (view === 'single' && !ws.layerVisibility.plotSub.single) return false;
                     if (view === 'apartment' && !ws.layerVisibility.plotSub.apartment) return false;
                     if (view === 'ground' && !ws.layerVisibility.plotSub.ground) return false;
-                    if (p.lot_type === 'block' && !ws.layerVisibility.plotSub.block) return false;
+                    if (p.lot_type === 'block' && !ws.layerVisibility.polygonSub.block) return false;
                   }
                   return true;
                 }),
@@ -4555,8 +4718,11 @@ export default function EngineerWorkspacePage() {
                   setSelectedPlot(null); // Clear single selection if multiple selected
                 }
               }, [])}
+              onBlockMouseMove={useCallback((latlng: L.LatLng) => {
+                setDrawingMouseLatLng(latlng);
+              }, [])}
             />
-          
+
           {(() => {
             if (selectedPlots.length > 1) {
               return (
@@ -4574,12 +4740,12 @@ ignoreMapClickRef={ignoreMapClickRef}
             }
             const activeOverlays = selectedPlots.length > 0 ? selectedPlots : (selectedPlot ? [selectedPlot] : []);
             return activeOverlays.map((p, idx) => (
-              <PlotEditorOverlay 
+              <PlotEditorOverlay
                 key={p.id}
-                plot={p} 
+                plot={p}
                 map={map}
                 marker={markerRefs.current.get(p.id)}
-                zoomLevel={zoomLevel} 
+                zoomLevel={zoomLevel}
                 onDelete={selectedPlots.length > 1 ? () => removeMultiplePlots(selectedPlots) : removePlot}
                 ignoreMapClickRef={ignoreMapClickRef}
                 hideControls={selectedPlots.length > 1 && idx !== 0}
@@ -4767,23 +4933,113 @@ ignoreMapClickRef={ignoreMapClickRef}
                 if (plot.lot_type === 'border') {
                   return ws.shouldRender.polygon && ws.layerVisibility.polygonSub.borderNodes;
                 }
+                if (plot.lot_type === 'block') {
+                  return ws.shouldRender.polygon && ws.layerVisibility.polygonSub.block;
+                }
                 if (!ws.shouldRender.plots) return false;
                 // Use lot_view for burial lot sub-type visibility (lot_type only for infrastructure)
                 const view = plot.lot_view ?? plot.lot_type;
                 if (view === 'single' && !ws.layerVisibility.plotSub.single) return false;
                 if (view === 'apartment' && !ws.layerVisibility.plotSub.apartment) return false;
                 if (view === 'ground' && !ws.layerVisibility.plotSub.ground) return false;
-                if (plot.lot_type === 'block' && !ws.layerVisibility.plotSub.block) return false;
                 return true;
               })
               .sort((a, b) => {
-                // Render order: blocks behind, regular plots middle, path/entrance/border nodes in front
-                const order: Record<string, number> = { block: 0, standard: 1, apartment: 1, family: 1, ground: 1, border: 2, path: 3, entrance: 3, point: 3 };
+                // Render order: border(0) → block(1) → entrance(2) → path(3) → plots(4)
+                const order: Record<string, number> = { border: 0, block: 1, entrance: 2, path: 3, point: 3, standard: 4, apartment: 4, family: 4, ground: 4 };
                 const aKey = a.lot_type === 'block' || a.lot_type === 'border' || a.lot_type === 'path' || a.lot_type === 'entrance' ? a.lot_type : (a.lot_view ?? a.lot_type);
                 const bKey = b.lot_type === 'block' || b.lot_type === 'border' || b.lot_type === 'path' || b.lot_type === 'entrance' ? b.lot_type : (b.lot_view ?? b.lot_type);
-                return (order[aKey] ?? 1) - (order[bKey] ?? 1);
+                return (order[aKey] ?? 4) - (order[bKey] ?? 4);
               })
-              .map((plot) => (
+              .map((plot) => {
+              // Blocks: always render as Polygon (guaranteed polygon_vertices by finishBlockPolygon)
+              if (plot.lot_type === 'block') {
+                if (!plot.polygon_vertices || plot.polygon_vertices.length < 3) {
+                  console.warn(`[Block] Skipping block ${plot.id} — missing polygon_vertices`);
+                  return null;
+                }
+                const blockColor = plot.color || '#facc15';
+                const isPolygonLocked = ws.isLayerLocked.polygon;
+                const isSelected = selectedPlots.some((p) => p.id === plot.id) || selectedPlot?.id === plot.id;
+                return (
+                  <React.Fragment key={plot.id}>
+                    <Polygon
+                      positions={plot.polygon_vertices}
+                      pathOptions={{
+                        color: isSelected ? '#3b82f6' : blockColor,
+                        weight: isSelected ? 3 : 2.5,
+                        dashArray: isSelected ? undefined : '6, 4',
+                        fillColor: blockColor,
+                        fillOpacity: isSelected ? 0.2 : 0.12,
+                      }}
+                      interactive={!isPolygonLocked}
+                      eventHandlers={{
+                        click: () => {
+                          if (isPolygonLocked) return;
+                          ignoreMapClickRef.current = true;
+                          setSelectedPlot(plot);
+                          setSelectedPlots([]);
+                        },
+                        contextmenu: (e) => {
+                          if (isPolygonLocked) return;
+                          L.DomEvent.stop(e.originalEvent);
+                          setSelectedPlot(plot);
+                          setPlotContextMenu({
+                            x: (e.originalEvent as MouseEvent).clientX,
+                            y: (e.originalEvent as MouseEvent).clientY,
+                            plotId: plot.id,
+                          });
+                        },
+                      }}
+                    />
+                    {/* Block label at centroid */}
+                    <Marker
+                      position={plot.polygon_vertices.reduce(
+                        (acc, v) => [acc[0] + v[0] / plot.polygon_vertices!.length, acc[1] + v[1] / plot.polygon_vertices!.length],
+                        [0, 0] as [number, number]
+                      )}
+                      icon={L.divIcon({
+                        className: 'custom-block-label',
+                        html: `<div style="font-weight: 900; font-size: 13px; color: #9ca3af; text-transform: uppercase; letter-spacing: 0.08em; text-align: center; pointer-events: none; white-space: nowrap; text-shadow: 0 1px 3px rgba(0,0,0,0.3);">${escapeHtml(plot.plot_number || 'Block')}</div>`,
+                        iconSize: [80, 20],
+                        iconAnchor: [40, 10],
+                      })}
+                      interactive={false}
+                    />
+                    {/* Vertex handles when selected */}
+                    {isSelected && !isPolygonLocked && plot.polygon_vertices.map((v, idx) => (
+                      <Marker
+                        key={`${plot.id}-vertex-${idx}`}
+                        position={v}
+                        draggable={true}
+                        icon={L.divIcon({
+                          className: 'block-vertex-handle',
+                          html: `<div style="width: 10px; height: 10px; background: #3b82f6; border: 2px solid white; border-radius: 50%; cursor: move; box-shadow: 0 1px 4px rgba(0,0,0,0.3);"></div>`,
+                          iconSize: [10, 10],
+                          iconAnchor: [5, 5],
+                        })}
+                        eventHandlers={{
+                          drag: (e) => {
+                            const pos = e.target.getLatLng();
+                            const newVertices = [...plot.polygon_vertices!];
+                            newVertices[idx] = [pos.lat, pos.lng];
+                            setPlots((prev) => prev.map((p) => p.id === plot.id ? { ...p, polygon_vertices: newVertices, lat: computeCentroid(newVertices)[0], lng: computeCentroid(newVertices)[1] } : p));
+                          },
+                          dragend: () => {
+                            const updated = plots.find((p) => p.id === plot.id);
+                            if (updated?.polygon_vertices) {
+                              const centroid = computeCentroid(updated.polygon_vertices);
+                              updatePlotField(plot.id, { polygon_vertices: updated.polygon_vertices, lat: centroid[0], lng: centroid[1] });
+                            }
+                          },
+                        }}
+                      />
+                    ))}
+                  </React.Fragment>
+                );
+              }
+              // All other plots: render as Marker
+              return (
               <Marker
                 key={plot.id}
                 ref={(ref) => {
@@ -4857,7 +5113,7 @@ ignoreMapClickRef={ignoreMapClickRef}
                   const deltaLng = currentPos.lng - startPos.lng;
 
                   // Live boundary clamp: keep the dragged marker inside the placed border perimeter
-                  const boundary = getActiveBoundaryPolygon(plots, activeCemeteryId, polygonCoords);
+      const boundary = getActiveBoundaryPolygon(plots, activeCemeteryId, polygonCoords);
                   const primaryIsBorder = plot.lot_type === 'border';
                   const proposed: [number, number] = [startPos.lat + deltaLat, startPos.lng + deltaLng];
                   let allowMove = primaryIsBorder || boundary.length < 3 || isPointInPolygon(proposed, boundary);
@@ -5133,8 +5389,47 @@ ignoreMapClickRef={ignoreMapClickRef}
                 }
               }}
             />
-          ));
+          );
+        });
         })()}
+
+        {/* Block polygon drawing preview — vertices + edges + mouse preview */}
+        {drawingVertices.length > 0 && (
+          <>
+            <Polyline
+              positions={drawingVertices.map(([lat, lng]) => L.latLng(lat, lng))}
+              pathOptions={{ color: '#facc15', weight: 2.5, dashArray: '6, 4' }}
+              interactive={false}
+            />
+            {drawingVertices.length >= 3 && (
+              <Polyline
+                positions={[L.latLng(drawingVertices[drawingVertices.length - 1][0], drawingVertices[drawingVertices.length - 1][1]), L.latLng(drawingVertices[0][0], drawingVertices[0][1])]}
+                pathOptions={{ color: '#facc15', weight: 1.5, dashArray: '4, 6', opacity: 0.5 }}
+                interactive={false}
+              />
+            )}
+            {drawingMouseLatLng && drawingVertices.length > 0 && (
+              <Polyline
+                positions={[L.latLng(drawingVertices[drawingVertices.length - 1][0], drawingVertices[drawingVertices.length - 1][1]), drawingMouseLatLng]}
+                pathOptions={{ color: '#facc15', weight: 2, dashArray: '4, 4', opacity: 0.7 }}
+                interactive={false}
+              />
+            )}
+            {drawingVertices.map(([lat, lng], idx) => (
+              <Marker
+                key={`drawing-vertex-${idx}`}
+                position={[lat, lng]}
+                icon={L.divIcon({
+                  className: 'drawing-vertex-dot',
+                  html: `<div style="width: 10px; height: 10px; background: ${idx === 0 ? '#ef4444' : '#facc15'}; border: 2px solid white; border-radius: 50%; box-shadow: 0 1px 4px rgba(0,0,0,0.3); cursor: crosshair;"></div>`,
+                  iconSize: [10, 10],
+                  iconAnchor: [5, 5],
+                })}
+                interactive={false}
+              />
+            ))}
+          </>
+        )}
 
         {/* Reference Image Overlays */}
         {ws.shouldRender.referenceImages && referenceImages.filter((img) => img.visible).map((img) => (
@@ -5377,35 +5672,16 @@ ignoreMapClickRef={ignoreMapClickRef}
             </button>
           )}
 
-          {/* Tool 4: Block Border Tool */}
-          {isToolEnabled('block') && ws.isToolVisible('block') && (
-            <button
-              onClick={() => ws.setActivePlacementTool('block')}
-              onDragStart={(e) => handleDragStart(e, 'block')}
-              draggable={true}
-              title="Block Border Tool (Click & drag or click map to create Block Box) (Shortcut: Key [4])"
-              className={`p-2 rounded-xl transition-all duration-200 flex items-center justify-center cursor-grab active:cursor-grabbing relative ${
-                ws.activePlacementTool === 'block' && ws.mode === 'place'
-                  ? 'bg-amber-100/90 ring-2 ring-amber-500 shadow-sm scale-105'
-                  : 'hover:bg-slate-50/60 opacity-80 hover:opacity-100'
-              }`}
-            >
-              <div className="w-[28px] h-[22px] border-2 border-dashed border-amber-500 rounded-[3px] bg-amber-500/20 flex items-center justify-center font-mono font-black text-[9px] text-amber-700 pointer-events-none">
-                A-1
-              </div>
-              <span className="absolute -bottom-1 -right-1 bg-slate-800 text-white font-mono text-[9px] font-extrabold px-1 rounded shadow-2xs border border-slate-700 pointer-events-none">
-                4
-              </span>
-            </button>
-          )}
+          {/* Vertical Divider — plots vs pathing */}
+          <div className="w-[1px] h-7 bg-slate-200/90" />
 
-          {/* Tool 5: Entrance Node Circle */}
+          {/* Tool 4: Entrance Node Circle */}
           {isToolEnabled('entrance') && ws.isToolVisible('entrance') && (
             <button
               onClick={() => ws.setActivePlacementTool('entrance')}
               onDragStart={(e) => handleDragStart(e, 'entrance')}
               draggable={true}
-              title="Entrance Node Tool (Shortcut: Key [5])"
+              title="Entrance Node Tool (Shortcut: Key [4])"
               className={`p-2 rounded-xl transition-all duration-200 flex items-center justify-center cursor-grab active:cursor-grabbing relative ${
                 ws.activePlacementTool === 'entrance' && ws.mode === 'place'
                   ? 'bg-slate-100/90 shadow-sm scale-105'
@@ -5418,18 +5694,18 @@ ignoreMapClickRef={ignoreMapClickRef}
                 </div>
               </div>
               <span className="absolute -bottom-1 -right-1 bg-slate-800 text-white font-mono text-[9px] font-extrabold px-1 rounded shadow-2xs border border-slate-700 pointer-events-none">
-                5
+                4
               </span>
             </button>
           )}
 
-          {/* Tool 6: Path / Point Circle */}
+          {/* Tool 5: Path / Point Circle */}
           {isToolEnabled('point') && ws.isToolVisible('point') && (
             <button
               onClick={() => ws.setActivePlacementTool('point')}
               onDragStart={(e) => handleDragStart(e, 'point')}
               draggable={true}
-              title="Path Tool (Shortcut: Key [6])"
+              title="Path Tool (Shortcut: Key [5])"
               className={`p-2 rounded-xl transition-all duration-200 flex items-center justify-center cursor-grab active:cursor-grabbing relative ${
                 ws.activePlacementTool === 'point' && ws.mode === 'place'
                   ? 'bg-slate-100/90 shadow-sm scale-105'
@@ -5438,6 +5714,31 @@ ignoreMapClickRef={ignoreMapClickRef}
             >
               <div className="w-6 h-6 border-[1.5px] border-slate-800 rounded-full bg-transparent flex items-center justify-center pointer-events-none">
                 <div className="w-3.5 h-3.5 rounded-full bg-[#009bb4]" />
+              </div>
+              <span className="absolute -bottom-1 -right-1 bg-slate-800 text-white font-mono text-[9px] font-extrabold px-1 rounded shadow-2xs border border-slate-700 pointer-events-none">
+                5
+              </span>
+            </button>
+          )}
+
+          {/* Vertical Divider — pathing vs polygon */}
+          <div className="w-[1px] h-7 bg-slate-200/90" />
+
+          {/* Tool 6: Block Border Tool */}
+          {isToolEnabled('block') && ws.isToolVisible('block') && (
+            <button
+              onClick={() => { ws.setActivePlacementTool('block'); ws.setPlaceMode(); }}
+              onDragStart={(e) => handleDragStart(e, 'block')}
+              draggable={true}
+              title="Block Border Tool (Click & drag or click map to create Block Box) (Shortcut: Key [6])"
+              className={`p-2 rounded-xl transition-all duration-200 flex items-center justify-center cursor-grab active:cursor-grabbing relative ${
+                ws.activePlacementTool === 'block' && ws.mode === 'place'
+                  ? 'bg-amber-100/90 ring-2 ring-amber-500 shadow-sm scale-105'
+                  : 'hover:bg-slate-50/60 opacity-80 hover:opacity-100'
+              }`}
+            >
+              <div className="w-[28px] h-[22px] border-2 border-dashed border-amber-500 rounded-[3px] bg-amber-500/20 flex items-center justify-center font-mono font-black text-[9px] text-amber-700 pointer-events-none">
+                A-1
               </div>
               <span className="absolute -bottom-1 -right-1 bg-slate-800 text-white font-mono text-[9px] font-extrabold px-1 rounded shadow-2xs border border-slate-700 pointer-events-none">
                 6
@@ -5709,7 +6010,7 @@ ignoreMapClickRef={ignoreMapClickRef}
             >
               <div className="flex items-center justify-between border-b border-slate-100 pb-2.5">
                 <div className="flex items-center gap-2">
-                  <div className={`w-2.5 h-2.5 rounded-full ${(activePlot.computed_status ?? activePlot.status) === 'available' ? 'bg-emerald-500 animate-pulse' : (activePlot.computed_status ?? activePlot.status) === 'full' ? 'bg-red-500' : 'bg-rose-500'}`} />
+                  <div className={`w-2.5 h-2.5 rounded-full ${activePlot.computed_status === 'available' ? 'bg-emerald-500 animate-pulse' : activePlot.computed_status === 'full' ? 'bg-red-500' : 'bg-rose-500'}`} />
                   <h3 className="font-heading font-bold text-sm text-slate-900">
                     Selected Lot #{activePlot.plot_number}
                   </h3>
@@ -5765,7 +6066,7 @@ ignoreMapClickRef={ignoreMapClickRef}
 
               {/* Contracts & Deceased Records — read-only (sourced from contracts → deceased_records) */}
               {(() => {
-                const cs = activePlot.computed_status ?? activePlot.status;
+                const cs = activePlot.computed_status;
                 if (cs === 'available') return null;
                 const linkedContracts = activePlot.occupying_contracts ?? [];
                 const contractStatusColor = (s?: string) => {
@@ -5842,7 +6143,7 @@ ignoreMapClickRef={ignoreMapClickRef}
                 <div className="flex justify-between items-center">
                   <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Status</span>
                   {(() => {
-                    const cs = activePlot.computed_status ?? activePlot.status;
+                    const cs = activePlot.computed_status;
                     return (
                       <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
                         cs === 'available'
@@ -6753,7 +7054,7 @@ ignoreMapClickRef={ignoreMapClickRef}
                   {/* Read-only — plot availability is driven by RCC contracts/burials, not the map editor */}
                   <div className="flex items-center justify-between bg-slate-50 border border-slate-200 rounded-xl px-3 py-2">
                     {(() => {
-                      const cs = editingPlotDetails.computed_status ?? editingPlotDetails.status;
+                      const cs = editingPlotDetails.computed_status;
                       return (
                         <span className={`text-xs font-bold px-2 py-0.5 rounded-full ${
                           cs === 'available'
@@ -7082,4 +7383,3 @@ ignoreMapClickRef={ignoreMapClickRef}
     </div>
   );
 };
-

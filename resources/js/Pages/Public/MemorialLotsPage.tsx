@@ -108,7 +108,7 @@ export const MemorialLotsPage: React.FC = () => {
             if (res.data?.success) {
                 let result: Plot[] = res.data.data;
 
-                result = result.filter((p) => p.status === 'available' || p.status === 'full');
+                result = result.filter((p) => p.computed_status === 'available' || p.computed_status === 'full');
 
                 // Client-side sorting
                 if (sortBy === 'price_asc') {
@@ -394,15 +394,15 @@ export const MemorialLotsPage: React.FC = () => {
                         {plots.map((plot) => (
                             <motion.div
                                 key={plot.id}
-                                whileHover={plot.status === 'available' ? { y: -4 } : {}}
+                                whileHover={plot.computed_status === 'available' ? { y: -4 } : {}}
                                 transition={{ duration: 0.2 }}
                                 className={`bg-white border border-slate-200 rounded-2xl overflow-hidden shadow-sm flex flex-col justify-between group ${
-                                    plot.status === 'available'
+                                    plot.computed_status === 'available'
                                         ? 'hover:border-emerald-500/55 hover:shadow-md cursor-pointer'
                                         : 'opacity-90'
                                 }`}
                                 onClick={() => {
-                                    if (plot.status === 'available') {
+                                    if (plot.computed_status === 'available') {
                                         router.visit(`/lots/${plot.id}`);
                                     }
                                 }}
@@ -421,7 +421,7 @@ export const MemorialLotsPage: React.FC = () => {
                                             <span className="bg-slate-900/80 backdrop-blur-md text-emerald-300 text-[10px] font-bold px-2.5 py-1 rounded-full border border-emerald-500/30">
                                                 Section {plot.section}
                                             </span>
-                                            {getStatusBadge(plot.status)}
+                                            {getStatusBadge(plot.computed_status)}
                                         </div>
 
                                         <div className="absolute bottom-2 left-3 right-3 z-10 flex items-center justify-between">
@@ -435,7 +435,7 @@ export const MemorialLotsPage: React.FC = () => {
                                     </div>
 
                                     <div className="p-5">
-                                        {plot.status === 'occupied' && (
+                                        {plot.computed_status === 'occupied' && (
                                             <div className="mb-3 bg-amber-50 border border-amber-200/90 rounded-xl p-2.5 text-xs text-amber-900 space-y-1.5 shadow-2xs">
                                                 <div className="flex items-center justify-between gap-2">
                                                     <div className="flex items-center gap-1.5 font-bold">
@@ -486,7 +486,7 @@ export const MemorialLotsPage: React.FC = () => {
                                         </span>
                                     </div>
 
-                                    {plot.status === 'available' ? (
+                                    {plot.computed_status === 'available' ? (
                                         <div className="grid grid-cols-2 gap-2">
                                             <button
                                                 onClick={(e) => {
