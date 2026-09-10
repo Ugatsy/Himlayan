@@ -445,6 +445,148 @@ const isPointInBlockBox = (lat: number, lng: number, blockPlot: Plot, _mapInstan
   return false;
 };
 
+// Helper: perpendicular distance from point to line segment (in lat/lng degrees)
+const distanceToSegment = (point: [number, number], a: [number, number], b: [number, number]): number => {
+  const [px, py] = point;
+  const [ax, ay] = a;
+  const [bx, by] = b;
+  const dx = bx - ax;
+  const dy = by - ay;
+  const lenSq = dx * dx + dy * dy;
+  if (lenSq === 0) return Math.sqrt((px - ax) ** 2 + (py - ay) ** 2);
+  let t = ((px - ax) * dx + (py - ay) * dy) / lenSq;
+  t = Math.max(0, Math.min(1, t));
+  const projX = ax + t * dx;
+  const projY = ay + t * dy;
+  return Math.sqrt((px - projX) ** 2 + (py - projY) ** 2);
+};
+
+// Pixel-space perpendicular distance from a container point to a segment (in screen px).
+const pixelDistanceToSegment = (
+  clickPt: L.Point, a: L.Point, b: L.Point,
+): number => {
+  const dx = b.x - a.x;
+  const dy = b.y - a.y;
+  const lenSq = dx * dx + dy * dy;
+  if (lenSq === 0) return clickPt.distanceTo(a);
+  let t = ((clickPt.x - a.x) * dx + (clickPt.y - a.y) * dy) / lenSq;
+  t = Math.max(0, Math.min(1, t));
+  return clickPt.distanceTo(L.point(a.x + t * dx, a.y + t * dy));
+};
+
+// Helper: find which border polygon contains a given point (returns border plot or null)
+const findContainingBorder = (lat: number, lng: number, plots: Plot[], cemeteryId: string): Plot | null => {
+  const borders = plots.filter((p) => p.lot_type === 'border' && (p.cemetery_id || DEFAULT_CEMETERY_ID) === cemeteryId);
+  if (borders.length < MIN_BORDER_PLOTS) return null;
+  const sorted = sortBorderPlotsByPlacement(borders);
+  const borderPolygon = sorted.map((p) => [p.lat || FALLBACK_PLOT_LAT, p.lng || FALLBACK_PLOT_LNG] as [number, number]);
+  if (borderPolygon.length >= 3 && isPointInPolygon([lat, lng], borderPolygon)) {
+    return borders[0];
+  }
+  return null;
+};
+
+// Helper: find which block polygon contains a given point (returns block plot or null)
+const findContainingBlock = (lat: number, lng: number, plots: Plot[], cemeteryId: string): Plot | null => {
+  const blocks = plots.filter((p) => p.lot_type === 'block' && (p.cemetery_id || DEFAULT_CEMETERY_ID) === cemeteryId);
+  for (const block of blocks) {
+    if (block.polygon_vertices && block.polygon_vertices.length >= 3) {
+      if (isPointInPolygon([lat, lng], block.polygon_vertices)) {
+        return block;
+      }
+    }
+  }
+  return null;
+};
+
+// Reassign block_id for all plots based on current block polygon geometry.
+// Called after block creation, vertex edit, or block deletion.
+const reassignPlotBlockIds = (plots: Plot[], cemeteryId: string): Plot[] => {
+  const blocks = plots.filter((p) => p.lot_type === 'block' && (p.cemetery_id || DEFAULT_CEMETERY_ID) === cemeteryId);
+  return plots.map((p) => {
+    if (p.lot_type === 'block' || p.lot_type === 'border' || !p.lat || !p.lng) return p;
+    const containingBlock = blocks.find((b) =>
+      b.polygon_vertices && b.polygon_vertices.length >= 3 && isPointInPolygon([p.lat!, p.lng!], b.polygon_vertices)
+    );
+    const newBlockId = containingBlock?.id;
+    if (p.block_id !== newBlockId) {
+      return { ...p, block_id: newBlockId };
+    }
+    return p;
+  });
+};
+
+// Helper: check that every vertex of a block polygon falls inside the active
+// cemetery boundary. Returns true if valid (all inside or no boundary defined).
+const isBlockInsideBoundary = (
+  vertices: [number, number][],
+  plots: Plot[],
+  cemeteryId: string,
+  polygonCoords: [number, number][]
+): boolean => {
+  const boundary = getActiveBoundaryPolygon(plots, cemeteryId, polygonCoords);
+  if (boundary.length < 3) return true;
+  return vertices.every((v) => isPointInPolygon(v, boundary));
+};
+
+// Helper: line segment intersection test used by doPolygonsOverlap.
+const segmentsIntersect = (
+  a1: [number, number], a2: [number, number],
+  b1: [number, number], b2: [number, number]
+): boolean => {
+  const [ax1, ay1] = a1;
+  const [ax2, ay2] = a2;
+  const [bx1, by1] = b1;
+  const [bx2, by2] = b2;
+  const d1x = ax2 - ax1; const d1y = ay2 - ay1;
+  const d2x = bx2 - bx1; const d2y = by2 - by1;
+  const cross = d1x * d2y - d1y * d2x;
+  if (Math.abs(cross) < 1e-12) return false;
+  const t = ((bx1 - ax1) * d2y - (by1 - ay1) * d2x) / cross;
+  const u = ((bx1 - ax1) * d1y - (by1 - ay1) * d1x) / cross;
+  return t >= 0 && t <= 1 && u >= 0 && u <= 1;
+};
+
+// Helper: check whether two polygons overlap (edge intersection or full containment).
+const doPolygonsOverlap = (a: [number, number][], b: [number, number][]): boolean => {
+  if (a.length < 3 || b.length < 3) return false;
+  // 1) Any edge of A intersects any edge of B
+  for (let i = 0; i < a.length; i++) {
+    const a1 = a[i]; const a2 = a[(i + 1) % a.length];
+    for (let j = 0; j < b.length; j++) {
+      const b1 = b[j]; const b2 = b[(j + 1) % b.length];
+      if (segmentsIntersect(a1, a2, b1, b2)) return true;
+    }
+  }
+  // 2) One polygon fully contains the other (test a vertex of each)
+  if (isPointInPolygon(a[0], b)) return true;
+  if (isPointInPolygon(b[0], a)) return true;
+  return false;
+};
+
+// Combined validation: boundary containment + no overlap between blocks.
+// Returns null if valid, or an error message string.
+const validateBlockMutation = (
+  vertices: [number, number][],
+  plots: Plot[],
+  cemeteryId: string,
+  polygonCoords: [number, number][],
+  excludeBlockId?: string
+): string | null => {
+  if (!isBlockInsideBoundary(vertices, plots, cemeteryId, polygonCoords)) {
+    return 'Cannot move block outside the cemetery boundary.';
+  }
+  const otherBlocks = plots.filter(
+    (p) => p.lot_type === 'block' && p.id !== excludeBlockId && (p.cemetery_id || DEFAULT_CEMETERY_ID) === cemeteryId
+  );
+  for (const other of otherBlocks) {
+    if (other.polygon_vertices && other.polygon_vertices.length >= 3 && doPolygonsOverlap(vertices, other.polygon_vertices)) {
+      return 'Blocks cannot overlap each other.';
+    }
+  }
+  return null;
+};
+
 const PlotEditorOverlay: React.FC<{
   plot: Plot,
   map: L.Map | null,
@@ -520,6 +662,7 @@ const PlotEditorOverlay: React.FC<{
   }, [map, plot.id, plot.lat, plot.lng]);
 
   if (!map) return null;
+  if (plot.lot_type === 'block') return null;
 
   const { w, h, scale, baseW, baseH } = calcPlotDimensions(plot, zoomLevel);
   const r = plot.rotation || 0;
@@ -1530,6 +1673,21 @@ export default function EngineerWorkspacePage() {
   const [deletePlotsConfirmWord, setDeletePlotsConfirmWord] = useState('');
 
   const dragStartLatLngRef = useRef<L.LatLng | null>(null);
+  const blockPreDragVerticesRef = useRef<Map<string, [number, number][]>>(new Map());
+  const blockDragRef = useRef<{
+    blockId: string;
+    startLatLng: L.LatLng;
+    startClientPt: L.Point;
+    preDragVertices: [number, number][];
+  } | null>(null);
+  const blockDragDidDragRef = useRef(false);
+  const selectedVertexRef = useRef<{ blockId: string; vertexIdx: number } | null>(null);
+  const [selectedVertex, setSelectedVertex] = useState<{ blockId: string; vertexIdx: number } | null>(null);
+  // Keep ref and state in sync — ref for synchronous reads in handlers, state for re-renders.
+  const selectVertex = useCallback((v: { blockId: string; vertexIdx: number } | null) => {
+    selectedVertexRef.current = v;
+    setSelectedVertex(v);
+  }, []);
   const dragStartPlotsPositionsRef = useRef<Record<string, { lat: number; lng: number }>>({});
   const dragOtherMarkersRef = useRef<{ layer: L.Marker; initialLat: number; initialLng: number }[]>([]);
   const dragStartRotationsRef = useRef<Record<string, number>>({});
@@ -1551,6 +1709,40 @@ export default function EngineerWorkspacePage() {
   const lastFlownCemeteryRef = useRef<string | null>(null);
   const markerRefs = useRef<Map<string, L.Marker>>(new Map());
   const polygonLoadedFromServerRef = useRef<boolean>(false);
+
+  // Clear vertex selection when the selected block changes or is cleared.
+  useEffect(() => {
+    if (!selectedVertexRef.current) return;
+    if (!selectedPlot || selectedPlot.id !== selectedVertexRef.current.blockId || selectedPlot.lot_type !== 'block') {
+      selectVertex(null);
+    }
+  }, [selectedPlot]);
+
+  // Attach DOM mousedown listeners to vertex handle elements for selection.
+  // Leaflet's L.Draggable intercepts events on draggable markers before they
+  // reach the Marker's eventHandlers, but raw DOM mousedown still fires on
+  // the icon div. We listen for it here to select the vertex.
+  useEffect(() => {
+    const handles = document.querySelectorAll('.block-vertex-handle');
+    const cleanups: Array<() => void> = [];
+    handles.forEach((el) => {
+      const handler = (e: Event) => {
+        e.stopPropagation();
+        // Find which vertex this handle belongs to by reading the title attr
+        const title = (el as HTMLElement).querySelector('div')?.getAttribute('title') || '';
+        const idxMatch = title.match(/Vertex (\d+)/);
+        if (!idxMatch) return;
+        const vertexIdx = parseInt(idxMatch[1], 10) - 1;
+        // Walk up to find the block plot id from the marker's key or the selectedPlot
+        if (selectedPlot && selectedPlot.lot_type === 'block') {
+          selectVertex({ blockId: selectedPlot.id, vertexIdx });
+        }
+      };
+      el.addEventListener('mousedown', handler, true);
+      cleanups.push(() => el.removeEventListener('mousedown', handler, true));
+    });
+    return () => { cleanups.forEach((fn) => fn()); };
+  }, [selectedPlot, plots]);
 
   // Keep the right-click inspector anchored to its plot while the map pans/zooms.
   const plotContextMenuPlotId = plotContextMenu?.plotId;
@@ -1917,10 +2109,24 @@ export default function EngineerWorkspacePage() {
         ws.setPanMode();
       }
 
-      // Escape: cancel block polygon drawing
-      if (e.key === 'Escape' && drawingVertices.length > 0) {
-        setDrawingVertices([]);
-        setDrawingMouseLatLng(null);
+      // Escape: cancel block polygon drawing or clear vertex selection
+      if (e.key === 'Escape') {
+        if (selectedVertexRef.current) {
+          selectVertex(null);
+          return;
+        }
+        if (drawingVertices.length > 0) {
+          setDrawingVertices([]);
+          setDrawingMouseLatLng(null);
+          return;
+        }
+      }
+
+      // Delete/Backspace: delete selected vertex (priority over plot deletion)
+      if ((e.key === 'Delete' || e.key === 'Backspace') && selectedVertexRef.current) {
+        e.preventDefault();
+        const { blockId, vertexIdx } = selectedVertexRef.current;
+        deleteBlockVertexByIdx(blockId, vertexIdx);
         return;
       }
 
@@ -2223,7 +2429,14 @@ export default function EngineerWorkspacePage() {
 
     // Update UI state immediately for responsive feel
     setPlots((prev) => {
-      const remaining = prev.filter((p) => !allIdsToRemove.has(p.id));
+      let remaining = prev.filter((p) => !allIdsToRemove.has(p.id));
+      // If any deleted items were blocks, clear block_id from their contained plots
+      const deletedBlockIds = plotsToRemove.filter((p) => p.lot_type === 'block').map((p) => p.id);
+      if (deletedBlockIds.length > 0) {
+        remaining = remaining.map((p) =>
+          p.block_id && deletedBlockIds.includes(p.block_id) ? { ...p, block_id: undefined } : p
+        );
+      }
       const remainingBorderPlots = remaining.filter((p) => p.lot_type === 'border' && (p.cemetery_id || DEFAULT_CEMETERY_ID) === activeCemeteryId);
 
       if (remainingBorderPlots.length === 0) {
@@ -2501,27 +2714,20 @@ export default function EngineerWorkspacePage() {
     if (drawingVertices.length < 3 || !map) return;
 
     const centroid = computeCentroid(drawingVertices);
-    const latlng = L.latLng(centroid[0], centroid[1]);
     const currentCemeteryId = activeCemeteryIdRef.current;
     const currentPolygonCoords = polygonCoordsRef.current;
 
-    // Check boundary containment
-    let activePolygonCheck: [number, number][] = [];
-    const activeBordersForPlacementCheck = plots.filter((p) => p.lot_type === 'border' && (p.cemetery_id || DEFAULT_CEMETERY_ID) === currentCemeteryId);
-    if (activeBordersForPlacementCheck.length >= 3) {
-      const sorted = sortBorderPlotsByPlacement(activeBordersForPlacementCheck);
-      activePolygonCheck = sorted.map((p) => [p.lat || FALLBACK_PLOT_LAT, p.lng || FALLBACK_PLOT_LNG] as [number, number]);
-    } else if (activeBordersForPlacementCheck.length === 0 && currentPolygonCoords.length >= 3) {
-      activePolygonCheck = currentPolygonCoords;
+    // Validate every vertex is inside cemetery boundary + no overlap with other blocks
+    const validationError = validateBlockMutation(drawingVertices, plots, currentCemeteryId, currentPolygonCoords);
+    if (validationError) {
+      alert(validationError);
+      setDrawingVertices([]);
+      return;
     }
-    if (activePolygonCheck.length >= 3) {
-      const isInside = isPointInPolygon(centroid, activePolygonCheck);
-      if (!isInside) {
-        alert('Cannot place block outside the created cemetery border perimeter.');
-        setDrawingVertices([]);
-        return;
-      }
-    }
+
+    // Auto-assign border_id: find which border polygon contains this block
+    const containingBorder = findContainingBorder(centroid[0], centroid[1], plots, currentCemeteryId);
+    const assignedBorderId = containingBorder ? containingBorder.border_id ?? containingBorder.id : null;
 
     // Compute block name
     const existingBlocks = plots.filter((p) => p.lot_type === 'block' && (p.cemetery_id || DEFAULT_CEMETERY_ID) === currentCemeteryId);
@@ -2552,8 +2758,20 @@ export default function EngineerWorkspacePage() {
       cemetery_id: currentCemeteryId,
       notes: `Block ${defaultBlockName}`,
     };
+    optimisticPlot.border_id = assignedBorderId ?? undefined;
 
-    setPlots((prev) => [optimisticPlot, ...prev]);
+    setPlots((prev) => {
+      const updated = [optimisticPlot, ...prev];
+      // Auto-assign plots that fall inside this new block
+      return updated.map((p) => {
+        if (p.lot_type !== 'block' && p.lot_type !== 'border' && p.lat && p.lng) {
+          if (isPointInPolygon([p.lat, p.lng], drawingVertices)) {
+            return { ...p, block_id: tempId };
+          }
+        }
+        return p;
+      });
+    });
     setSelectedPlot(optimisticPlot);
     setDrawingVertices([]);
     setDrawingMouseLatLng(null);
@@ -2570,7 +2788,12 @@ export default function EngineerWorkspacePage() {
         }
         const local = prev.find((p) => p.id === tempId)!;
         const merged: Plot = { ...saved, polygon_vertices: local.polygon_vertices ?? saved.polygon_vertices };
-        return prev.map((p) => p.id === tempId ? merged : p);
+        // Update block_id references from temp to real id
+        return prev.map((p) => {
+          if (p.id === tempId) return merged;
+          if (p.block_id === tempId) return { ...p, block_id: saved.id };
+          return p;
+        });
       });
       setSelectedPlot((prev) => prev && prev.id === tempId ? { ...saved, polygon_vertices: optimisticPlot.polygon_vertices } : prev);
     }).catch((err: any) => {
@@ -2661,14 +2884,18 @@ export default function EngineerWorkspacePage() {
 
     let finalSec = sec;
     let finalPlotNumber = tool === 'border' ? `E-${nextBorderNumber(plots, activeCemeteryId)}` : `${sec}-${totalCount + PLOT_NUMBER_BASE}`;
+    let assignedBlockId: string | null = null;
 
     if (tool !== 'border' && tool !== 'point' && tool !== 'entrance') {
       const existingBlocks = plots.filter((p) => p.lot_type === 'block' && (p.cemetery_id || DEFAULT_CEMETERY_ID) === activeCemeteryId);
       const containingBlock = existingBlocks.find((b) => isPointInBlockBox(latlng.lat, latlng.lng, b, map, zoomLevel));
       if (containingBlock) {
         finalSec = containingBlock.plot_number;
+        assignedBlockId = containingBlock.id;
+        // Send the next bare sequence number — the backend prefixes with the
+        // block's plot_number and auto-increments if the number is taken.
         const plotsInBlockCount = plots.filter((p) => p.section === containingBlock.plot_number && p.lot_type !== 'block').length;
-        finalPlotNumber = `${containingBlock.plot_number}-${plotsInBlockCount + 1}`;
+        finalPlotNumber = String(plotsInBlockCount + 1);
       }
     }
 
@@ -2694,6 +2921,7 @@ export default function EngineerWorkspacePage() {
       height: customH || defaultPlotSize(lotType).h,
       color: undefined,
       cemetery_id: activeCemeteryId,
+      block_id: assignedBlockId ?? undefined,
       notes: `Created via GIS ${tool} tool.`
     };
 
@@ -2893,6 +3121,7 @@ export default function EngineerWorkspacePage() {
       width: customW || defaultPlotSize(lotType).w,
       height: customH || defaultPlotSize(lotType).h,
       cemetery_id: activeCemeteryId,
+      block_id: assignedBlockId ?? null,
       notes: `Created via GIS ${tool} tool.`
     }).then((res) => {
       if (res.data?.success && res.data.data) {
@@ -3066,6 +3295,7 @@ export default function EngineerWorkspacePage() {
       ignoreMapClickRef.current = false;
       return;
     }
+    selectVertex(null);
     setPlotContextMenu(null);
 
     // Block tool: add polygon vertex instead of placing a plot
@@ -3345,6 +3575,12 @@ export default function EngineerWorkspacePage() {
   ]);
   const [activeCemeteryId, setActiveCemeteryId] = useState(DEFAULT_CEMETERY_ID);
 
+  // Keep activeCemeteryIdRef in sync with the state value so that
+  // finishBlockPolygon and other handlers always read the current cemetery.
+  useEffect(() => {
+    activeCemeteryIdRef.current = activeCemeteryId;
+  }, [activeCemeteryId]);
+
   // Delete Cemetery Confirmation Modal State
   const [showDeleteCemeteryPrompt, setShowDeleteCemeteryPrompt] = useState(false);
   const [deleteCemeteryConfirmWord, setDeleteCemeteryConfirmWord] = useState('');
@@ -3450,6 +3686,23 @@ export default function EngineerWorkspacePage() {
 
   // Polygon Coordinates for Himlayan Cemetery
   const [polygonCoords, setPolygonCoords] = useState<[number, number][]>(DEFAULT_HIMLAYAN_POLYGON);
+
+  // Delete a vertex from a block polygon by index (shared by right-click and Delete key).
+  const deleteBlockVertexByIdx = useCallback((blockId: string, vertexIdx: number) => {
+    const block = plots.find((p) => p.id === blockId);
+    if (!block?.polygon_vertices || block.polygon_vertices.length <= 3) return;
+    const newVerts = block.polygon_vertices.filter((_, i) => i !== vertexIdx);
+    const err = validateBlockMutation(newVerts, plots, activeCemeteryId, polygonCoords, blockId);
+    if (err) { alert(err); return; }
+    saveToUndoStack();
+    const c = computeCentroid(newVerts);
+    setPlots((prev) => {
+      const updated = prev.map((p) => p.id === blockId ? { ...p, polygon_vertices: newVerts, lat: c[0], lng: c[1] } : p);
+      return reassignPlotBlockIds(updated, activeCemeteryId);
+    });
+    updatePlotField(blockId, { polygon_vertices: newVerts, lat: c[0], lng: c[1] });
+    selectVertex(null);
+  }, [plots, activeCemeteryId, polygonCoords, saveToUndoStack]);
 
   // --- Reference Image API helpers ---
   const fetchReferenceImages = useCallback(async () => {
@@ -4727,7 +4980,7 @@ export default function EngineerWorkspacePage() {
             if (selectedPlots.length > 1) {
               return (
                 <MultiSelectOverlay
-                  plots={selectedPlots}
+                  plots={selectedPlots.filter((p) => p.lot_type !== 'block')}
                   map={map}
                   zoomLevel={zoomLevel}
 ignoreMapClickRef={ignoreMapClickRef}
@@ -4738,7 +4991,7 @@ ignoreMapClickRef={ignoreMapClickRef}
                  />
               );
             }
-            const activeOverlays = selectedPlots.length > 0 ? selectedPlots : (selectedPlot ? [selectedPlot] : []);
+            const activeOverlays = (selectedPlots.length > 0 ? selectedPlots : (selectedPlot ? [selectedPlot] : [])).filter((p) => p.lot_type !== 'block');
             return activeOverlays.map((p, idx) => (
               <PlotEditorOverlay
                 key={p.id}
@@ -4900,6 +5153,7 @@ ignoreMapClickRef={ignoreMapClickRef}
               const fromPlot = plots.find((p) => p.id === conn.fromId);
               const toPlot = plots.find((p) => p.id === conn.toId);
               if (!fromPlot || !toPlot) return null;
+              if (fromPlot.lot_type === 'border' && toPlot.lot_type === 'border') return null;
               const fLat = fromPlot.lat || FALLBACK_PLOT_LAT;
               const fLng = fromPlot.lng || FALLBACK_PLOT_LNG;
               const tLat = toPlot.lat || FALLBACK_PLOT_LAT;
@@ -4961,10 +5215,11 @@ ignoreMapClickRef={ignoreMapClickRef}
                 const blockColor = plot.color || '#facc15';
                 const isPolygonLocked = ws.isLayerLocked.polygon;
                 const isSelected = selectedPlots.some((p) => p.id === plot.id) || selectedPlot?.id === plot.id;
+                const vertices = plot.polygon_vertices;
                 return (
                   <React.Fragment key={plot.id}>
                     <Polygon
-                      positions={plot.polygon_vertices}
+                      positions={vertices}
                       pathOptions={{
                         color: isSelected ? '#3b82f6' : blockColor,
                         weight: isSelected ? 3 : 2.5,
@@ -4974,8 +5229,130 @@ ignoreMapClickRef={ignoreMapClickRef}
                       }}
                       interactive={!isPolygonLocked}
                       eventHandlers={{
-                        click: () => {
+                        mousedown: (e) => {
+                          if (isPolygonLocked || !map) return;
+                          // Don't start whole-block drag if clicking near an edge (vertex insertion)
+                          const clickLatLng: [number, number] = [e.latlng.lat, e.latlng.lng];
+                          let nearEdge = false;
+                          for (let i = 0; i < vertices.length; i++) {
+                            const a = vertices[i];
+                            const b = vertices[(i + 1) % vertices.length];
+                            if (distanceToSegment(clickLatLng, a, b) < 0.00005) {
+                              nearEdge = true;
+                              break;
+                            }
+                          }
+                          if (nearEdge) return;
+                          // Only start drag when block is selected
+                          if (!isSelected) return;
+                          blockDragRef.current = {
+                            blockId: plot.id,
+                            startLatLng: e.latlng,
+                            startClientPt: map.latLngToContainerPoint(e.latlng),
+                            preDragVertices: vertices.map((v) => [...v] as [number, number]),
+                          };
+                          blockDragDidDragRef.current = false;
+                          const onMove = (ev: L.LeafletMouseEvent) => {
+                            if (!blockDragRef.current || blockDragRef.current.blockId !== plot.id) return;
+                            const dLat = ev.latlng.lat - blockDragRef.current.startLatLng.lat;
+                            const dLng = ev.latlng.lng - blockDragRef.current.startLatLng.lng;
+                            // Only treat as a real drag once mouse has moved past 5px threshold
+                            if (!blockDragDidDragRef.current) {
+                              const curPt = map.latLngToContainerPoint(ev.latlng);
+                              const dx = curPt.x - blockDragRef.current.startClientPt.x;
+                              const dy = curPt.y - blockDragRef.current.startClientPt.y;
+                              if (dx * dx + dy * dy > 25) {
+                                blockDragDidDragRef.current = true;
+                              } else {
+                                return;
+                              }
+                            }
+                            const newVerts = blockDragRef.current.preDragVertices.map(
+                              ([vLat, vLng]) => [vLat + dLat, vLng + dLng] as [number, number]
+                            );
+                            const c = computeCentroid(newVerts);
+                            setPlots((prev) => prev.map((p) => p.id === plot.id ? { ...p, polygon_vertices: newVerts, lat: c[0], lng: c[1] } : p));
+                          };
+                          const onUp = () => {
+                            map.off('mousemove', onMove);
+                            map.off('mouseup', onUp);
+                            if (!blockDragRef.current || blockDragRef.current.blockId !== plot.id) return;
+                            if (blockDragDidDragRef.current) {
+                              const updated = plots.find((p) => p.id === plot.id);
+                              if (updated?.polygon_vertices) {
+                                const err = validateBlockMutation(updated.polygon_vertices, plots, activeCemeteryId, polygonCoords, plot.id);
+                                if (err) {
+                                  const orig = blockDragRef.current.preDragVertices;
+                                  const origC = computeCentroid(orig);
+                                  setPlots((prev) => prev.map((p) => p.id === plot.id ? { ...p, polygon_vertices: orig, lat: origC[0], lng: origC[1] } : p));
+                                  updatePlotField(plot.id, { polygon_vertices: orig, lat: origC[0], lng: origC[1] });
+                                  alert(err);
+                                } else {
+                                  const c = computeCentroid(updated.polygon_vertices);
+                                  updatePlotField(plot.id, { polygon_vertices: updated.polygon_vertices, lat: c[0], lng: c[1] });
+                                  setPlots((prev) => reassignPlotBlockIds(prev, activeCemeteryId));
+                                }
+                              }
+                            }
+                            blockDragRef.current = null;
+                          };
+                          map.on('mousemove', onMove);
+                          map.on('mouseup', onUp);
+                        },
+                        click: (e) => {
                           if (isPolygonLocked) return;
+                          // Suppress click if a whole-block drag just finished
+                          if (blockDragDidDragRef.current) {
+                            blockDragDidDragRef.current = false;
+                            return;
+                          }
+                          L.DomEvent.stop(e.originalEvent);
+                          if (!map) return;
+                          // Work entirely in screen-pixel space so thresholds scale with zoom.
+                          const clickPt = map.latLngToContainerPoint(e.latlng);
+                          const vertexPts = vertices.map((v) => map.latLngToContainerPoint(L.latLng(v[0], v[1])));
+                          // 1. If click is within 12 px of an existing vertex, select it and bail out.
+                          //    (Leaflet's L.Draggable intercepts events on draggable markers, so
+                          //    selection must be handled here in the polygon click handler.)
+                          for (let i = 0; i < vertexPts.length; i++) {
+                            if (clickPt.distanceTo(vertexPts[i]) < 12) {
+                              selectVertex({ blockId: plot.id, vertexIdx: i });
+                              return;
+                            }
+                          }
+                          // Clear vertex selection when clicking a different block
+                          if (selectedVertexRef.current && selectedVertexRef.current.blockId !== plot.id) {
+                            selectVertex(null);
+                          }
+                          // 2. If click is within 10 px of an edge, insert a vertex there.
+                          let closestEdgeIdx = -1;
+                          let closestPixelDist = Infinity;
+                          for (let i = 0; i < vertexPts.length; i++) {
+                            const a = vertexPts[i];
+                            const b = vertexPts[(i + 1) % vertexPts.length];
+                            const dist = pixelDistanceToSegment(clickPt, a, b);
+                            if (dist < closestPixelDist) {
+                              closestPixelDist = dist;
+                              closestEdgeIdx = i;
+                            }
+                          }
+                          if (closestEdgeIdx >= 0 && closestPixelDist > 0 && closestPixelDist < 10) {
+                            ignoreMapClickRef.current = true;
+                            const clickLatLng: [number, number] = [e.latlng.lat, e.latlng.lng];
+                            const newVertices = [...vertices];
+                            newVertices.splice(closestEdgeIdx + 1, 0, clickLatLng);
+                            const insertErr = validateBlockMutation(newVertices, plots, activeCemeteryId, polygonCoords, plot.id);
+                            if (insertErr) {
+                              alert(insertErr);
+                              return;
+                            }
+                            const newCentroid = computeCentroid(newVertices);
+                            saveToUndoStack();
+                            setPlots((prev) => prev.map((p) => p.id === plot.id ? { ...p, polygon_vertices: newVertices, lat: newCentroid[0], lng: newCentroid[1] } : p));
+                            updatePlotField(plot.id, { polygon_vertices: newVertices, lat: newCentroid[0], lng: newCentroid[1] });
+                            return;
+                          }
+                          // 3. Interior click — select the block, no vertex inserted.
                           ignoreMapClickRef.current = true;
                           setSelectedPlot(plot);
                           setSelectedPlots([]);
@@ -4994,8 +5371,8 @@ ignoreMapClickRef={ignoreMapClickRef}
                     />
                     {/* Block label at centroid */}
                     <Marker
-                      position={plot.polygon_vertices.reduce(
-                        (acc, v) => [acc[0] + v[0] / plot.polygon_vertices!.length, acc[1] + v[1] / plot.polygon_vertices!.length],
+                      position={vertices.reduce(
+                        (acc, v) => [acc[0] + v[0] / vertices.length, acc[1] + v[1] / vertices.length],
                         [0, 0] as [number, number]
                       )}
                       icon={L.divIcon({
@@ -5006,35 +5383,66 @@ ignoreMapClickRef={ignoreMapClickRef}
                       })}
                       interactive={false}
                     />
-                    {/* Vertex handles when selected */}
-                    {isSelected && !isPolygonLocked && plot.polygon_vertices.map((v, idx) => (
+                    {/* Vertex handles when selected — click to select, right-click or Delete to remove */}
+                    {isSelected && !isPolygonLocked && vertices.map((v, idx) => {
+                      const isVertexSelected = selectedVertex?.blockId === plot.id && selectedVertex?.vertexIdx === idx;
+                      return (
                       <Marker
                         key={`${plot.id}-vertex-${idx}`}
                         position={v}
                         draggable={true}
                         icon={L.divIcon({
                           className: 'block-vertex-handle',
-                          html: `<div style="width: 10px; height: 10px; background: #3b82f6; border: 2px solid white; border-radius: 50%; cursor: move; box-shadow: 0 1px 4px rgba(0,0,0,0.3);"></div>`,
-                          iconSize: [10, 10],
-                          iconAnchor: [5, 5],
+                          html: isVertexSelected
+                            ? `<div style="width: 14px; height: 14px; background: #ef4444; border: 3px solid white; border-radius: 50%; cursor: move; box-shadow: 0 0 0 2px #ef4444, 0 2px 6px rgba(0,0,0,0.4);" title="Vertex ${idx + 1} — selected, press Delete to remove"></div>`
+                            : `<div style="width: 12px; height: 12px; background: #3b82f6; border: 2px solid white; border-radius: 50%; cursor: move; box-shadow: 0 1px 4px rgba(0,0,0,0.3);" title="Vertex ${idx + 1} — click to select, right-click to delete"></div>`,
+                          iconSize: isVertexSelected ? [14, 14] : [12, 12],
+                          iconAnchor: isVertexSelected ? [7, 7] : [6, 6],
                         })}
                         eventHandlers={{
                           drag: (e) => {
+                            // Save original vertices on first drag event for potential revert
+                            if (!blockPreDragVerticesRef.current.has(plot.id)) {
+                              blockPreDragVerticesRef.current.set(plot.id, vertices.map((v) => [...v] as [number, number]));
+                            }
                             const pos = e.target.getLatLng();
-                            const newVertices = [...plot.polygon_vertices!];
-                            newVertices[idx] = [pos.lat, pos.lng];
-                            setPlots((prev) => prev.map((p) => p.id === plot.id ? { ...p, polygon_vertices: newVertices, lat: computeCentroid(newVertices)[0], lng: computeCentroid(newVertices)[1] } : p));
+                            const newVerts = [...vertices];
+                            newVerts[idx] = [pos.lat, pos.lng];
+                            setPlots((prev) => prev.map((p) => p.id === plot.id ? { ...p, polygon_vertices: newVerts, lat: computeCentroid(newVerts)[0], lng: computeCentroid(newVerts)[1] } : p));
                           },
                           dragend: () => {
                             const updated = plots.find((p) => p.id === plot.id);
                             if (updated?.polygon_vertices) {
+                              const err = validateBlockMutation(updated.polygon_vertices, plots, activeCemeteryId, polygonCoords, plot.id);
+                              if (err) {
+                                // Revert to pre-drag vertices
+                                const original = blockPreDragVerticesRef.current.get(plot.id);
+                                if (original) {
+                                  const origCentroid = computeCentroid(original);
+                                  setPlots((prev) => prev.map((p) => p.id === plot.id ? { ...p, polygon_vertices: original, lat: origCentroid[0], lng: origCentroid[1] } : p));
+                                  updatePlotField(plot.id, { polygon_vertices: original, lat: origCentroid[0], lng: origCentroid[1] });
+                                }
+                                blockPreDragVerticesRef.current.delete(plot.id);
+                                alert(err);
+                                return;
+                              }
                               const centroid = computeCentroid(updated.polygon_vertices);
                               updatePlotField(plot.id, { polygon_vertices: updated.polygon_vertices, lat: centroid[0], lng: centroid[1] });
+                              setPlots((prev) => reassignPlotBlockIds(prev, activeCemeteryId));
+                            }
+                            blockPreDragVerticesRef.current.delete(plot.id);
+                          },
+                          contextmenu: (e) => {
+                            L.DomEvent.stop(e.originalEvent);
+                            if (vertices.length > 3) {
+                              ignoreMapClickRef.current = true;
+                              deleteBlockVertexByIdx(plot.id, idx);
                             }
                           },
                         }}
                       />
-                    ))}
+                      );
+                    })}
                   </React.Fragment>
                 );
               }
@@ -5234,15 +5642,17 @@ ignoreMapClickRef={ignoreMapClickRef}
                     finalPositionsMap.set(pid, { lat: initial.lat + deltaLat, lng: initial.lng + deltaLng });
                   });
 
-                  setPlots((prev) =>
-                    prev.map((p) => {
+                  setPlots((prev) => {
+                    const moved = prev.map((p) => {
                       const coords = finalPositionsMap.get(p.id);
                       if (coords) {
                         return { ...p, lat: coords.lat, lng: coords.lng };
                       }
                       return p;
-                    })
-                  );
+                    });
+                    // Re-assign block_id for moved plots
+                    return reassignPlotBlockIds(moved, activeCemeteryId);
+                  });
 
                   if (isPlotSelected) {
                     setSelectedPlots((prev) =>
@@ -5724,14 +6134,12 @@ ignoreMapClickRef={ignoreMapClickRef}
           {/* Vertical Divider — pathing vs polygon */}
           <div className="w-[1px] h-7 bg-slate-200/90" />
 
-          {/* Tool 6: Block Border Tool */}
+          {/* Tool 6: Block Border Tool (click to activate, then click map to draw polygon vertices) */}
           {isToolEnabled('block') && ws.isToolVisible('block') && (
             <button
               onClick={() => { ws.setActivePlacementTool('block'); ws.setPlaceMode(); }}
-              onDragStart={(e) => handleDragStart(e, 'block')}
-              draggable={true}
-              title="Block Border Tool (Click & drag or click map to create Block Box) (Shortcut: Key [6])"
-              className={`p-2 rounded-xl transition-all duration-200 flex items-center justify-center cursor-grab active:cursor-grabbing relative ${
+              title="Block Border Tool — click map to place polygon vertices (Shortcut: Key [6])"
+              className={`p-2 rounded-xl transition-all duration-200 flex items-center justify-center cursor-pointer relative ${
                 ws.activePlacementTool === 'block' && ws.mode === 'place'
                   ? 'bg-amber-100/90 ring-2 ring-amber-500 shadow-sm scale-105'
                   : 'hover:bg-slate-50/60 opacity-80 hover:opacity-100'
@@ -5804,10 +6212,13 @@ ignoreMapClickRef={ignoreMapClickRef}
           const topPos = Math.max(10, Math.min(plotContextMenu.y - 20, window.innerHeight - measuredHeight - 16));
 
           if (activePlot.lot_type === 'block') {
-            const plotsInside = plots.filter((p) => p.lot_type !== 'block' && isPointInBlockBox(p.lat || 0, p.lng || 0, activePlot, map, zoomLevel));
+            const plotsInside = plots.filter((p) => p.lot_type !== 'block' && p.lot_type !== 'border' && isPointInBlockBox(p.lat || 0, p.lng || 0, activePlot, map, zoomLevel));
+            const vertexCount = activePlot.polygon_vertices?.length ?? 0;
+            const blockBorderId = activePlot.border_id ?? null;
+            const assignedBorder = blockBorderId ? plots.find((p) => p.id === blockBorderId) : null;
             const cardWidth = 288;
             const blockLeftPos = Math.max(10, Math.min(plotContextMenu.x + 12, window.innerWidth - cardWidth - 16));
-            const blockTopPos = Math.max(10, Math.min(plotContextMenu.y - 20, window.innerHeight - 420 - 16));
+            const blockTopPos = Math.max(10, Math.min(plotContextMenu.y - 20, window.innerHeight - 460 - 16));
             return (
               <div
                 onMouseDown={(e) => e.stopPropagation()}
@@ -5869,11 +6280,23 @@ ignoreMapClickRef={ignoreMapClickRef}
                   </div>
                 </div>
 
-                <div className="bg-amber-50/80 border border-amber-200 rounded-xl p-2.5 text-xs flex justify-between items-center text-amber-950 font-semibold">
-                  <span>Plots in Block:</span>
-                  <span className="font-extrabold text-amber-900 px-2 py-0.5 bg-amber-200/80 rounded-full text-[11px]">
-                    {plotsInside.length} Plots
-                  </span>
+                <div className="bg-slate-50 border border-slate-200 rounded-xl p-2.5 text-xs space-y-1">
+                  <div className="flex justify-between items-center text-slate-700 font-semibold">
+                    <span>Polygon Vertices:</span>
+                    <span className="font-extrabold text-slate-900">{vertexCount}</span>
+                  </div>
+                  <div className="flex justify-between items-center text-slate-700 font-semibold">
+                    <span>Plots in Block:</span>
+                    <span className="font-extrabold text-amber-900 px-2 py-0.5 bg-amber-200/80 rounded-full text-[11px]">
+                      {plotsInside.length}
+                    </span>
+                  </div>
+                  {assignedBorder && (
+                    <div className="flex justify-between items-center text-slate-700 font-semibold">
+                      <span>Inside Border:</span>
+                      <span className="font-extrabold text-emerald-700 text-[11px]">{assignedBorder.plot_number}</span>
+                    </div>
+                  )}
                 </div>
 
                 <div className="flex gap-2 pt-1">

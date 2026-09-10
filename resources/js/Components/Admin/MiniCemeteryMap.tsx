@@ -112,7 +112,21 @@ function RefImageOverlay({ image }: { image: ReferenceImage }) {
     const metersPerDegLng = 111320 * Math.cos((lat * Math.PI) / 180);
     const dLat = halfH / metersPerDegLat;
     const dLng = halfW / metersPerDegLng;
-    const bounds = L.latLngBounds([lat - dLat, lng - dLng], [lat + dLat, lng + dLng]);
+
+    const rotation = image.rotation || 0;
+    const corners: [number, number][] = [
+      [-dLng, -dLat],
+      [dLng, -dLat],
+      [dLng, dLat],
+      [-dLng, dLat],
+    ];
+    const rad = (rotation * Math.PI) / 180;
+    const rotated = corners.map(([dx, dy]) => [
+      lng + dx * Math.cos(rad) - dy * Math.sin(rad),
+      lat + dx * Math.sin(rad) + dy * Math.cos(rad),
+    ] as [number, number]);
+
+    const bounds = L.latLngBounds(rotated);
     const url = image.image_path.startsWith('http')
       ? image.image_path
       : `/storage/${image.image_path}`;

@@ -14,6 +14,7 @@ class Contract extends Model
     use HasFactory;
 
     public const STATUS_DRAFT = 'draft';
+    public const STATUS_FOR_PLOT_ASSIGNMENT = 'for_plot_assignment';
     public const STATUS_PERMIT_ISSUED = 'permit_issued';
     public const STATUS_RENTAL_COMPUTED = 'rental_computed';
     public const STATUS_PAID = 'paid';
@@ -67,6 +68,7 @@ class Contract extends Model
         'or_number',
         'date_paid',
         'collected_by',
+        'import_batch_id',
     ];
 
     protected function casts(): array
@@ -94,6 +96,11 @@ class Contract extends Model
     public function client(): BelongsTo
     {
         return $this->belongsTo(Client::class);
+    }
+
+    public function importBatch(): BelongsTo
+    {
+        return $this->belongsTo(ImportBatch::class, 'import_batch_id');
     }
 
     public function preparedBy(): BelongsTo
@@ -148,6 +155,7 @@ class Contract extends Model
     }
 
     private const TRANSITIONS = [
+        self::STATUS_DRAFT => [self::STATUS_FOR_PLOT_ASSIGNMENT],
         self::STATUS_PERMIT_ISSUED => [self::STATUS_DRAFT],
         self::STATUS_RENTAL_COMPUTED => [self::STATUS_DRAFT, self::STATUS_PERMIT_ISSUED],
         self::STATUS_PAID => [self::STATUS_PERMIT_ISSUED, self::STATUS_RENTAL_COMPUTED],
@@ -210,6 +218,14 @@ class Contract extends Model
     public function markReleased(): void
     {
         $this->transition(self::STATUS_RELEASED);
+    }
+
+    /**
+     * Transition from for_plot_assignment to draft after plot is assigned.
+     */
+    public function markDraft(): void
+    {
+        $this->transition(self::STATUS_DRAFT);
     }
 
     public function isReleased(): bool

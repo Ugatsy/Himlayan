@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Models\BorderNode;
+use App\Models\Block;
 use App\Models\CemeteryMap;
 use App\Models\Ordinance;
 use App\Models\PathConnection;
@@ -27,7 +28,7 @@ use Illuminate\Support\Facades\Storage;
  */
 class DataTransferController extends Controller
 {
-    private const EXPORT_VERSION = 1;
+    private const EXPORT_VERSION = 2;
 
     /**
      * Column whitelists per table — the import payload is never trusted raw.
@@ -40,7 +41,8 @@ class DataTransferController extends Controller
             'cemetery_maps' => ['id', 'name', 'description', 'boundary_data', 'image', 'lat', 'lng', 'location', 'zoom', 'cemetery_id', 'created_by'],
             'path_nodes' => ['id', 'lat', 'lng', 'node_label', 'is_accessible', 'cemetery_id', 'node_type', 'rotation', 'width', 'height', 'color'],
             'border_nodes' => ['id', 'cemetery_id', 'section', 'border_type', 'label', 'sequence', 'lat', 'lng', 'width', 'height', 'rotation', 'color'],
-            'plots' => ['id', 'plot_number', 'name', 'section', 'lat', 'lng', 'lot_type', 'lot_kind', 'lot_view', 'stacks_count', 'actual_width_m', 'actual_length_m', 'actual_area_sqm', 'ordinance_price', 'ordinance_reference', 'ordinance_id', 'capacity', 'status', 'price', 'nearest_path_node_id', 'notes', 'width', 'height', 'rotation', 'color', 'cemetery_id', 'lease_started_at', 'lease_expires_at', 'last_renewed_at'],
+            'blocks' => ['id', 'cemetery_id', 'border_id', 'label', 'section', 'lat', 'lng', 'polygon_vertices', 'color', 'capacity', 'notes'],
+            'plots' => ['id', 'plot_number', 'name', 'section', 'lat', 'lng', 'lot_type', 'lot_kind', 'lot_view', 'stacks_count', 'actual_width_m', 'actual_length_m', 'actual_area_sqm', 'ordinance_price', 'ordinance_reference', 'ordinance_id', 'capacity', 'status', 'price', 'nearest_path_node_id', 'notes', 'width', 'height', 'rotation', 'color', 'cemetery_id', 'block_id', 'lease_started_at', 'lease_expires_at', 'last_renewed_at'],
             'ordinances' => ['id', 'name', 'start_year', 'end_year', 'new_lot_fee', 'individual_rate_per_year', 'individual_decade_rate', 'family_rate_per_sqm', 'is_active'],
             'apartment_stacks' => ['id', 'plot_id', 'stack_number', 'space_number', 'capacity', 'status', 'deceased_name', 'deceased_names', 'burial_date', 'ordinance_price', 'ordinance_id'],
             'path_connections' => ['id', 'from_node_id', 'to_node_id', 'distance_weight', 'pathway_name'],
@@ -70,6 +72,7 @@ class DataTransferController extends Controller
                     'cemetery_maps' => CemeteryMap::all()->map(fn ($m) => $this->filterColumns($m, 'cemetery_maps'))->values(),
                 'path_nodes' => PathNode::all()->map(fn ($n) => $this->filterColumns($n, 'path_nodes'))->values(),
                 'border_nodes' => BorderNode::all()->map(fn ($n) => $this->filterColumns($n, 'border_nodes'))->values(),
+                'blocks' => Block::all()->map(fn ($b) => $this->filterColumns($b, 'blocks'))->values(),
                 'plots' => Plot::all()->map(fn ($p) => $this->filterColumns($p, 'plots'))->values(),
                 'path_connections' => PathConnection::all()->map(fn ($e) => $this->filterColumns($e, 'path_connections'))->values(),
                 'plot_connections' => PlotConnection::all()->map(fn ($c) => $this->filterColumns($c, 'plot_connections'))->values(),
@@ -89,6 +92,7 @@ class DataTransferController extends Controller
             'data.apartment_stacks' => ['nullable', 'array'],
             'data.path_nodes' => ['nullable', 'array'],
             'data.border_nodes' => ['nullable', 'array'],
+            'data.blocks' => ['nullable', 'array'],
             'data.path_connections' => ['nullable', 'array'],
             'data.plot_connections' => ['nullable', 'array'],
             'data.reference_images' => ['nullable', 'array'],
@@ -99,8 +103,8 @@ class DataTransferController extends Controller
         try {
             DB::transaction(function () use ($bundle): void {
                 // Insert parents before children so FKs resolve:
-                // ordinances -> maps -> path_nodes -> border_nodes -> plots -> connections.
-                foreach (['ordinances', 'cemetery_maps', 'path_nodes', 'border_nodes', 'plots', 'apartment_stacks'] as $table) {
+                // ordinances -> maps -> path_nodes -> border_nodes -> blocks -> plots -> connections.
+                foreach (['ordinances', 'cemetery_maps', 'path_nodes', 'border_nodes', 'blocks', 'plots', 'apartment_stacks'] as $table) {
                     foreach ($this->rowsFor($bundle, $table) as $row) {
                         DB::table($table)->updateOrInsert(
                             ['id' => $row['id']],
@@ -162,6 +166,7 @@ class DataTransferController extends Controller
             'success' => true,
             'data' => [
                 'plots' => count($this->rowsFor($bundle, 'plots')),
+                'blocks' => count($this->rowsFor($bundle, 'blocks')),
                 'border_nodes' => count($this->rowsFor($bundle, 'border_nodes')),
                 'path_nodes' => count($this->rowsFor($bundle, 'path_nodes')),
                 'path_connections' => count($this->rowsFor($bundle, 'path_connections')),

@@ -97,6 +97,11 @@ export default function PlotPickerModal({
 
     const selectedPrice = selectedPlot ? Number(selectedPlot.ordinance_price ?? selectedPlot.price ?? 0) : 0;
 
+    const cemeteryId = useMemo(() => {
+        if (allPlots.length > 0 && allPlots[0].cemetery_id) return allPlots[0].cemetery_id;
+        return undefined;
+    }, [allPlots]);
+
     const handleConfirm = () => {
         if (!selectedPlot) return;
         onConfirm(selectedPlot);
@@ -156,7 +161,7 @@ export default function PlotPickerModal({
                     </div>
                 </div>
 
-                <div className="relative z-0 rounded-xl border border-slate-200 overflow-hidden">
+                <div className="relative rounded-xl border border-slate-200 overflow-hidden">
                     <MiniCemeteryMap
                         plots={selectablePlots}
                         contextPlots={contextPlots}
@@ -165,16 +170,17 @@ export default function PlotPickerModal({
                         infoPopup
                         fitTrigger={`${sectionFilter}|${lotKindFilter}`}
                         height="380px"
+                        cemeteryId={cemeteryId}
                     />
 
                     {loading && (
-                        <div className="absolute inset-0 z-[1100] bg-white/70 backdrop-blur-[2px] flex items-center justify-center">
+                        <div className="absolute inset-0 z-[500] bg-white/70 backdrop-blur-[2px] flex items-center justify-center">
                             <Loader2 className="w-6 h-6 text-emerald-700 animate-spin" />
                         </div>
                     )}
 
                     {!loading && selectablePlots.length === 0 && (
-                        <div className="absolute inset-0 z-[1100] bg-white/85 backdrop-blur-[1px] flex items-center justify-center p-6">
+                        <div className="absolute inset-0 z-[500] bg-white/85 backdrop-blur-[1px] flex items-center justify-center p-6">
                             <div className="text-center max-w-xs space-y-2">
                                 <MapPin className="w-8 h-8 text-slate-300 mx-auto" />
                                 <p className="text-sm font-bold text-slate-700">No available plots match</p>

@@ -25,6 +25,7 @@ class DeceasedRecord extends Model
         'date_of_death',
         'contract_id',
         'inquiry_id',
+        'import_batch_id',
     ];
 
     protected function casts(): array
@@ -43,6 +44,11 @@ class DeceasedRecord extends Model
     public function inquiry(): BelongsTo
     {
         return $this->belongsTo(Inquiry::class);
+    }
+
+    public function importBatch(): BelongsTo
+    {
+        return $this->belongsTo(ImportBatch::class, 'import_batch_id');
     }
 
     public function getFullNameAttribute(): ?string

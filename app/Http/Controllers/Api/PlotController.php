@@ -50,6 +50,7 @@ class PlotController extends Controller
         'rotation',
         'color',
         'cemetery_id',
+        'block_id',
         'lease_started_at',
         'lease_expires_at',
         'last_renewed_at',
@@ -171,6 +172,7 @@ class PlotController extends Controller
                 'rotation' => ['nullable', 'numeric'],
                 'color' => ['nullable', 'string'],
                 'cemetery_id' => ['nullable', 'string'],
+                'block_id' => ['nullable', 'string'],
             ]);
 
             $lotType = $data['lot_type'];
@@ -182,9 +184,40 @@ class PlotController extends Controller
             $actualW = $data['actual_width_m'] ?? ($kind === 'individual' ? 1 : null);
             $actualL = $data['actual_length_m'] ?? ($kind === 'individual' ? 2 : null);
 
+            // Auto-increment plot_number within the same block to avoid duplicates.
+            // The frontend sends the desired number (e.g. "1"); the backend prefixes
+            // it with the block's plot_number and bumps if that exact number exists.
+            $finalPlotNumber = $data['plot_number'];
+            $blockId = $data['block_id'] ?? null;
+            if ($blockId && $data['lot_type'] !== 'block') {
+                $block = Plot::find($blockId);
+                if ($block) {
+                    // Strip any existing block prefix to get the bare number
+                    $bareNumber = preg_replace('/^' . preg_quote($block->plot_number, '/') . '-/', '', $data['plot_number']);
+                    if (! is_numeric($bareNumber)) {
+                        $bareNumber = $data['plot_number'];
+                    }
+                    // Find the highest existing sequence number in this block
+                    $existingNumbers = Plot::where('block_id', $blockId)
+                        ->where('lot_type', '!=', 'block')
+                        ->pluck('plot_number')
+                        ->map(function ($num) use ($block) {
+                            $stripped = preg_replace('/^' . preg_quote($block->plot_number, '/') . '-/', '', $num);
+                            return is_numeric($stripped) ? (int) $stripped : 0;
+                        })
+                        ->filter()
+                        ->values();
+                    $maxNum = $existingNumbers->isNotEmpty() ? $existingNumbers->max() : 0;
+                    $requestedNum = (int) $bareNumber;
+                    // If requested number already exists, use max + 1
+                    $seq = $existingNumbers->contains($requestedNum) ? $maxNum + 1 : max($requestedNum, $maxNum + 1);
+                    $finalPlotNumber = $block->plot_number . '-' . $seq;
+                }
+            }
+
             $plot = Plot::create([
                 'id' => $request->input('id') ?? 'plot-'.Str::uuid(),
-                'plot_number' => $data['plot_number'],
+                'plot_number' => $finalPlotNumber,
                 'name' => $data['name'] ?? null,
                 'section' => $data['section'],
                 'lot_type' => $lotType,
@@ -206,6 +239,7 @@ class PlotController extends Controller
                 'rotation' => $data['rotation'] ?? null,
                 'color' => $data['color'] ?? null,
                 'cemetery_id' => $data['cemetery_id'] ?? null,
+                'block_id' => $blockId,
                 'nearest_path_node_id' => null,
                 'notes' => $data['notes'] ?? null,
             ]);

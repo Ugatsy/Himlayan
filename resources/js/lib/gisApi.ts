@@ -58,6 +58,8 @@ export function normalizeBlock(row: Record<string, unknown>): Plot {
     color: (row.color as string) ?? undefined,
     notes: (row.notes as string) ?? undefined,
     cemetery_id: (row.cemetery_id as string) ?? undefined,
+    block_id: undefined,
+    border_id: (row.border_id as string) ?? undefined,
   };
 }
 
@@ -84,6 +86,7 @@ export function normalizePathNode(row: PathNode): Plot {
 function blockPayload(plot: Plot): Record<string, unknown> {
   return {
     cemetery_id: plot.cemetery_id ?? null,
+    border_id: plot.border_id ?? null,
     label: plot.plot_number,
     section: plot.section || null,
     lat: plot.lat ?? 0,

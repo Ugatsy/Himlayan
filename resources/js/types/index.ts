@@ -70,6 +70,7 @@ export type PaymentType = 'cash' | 'installment';
 
 export type ContractStatus =
   | 'draft'
+  | 'for_plot_assignment'
   | 'permit_issued'
   | 'rental_computed'
   | 'paid'
@@ -191,6 +192,8 @@ export interface Plot {
     polygon_vertices?: Array<[number, number]>;
     color?: string;
     cemetery_id?: string;
+    block_id?: string;
+    border_id?: string;
     createdAt?: string;
     updatedAt?: string;
     created_at?: string;

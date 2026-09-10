@@ -11,6 +11,7 @@ use App\Http\Controllers\Api\DataTransferController;
 use App\Http\Controllers\Api\DashboardController;
 use App\Http\Controllers\Api\FeatureController;
 use App\Http\Controllers\Api\InquiryController;
+use App\Http\Controllers\Api\ImportController;
 use App\Http\Controllers\Api\InviteController;
 use App\Http\Controllers\Api\MapUsageController;
 use App\Http\Controllers\Api\OrdinanceController;
@@ -121,6 +122,10 @@ Route::prefix('admin')->middleware(['auth', 'verified', 'role:rcc,super_admin'])
         ->middleware(['role:rcc', 'feature_for_role:contracts'])->name('admin.contracts.create');
     Route::get('/contracts/{id}/edit', [\App\Http\Controllers\ContractEditController::class, 'index'])
         ->middleware(['role:rcc', 'feature_for_role:contracts'])->name('admin.contracts.edit');
+    Route::get('/assign-plot', fn () => Inertia::render('Admin/AssignPlotPage'))
+        ->middleware(['role:rcc', 'feature_for_role:contracts'])->name('admin.assign-plot');
+    Route::get('/documents', fn () => Inertia::render('Admin/DocumentsPage'))
+        ->middleware(['role:rcc', 'feature_for_role:contracts'])->name('admin.documents');
     Route::get('/payments', fn () => Inertia::render('Admin/PaymentsPage'))
         ->middleware(['role:rcc', 'feature_for_role:payments'])->name('admin.payments');
     Route::get('/burials', fn () => Inertia::render('Admin/BurialSchedulingPage'))
@@ -239,6 +244,14 @@ Route::prefix('api')->middleware('web')->group(function () {
         Route::get('contracts/{contract}/preview', [ContractController::class, 'previewContract'])->middleware('feature_for_role:contracts')->where('contract', '[^/]+');
         Route::post('contracts/{contract}/release', [ContractController::class, 'release'])->middleware('feature_for_role:contracts')->where('contract', '[^/]+');
         Route::post('contracts/{contract}/finalize', [ContractController::class, 'finalize'])->middleware('feature_for_role:contracts')->where('contract', '[^/]+');
+
+        Route::post('import/contracts', [ImportController::class, 'storeContracts'])->middleware('feature_for_role:contracts');
+        Route::get('import-batches', [ImportController::class, 'index'])->middleware('feature_for_role:contracts');
+        Route::get('import-batches/{id}', [ImportController::class, 'show'])->middleware('feature_for_role:contracts');
+        Route::delete('import-batches/{id}', [ImportController::class, 'destroy'])->middleware('feature_for_role:contracts');
+
+        Route::get('assign-plot', [\App\Http\Controllers\Api\AssignPlotController::class, 'index'])->middleware('feature_for_role:contracts');
+        Route::post('assign-plot/{contract}/assign', [\App\Http\Controllers\Api\AssignPlotController::class, 'assign'])->middleware('feature_for_role:contracts')->where('contract', '[^/]+');
 
         // Read-only apartment stacks for contract walk-in (no map_editor gate)
         Route::get('plots/{plot}/stacks', [PlotController::class, 'stacksIndex'])->middleware('feature_for_role:contracts')->where('plot', '[^/]+');

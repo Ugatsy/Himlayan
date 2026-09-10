@@ -5,10 +5,13 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
 /**
  * A cemetery block — an organizational/section boundary drawn as an
  * arbitrary polygon on the GIS map.
+ *
+ * Hierarchy: Map → Border → Block → Plot
  */
 class Block extends Model
 {
@@ -21,6 +24,7 @@ class Block extends Model
     protected $fillable = [
         'id',
         'cemetery_id',
+        'border_id',
         'label',
         'section',
         'lat',
@@ -44,5 +48,15 @@ class Block extends Model
     public function cemetery(): BelongsTo
     {
         return $this->belongsTo(CemeteryMap::class, 'cemetery_id');
+    }
+
+    public function border(): BelongsTo
+    {
+        return $this->belongsTo(BorderNode::class, 'border_id');
+    }
+
+    public function plots(): HasMany
+    {
+        return $this->hasMany(Plot::class, 'block_id');
     }
 }

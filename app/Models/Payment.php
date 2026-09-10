@@ -24,6 +24,7 @@ class Payment extends Model
         'af_51_number',
         'collected_by',
         'notes',
+        'import_batch_id',
     ];
 
     protected function casts(): array
@@ -37,5 +38,10 @@ class Payment extends Model
     public function contract(): BelongsTo
     {
         return $this->belongsTo(Contract::class);
+    }
+
+    public function importBatch(): BelongsTo
+    {
+        return $this->belongsTo(ImportBatch::class, 'import_batch_id');
     }
 }

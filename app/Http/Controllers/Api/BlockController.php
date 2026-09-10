@@ -31,6 +31,7 @@ class BlockController extends Controller
         try {
             $data = $request->validate([
                 'cemetery_id' => ['nullable', 'string'],
+                'border_id' => ['nullable', 'string'],
                 'label' => ['nullable', 'string'],
                 'section' => ['nullable', 'string'],
                 'lat' => ['required', 'numeric'],
@@ -45,6 +46,7 @@ class BlockController extends Controller
             $block = Block::create([
                 'id' => 'blk-'.Str::uuid(),
                 'cemetery_id' => $data['cemetery_id'] ?? null,
+                'border_id' => $data['border_id'] ?? null,
                 'label' => $data['label'] ?? null,
                 'section' => isset($data['section']) ? strtoupper($data['section']) : null,
                 'lat' => $data['lat'],
@@ -82,6 +84,7 @@ class BlockController extends Controller
         try {
             $data = $request->validate([
                 'cemetery_id' => ['sometimes', 'nullable', 'string'],
+                'border_id' => ['sometimes', 'nullable', 'string'],
                 'label' => ['sometimes', 'nullable', 'string'],
                 'section' => ['sometimes', 'nullable', 'string'],
                 'lat' => ['sometimes', 'numeric'],

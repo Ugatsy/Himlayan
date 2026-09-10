@@ -252,6 +252,8 @@ export default function AdminLayout({ children }: AdminLayoutProps) {
     const navItems = [
         { name: 'Dashboard', path: '/admin/dashboard', icon: LayoutDashboard, module: 'dashboard' },
         { name: 'Contracts', path: '/admin/contracts', icon: FileText, roleExclude: 'super_admin', module: 'contracts' },
+        { name: 'Assign Plot', path: '/admin/assign-plot', icon: MapPin, roleExclude: 'super_admin', module: 'contracts' },
+        { name: 'Documents', path: '/admin/documents', icon: FileText, roleExclude: 'super_admin', module: 'contracts' },
         { name: 'Audit Logs', path: '/admin/audit', icon: ShieldAlert, roleExclude: 'rcc', module: 'audit' },
         { name: 'User Accounts', path: '/admin/users', icon: Users, roleRequired: 'super_admin' },
         { name: 'Control Panel', path: '/admin/control-panel', icon: LayoutDashboard, roleRequired: 'super_admin' },

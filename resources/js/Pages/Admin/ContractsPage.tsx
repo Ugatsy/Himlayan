@@ -8,9 +8,6 @@ import {
   Search,
   Edit,
   Trash2,
-  Download,
-  Upload,
-  FileSpreadsheet,
   AlertTriangle,
   X,
   User,
@@ -67,6 +64,10 @@ const CONTRACT_STATUS_BADGE: Record<string, { label: string; className: string }
     label: 'Cancelled',
     className: 'bg-rose-50 text-rose-700 border border-rose-200',
   },
+  for_plot_assignment: {
+    label: 'For Plot Assignment',
+    className: 'bg-amber-50 text-amber-700 border border-amber-200',
+  },
 };
 
 const TERM_STATUS_CONFIG: Record<string, { label: string; className: string }> = {
@@ -105,7 +106,6 @@ export default function ContractsPage() {
   const [selectedContract, setSelectedContract] = useState<Contract | null>(null);
   const [editingContract, setEditingContract] = useState<Contract | null>(null);
   const [deletingContractId, setDeletingContractId] = useState<string | null>(null);
-  const [showImportModal, setShowImportModal] = useState(false);
   const [viewingInquiry, setViewingInquiry] = useState<Inquiry | null>(null);
   const [viewingContract, setViewingContract] = useState<Contract | null>(null);
 
@@ -148,11 +148,6 @@ export default function ContractsPage() {
   const [editExpirationDate, setEditExpirationDate] = useState('');
   const [editStagedPlot, setEditStagedPlot] = useState<Plot | null>(null);
   const [contractPayments, setContractPayments] = useState<Payment[]>([]);
-
-  // Import State
-  const [importPreview, setImportPreview] = useState<any[]>([]);
-  const [importError, setImportError] = useState<string | null>(null);
-  const [importLoading, setImportLoading] = useState(false);
 
   const [toast, setToast] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
   const toastTimer = useRef<number | null>(null);
@@ -821,160 +816,6 @@ export default function ContractsPage() {
     }
   };
 
-  // Import CSV Parser
-  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-
-    const reader = new FileReader();
-    reader.onload = (event) => {
-      const text = event.target?.result as string;
-      if (!text) return;
-
-      try {
-        const lines = text.split('\n');
-        if (lines.length < 2) {
-          setImportError('Empty CSV file or missing headers');
-          return;
-        }
-
-        const headers = lines[0].split(',').map(h => h.trim().replace(/^"|"$/g, '').toLowerCase());
-        const parsedRows: any[] = [];
-
-        for (let i = 1; i < lines.length; i++) {
-          const line = lines[i]?.trim();
-          if (!line) continue;
-
-          const matches = line.match(/(".*?"|[^",\s]+)(?=\s*,|\s*$)/g) || line.split(',');
-          const values = matches.map(v => v.trim().replace(/^"|"$/g, ''));
-
-          const item: any = {};
-          headers.forEach((header, index) => {
-            const val = values[index] || '';
-            if (header.includes('contract') || header.includes('number')) {
-              item.contract_number = val;
-            } else if (header.includes('client') || header.includes('name')) {
-              item.client_name = val;
-            } else if (header.includes('phone') || header.includes('contact')) {
-              item.client_phone = val;
-            } else if (header.includes('plot') || header.includes('lot')) {
-              item.plot_number = val;
-            } else if (header.includes('type') || header.includes('contract_type')) {
-              item.contract_type = val.toLowerCase();
-            } else if (header.includes('amount') || header.includes('total')) {
-              item.total_amount = parseFloat(val);
-            } else if (header.includes('payment') || header.includes('method')) {
-              item.payment_type = val.toLowerCase();
-            }
-          });
-
-          if (!item.contract_number) item.contract_number = `HMC-2026-${Math.floor(1000 + Math.random() * 9000)}`;
-          if (!item.client_name) item.client_name = `Client Prospect #${i}`;
-          if (!item.client_phone) item.client_phone = '0917-111-2222';
-          if (!item.contract_type || !['new', 'renewal'].includes(item.contract_type)) item.contract_type = 'new';
-          if (isNaN(item.total_amount)) item.total_amount = 15000;
-          if (!item.payment_type) item.payment_type = 'cash';
-
-          // Match plot_number
-          const matchedPlot = plots.find(p => p.plot_number.toLowerCase() === (item.plot_number || '').toLowerCase());
-          item.plot_id = matchedPlot ? matchedPlot.id : (plots[0]?.id || 'plot-01');
-          item.plot_number_display = matchedPlot ? matchedPlot.plot_number : (item.plot_number || 'Default');
-
-          parsedRows.push(item);
-        }
-
-        setImportPreview(parsedRows);
-        setImportError(null);
-      } catch (err) {
-        setImportError('Failed to parse CSV spreadsheet file.');
-      }
-    };
-
-    reader.readAsText(file);
-  };
-
-  const handleConfirmImport = async () => {
-    setImportLoading(true);
-    try {
-      for (const item of importPreview) {
-        // Register Client first
-        let client = clients.find(c => c.full_name.toLowerCase() === item.client_name.toLowerCase() || c.contact_number === item.client_phone);
-        if (!client) {
-          const clientRes = await window.axios.post('/api/clients', {
-            full_name: item.client_name,
-            contact_number: item.client_phone,
-          });
-          if (clientRes.data?.success) {
-            client = clientRes.data.data;
-          }
-        }
-
-        const cid = client ? client.id : (clients[0]?.id || 'client-01');
-
-        // Register contract deed
-        await window.axios.post('/api/contracts', {
-          client_id: cid,
-          plot_id: item.plot_id,
-          contract_type: item.contract_type,
-          total_amount: item.total_amount,
-          payment_type: item.payment_type,
-        });
-      }
-
-      setShowImportModal(false);
-      setImportPreview([]);
-      fetchContracts();
-    } catch (err) {
-      setImportError('Failed to complete import process.');
-    } finally {
-      setImportLoading(false);
-    }
-  };
-
-  const handleDownloadTemplate = () => {
-    const csvContent = "data:text/csv;charset=utf-8,Contract Number,Client Name,Contact Number,Plot Number,Contract Type,Total Amount,Payment Type\n"
-      + "HMC-2026-9011,Cassandra Webb,0915-098-7654,A-04,new,15000,cash\n"
-      + "HMC-2026-9012,Peter Parker,0917-234-5678,A-05,renewal,35000,installment";
-    
-    const encodedUri = encodeURI(csvContent);
-    const link = document.createElement("a");
-    link.setAttribute("href", encodedUri);
-    link.setAttribute("download", "Contracts_Import_Template.csv");
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-  };
-
-  const handleExportToExcel = () => {
-    const headers = ['Deed ID', 'Contract Number', 'Client Name', 'Contact Number', 'Plot Ref', 'Section', 'Contract Type', 'Total Price', 'Paid Balance', 'Remaining Balance', 'Payment Option', 'Deed Status', 'Issue Date'];
-    const rows = contracts.map(c => [
-      c.id,
-      c.contract_number,
-      c.client?.full_name || 'N/A',
-      c.client?.contact_number || '',
-      c.plot?.plot_number || '',
-      c.plot?.section || '',
-      c.contract_type,
-      c.total_amount || 0,
-      c.amount_paid || 0,
-      c.balance_remaining || 0,
-      c.payment_type,
-      c.status,
-      c.contract_date ? new Date(c.contract_date).toLocaleDateString() : ''
-    ]);
-
-    const csvContent = "data:text/csv;charset=utf-8," 
-      + [headers.join(','), ...rows.map(e => e.map(val => `"${String(val).replace(/"/g, '""')}"`).join(','))].join('\n');
-    
-    const encodedUri = encodeURI(csvContent);
-    const link = document.createElement("a");
-    link.setAttribute("href", encodedUri);
-    link.setAttribute("download", "Memorial_Deed_Contracts_Export.csv");
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-  };
-
   // Filter & Search Matcher
   // Unified row type for table
   type UnifiedRow =
@@ -1045,22 +886,6 @@ export default function ContractsPage() {
         </div>
 
         <div className="flex items-center gap-2.5 flex-wrap shrink-0">
-          <button
-            onClick={() => setShowImportModal(true)}
-            className="border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-bold px-3.5 py-2 rounded-xl text-xs flex items-center gap-2 transition-all cursor-pointer shadow-sm active:scale-95"
-          >
-            <Upload className="w-3.5 h-3.5 text-emerald-700" />
-            <span>Import</span>
-          </button>
-
-          <button
-            onClick={handleExportToExcel}
-            className="border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-bold px-3.5 py-2 rounded-xl text-xs flex items-center gap-2 transition-all cursor-pointer shadow-sm active:scale-95"
-          >
-            <Download className="w-3.5 h-3.5 text-emerald-700" />
-            <span>Export to Excel</span>
-          </button>
-
           <button
             onClick={() => router.get('/admin/contracts/create')}
             className="bg-emerald-600 hover:bg-emerald-500 text-white font-bold px-4 py-2 rounded-xl text-xs flex items-center gap-2 transition-all cursor-pointer shadow-sm active:scale-95 shrink-0"
@@ -2337,100 +2162,6 @@ export default function ContractsPage() {
                   Close
                 </button>
               </div>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* --- MODAL 5: IMPORT --- */}
-      {showImportModal && (
-        <div className="fixed inset-0 z-50 bg-black/40 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="bg-white border border-slate-200 rounded-3xl max-w-lg w-full p-6 space-y-4 text-slate-900 shadow-2xl relative">
-            <div className="flex items-center justify-between border-b border-slate-100 pb-2">
-              <h3 className="text-lg font-heading italic font-bold text-slate-900">Import Deed Contracts</h3>
-              <button onClick={() => { setShowImportModal(false); setImportPreview([]); }} className="p-1 hover:bg-slate-100 rounded-lg">
-                <X className="w-4 h-4 text-slate-400" />
-              </button>
-            </div>
-
-            <p className="text-xs text-slate-500 font-medium leading-relaxed">
-              Upload a comma-separated values (.csv) layout matching columns: 
-              <span className="font-bold text-slate-800"> Contract Number, Client Name, Contact Number, Plot Number, Contract Type, Total Amount, Payment Type</span>.
-            </p>
-
-            <div className="flex justify-between items-center bg-slate-50 p-3 rounded-xl border border-slate-200">
-              <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Starter Layout:</span>
-              <button
-                onClick={handleDownloadTemplate}
-                className="bg-white hover:bg-slate-100 border border-slate-200 px-3 py-1 rounded-lg text-[10px] font-bold text-emerald-700 inline-flex items-center gap-1.5 transition-colors cursor-pointer"
-              >
-                <Download className="w-3.5 h-3.5" />
-                <span>Starter CSV</span>
-              </button>
-            </div>
-
-            <div className="border-2 border-dashed border-slate-200 hover:border-emerald-600 bg-slate-50 hover:bg-emerald-50/5 rounded-2xl p-6 text-center cursor-pointer relative transition-all group">
-              <input
-                type="file"
-                accept=".csv"
-                onChange={handleFileChange}
-                className="absolute inset-0 opacity-0 cursor-pointer"
-              />
-              <FileSpreadsheet className="w-8 h-8 text-slate-300 group-hover:text-emerald-600 mx-auto mb-2 transition-colors" />
-              <span className="text-xs font-bold text-slate-700 block">Click or Drag & Drop Excel CSV</span>
-              <span className="text-[10px] text-slate-400 font-medium block mt-1">Accepts CSV files up to 5MB</span>
-            </div>
-
-            {importError && (
-              <div className="p-3.5 bg-rose-50 border border-rose-150 rounded-2xl text-[11px] text-rose-700 font-bold flex items-center gap-2">
-                <AlertTriangle className="w-4 h-4 shrink-0" />
-                <span>{importError}</span>
-              </div>
-            )}
-
-            {importPreview.length > 0 && (
-              <div className="space-y-2">
-                <span className="text-[10px] font-bold text-emerald-700 uppercase tracking-wider bg-emerald-50 px-2 py-0.5 rounded-md">
-                  Parsed {importPreview.length} deed contracts successfully
-                </span>
-                <div className="max-h-32 overflow-y-auto border border-slate-200 rounded-xl bg-slate-50/50 p-1">
-                  <table className="w-full text-left text-[10px] text-slate-500">
-                    <thead className="bg-slate-100 text-slate-500 uppercase text-[8px] tracking-wider font-bold">
-                      <tr>
-                        <th className="p-2">Contract #</th>
-                        <th className="p-2">Client Name</th>
-                        <th className="p-2">Assigned Plot</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-200 font-medium">
-                      {importPreview.slice(0, 4).map((row, index) => (
-                        <tr key={index}>
-                          <td className="p-2 text-slate-800 font-bold">{row.contract_number}</td>
-                          <td className="p-2">{row.client_name}</td>
-                          <td className="p-2 text-emerald-700 font-bold">{row.plot_number_display}</td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              </div>
-            )}
-
-            <div className="flex gap-2.5 pt-2">
-              <button
-                type="button"
-                onClick={() => { setShowImportModal(false); setImportPreview([]); }}
-                className="w-1/3 bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold py-2.5 rounded-xl text-center cursor-pointer"
-              >
-                Cancel
-              </button>
-              <button
-                disabled={importPreview.length === 0 || importLoading}
-                onClick={handleConfirmImport}
-                className="flex-1 bg-emerald-700 hover:bg-emerald-600 disabled:bg-slate-100 text-white disabled:text-slate-400 font-bold py-2.5 rounded-xl text-xs text-center shadow-sm"
-              >
-                {importLoading ? 'Importing Deeds...' : 'Confirm & Import Records'}
-              </button>
             </div>
           </div>
         </div>

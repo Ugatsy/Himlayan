@@ -43,9 +43,13 @@ return new class extends Migration
         $this->replaceEnumValues('plots', 'status', ['available', 'occupied', 'full'], 'available');
 
         // Drop the now-unnecessary index on [status, burial_date].
-        Schema::table('plots', function ($table) {
-            $table->dropIndex(['status', 'burial_date']);
-        });
+        // PostgreSQL auto-drops indexes when the column they reference is
+        // dropped, so guard against the "index does not exist" error.
+        if (Schema::hasIndex('plots', 'plots_status_burial_date_index')) {
+            Schema::table('plots', function ($table) {
+                $table->dropIndex(['status', 'burial_date']);
+            });
+        }
     }
 
     public function down(): void

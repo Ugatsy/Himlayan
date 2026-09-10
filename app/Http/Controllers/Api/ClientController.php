@@ -23,7 +23,7 @@ class ClientController extends Controller
     {
         $data = $request->validate([
             'full_name' => ['required', 'string'],
-            'contact_number' => ['required', 'string'],
+            'contact_number' => ['nullable', 'string'],
             'email' => ['nullable', 'email'],
             'address' => ['nullable', 'string'],
             'id_number' => ['nullable', 'string'],

@@ -46,6 +46,7 @@ class Plot extends Model
         'rotation',
         'color',
         'cemetery_id',
+        'block_id',
         'lease_started_at',
         'lease_expires_at',
         'last_renewed_at',
@@ -100,6 +101,11 @@ class Plot extends Model
     public function nearestPathNode(): BelongsTo
     {
         return $this->belongsTo(PathNode::class, 'nearest_path_node_id');
+    }
+
+    public function block(): BelongsTo
+    {
+        return $this->belongsTo(Block::class, 'block_id');
     }
 
     /**
@@ -285,7 +291,7 @@ class Plot extends Model
 
     private static function activeContractCountSql(): string
     {
-        return '(SELECT COUNT(*) FROM contracts WHERE contracts.plot_id = plots.id AND contracts.status NOT IN (\''.Contract::STATUS_DRAFT.'\', \''.Contract::STATUS_CANCELLED.'\'))';
+        return '(SELECT COUNT(*) FROM contracts WHERE contracts.plot_id = plots.id AND contracts.status NOT IN (\''.Contract::STATUS_DRAFT.'\', \''.Contract::STATUS_CANCELLED.'\', \''.Contract::STATUS_FOR_PLOT_ASSIGNMENT.'\'))';
     }
 
     /**
