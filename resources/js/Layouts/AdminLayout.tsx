@@ -258,7 +258,6 @@ export default function AdminLayout({ children }: AdminLayoutProps) {
         { name: 'User Accounts', path: '/admin/users', icon: Users, roleRequired: 'super_admin' },
         { name: 'Control Panel', path: '/admin/control-panel', icon: LayoutDashboard, roleRequired: 'super_admin' },
         { name: 'Settings', path: '/admin/settings', icon: Settings, roleRequired: 'super_admin' },
-        { name: 'Deceased Records', path: '/admin/records', icon: Calendar, roleExclude: 'super_admin', module: 'records' },
         { name: 'Lot Ledger', path: '/admin/payments', icon: NotebookText, roleExclude: 'super_admin', module: 'payments' },
         { name: 'Burial Scheduling', path: '/admin/burials', icon: Calendar, roleExclude: 'super_admin', module: 'burials' },
         { name: 'Ordinance', path: '/admin/ordinance', icon: Scale, roleExclude: 'super_admin', module: 'ordinance' },

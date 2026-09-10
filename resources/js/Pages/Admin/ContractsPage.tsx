@@ -19,6 +19,7 @@ import {
   BadgeCheck,
   Phone,
   Mail,
+  ScrollText,
 } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { usePage, router } from '@inertiajs/react';
@@ -27,6 +28,7 @@ import AdminLayout from '@/Layouts/AdminLayout';
 import CemeteryLotRentalContract from '@/Components/Admin/CemeteryLotRentalContract';
 import type { PlotStack } from '@/Components/Admin/MiniCemeteryMap';
 import PlotPickerModal from '@/Components/Admin/PlotPickerModal';
+import DeceasedRecordsContent from '@/Components/Admin/DeceasedRecordsContent';
 
 const MiniCemeteryMap = React.lazy(() => import('@/Components/Admin/MiniCemeteryMap'));
 import { ContractFormSection } from '@/Components/Admin/ContractFormSection';
@@ -97,6 +99,9 @@ export default function ContractsPage() {
   const [clients, setClients] = useState<Client[]>([]);
   const [plots, setPlots] = useState<Plot[]>([]);
   const [loading, setLoading] = useState(true);
+
+  // Module Tabs
+  const [activeTab, setActiveTab] = useState<'contracts' | 'deceased'>('contracts');
 
   // Search & Filter State
   const [search, setSearch] = useState('');
@@ -875,27 +880,42 @@ export default function ContractsPage() {
 
   return (
     <div className="space-y-6">
-      {/* Page Header */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 bg-white p-6 border border-slate-200/80 rounded-3xl shadow-xs">
-        <div>
-          <span className="text-xs font-bold uppercase tracking-widest text-emerald-700">Deed Administration</span>
-          <h1 className="text-2xl font-heading italic font-bold text-slate-900 mt-0.5">Memorial Deed Contracts</h1>
-          <p className="text-xs text-slate-500 font-medium mt-0.5">
-            Register deed of sales, assign owners to reserved plots, track billing balances, and print luxury paper deeds.
-          </p>
+      {/* Module Tabs + Create Button */}
+      <div className="flex items-center justify-between gap-3">
+        <div className="flex gap-2">
+          {([
+            { key: 'contracts' as const, label: 'Contracts', icon: FileText },
+            { key: 'deceased' as const, label: 'Deceased Records', icon: ScrollText },
+          ]).map(({ key, label, icon: Icon }) => {
+            const isActive = activeTab === key;
+            return (
+              <button
+                key={key}
+                onClick={() => setActiveTab(key)}
+                className={`px-4 py-2.5 rounded-xl text-xs font-bold border transition-all cursor-pointer flex items-center gap-2 ${
+                  isActive
+                    ? 'bg-emerald-600 text-white border-emerald-600 shadow-sm'
+                    : 'bg-white border-slate-200 text-slate-500 hover:border-slate-300'
+                }`}
+              >
+                <Icon className="w-4 h-4" />
+                <span>{label}</span>
+              </button>
+            );
+          })}
         </div>
 
-        <div className="flex items-center gap-2.5 flex-wrap shrink-0">
-          <button
-            onClick={() => router.get('/admin/contracts/create')}
-            className="bg-emerald-600 hover:bg-emerald-500 text-white font-bold px-4 py-2 rounded-xl text-xs flex items-center gap-2 transition-all cursor-pointer shadow-sm active:scale-95 shrink-0"
-          >
-            <Plus className="w-4 h-4" />
-            <span>Create Contract</span>
-          </button>
-        </div>
+        <button
+          onClick={() => router.get('/admin/contracts/create')}
+          className="bg-emerald-600 hover:bg-emerald-500 text-white font-bold px-4 py-2 rounded-xl text-xs flex items-center gap-2 transition-all cursor-pointer shadow-sm active:scale-95 shrink-0"
+        >
+          <Plus className="w-4 h-4" />
+          <span>Create Contract</span>
+        </button>
       </div>
 
+      {activeTab === 'contracts' && (
+      <>
       {/* Search + Status filter tabs */}
       <div className="bg-white border border-slate-200/80 rounded-3xl p-5 shadow-xs flex flex-col lg:flex-row items-center justify-between gap-4">
         <div className="relative flex-1 md:w-64">
@@ -2176,6 +2196,12 @@ export default function ContractsPage() {
           )}
           <span>{toast.message}</span>
         </div>
+      )}
+      </>
+      )}
+
+      {activeTab === 'deceased' && (
+        <DeceasedRecordsContent />
       )}
     </div>
   );
