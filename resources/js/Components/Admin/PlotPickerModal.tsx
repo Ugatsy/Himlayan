@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Loader2, MapPin, MapPinned } from 'lucide-react';
+import { Loader2, MapPin, MapPinned, Search } from 'lucide-react';
 import Modal from '@/Components/Modal';
 import MiniCemeteryMap from '@/Components/Admin/MiniCemeteryMap';
 import type { Plot } from '@/types';
@@ -44,6 +44,7 @@ export default function PlotPickerModal({
     const [sectionFilter, setSectionFilter] = useState<string>(initialSection);
     const [lotKindFilter, setLotKindFilter] = useState<LotKindFilter>(initialLotKind);
     const [selectedPlot, setSelectedPlot] = useState<Plot | null>(null);
+    const [searchQuery, setSearchQuery] = useState('');
 
     useEffect(() => {
         if (!show) return;
@@ -77,6 +78,26 @@ export default function PlotPickerModal({
         [allPlots],
     );
 
+    const getDeceasedName = (plot: Plot): string | null => {
+        const contracts = plot.occupying_contracts;
+        if (!contracts || contracts.length === 0) return null;
+        for (const c of contracts) {
+            if (c.deceased?.full_name) return c.deceased.full_name;
+        }
+        return null;
+    };
+
+    const searchResults = useMemo(() => {
+        const q = searchQuery.trim().toLowerCase();
+        if (!q) return [];
+        return allPlots.filter((p) => {
+            if (p.plot_number?.toLowerCase().includes(q)) return true;
+            const name = getDeceasedName(p);
+            if (name?.toLowerCase().includes(q)) return true;
+            return false;
+        }).slice(0, 12);
+    }, [allPlots, searchQuery]);
+
     const selectablePlots = useMemo(
         () =>
             allPlots.filter(
@@ -96,6 +117,7 @@ export default function PlotPickerModal({
     );
 
     const selectedPrice = selectedPlot ? Number(selectedPlot.ordinance_price ?? selectedPlot.price ?? 0) : 0;
+    const isPlotSelectable = selectedPlot ? selectablePlots.some((p) => p.id === selectedPlot.id) : false;
 
     const cemeteryId = useMemo(() => {
         if (allPlots.length > 0 && allPlots[0].cemetery_id) return allPlots[0].cemetery_id;
@@ -161,6 +183,49 @@ export default function PlotPickerModal({
                     </div>
                 </div>
 
+                <div className="relative z-10">
+                    <label className="block text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-1">Search Plot / Deceased Name</label>
+                    <div className="relative">
+                        <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-slate-400 pointer-events-none" />
+                        <input
+                            type="text"
+                            value={searchQuery}
+                            onChange={(e) => setSearchQuery(e.target.value)}
+                            placeholder="e.g. Plot #4 or Juan Dela Cruz"
+                            className="w-full bg-slate-50 border border-slate-200 rounded-xl pl-8 pr-3 py-2 text-xs font-semibold text-slate-800 placeholder:text-slate-400 focus:outline-none focus:border-emerald-600"
+                        />
+                    </div>
+                    {searchQuery.trim() && searchResults.length > 0 && (
+                        <div className="absolute z-[600] mt-1 w-full bg-white border border-slate-200 rounded-xl shadow-lg max-h-40 overflow-y-auto">
+                            {searchResults.map((p) => {
+                                const name = getDeceasedName(p);
+                                return (
+                                    <button
+                                        key={p.id}
+                                        type="button"
+                                        onClick={() => {
+                                            setSelectedPlot(p);
+                                            setSearchQuery('');
+                                        }}
+                                        className="w-full text-left px-3 py-2 text-xs hover:bg-emerald-50 flex items-center justify-between gap-2 cursor-pointer border-b border-slate-100 last:border-0"
+                                    >
+                                        <span className="font-bold text-slate-800">Plot #{p.plot_number}</span>
+                                        {name && <span className="text-slate-500 truncate">{name}</span>}
+                                        <span className={`ml-auto text-[9px] font-bold px-1.5 py-0.5 rounded ${p.computed_status === 'available' ? 'bg-green-100 text-green-700' : p.computed_status === 'occupied' ? 'bg-red-100 text-red-700' : 'bg-amber-100 text-amber-700'}`}>
+                                            {p.computed_status}
+                                        </span>
+                                    </button>
+                                );
+                            })}
+                        </div>
+                    )}
+                    {searchQuery.trim() && searchResults.length === 0 && !loading && (
+                        <div className="absolute z-[600] mt-1 w-full bg-white border border-slate-200 rounded-xl shadow-lg px-3 py-2 text-xs text-slate-400 italic">
+                            No plots match "{searchQuery}"
+                        </div>
+                    )}
+                </div>
+
                 <div className="relative rounded-xl border border-slate-200 overflow-hidden">
                     <MiniCemeteryMap
                         plots={selectablePlots}
@@ -196,14 +261,21 @@ export default function PlotPickerModal({
 
                 <div className="relative z-10 bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 min-h-[42px] flex items-center">
                     {selectedPlot ? (
-                        <p className="text-[11px] font-semibold text-slate-700 leading-relaxed">
-                            Selected:{' '}
-                            <span className="font-bold text-emerald-800">Lot #{selectedPlot.plot_number}</span>
-                            {' '}· Section {selectedPlot.section || '—'}
-                            {' '}· <span className="capitalize">{inferLotKind(selectedPlot) ?? selectedPlot.lot_type}</span> lot
-                            {' '}· {(selectedPlot.actual_area_sqm ?? 0).toFixed(2)} sq m
-                            {selectedPrice > 0 && <> · <span className="font-bold text-emerald-700">{formatPeso(selectedPrice)}</span></>}
-                        </p>
+                        <div className="text-[11px] font-semibold text-slate-700 leading-relaxed">
+                            <p>
+                                Selected:{' '}
+                                <span className="font-bold text-emerald-800">Lot #{selectedPlot.plot_number}</span>
+                                {' '}· Section {selectedPlot.section || '—'}
+                                {' '}· <span className="capitalize">{inferLotKind(selectedPlot) ?? selectedPlot.lot_type}</span> lot
+                                {' '}· {(selectedPlot.actual_area_sqm ?? 0).toFixed(2)} sq m
+                                {selectedPrice > 0 && <> · <span className="font-bold text-emerald-700">{formatPeso(selectedPrice)}</span></>}
+                            </p>
+                            {!isPlotSelectable && (
+                                <p className="text-[10px] text-amber-600 font-bold mt-0.5">
+                                    This plot is {selectedPlot.computed_status === 'full' ? 'full' : 'occupied'} and cannot be assigned.
+                                </p>
+                            )}
+                        </div>
                     ) : (
                         <p className="text-[11px] italic text-slate-400 font-medium">
                             Click an available lot on the map to select it.
@@ -222,7 +294,7 @@ export default function PlotPickerModal({
                     <button
                         type="button"
                         onClick={handleConfirm}
-                        disabled={!selectedPlot}
+                        disabled={!selectedPlot || !isPlotSelectable}
                         className="bg-emerald-700 hover:bg-emerald-800 disabled:bg-slate-200 disabled:text-slate-400 disabled:cursor-not-allowed text-white font-bold px-5 py-2.5 rounded-xl text-xs transition-colors cursor-pointer disabled:cursor-not-allowed"
                     >
                         Confirm Selection
