@@ -224,7 +224,19 @@ function imgDataUri(string $r):string{$p=public_path($r);if(!file_exists($p))ret
   <tr>
     <td></td>
     <td class="tag" style="width:35px;">Old:</td>
-    <td class="fill" style="padding-left:0;">@if(!empty($existingDeceasedNames))@foreach($existingDeceasedNames as $idx => $name){{ $idx > 0 ? ', ' : '' }}{{ trim($name) }}@if($idx === count($existingDeceasedNames) - 2) and @endif@endforeach@else{{ $contract->deceased_name_old ?? '' }}@endif</td>
+    <td class="fill" style="padding-left:0;">@php
+      if (!empty($existingDeceasedNames)) {
+          $names = array_map('trim', $existingDeceasedNames);
+          if (count($names) === 1) {
+              echo $names[0];
+          } else {
+              $last = array_pop($names);
+              echo implode(', ', $names) . ' and ' . $last;
+          }
+      } else {
+          echo $contract->deceased_name_old ?? '';
+      }
+    @endphp</td>
   </tr>
   <tr>
     <td class="label" style="width:120px;">Died on:</td>
