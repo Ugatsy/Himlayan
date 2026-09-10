@@ -418,13 +418,14 @@ export default function DocumentsPage() {
       const aoa: unknown[][] = [];
       const merges: { s: { r: number; c: number }; e: { r: number; c: number } }[] = [];
 
-      // Row 0 — title banner
+      // ── Row 0: title banner ──
       const titleRow: unknown[] = new Array(COLS).fill('');
       titleRow[0] = 'MUNICIPAL CEMETERY — DEED CONTRACTS';
       aoa.push(titleRow);
-      merges.push({ s: { r: 0, c: 0 }, e: { r: 0, c: 19 } });
+      merges.push({ s: { r: 0, c: 0 }, e: { r: 0, c: 14 } });
 
-      // Rows 1-3 — grouped headers matching the imported Excel format
+      // ── Rows 1-4: grouped headers matching the imported Excel format ──
+      // Row 1 (top-level groups)
       const h1: unknown[] = new Array(COLS).fill('');
       h1[0] = 'Name of Deceased';
       h1[2] = 'Date';
@@ -436,8 +437,10 @@ export default function DocumentsPage() {
       h1[11] = 'Amount Paid';
       h1[12] = 'Term of Contract';
       h1[14] = 'INFORMANT';
+      h1[19] = 'Rem';
       aoa.push(h1);
 
+      // Row 2
       const h2: unknown[] = new Array(COLS).fill('');
       h2[0] = 'Old';
       h2[1] = 'New';
@@ -449,6 +452,7 @@ export default function DocumentsPage() {
       h2[15] = 'ADDRESS';
       aoa.push(h2);
 
+      // Row 3
       const h3: unknown[] = new Array(COLS).fill('');
       h3[3] = 'Old';
       h3[4] = 'New';
@@ -456,28 +460,52 @@ export default function DocumentsPage() {
       h3[16] = 'Street';
       h3[17] = 'Barangay';
       h3[18] = 'Town';
-      h3[19] = 'Remarks';
       aoa.push(h3);
 
+      // Row 4: empty separator
+      aoa.push(new Array(COLS).fill(''));
+
       merges.push(
-        { s: { r: 1, c: 0 }, e: { r: 1, c: 1 } },   // Name of Deceased
-        { s: { r: 1, c: 2 }, e: { r: 1, c: 4 } },   // Date
-        { s: { r: 1, c: 5 }, e: { r: 3, c: 5 } },   // Loc.
-        { s: { r: 1, c: 6 }, e: { r: 3, c: 6 } },   // No. of Tomb/lot (was Code/Letter in old format, now single)
-        { s: { r: 1, c: 8 }, e: { r: 3, c: 8 } },   // Tomb/Lot Size
-        { s: { r: 1, c: 9 }, e: { r: 3, c: 9 } },   // Date Paid
-        { s: { r: 1, c: 10 }, e: { r: 3, c: 10 } }, // Official Receipt No.
-        { s: { r: 1, c: 11 }, e: { r: 3, c: 11 } }, // Amount Paid
-        { s: { r: 1, c: 12 }, e: { r: 1, c: 13 } }, // Term of Contract
-        { s: { r: 2, c: 12 }, e: { r: 3, c: 12 } }, // Beginning
-        { s: { r: 2, c: 13 }, e: { r: 3, c: 13 } }, // Termination
-        { s: { r: 1, c: 14 }, e: { r: 1, c: 18 } }, // INFORMANT
-        { s: { r: 2, c: 14 }, e: { r: 3, c: 14 } }, // Name
-        { s: { r: 2, c: 15 }, e: { r: 2, c: 18 } }, // Address
-        { s: { r: 1, c: 19 }, e: { r: 3, c: 19 } }  // Remarks
+        // Name of Deceased: A2:B2
+        { s: { r: 1, c: 0 }, e: { r: 1, c: 1 } },
+        // Old/New sub-cols: A3:A4, B3:B4
+        { s: { r: 2, c: 0 }, e: { r: 3, c: 0 } },
+        { s: { r: 2, c: 1 }, e: { r: 3, c: 1 } },
+        // Date: C2:E2
+        { s: { r: 1, c: 2 }, e: { r: 1, c: 4 } },
+        // Born/Died sub-cols
+        { s: { r: 2, c: 2 }, e: { r: 3, c: 2 } },
+        { s: { r: 2, c: 3 }, e: { r: 2, c: 4 } },
+        { s: { r: 3, c: 3 }, e: { r: 3, c: 3 } },
+        { s: { r: 3, c: 4 }, e: { r: 3, c: 4 } },
+        // Loc.: F2:F4
+        { s: { r: 1, c: 5 }, e: { r: 3, c: 5 } },
+        // No. of Tomb/lot: G2:H4
+        { s: { r: 1, c: 6 }, e: { r: 3, c: 7 } },
+        // Tomb/Lot Size: I2:I4
+        { s: { r: 1, c: 8 }, e: { r: 3, c: 8 } },
+        // Date Paid: J2:J4
+        { s: { r: 1, c: 9 }, e: { r: 3, c: 9 } },
+        // Official Receipt No.: K2:K4
+        { s: { r: 1, c: 10 }, e: { r: 3, c: 10 } },
+        // Amount Paid: L2:L4
+        { s: { r: 1, c: 11 }, e: { r: 3, c: 11 } },
+        // Term of Contract: M2:N2
+        { s: { r: 1, c: 12 }, e: { r: 1, c: 13 } },
+        // Beginning/Termination
+        { s: { r: 2, c: 12 }, e: { r: 3, c: 12 } },
+        { s: { r: 2, c: 13 }, e: { r: 3, c: 13 } },
+        // INFORMANT: O2:S2
+        { s: { r: 1, c: 14 }, e: { r: 1, c: 18 } },
+        // Name sub-col
+        { s: { r: 2, c: 14 }, e: { r: 3, c: 14 } },
+        // Address sub-cols
+        { s: { r: 2, c: 15 }, e: { r: 2, c: 18 } },
+        // Rem: T2:T4
+        { s: { r: 1, c: 19 }, e: { r: 3, c: 19 } }
       );
 
-      // Data rows
+      // ── Data rows ──
       const str = (v?: string | number | null) => (v === undefined || v === null ? '' : String(v));
       const toDateStr = (v?: string | null) => {
         if (!v) return '';
@@ -496,7 +524,6 @@ export default function DocumentsPage() {
         const plot = (c.plot ?? {}) as Record<string, unknown>;
         const client = (c.client ?? {}) as Record<string, unknown>;
 
-        // Parse address into parts if available
         const addr = str(client.address as string);
         const addrParts = addr ? addr.split(',').map(s => s.trim()) : [];
         const addressNo = addrParts[0] || '';
@@ -505,39 +532,112 @@ export default function DocumentsPage() {
         const addressTown = addrParts[3] || '';
 
         aoa.push([
-          str(c.deceased_name_old as string),               // Col 0: Name Old
-          str(c.deceased_name_new as string),               // Col 1: Name New
-          toDateStr(c.born_on_new as string),              // Col 2: Born
-          toDateStr(c.died_on_old as string),              // Col 3: Died Old
-          toDateStr(c.died_on_new as string),              // Col 4: Died New
-          str(plot.section as string),                       // Col 5: Loc. (Section)
-          str(plot.plot_number as string),                  // Col 6: Tomb/Lot No.
-          '',                                              // Col 7: (empty sub-col for lot)
+          str(c.deceased_name_old as string),
+          str(c.deceased_name_new as string),
+          toDateStr(c.born_on_new as string),
+          toDateStr(c.died_on_old as string),
+          toDateStr(c.died_on_new as string),
+          str(plot.section as string),
+          str(plot.plot_number as string),
+          '',
           (plot.actual_width_m && plot.actual_length_m)
             ? `${plot.actual_width_m} × ${plot.actual_length_m}`
-            : str(c.dimension as string) || str(c.lot_area as string), // Col 8: Tomb/Lot Size
-          toDateStr(c.date_paid as string),                // Col 9: Date Paid
-          str(c.or_number as string),                       // Col 10: Official Receipt No.
-          Number(c.total_amount) || 0,                     // Col 11: Amount Paid (total_amount)
-          toYear(c.commencement_date as string),           // Col 12: Term Beginning
-          toYear(c.expiration_date as string),             // Col 13: Term Termination
-          str(client.full_name as string),                  // Col 14: Informant Name
-          addressNo,                                       // Col 15: Address No.
-          addressStreet,                                   // Col 16: Address Street
-          addressBrgy,                                     // Col 17: Address Barangay
-          addressTown,                                     // Col 18: Address Town
-          str(c.status as string),                          // Col 19: Remarks
+            : str(c.dimension as string) || str(c.lot_area as string),
+          toDateStr(c.date_paid as string),
+          str(c.or_number as string),
+          Number(c.total_amount) || 0,
+          toYear(c.commencement_date as string),
+          toYear(c.expiration_date as string),
+          str(client.full_name as string),
+          addressNo,
+          addressStreet,
+          addressBrgy,
+          addressTown,
+          str(c.status as string),
         ]);
       });
 
       const ws = XLSX.utils.aoa_to_sheet(aoa);
       ws['!merges'] = merges;
+
+      // ── Column widths (matching imported Excel) ──
       ws['!cols'] = [
-        { wch: 28 }, { wch: 24 }, { wch: 12 }, { wch: 12 }, { wch: 12 },
-        { wch: 10 }, { wch: 14 }, { wch: 6 }, { wch: 12 }, { wch: 12 },
-        { wch: 18 }, { wch: 12 }, { wch: 12 }, { wch: 12 }, { wch: 26 },
-        { wch: 8 }, { wch: 18 }, { wch: 16 }, { wch: 16 }, { wch: 14 },
+        { wch: 21 },  // A: Name Old
+        { wch: 8 },   // B: Name New
+        { wch: 7.3 }, // C: Born
+        { wch: 15.6 },// D: Died Old
+        { wch: 8 },   // E: Died New
+        { wch: 7.1 }, // F: Loc.
+        { wch: 5.7 }, // G: Tomb/lot Code
+        { wch: 4.4 }, // H: Tomb/lot Letter
+        { wch: 9.3 }, // I: Tomb/Lot Size
+        { wch: 15.6 },// J: Date Paid
+        { wch: 10.3 },// K: OR No.
+        { wch: 8 },   // L: Amount Paid
+        { wch: 6 },   // M: Term Beginning
+        { wch: 8 },   // N: Term Termination
+        { wch: 23.4 },// O: Informant Name
+        { wch: 3.7 }, // P: Addr No.
+        { wch: 14 },  // Q: Addr Street
+        { wch: 8 },   // R: Addr Barangay
+        { wch: 7.3 }, // S: Addr Town
+        { wch: 5.6 }, // T: Remarks
       ];
+
+      // ── Row heights ──
+      ws['!rows'] = aoa.map(() => ({ hpt: 12.75 }));
+
+      // ── Apply cell styles (fonts, alignment, borders) ──
+      const thinBorder = { top: { style: 'thin' }, bottom: { style: 'thin' }, left: { style: 'thin' }, right: { style: 'thin' } };
+      const centerAlign = { horizontal: 'center', vertical: 'center', wrapText: true };
+
+      // Style title row (row 0)
+      const titleCell = ws['A1'];
+      if (titleCell) {
+        titleCell.s = { font: { name: 'Arial', sz: 10, bold: true }, alignment: { horizontal: 'left', vertical: 'center' } };
+      }
+
+      // Style header rows (rows 1-3, Excel rows 2-4)
+      for (let r = 1; r <= 3; r++) {
+        for (let c = 0; c < COLS; c++) {
+          const addr = XLSX.utils.encode_cell({ r, c });
+          const cell = ws[addr];
+          if (cell) {
+            const isSmallFont = (r === 1 && (c === 6 || c === 8 || c === 10))  // No. of Tomb/lot, Tomb/Lot Size, OR No.
+              || (r === 2 && (c === 12 || c === 13)); // Beginning, Termination
+            const isBold = (r === 1 && (c === 14 || c === 19))  // INFORMANT, Rem
+              || (r === 2 && c === 15); // ADDRESS
+            cell.s = {
+              font: { name: 'Arial', sz: isSmallFont ? 7 : 10, bold: isBold },
+              alignment: centerAlign,
+              border: thinBorder,
+            };
+          }
+        }
+      }
+
+      // Style data rows (row 4+)
+      for (let r = 4; r < aoa.length; r++) {
+        for (let c = 0; c < COLS; c++) {
+          const addr = XLSX.utils.encode_cell({ r, c });
+          const cell = ws[addr];
+          if (cell) {
+            const cellStyle: Record<string, unknown> = {
+              font: { name: 'Arial', sz: 8 },
+              border: thinBorder,
+            };
+            // Date columns (D=3, J=9): use date format
+            if ((c === 3 || c === 9) && cell.v) {
+              cell.z = 'mmmm d", "yyyy';
+            }
+            // Amount column (L=11): use number format
+            if (c === 11 && typeof cell.v === 'number') {
+              cell.z = '#,##0';
+            }
+            cell.s = cellStyle;
+          }
+        }
+      }
 
       const wb = XLSX.utils.book_new();
       XLSX.utils.book_append_sheet(wb, ws, 'Deed Contracts');
