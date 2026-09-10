@@ -508,7 +508,7 @@ class ContractController extends Controller
         $preparedByName = $contract->preparedBy?->full_name
             ?? $contract->prepared_by_name
             ?? '';
-        $preparedByPosition = $contract->preparedBy?->title ?? 'RCC';
+        $preparedByPosition = $contract->preparedBy?->title ?? $contract->prepared_by_title ?? 'RCC';
 
         // Parse client address into Barangay / Municipality / Province
         $addressParts = array_map('trim', explode(',', $contract->client?->address ?? ''));
@@ -525,6 +525,41 @@ class ContractController extends Controller
             $perLotRate = 'P ' . number_format((float) $contract->total_amount / $lotCount, 2);
         }
 
+        // Fetch all deceased records for contracts on the same plot
+        $existingDeceasedNames = [];
+        $latestExistingDeathDate = null;
+        if ($contract->plot_id) {
+            $siblingContracts = Contract::where('plot_id', $contract->plot_id)
+                ->where('id', '!=', $contract->id)
+                ->with('deceasedRecord')
+                ->get();
+
+            foreach ($siblingContracts as $sibling) {
+                $name = $sibling->deceasedRecord?->full_name ?? $sibling->deceased_name_new;
+                if ($name) {
+                    $existingDeceasedNames[] = $name;
+                }
+                $dod = $sibling->deceasedRecord?->date_of_death ?? $sibling->died_on_new;
+                if ($dod) {
+                    $dodDate = \Carbon\Carbon::parse($dod);
+                    if (! $latestExistingDeathDate || $dodDate->gt($latestExistingDeathDate)) {
+                        $latestExistingDeathDate = $dodDate;
+                    }
+                }
+            }
+
+            if ($contract->deceased_name_old) {
+                $oldNames = array_map('trim', explode(',', $contract->deceased_name_old));
+                $existingDeceasedNames = array_merge($existingDeceasedNames, $oldNames);
+            }
+            if ($contract->died_on_old) {
+                $oldDied = \Carbon\Carbon::parse($contract->died_on_old);
+                if (! $latestExistingDeathDate || $oldDied->gt($latestExistingDeathDate)) {
+                    $latestExistingDeathDate = $oldDied;
+                }
+            }
+        }
+
         $html = View::make('contracts.print.individual', [
             'contract' => $contract,
             'lotCount' => $lotCount,
@@ -537,6 +572,8 @@ class ContractController extends Controller
             'province' => $province,
             'perLotRate' => $perLotRate,
             'collectedByPosition' => '',
+            'existingDeceasedNames' => $existingDeceasedNames,
+            'latestExistingDeathDate' => $latestExistingDeathDate,
         ])->render();
 
         // Debug: save rendered HTML for inspection
@@ -561,7 +598,7 @@ class ContractController extends Controller
      */
     public function previewContract(Request $request, string $id)
     {
-        $contract = Contract::with(['client', 'plot'])->findOrFail($id);
+        $contract = Contract::with(['client', 'plot', 'preparedBy'])->findOrFail($id);
 
         $isFamily = $contract->lot_type === 'family';
         $lotCount = $contract->lot_count ?? 1;
@@ -573,9 +610,9 @@ class ContractController extends Controller
 
         $preparedByName = $contract->preparedBy
             ? trim(($contract->preparedBy->first_name ?? '') . ' ' . ($contract->preparedBy->last_name ?? ''))
-            : '';
+            : $contract->prepared_by_name ?? '';
 
-        $preparedByPosition = $contract->preparedBy->title ?? 'RCC';
+        $preparedByPosition = $contract->preparedBy->title ?? $contract->prepared_by_title ?? 'RCC';
 
         $barangay = '';
         $municipality = '';
@@ -592,6 +629,44 @@ class ContractController extends Controller
             $perLotRate = 'P ' . number_format((float) $contract->total_amount / $lotCount, 2);
         }
 
+        // Fetch all deceased records for contracts on the same plot
+        $existingDeceasedNames = [];
+        $latestExistingDeathDate = null;
+        if ($contract->plot_id) {
+            $siblingContracts = Contract::where('plot_id', $contract->plot_id)
+                ->where('id', '!=', $contract->id)
+                ->with('deceasedRecord')
+                ->get();
+
+            foreach ($siblingContracts as $sibling) {
+                // Collect deceased names from sibling contracts
+                $name = $sibling->deceasedRecord?->full_name ?? $sibling->deceased_name_new;
+                if ($name) {
+                    $existingDeceasedNames[] = $name;
+                }
+                // Track the most recent death date
+                $dod = $sibling->deceasedRecord?->date_of_death ?? $sibling->died_on_new;
+                if ($dod) {
+                    $dodDate = \Carbon\Carbon::parse($dod);
+                    if (! $latestExistingDeathDate || $dodDate->gt($latestExistingDeathDate)) {
+                        $latestExistingDeathDate = $dodDate;
+                    }
+                }
+            }
+
+            // Also include the current contract's old deceased data
+            if ($contract->deceased_name_old) {
+                $oldNames = array_map('trim', explode(',', $contract->deceased_name_old));
+                $existingDeceasedNames = array_merge($existingDeceasedNames, $oldNames);
+            }
+            if ($contract->died_on_old) {
+                $oldDied = \Carbon\Carbon::parse($contract->died_on_old);
+                if (! $latestExistingDeathDate || $oldDied->gt($latestExistingDeathDate)) {
+                    $latestExistingDeathDate = $oldDied;
+                }
+            }
+        }
+
         $html = View::make('contracts.print.individual', [
             'contract' => $contract,
             'lotCount' => $lotCount,
@@ -604,6 +679,8 @@ class ContractController extends Controller
             'province' => $province,
             'perLotRate' => $perLotRate,
             'collectedByPosition' => '',
+            'existingDeceasedNames' => $existingDeceasedNames,
+            'latestExistingDeathDate' => $latestExistingDeathDate,
         ])->render();
 
         $toolbar = <<<'TOOLBAR'
@@ -804,6 +881,108 @@ TOOLBAR;
                 'burial_id' => $burial->id,
                 'contract' => $contract->load(['client', 'plot', 'preparedBy']),
             ],
+        ]);
+    }
+
+    /**
+     * Renew an approved/released contract.
+     *
+     * Extends the contract term by 10 years from today. Optionally adds a new
+     * deceased person to the same contract/plot.
+     */
+    public function renew(Request $request, string $id): JsonResponse
+    {
+        $contract = Contract::with(['client', 'plot', 'deceasedRecord'])->find($id);
+
+        if (! $contract) {
+            abort(404, 'Contract not found');
+        }
+
+        if (! in_array($contract->status, [Contract::STATUS_APPROVED, Contract::STATUS_RELEASED], true)) {
+            return response()->json([
+                'success' => false,
+                'error' => 'Only approved or released contracts can be renewed.',
+            ], 422);
+        }
+
+        $validated = $request->validate([
+            'add_deceased' => 'required|boolean',
+            // New deceased fields (required when add_deceased = true)
+            'deceased_first_name' => 'required_if:add_deceased,true|nullable|string|max:255',
+            'deceased_last_name' => 'required_if:add_deceased,true|nullable|string|max:255',
+            'deceased_middle_initial' => 'nullable|string|max:10',
+            'deceased_gender' => 'nullable|string|max:20',
+            'deceased_date_of_birth' => 'nullable|date',
+            'deceased_date_of_death' => 'required_if:add_deceased,true|nullable|date',
+        ]);
+
+        $newCommencement = $contract->expiration_date ? $contract->expiration_date->toDateString() : now()->toDateString();
+        $newExpiration = \Carbon\Carbon::parse($newCommencement)->addYears(10)->toDateString();
+
+        $contract = DB::transaction(function () use ($contract, $validated, $newCommencement, $newExpiration) {
+            // Move current new deceased to old
+            $contract->deceased_name_old = $contract->deceased_name_new
+                ? ($contract->deceased_name_old
+                    ? $contract->deceased_name_old.', '.$contract->deceased_name_new
+                    : $contract->deceased_name_new)
+                : $contract->deceased_name_old;
+
+            // Update death dates: keep the most recent old death date
+            if ($contract->died_on_new) {
+                $oldDied = $contract->died_on_old ? \Carbon\Carbon::parse($contract->died_on_old) : null;
+                $newDied = \Carbon\Carbon::parse($contract->died_on_new);
+                if (! $oldDied || $newDied->gt($oldDied)) {
+                    $contract->died_on_old = $contract->died_on_new;
+                }
+            }
+
+            // If adding a new deceased person
+            if (! empty($validated['add_deceased']) && ! empty($validated['deceased_last_name'])) {
+                $firstName = $validated['deceased_first_name'] ?? '';
+                $lastName = $validated['deceased_last_name'] ?? '';
+                $mi = $validated['deceased_middle_initial'] ?? '';
+                $fullName = $mi ? "{$firstName} {$mi}. {$lastName}" : "{$firstName} {$lastName}";
+
+                $contract->deceased_name_new = $fullName;
+                $contract->died_on_new = $validated['deceased_date_of_death'] ?? null;
+                $contract->born_on_new = $validated['deceased_date_of_birth'] ?? null;
+
+                DeceasedRecord::create([
+                    'id' => 'dr-'.Str::uuid(),
+                    'full_name' => $fullName,
+                    'first_name' => $firstName,
+                    'last_name' => $lastName,
+                    'middle_initial' => $mi ?: null,
+                    'gender' => $validated['deceased_gender'] ?? null,
+                    'date_of_birth' => $validated['deceased_date_of_birth'] ?? null,
+                    'date_of_death' => $validated['deceased_date_of_death'] ?? null,
+                    'contract_id' => $contract->id,
+                ]);
+            } else {
+                // Renewal only — clear new deceased fields
+                $contract->deceased_name_new = null;
+                $contract->died_on_new = null;
+                $contract->born_on_new = null;
+            }
+
+            // Extend the contract term
+            $contract->contract_type = 'renewal';
+            $contract->commencement_date = $newCommencement;
+            $contract->expiration_date = $newExpiration;
+            $contract->contract_date = $newCommencement;
+            $contract->status = Contract::STATUS_APPROVED;
+            $contract->term_status = 'active';
+            $contract->save();
+
+            return $contract;
+        });
+
+        ActivityLog::record('RENEW_CONTRACT', 'Contracts', "Renewed contract {$contract->contract_number} — new term {$newCommencement} to {$newExpiration}", $request);
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Contract renewed successfully.',
+            'data' => $contract->load(['client', 'plot', 'preparedBy', 'deceasedRecord']),
         ]);
     }
 

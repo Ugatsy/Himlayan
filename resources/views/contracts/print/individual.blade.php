@@ -214,6 +214,30 @@ function imgDataUri(string $r):string{$p=public_path($r);if(!file_exists($p))ret
     <li>
       The rental shall commence on <span class="fill">{{ $contract->commencement_date ? $contract->commencement_date->format('Y') : '________' }}</span> and due on <span class="fill">{{ $contract->expiration_date ? $contract->expiration_date->format('Y') : '________' }}</span>
       <table class="detail-table">
+  @if($contract->contract_type === 'renewal' && !empty($contract->deceased_name_new))
+  {{-- Renewal with new deceased: show Old/New distinction --}}
+  <tr>
+    <td class="label" style="width:120px;">Name of Deceased:</td>
+    <td class="tag" style="width:35px;">New:</td>
+    <td class="fill">{{ $contract->deceasedRecord?->full_name ?? $contract->deceased_name_new ?? '' }}</td>
+  </tr>
+  <tr>
+    <td></td>
+    <td class="tag" style="width:35px;">Old:</td>
+    <td class="fill" style="padding-left:0;">@if(!empty($existingDeceasedNames))@foreach($existingDeceasedNames as $idx => $name){{ $idx > 0 ? ', ' : '' }}{{ trim($name) }}@if($idx === count($existingDeceasedNames) - 2) and @endif@endforeach@else{{ $contract->deceased_name_old ?? '' }}@endif</td>
+  </tr>
+  <tr>
+    <td class="label" style="width:120px;">Died on:</td>
+    <td class="tag" style="width:35px;">New:</td>
+    <td class="fill">{{ ($contract->deceasedRecord?->date_of_death ?? $contract->died_on_new) ? ($contract->deceasedRecord?->date_of_death ?? $contract->died_on_new)->format('F j, Y') : '' }}</td>
+  </tr>
+  <tr>
+    <td></td>
+    <td class="tag" style="width:35px;">Old:</td>
+    <td class="fill" style="padding-left:0;">{{ $latestExistingDeathDate ? $latestExistingDeathDate->format('F j, Y') : ($contract->died_on_old ? $contract->died_on_old->format('F j, Y') : '') }}</td>
+  </tr>
+  @else
+  {{-- Renewal-only or new contract: show as clean single entry --}}
   <tr>
     <td class="label" style="width:120px;">Name of Deceased:</td>
     <td class="tag" style="width:35px;">New:</td>
@@ -234,6 +258,7 @@ function imgDataUri(string $r):string{$p=public_path($r);if(!file_exists($p))ret
     <td class="tag" style="width:35px;">Old:</td>
     <td class="fill" style="padding-left:0;">{{ $contract->died_on_old ? $contract->died_on_old->format('F j, Y') : '' }}</td>
   </tr>
+  @endif
   <tr>
     <td class="label" style="width:120px;">Remarks:</td>
     <td colspan="2">

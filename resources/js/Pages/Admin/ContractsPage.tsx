@@ -20,6 +20,7 @@ import {
   Phone,
   Mail,
   ScrollText,
+  RefreshCw,
 } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { usePage, router } from '@inertiajs/react';
@@ -113,6 +114,17 @@ export default function ContractsPage() {
   const [deletingContractId, setDeletingContractId] = useState<string | null>(null);
   const [viewingInquiry, setViewingInquiry] = useState<Inquiry | null>(null);
   const [viewingContract, setViewingContract] = useState<Contract | null>(null);
+
+  // Renewal Modal State
+  const [renewingContract, setRenewingContract] = useState<Contract | null>(null);
+  const [renewAddDeceased, setRenewAddDeceased] = useState(false);
+  const [renewDeceasedFirstName, setRenewDeceasedFirstName] = useState('');
+  const [renewDeceasedLastName, setRenewDeceasedLastName] = useState('');
+  const [renewDeceasedMI, setRenewDeceasedMI] = useState('');
+  const [renewDeceasedGender, setRenewDeceasedGender] = useState('');
+  const [renewDeceasedDOB, setRenewDeceasedDOB] = useState('');
+  const [renewDeceasedDOD, setRenewDeceasedDOD] = useState('');
+  const [renewLoading, setRenewLoading] = useState(false);
 
   // Normalize API ISO date strings (e.g. "2026-10-02T00:00:00.000000Z") to
   // the YYYY-MM-DD format required by <input type="date">.
@@ -821,6 +833,57 @@ export default function ContractsPage() {
     }
   };
 
+  const handleRenewContract = async () => {
+    if (!renewingContract) return;
+    setRenewLoading(true);
+    try {
+      const payload: Record<string, unknown> = {
+        add_deceased: renewAddDeceased,
+      };
+      if (renewAddDeceased) {
+        payload.deceased_first_name = renewDeceasedFirstName;
+        payload.deceased_last_name = renewDeceasedLastName;
+        payload.deceased_middle_initial = renewDeceasedMI || null;
+        payload.deceased_gender = renewDeceasedGender || null;
+        payload.deceased_date_of_birth = renewDeceasedDOB || null;
+        payload.deceased_date_of_death = renewDeceasedDOD || null;
+      }
+      const res = await window.axios.post(`/api/contracts/${renewingContract.id}/renew`, payload);
+      if (res.data?.success) {
+        fetchContracts();
+        closeRenewModal();
+        showToast('success', 'Contract renewed successfully. New term: 10 years.');
+      }
+    } catch (err: any) {
+      console.error('Error renewing contract:', err);
+      showToast('error', err.response?.data?.error || 'Failed to renew contract.');
+    } finally {
+      setRenewLoading(false);
+    }
+  };
+
+  const openRenewModal = (contract: Contract) => {
+    setRenewingContract(contract);
+    setRenewAddDeceased(false);
+    setRenewDeceasedFirstName('');
+    setRenewDeceasedLastName('');
+    setRenewDeceasedMI('');
+    setRenewDeceasedGender('');
+    setRenewDeceasedDOB('');
+    setRenewDeceasedDOD('');
+  };
+
+  const closeRenewModal = () => {
+    setRenewingContract(null);
+    setRenewAddDeceased(false);
+    setRenewDeceasedFirstName('');
+    setRenewDeceasedLastName('');
+    setRenewDeceasedMI('');
+    setRenewDeceasedGender('');
+    setRenewDeceasedDOB('');
+    setRenewDeceasedDOD('');
+  };
+
   // Filter & Search Matcher
   // Unified row type for table
   type UnifiedRow =
@@ -1167,6 +1230,16 @@ export default function ContractsPage() {
                             title="Finalize — Create Burial Record & Lot Ledger Entry"
                           >
                             <CheckCircle2 className="w-3.5 h-3.5" />
+                          </button>
+                        )}
+
+                        {(c.status === 'approved' || c.status === 'released') && (
+                          <button
+                            onClick={(e) => { e.stopPropagation(); openRenewModal(c); }}
+                            className="p-1.5 bg-blue-50 hover:bg-blue-100 text-blue-700 hover:text-blue-800 rounded-lg transition-colors cursor-pointer inline-flex border border-blue-200"
+                            title="Renew Contract — Extend 10 Years"
+                          >
+                            <RefreshCw className="w-3.5 h-3.5" />
                           </button>
                         )}
 
@@ -2182,6 +2255,163 @@ export default function ContractsPage() {
                   Close
                 </button>
               </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* --- MODAL: RENEW CONTRACT --- */}
+      {renewingContract && (
+        <div className="fixed inset-0 z-50 bg-black/40 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="bg-white border border-slate-200 rounded-3xl max-w-lg w-full p-6 space-y-5 text-slate-900 shadow-2xl relative overflow-hidden">
+            <div className="absolute top-0 left-0 right-0 h-1.5 bg-blue-600" />
+            <div className="flex items-center justify-between border-b border-slate-100 pb-2">
+              <div>
+                <h3 className="text-lg font-heading italic font-bold text-slate-900">Renew Contract</h3>
+                <p className="text-[11px] text-slate-500 font-medium mt-0.5">
+                  Contract #{renewingContract.contract_number || renewingContract.id.slice(-8)}
+                </p>
+              </div>
+              <button onClick={closeRenewModal} className="p-1 hover:bg-slate-100 rounded-lg">
+                <X className="w-4 h-4 text-slate-400" />
+              </button>
+            </div>
+
+            <div className="bg-blue-50 border border-blue-200 rounded-xl p-3 text-xs text-blue-800">
+              <p className="font-bold">This will extend the contract for 10 years from today.</p>
+              <p className="mt-1 text-blue-600">
+                Current term: {renewingContract.commencement_date ? new Date(renewingContract.commencement_date).toLocaleDateString('en-PH', { year: 'numeric' }) : '—'}
+                {' → '}
+                {renewingContract.expiration_date ? new Date(renewingContract.expiration_date).toLocaleDateString('en-PH', { year: 'numeric' }) : '—'}
+              </p>
+              <p className="mt-1 font-bold">
+                New term: {renewingContract.expiration_date ? new Date(renewingContract.expiration_date).getFullYear() : new Date().getFullYear()}
+                {' → '}
+                {renewingContract.expiration_date ? new Date(renewingContract.expiration_date).getFullYear() + 10 : new Date().getFullYear() + 10}
+              </p>
+            </div>
+
+            {/* Renewal Type */}
+            <div className="space-y-2">
+              <label className="text-xs font-bold text-slate-700">Renewal Type</label>
+              <div className="flex gap-3">
+                <label className={`flex-1 p-3 rounded-xl border-2 cursor-pointer transition-all ${!renewAddDeceased ? 'border-blue-500 bg-blue-50' : 'border-slate-200 bg-white hover:border-slate-300'}`}>
+                  <input
+                    type="radio"
+                    name="renewalType"
+                    checked={!renewAddDeceased}
+                    onChange={() => setRenewAddDeceased(false)}
+                    className="sr-only"
+                  />
+                  <div className="text-xs font-bold text-slate-900">Renew Only</div>
+                  <div className="text-[10px] text-slate-500 mt-0.5">Extend term, no new deceased</div>
+                </label>
+                <label className={`flex-1 p-3 rounded-xl border-2 cursor-pointer transition-all ${renewAddDeceased ? 'border-blue-500 bg-blue-50' : 'border-slate-200 bg-white hover:border-slate-300'}`}>
+                  <input
+                    type="radio"
+                    name="renewalType"
+                    checked={renewAddDeceased}
+                    onChange={() => setRenewAddDeceased(true)}
+                    className="sr-only"
+                  />
+                  <div className="text-xs font-bold text-slate-900">Renew + New Deceased</div>
+                  <div className="text-[10px] text-slate-500 mt-0.5">Extend term and add a person</div>
+                </label>
+              </div>
+            </div>
+
+            {/* New Deceased Form */}
+            {renewAddDeceased && (
+              <div className="space-y-3 bg-slate-50 border border-slate-200 rounded-xl p-4">
+                <div className="text-xs font-bold text-slate-700 flex items-center gap-1.5">
+                  <User className="w-3.5 h-3.5" />
+                  New Deceased Person
+                </div>
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label className="text-[10px] font-bold text-slate-500 uppercase">First Name *</label>
+                    <input
+                      type="text"
+                      value={renewDeceasedFirstName}
+                      onChange={(e) => setRenewDeceasedFirstName(e.target.value)}
+                      className="w-full mt-1 px-3 py-2 bg-white border border-slate-200 rounded-lg text-xs focus:outline-none focus:border-blue-500"
+                      placeholder="Juan"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-[10px] font-bold text-slate-500 uppercase">Last Name *</label>
+                    <input
+                      type="text"
+                      value={renewDeceasedLastName}
+                      onChange={(e) => setRenewDeceasedLastName(e.target.value)}
+                      className="w-full mt-1 px-3 py-2 bg-white border border-slate-200 rounded-lg text-xs focus:outline-none focus:border-blue-500"
+                      placeholder="Dela Cruz"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-[10px] font-bold text-slate-500 uppercase">Middle Initial</label>
+                    <input
+                      type="text"
+                      value={renewDeceasedMI}
+                      onChange={(e) => setRenewDeceasedMI(e.target.value)}
+                      className="w-full mt-1 px-3 py-2 bg-white border border-slate-200 rounded-lg text-xs focus:outline-none focus:border-blue-500"
+                      placeholder="A"
+                      maxLength={5}
+                    />
+                  </div>
+                  <div>
+                    <label className="text-[10px] font-bold text-slate-500 uppercase">Gender</label>
+                    <select
+                      value={renewDeceasedGender}
+                      onChange={(e) => setRenewDeceasedGender(e.target.value)}
+                      className="w-full mt-1 px-3 py-2 bg-white border border-slate-200 rounded-lg text-xs focus:outline-none focus:border-blue-500"
+                    >
+                      <option value="">—</option>
+                      <option value="male">Male</option>
+                      <option value="female">Female</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="text-[10px] font-bold text-slate-500 uppercase">Date of Birth</label>
+                    <input
+                      type="date"
+                      value={renewDeceasedDOB}
+                      onChange={(e) => setRenewDeceasedDOB(e.target.value)}
+                      className="w-full mt-1 px-3 py-2 bg-white border border-slate-200 rounded-lg text-xs focus:outline-none focus:border-blue-500"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-[10px] font-bold text-slate-500 uppercase">Date of Death *</label>
+                    <input
+                      type="date"
+                      value={renewDeceasedDOD}
+                      onChange={(e) => setRenewDeceasedDOD(e.target.value)}
+                      className="w-full mt-1 px-3 py-2 bg-white border border-slate-200 rounded-lg text-xs focus:outline-none focus:border-blue-500"
+                    />
+                  </div>
+                </div>
+              </div>
+            )}
+
+            <div className="flex gap-3 pt-2">
+              <button
+                onClick={closeRenewModal}
+                className="flex-1 bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold py-2.5 rounded-xl text-xs transition-colors cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                onClick={handleRenewContract}
+                disabled={renewLoading || (renewAddDeceased && (!renewDeceasedFirstName || !renewDeceasedLastName || !renewDeceasedDOD))}
+                className="flex-1 bg-blue-600 hover:bg-blue-500 text-white font-bold py-2.5 rounded-xl text-xs flex items-center justify-center gap-2 transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+              >
+                {renewLoading ? (
+                  <div className="animate-spin w-4 h-4 border-2 border-white border-t-transparent rounded-full" />
+                ) : (
+                  <RefreshCw className="w-4 h-4" />
+                )}
+                <span>{renewLoading ? 'Renewing...' : 'Confirm Renewal'}</span>
+              </button>
             </div>
           </div>
         </div>

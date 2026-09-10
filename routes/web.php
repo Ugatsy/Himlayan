@@ -244,6 +244,7 @@ Route::prefix('api')->middleware('web')->group(function () {
         Route::get('contracts/{contract}/preview', [ContractController::class, 'previewContract'])->middleware('feature_for_role:contracts')->where('contract', '[^/]+');
         Route::post('contracts/{contract}/release', [ContractController::class, 'release'])->middleware('feature_for_role:contracts')->where('contract', '[^/]+');
         Route::post('contracts/{contract}/finalize', [ContractController::class, 'finalize'])->middleware('feature_for_role:contracts')->where('contract', '[^/]+');
+        Route::post('contracts/{contract}/renew', [ContractController::class, 'renew'])->middleware('feature_for_role:contracts')->where('contract', '[^/]+');
 
         Route::post('import/contracts', [ImportController::class, 'storeContracts'])->middleware('feature_for_role:contracts');
         Route::get('import-batches', [ImportController::class, 'index'])->middleware('feature_for_role:contracts');
