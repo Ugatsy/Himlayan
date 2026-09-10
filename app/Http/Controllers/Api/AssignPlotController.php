@@ -83,9 +83,9 @@ class AssignPlotController extends Controller
 
         $contract->update(['plot_id' => $plot->id]);
 
-        // Transition status from for_plot_assignment to draft after plot is assigned
+        // Skip straight to approved when assigning a plot to an imported contract
         if ($contract->status === Contract::STATUS_FOR_PLOT_ASSIGNMENT) {
-            $contract->markDraft();
+            $contract->markApproved();
         }
 
         ActivityLog::record(

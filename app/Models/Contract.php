@@ -160,7 +160,7 @@ class Contract extends Model
         self::STATUS_RENTAL_COMPUTED => [self::STATUS_DRAFT, self::STATUS_PERMIT_ISSUED],
         self::STATUS_PAID => [self::STATUS_PERMIT_ISSUED, self::STATUS_RENTAL_COMPUTED],
         self::STATUS_PENDING_APPROVAL => [self::STATUS_RENTAL_COMPUTED, self::STATUS_PAID],
-        self::STATUS_APPROVED => [self::STATUS_PENDING_APPROVAL],
+        self::STATUS_APPROVED => [self::STATUS_PENDING_APPROVAL, self::STATUS_FOR_PLOT_ASSIGNMENT],
         self::STATUS_RELEASED => [self::STATUS_APPROVED],
     ];
 
