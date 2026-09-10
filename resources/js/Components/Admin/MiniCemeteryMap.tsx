@@ -122,8 +122,8 @@ function RefImageOverlay({ image }: { image: ReferenceImage }) {
     ];
     const rad = (rotation * Math.PI) / 180;
     const rotated = corners.map(([dx, dy]) => [
-      lng + dx * Math.cos(rad) - dy * Math.sin(rad),
       lat + dx * Math.sin(rad) + dy * Math.cos(rad),
+      lng + dx * Math.cos(rad) - dy * Math.sin(rad),
     ] as [number, number]);
 
     const bounds = L.latLngBounds(rotated);
