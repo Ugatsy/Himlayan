@@ -410,34 +410,143 @@ export default function DocumentsPage() {
   // ── Export Logic ─────────────────────────────────────────────────────
   const handleExportAll = async () => {
     try {
+      const XLSX = await import('xlsx');
       const res = await window.axios.get('/api/contracts', { params: { per_page: 99999 } });
       const contracts = res.data?.data ?? [];
-      const headers = ['Deed ID', 'Contract Number', 'Client Name', 'Contact Number', 'Plot Ref', 'Section', 'Contract Type', 'Total Price', 'Paid Balance', 'Remaining Balance', 'Payment Option', 'Deed Status', 'Issue Date', 'Batch ID'];
-      const rows = contracts.map((c: Record<string, unknown>) => [
-        c.id,
-        c.contract_number,
-        (c.client as Record<string, unknown>)?.full_name || 'N/A',
-        (c.client as Record<string, unknown>)?.contact_number || '',
-        (c.plot as Record<string, unknown>)?.plot_number || '',
-        (c.plot as Record<string, unknown>)?.section || '',
-        c.contract_type,
-        c.total_amount || 0,
-        c.amount_paid || 0,
-        c.balance_remaining || 0,
-        c.payment_type,
-        c.status,
-        c.contract_date ? new Date(c.contract_date as string).toLocaleDateString() : '',
-        c.import_batch_id || '',
-      ]);
-      const csvContent = "data:text/csv;charset=utf-8,"
-        + [headers.join(','), ...rows.map((e: unknown[]) => e.map(val => `"${String(val).replace(/"/g, '""')}"`).join(','))].join('\n');
-      const encodedUri = encodeURI(csvContent);
-      const link = document.createElement('a');
-      link.setAttribute('href', encodedUri);
-      link.setAttribute('download', 'Memorial_Deed_Contracts_Export.csv');
-      document.body.appendChild(link);
-      link.click();
-      document.body.removeChild(link);
+
+      const COLS = 20;
+      const aoa: unknown[][] = [];
+      const merges: { s: { r: number; c: number }; e: { r: number; c: number } }[] = [];
+
+      // Row 0 — title banner
+      const titleRow: unknown[] = new Array(COLS).fill('');
+      titleRow[0] = 'MUNICIPAL CEMETERY — DEED CONTRACTS';
+      aoa.push(titleRow);
+      merges.push({ s: { r: 0, c: 0 }, e: { r: 0, c: 19 } });
+
+      // Rows 1-3 — grouped headers matching the imported Excel format
+      const h1: unknown[] = new Array(COLS).fill('');
+      h1[0] = 'Name of Deceased';
+      h1[2] = 'Date';
+      h1[5] = 'Loc.';
+      h1[6] = 'No. of Tomb/lot';
+      h1[8] = 'Tomb/Lot Size';
+      h1[9] = 'Date';
+      h1[10] = 'Official Receipt No.';
+      h1[11] = 'Amount Paid';
+      h1[12] = 'Term of Contract';
+      h1[14] = 'INFORMANT';
+      aoa.push(h1);
+
+      const h2: unknown[] = new Array(COLS).fill('');
+      h2[0] = 'Old';
+      h2[1] = 'New';
+      h2[2] = 'Born';
+      h2[3] = 'Died';
+      h2[12] = 'Beginning';
+      h2[13] = 'Termination';
+      h2[14] = 'Name';
+      h2[15] = 'ADDRESS';
+      aoa.push(h2);
+
+      const h3: unknown[] = new Array(COLS).fill('');
+      h3[3] = 'Old';
+      h3[4] = 'New';
+      h3[15] = 'No.';
+      h3[16] = 'Street';
+      h3[17] = 'Barangay';
+      h3[18] = 'Town';
+      h3[19] = 'Remarks';
+      aoa.push(h3);
+
+      merges.push(
+        { s: { r: 1, c: 0 }, e: { r: 1, c: 1 } },   // Name of Deceased
+        { s: { r: 1, c: 2 }, e: { r: 1, c: 4 } },   // Date
+        { s: { r: 1, c: 5 }, e: { r: 3, c: 5 } },   // Loc.
+        { s: { r: 1, c: 6 }, e: { r: 3, c: 6 } },   // No. of Tomb/lot (was Code/Letter in old format, now single)
+        { s: { r: 1, c: 8 }, e: { r: 3, c: 8 } },   // Tomb/Lot Size
+        { s: { r: 1, c: 9 }, e: { r: 3, c: 9 } },   // Date Paid
+        { s: { r: 1, c: 10 }, e: { r: 3, c: 10 } }, // Official Receipt No.
+        { s: { r: 1, c: 11 }, e: { r: 3, c: 11 } }, // Amount Paid
+        { s: { r: 1, c: 12 }, e: { r: 1, c: 13 } }, // Term of Contract
+        { s: { r: 2, c: 12 }, e: { r: 3, c: 12 } }, // Beginning
+        { s: { r: 2, c: 13 }, e: { r: 3, c: 13 } }, // Termination
+        { s: { r: 1, c: 14 }, e: { r: 1, c: 18 } }, // INFORMANT
+        { s: { r: 2, c: 14 }, e: { r: 3, c: 14 } }, // Name
+        { s: { r: 2, c: 15 }, e: { r: 2, c: 18 } }, // Address
+        { s: { r: 1, c: 19 }, e: { r: 3, c: 19 } }  // Remarks
+      );
+
+      // Data rows
+      const str = (v?: string | number | null) => (v === undefined || v === null ? '' : String(v));
+      const toDateStr = (v?: string | null) => {
+        if (!v) return '';
+        const d = new Date(v);
+        if (Number.isNaN(d.getTime())) return '';
+        return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+      };
+      const toYear = (v?: string | null) => {
+        if (!v) return '';
+        const d = new Date(v);
+        if (Number.isNaN(d.getTime())) return '';
+        return String(d.getFullYear());
+      };
+
+      contracts.forEach((c: Record<string, unknown>) => {
+        const plot = (c.plot ?? {}) as Record<string, unknown>;
+        const client = (c.client ?? {}) as Record<string, unknown>;
+
+        // Parse address into parts if available
+        const addr = str(client.address as string);
+        const addrParts = addr ? addr.split(',').map(s => s.trim()) : [];
+        const addressNo = addrParts[0] || '';
+        const addressStreet = addrParts[1] || '';
+        const addressBrgy = addrParts[2] || '';
+        const addressTown = addrParts[3] || '';
+
+        aoa.push([
+          str(c.deceased_name_old as string),               // Col 0: Name Old
+          str(c.deceased_name_new as string),               // Col 1: Name New
+          toDateStr(c.born_on_new as string),              // Col 2: Born
+          toDateStr(c.died_on_old as string),              // Col 3: Died Old
+          toDateStr(c.died_on_new as string),              // Col 4: Died New
+          str(plot.section as string),                       // Col 5: Loc. (Section)
+          str(plot.plot_number as string),                  // Col 6: Tomb/Lot No.
+          '',                                              // Col 7: (empty sub-col for lot)
+          (plot.actual_width_m && plot.actual_length_m)
+            ? `${plot.actual_width_m} × ${plot.actual_length_m}`
+            : str(c.dimension as string) || str(c.lot_area as string), // Col 8: Tomb/Lot Size
+          toDateStr(c.date_paid as string),                // Col 9: Date Paid
+          str(c.or_number as string),                       // Col 10: Official Receipt No.
+          Number(c.total_amount) || 0,                     // Col 11: Amount Paid (total_amount)
+          toYear(c.commencement_date as string),           // Col 12: Term Beginning
+          toYear(c.expiration_date as string),             // Col 13: Term Termination
+          str(client.full_name as string),                  // Col 14: Informant Name
+          addressNo,                                       // Col 15: Address No.
+          addressStreet,                                   // Col 16: Address Street
+          addressBrgy,                                     // Col 17: Address Barangay
+          addressTown,                                     // Col 18: Address Town
+          str(c.status as string),                          // Col 19: Remarks
+        ]);
+      });
+
+      const ws = XLSX.utils.aoa_to_sheet(aoa);
+      ws['!merges'] = merges;
+      ws['!cols'] = [
+        { wch: 28 }, { wch: 24 }, { wch: 12 }, { wch: 12 }, { wch: 12 },
+        { wch: 10 }, { wch: 14 }, { wch: 6 }, { wch: 12 }, { wch: 12 },
+        { wch: 18 }, { wch: 12 }, { wch: 12 }, { wch: 12 }, { wch: 26 },
+        { wch: 8 }, { wch: 18 }, { wch: 16 }, { wch: 16 }, { wch: 14 },
+      ];
+
+      const wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb, ws, 'Deed Contracts');
+
+      const stamp = new Date();
+      const yyyy = stamp.getFullYear();
+      const mm = String(stamp.getMonth() + 1).padStart(2, '0');
+      const dd = String(stamp.getDate()).padStart(2, '0');
+      XLSX.writeFile(wb, `CEMETERY-DEED-CONTRACTS-${yyyy}-AS-OF-${mm}-${dd}.xlsx`);
     } catch {
       setError('Failed to export contracts.');
     }
