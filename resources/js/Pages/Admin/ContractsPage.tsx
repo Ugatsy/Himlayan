@@ -141,7 +141,7 @@ export default function ContractsPage() {
   const [familyLotRate, setFamilyLotRate] = useState(80);
   const [individualRates, setIndividualRates] = useState<OrdinanceRateRow[]>([]);
   const [familyRates, setFamilyRates] = useState<OrdinanceRateRow[]>([]);
-  const [cemeteryMaps, setCemeteryMaps] = useState<{ id: string; name: string }[]>([]);
+  const [cemeteryMaps, setCemeteryMaps] = useState<{ id: string; name: string; cemetery_id: string | null }[]>([]);
   const [selectedMapId, setSelectedMapId] = useState('');
   const [editLotView, setEditLotView] = useState<'single' | 'apartment' | 'ground' | ''>('');
   const [latestDeathOnPlot, setLatestDeathOnPlot] = useState('');
@@ -523,7 +523,7 @@ export default function ContractsPage() {
     setEditPlotWidthM(ctr.plot?.actual_width_m != null ? String(ctr.plot.actual_width_m) : '');
     setEditPlotHeightM(ctr.plot?.actual_length_m != null ? String(ctr.plot.actual_length_m) : '');
     setEditLotView(ctr.lot_view ?? (ctr.plot?.lot_view as 'single' | 'apartment' | 'ground' | undefined) ?? '');
-    setSelectedMapId(ctr.plot?.cemetery_id ?? cemeteryMaps[0]?.id ?? '');
+    setSelectedMapId(ctr.plot?.cemetery_id ?? cemeteryMaps[0]?.cemetery_id ?? '');
     void fetchPlotDeathDate((ctr.plot?.id) ?? null);
     setEditPreparerChoice(typeof ctr.prepared_by === 'string' && ctr.prepared_by ? ctr.prepared_by : '__manual__');
     setEditPreparerName(ctr.prepared_by_name || (typeof ctr.preparedBy === 'object' && ctr.preparedBy ? ctr.preparedBy.full_name : ''));
@@ -1076,7 +1076,7 @@ export default function ContractsPage() {
 
                         {/* Cemetery */}
                         <td className="p-4 text-slate-800 font-bold text-sm">
-                          {inq.cemetery_name || cemeteryMaps.find(m => m.id === inq.cemetery_id)?.name || '—'}
+                          {inq.cemetery_name || cemeteryMaps.find(m => m.cemetery_id === inq.cemetery_id)?.name || '—'}
                         </td>
 
                         {/* Financial */}
@@ -1156,7 +1156,7 @@ export default function ContractsPage() {
 
                       {/* Cemetery */}
                       <td className="p-4 text-slate-800 font-bold text-sm">
-                        {cemeteryMaps.find(m => m.id === c.plot?.cemetery_id)?.name || c.plot?.cemetery_id || '—'}
+                        {cemeteryMaps.find(m => m.cemetery_id === c.plot?.cemetery_id)?.name || c.plot?.cemetery_id || '—'}
                       </td>
 
                       {/* Financial */}
@@ -1334,7 +1334,7 @@ export default function ContractsPage() {
                   >
                     {cemeteryMaps.length === 0 && <option value="">No cemetery maps available</option>}
                     {cemeteryMaps.map((m) => (
-                      <option key={m.id} value={m.id}>{m.name}</option>
+                      <option key={m.id} value={m.cemetery_id || m.id}>{m.name}</option>
                     ))}
                   </select>
 

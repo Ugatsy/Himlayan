@@ -47,7 +47,7 @@ interface ContractFormProps {
     new_lot_fee?: number;
   };
   plots: Plot[];
-  cemeteryMaps: { id: string; name: string }[];
+  cemeteryMaps: { id: string; name: string; cemetery_id: string | null }[];
   onFormChange?: (snapshot: ContractFormSnapshot) => void;
 }
 
@@ -740,7 +740,7 @@ export default function ContractForm({
                 <select value={selectedMapId} onChange={(e) => setSelectedMapId(e.target.value)} className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 text-xs font-semibold text-slate-900 cursor-pointer focus:outline-none focus:border-emerald-600">
                   {(!cemeteryMaps || cemeteryMaps.length === 0) && <option value="">No cemetery maps available</option>}
                   {cemeteryMaps?.map((m) => (
-                    <option key={m.id} value={m.id}>{m.name}</option>
+                    <option key={m.id} value={m.cemetery_id || m.id}>{m.name}</option>
                   ))}
                 </select>
               </div>

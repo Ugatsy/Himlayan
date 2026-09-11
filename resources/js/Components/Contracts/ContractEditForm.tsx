@@ -19,7 +19,7 @@ interface OrdinanceRateRow {
 interface ContractEditFormProps {
   contract: Contract;
   plots: Plot[];
-  cemeteryMaps: { id: string; name: string }[];
+  cemeteryMaps: { id: string; name: string; cemetery_id: string | null }[];
   rccStaff: { id: string; name: string; title: string | null }[];
   ordinanceFees: {
     individual_rates?: OrdinanceRateRow[];
@@ -181,7 +181,7 @@ export default function ContractEditForm({
   // ── Plot selection state ──
   const [editStagedPlot, setEditStagedPlot] = useState<Plot | null>(initialContract.plot ?? null);
   const [selectedMapId, setSelectedMapId] = useState(
-    initialContract.plot?.cemetery_id ?? initialCemeteryMaps[0]?.id ?? '',
+    initialContract.plot?.cemetery_id ?? initialCemeteryMaps[0]?.cemetery_id ?? '',
   );
   const [editLotView, setEditLotView] = useState<'single' | 'apartment' | 'ground' | ''>(
     (initialContract.lot_view ?? (initialContract.plot?.lot_view as 'single' | 'apartment' | 'ground' | undefined) ?? '') as 'single' | 'apartment' | 'ground' | '',
@@ -726,7 +726,7 @@ export default function ContractEditForm({
                   >
                     {cemeteryMaps.length === 0 && <option value="">No cemetery maps available</option>}
                     {cemeteryMaps.map((m) => (
-                      <option key={m.id} value={m.id}>
+                      <option key={m.id} value={m.cemetery_id || m.id}>
                         {m.name}
                       </option>
                     ))}

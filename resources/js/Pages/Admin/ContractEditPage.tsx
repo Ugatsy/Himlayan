@@ -15,7 +15,7 @@ interface OrdinanceRateRow {
 interface ContractEditPageProps {
   contract: Contract;
   plots: Plot[];
-  cemeteryMaps: { id: string; name: string }[];
+  cemeteryMaps: { id: string; name: string; cemetery_id: string | null }[];
   rccStaff: { id: string; name: string; title: string | null }[];
   ordinanceFees: {
     individual_rates?: OrdinanceRateRow[];

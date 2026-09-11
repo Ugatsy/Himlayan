@@ -22,7 +22,7 @@ class ContractEditController extends Controller
             ->orderBy('plot_number')
             ->get();
 
-        $cemeteryMaps = CemeteryMap::orderBy('name')->get(['id', 'name']);
+        $cemeteryMaps = CemeteryMap::orderBy('name')->get(['id', 'name', 'cemetery_id']);
 
         $rccStaff = User::where('role', 'rcc')->orderBy('name')->get();
         $ordinanceFees = RentalComputationService::fees();
