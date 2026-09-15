@@ -2,7 +2,7 @@ import React, { useState, useEffect, useMemo } from 'react';
 import { Link, usePage } from '@inertiajs/react';
 import { ArrowLeft, UserRound, MapPin, CalendarDays, Wallet, Landmark } from 'lucide-react';
 import type { Inquiry, Plot } from '@/types';
-import AdminLayout from '@/Layouts/AdminLayout';
+import RccLayout from '@/Layouts/RccLayout';
 import ContractForm from '@/Components/Contracts/ContractForm';
 import type { ContractFormSnapshot } from '@/Components/Contracts/ContractForm';
 
@@ -61,12 +61,12 @@ export default function ContractCreatePage() {
   }, [preselectedInquiry]);
 
   return (
-    <AdminLayout>
+    <RccLayout>
       <div className="w-full px-4 py-6">
         {/* ── Page header ── */}
         <div className="border-b border-slate-200 pb-4 mb-5">
           <Link
-            href="/admin/contracts"
+            href="/rcc/contracts"
             className="inline-flex items-center gap-1.5 text-xs font-bold text-slate-500 hover:text-slate-700 mb-3"
           >
             <ArrowLeft className="w-3.5 h-3.5" />
@@ -230,7 +230,7 @@ export default function ContractCreatePage() {
           </aside>
         </div>
       </div>
-    </AdminLayout>
+    </RccLayout>
   );
 }
 

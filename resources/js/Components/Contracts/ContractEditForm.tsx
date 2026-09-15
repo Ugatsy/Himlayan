@@ -599,7 +599,7 @@ export default function ContractEditForm({
 
       if (res.data?.success) {
         showToast('success', 'Contract updated successfully.');
-        router.visit('/admin/contracts');
+        router.visit('/rcc/contracts');
       }
     } catch (err) {
       console.error('Error updating contract:', err);
@@ -624,7 +624,7 @@ export default function ContractEditForm({
         {/* ── Page header ── */}
         <div className="border-b border-slate-200 pb-4 mb-5">
           <a
-            href="/admin/contracts"
+            href="/rcc/contracts"
             className="inline-flex items-center gap-1.5 text-xs font-bold text-slate-500 hover:text-slate-700 mb-3"
           >
             <ArrowLeft className="w-3.5 h-3.5" />
@@ -1270,7 +1270,7 @@ export default function ContractEditForm({
               <div className="flex gap-2.5 pt-2">
                 <button
                   type="button"
-                  onClick={() => router.visit('/admin/contracts')}
+                  onClick={() => router.visit('/rcc/contracts')}
                   className="w-1/3 bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold py-2.5 rounded-xl text-center"
                 >
                   Cancel

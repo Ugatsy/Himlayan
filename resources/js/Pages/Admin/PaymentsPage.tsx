@@ -19,7 +19,7 @@ import {
 } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { Burial } from '@/types';
-import AdminLayout from '@/Layouts/AdminLayout';
+import RccLayout from '@/Layouts/RccLayout';
 
 export default function LotLedgerPage() {
   const [entries, setEntries] = useState<Burial[]>([]);
@@ -1045,4 +1045,4 @@ export default function LotLedgerPage() {
   );
 }
 
-LotLedgerPage.layout = (page: ReactNode) => <AdminLayout>{page}</AdminLayout>;
+LotLedgerPage.layout = (page: ReactNode) => <RccLayout>{page}</RccLayout>;

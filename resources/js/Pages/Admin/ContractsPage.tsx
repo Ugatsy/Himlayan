@@ -25,7 +25,7 @@ import {
 import type { ReactNode } from 'react';
 import { usePage, router } from '@inertiajs/react';
 import { Client, Contract, Inquiry, Payment, Plot } from '@/types';
-import AdminLayout from '@/Layouts/AdminLayout';
+import RccLayout from '@/Layouts/RccLayout';
 import CemeteryLotRentalContract from '@/Components/Admin/CemeteryLotRentalContract';
 import type { PlotStack } from '@/Components/Admin/MiniCemeteryMap';
 import PlotPickerModal from '@/Components/Admin/PlotPickerModal';
@@ -367,7 +367,7 @@ export default function ContractsPage() {
     };
   }, []);
 
-  // Deep-link support: /admin/contracts?contract=<id> auto-opens that deed preview,
+  // Deep-link support: /rcc/contracts?contract=<id> auto-opens that deed preview,
   // ?contract=<id>&open=edit opens the Edit Contract Deed form.
   const { url } = usePage();
 
@@ -390,7 +390,7 @@ export default function ContractsPage() {
     if (!target) return;
 
     if (openMode === 'edit') {
-      router.visit(`/admin/contracts/${target.id}/edit`);
+      router.visit(`/rcc/contracts/${target.id}/edit`);
     } else {
       setSelectedContract(target);
     }
@@ -969,7 +969,7 @@ export default function ContractsPage() {
         </div>
 
         <button
-          onClick={() => router.get('/admin/contracts/create')}
+          onClick={() => router.get('/rcc/contracts/create')}
           className="bg-emerald-600 hover:bg-emerald-500 text-white font-bold px-4 py-2 rounded-xl text-xs flex items-center gap-2 transition-all cursor-pointer shadow-sm active:scale-95 shrink-0"
         >
           <Plus className="w-4 h-4" />
@@ -1100,7 +1100,7 @@ export default function ContractsPage() {
                         {/* Actions */}
                         <td className="p-4 text-right pr-6 space-x-1.5 whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
                           <button
-                            onClick={() => router.get('/admin/contracts/create', { inquiry_id: inq.id })}
+                            onClick={() => router.get('/rcc/contracts/create', { inquiry_id: inq.id })}
                             className="p-1.5 bg-emerald-600 hover:bg-emerald-500 text-white rounded-lg transition-colors cursor-pointer inline-flex shadow-sm"
                             title="Create Contract from Inquiry"
                           >
@@ -2031,7 +2031,7 @@ export default function ContractsPage() {
                 onClick={() => {
                   const ctr = viewingContract;
                   setViewingContract(null);
-                  if (ctr) router.visit(`/admin/contracts/${ctr.id}/edit`);
+                  if (ctr) router.visit(`/rcc/contracts/${ctr.id}/edit`);
                 }}
                 className="flex-1 bg-amber-600 hover:bg-amber-500 text-white font-bold py-2.5 rounded-xl shadow-sm flex items-center justify-center gap-2"
               >
@@ -2116,7 +2116,7 @@ export default function ContractsPage() {
               <button
                 onClick={() => {
                   setViewingInquiry(null);
-                  router.get('/admin/contracts/create', { inquiry_id: viewingInquiry.id });
+                  router.get('/rcc/contracts/create', { inquiry_id: viewingInquiry.id });
                 }}
                 className="bg-emerald-600 hover:bg-emerald-500 text-white font-bold px-4 py-2 rounded-xl text-xs flex items-center gap-2 transition-all cursor-pointer shadow-sm"
               >
@@ -2437,4 +2437,4 @@ export default function ContractsPage() {
   );
 }
 
-ContractsPage.layout = (page: ReactNode) => <AdminLayout>{page}</AdminLayout>;
+ContractsPage.layout = (page: ReactNode) => <RccLayout>{page}</RccLayout>;

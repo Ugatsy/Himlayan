@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import AdminLayout from '@/Layouts/AdminLayout';
+import RccLayout from '@/Layouts/RccLayout';
 import DeceasedRecordsContent from '@/Components/Admin/DeceasedRecordsContent';
 
 export default function DeceasedRecordsPage() {
@@ -21,4 +21,4 @@ export default function DeceasedRecordsPage() {
   );
 }
 
-DeceasedRecordsPage.layout = (page: ReactNode) => <AdminLayout>{page}</AdminLayout>;
+DeceasedRecordsPage.layout = (page: ReactNode) => <RccLayout>{page}</RccLayout>;

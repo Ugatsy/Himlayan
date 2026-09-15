@@ -21,7 +21,7 @@ import {
   MessageSquare
 } from 'lucide-react';
 import { Inquiry, Plot } from '@/types';
-import AdminLayout from '@/Layouts/AdminLayout';
+import RccLayout from '@/Layouts/RccLayout';
 
 export default function InquiriesPage() {
   const [inquiries, setInquiries] = useState<Inquiry[]>([]);
@@ -218,18 +218,18 @@ export default function InquiriesPage() {
   // then open the Edit Contract Deed form prefilled from the inquiry.
   const handleDeedClick = async (inq: Inquiry) => {
     if (inq.contract) {
-      router.visit(`/admin/contracts?contract=${inq.contract.id}&open=edit`);
+      router.visit(`/rcc/contracts?contract=${inq.contract.id}&open=edit`);
       return;
     }
     try {
       const res = await window.axios.post(`/api/inquiries/${inq.id}/create-contract`);
       if (res.data?.success && res.data.data?.id) {
-        router.visit(`/admin/contracts?contract=${res.data.data.id}&open=edit`);
+        router.visit(`/rcc/contracts?contract=${res.data.data.id}&open=edit`);
       } else {
-        router.visit('/admin/contracts?open=create');
+        router.visit('/rcc/contracts?open=create');
       }
     } catch (err) {
-      router.visit('/admin/contracts?open=create');
+      router.visit('/rcc/contracts?open=create');
     }
   };
 
@@ -695,7 +695,7 @@ export default function InquiriesPage() {
                       </span>
                     </div>
                     <button
-                      onClick={() => router.visit(`/admin/contracts?contract=${selectedInquiry.contract?.id}`)}
+                      onClick={() => router.visit(`/rcc/contracts?contract=${selectedInquiry.contract?.id}`)}
                       className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[10px] font-bold transition-colors cursor-pointer"
                     >
                       Open Deed
@@ -958,4 +958,4 @@ export default function InquiriesPage() {
   );
 }
 
-InquiriesPage.layout = (page: ReactNode) => <AdminLayout>{page}</AdminLayout>;
+InquiriesPage.layout = (page: ReactNode) => <RccLayout>{page}</RccLayout>;

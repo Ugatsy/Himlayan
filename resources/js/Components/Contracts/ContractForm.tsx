@@ -487,7 +487,7 @@ export default function ContractForm({
         window.dispatchEvent(new CustomEvent('himlayan_plots_updated'));
         localStorage.setItem('himlayan_plots_updated_at', Date.now().toString());
         showToast('success', 'Contract created successfully.');
-        router.visit('/admin/contracts');
+        router.visit('/rcc/contracts');
       }
     } catch (err) {
       const axiosErr = err as { response?: { status?: number; data?: { error?: string; code?: string } } };
@@ -929,7 +929,7 @@ export default function ContractForm({
         </ContractFormSection>
 
         <div className="flex gap-2.5 pt-2">
-          <button type="button" onClick={() => router.visit('/admin/contracts')} className="w-1/3 bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold py-2.5 rounded-xl text-center cursor-pointer">
+          <button type="button" onClick={() => router.visit('/rcc/contracts')} className="w-1/3 bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold py-2.5 rounded-xl text-center cursor-pointer">
             Cancel
           </button>
           <button type="submit" disabled={submitting} className="flex-1 bg-emerald-700 hover:bg-emerald-600 text-white font-bold py-2.5 rounded-xl shadow-sm disabled:opacity-50">

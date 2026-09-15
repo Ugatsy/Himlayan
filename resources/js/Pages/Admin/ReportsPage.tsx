@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Download, Printer, Filter, FileSpreadsheet, ChevronLeft, ChevronRight, Search } from 'lucide-react';
 import { DashboardStats, Burial } from '@/types';
-import AdminLayout from '@/Layouts/AdminLayout';
+import RccLayout from '@/Layouts/RccLayout';
 import type { ReactNode } from 'react';
 
 const PAGE_SIZE = 25;
@@ -493,4 +493,4 @@ function fmtAmountString(v?: number | string) {
   return n.toLocaleString('en-PH', { style: 'currency', currency: 'PHP', maximumFractionDigits: 2 });
 }
 
-ReportsPage.layout = (page: ReactNode) => <AdminLayout>{page}</AdminLayout>;
+ReportsPage.layout = (page: ReactNode) => <RccLayout>{page}</RccLayout>;

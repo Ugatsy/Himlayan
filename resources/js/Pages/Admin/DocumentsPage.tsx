@@ -20,7 +20,7 @@ import {
   FileSpreadsheet,
   X,
 } from 'lucide-react';
-import AdminLayout from '@/Layouts/AdminLayout';
+import RccLayout from '@/Layouts/RccLayout';
 
 interface ImportBatch {
   id: string;
@@ -655,7 +655,7 @@ export default function DocumentsPage() {
   // ── Detail View ──────────────────────────────────────────────────────
   if (selectedBatch) {
     return (
-      <AdminLayout>
+      <RccLayout>
         <div className="space-y-6">
           <div className="flex items-center gap-3">
             <button
@@ -774,13 +774,13 @@ export default function DocumentsPage() {
             )}
           </div>
         </div>
-      </AdminLayout>
+      </RccLayout>
     );
   }
 
   // ── List View ────────────────────────────────────────────────────────
   return (
-    <AdminLayout>
+    <RccLayout>
       <div className="space-y-6">
         <div className="flex items-center justify-between">
           <div>
@@ -1016,6 +1016,6 @@ export default function DocumentsPage() {
           </div>
         </div>
       )}
-    </AdminLayout>
+    </RccLayout>
   );
 }

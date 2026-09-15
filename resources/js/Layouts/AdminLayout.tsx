@@ -5,18 +5,11 @@ import { UserNotification } from '@/types';
 import {
     LayoutDashboard,
     Users,
-    FileText,
-    Calendar,
-    MapPin,
-    Grid,
-    GitBranch,
     ShieldAlert,
     Settings,
-    Scale,
     LogOut,
     Menu,
     X,
-    MessageSquare,
     Bell,
     PanelLeftClose,
     PanelLeftOpen,
@@ -47,8 +40,6 @@ export default function AdminLayout({ children }: AdminLayoutProps) {
     const [collapsed, setCollapsed] = useState(false);
     const [notifications, setNotifications] = useState<UserNotification[]>([]);
     const [unreadCount, setUnreadCount] = useState(0);
-    const [pendingInquiriesCount, setPendingInquiriesCount] = useState(0);
-    const [draftContractsCount, setDraftContractsCount] = useState(0);
     const [bellOpen, setBellOpen] = useState(false);
 
     const [profileOpen, setProfileOpen] = useState(false);
@@ -67,21 +58,8 @@ export default function AdminLayout({ children }: AdminLayoutProps) {
     const [profileMessage, setProfileMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
 
     const currentPath = url.split('?')[0];
-    const currentPathRef = React.useRef(currentPath);
-    currentPathRef.current = currentPath;
-
-    // Reset badge when navigating to that page
-    useEffect(() => {
-        if (currentPath === '/admin/inquiries') {
-            setPendingInquiriesCount(0);
-        }
-        if (currentPath === '/admin/contracts') {
-            setDraftContractsCount(0);
-        }
-    }, [currentPath]);
 
     useEffect(() => {
-        let initialFetchDone = false;
         const fetchNotifications = async () => {
             try {
                 const res = await window.axios.get('/api/user-notifications', { params: { unread_only: true } });
@@ -91,29 +69,9 @@ export default function AdminLayout({ children }: AdminLayoutProps) {
                 }
             } catch (e) { void e; }
         };
-        const fetchPendingInquiries = async () => {
-            try {
-                const res = await window.axios.get('/api/inquiries', { params: { status: 'pending' } });
-                if (res.data?.success && initialFetchDone && currentPathRef.current !== '/admin/inquiries') {
-                    setPendingInquiriesCount(res.data.data.length);
-                }
-            } catch (e) { void e; }
-        };
-        const fetchDraftContracts = async () => {
-            try {
-                const res = await window.axios.get('/api/contracts', { params: { status: 'draft' } });
-                if (res.data?.success && initialFetchDone && currentPathRef.current !== '/admin/contracts') {
-                    setDraftContractsCount(res.data.data.length);
-                }
-            } catch (e) { void e; }
-        };
         fetchNotifications();
-        // Skip initial badge fetch — let the reset effect clear first
-        setTimeout(() => { initialFetchDone = true; }, 100);
         const interval = setInterval(() => {
             fetchNotifications();
-            fetchPendingInquiries();
-            fetchDraftContracts();
         }, 60000);
         return () => clearInterval(interval);
     }, []);
@@ -248,37 +206,14 @@ export default function AdminLayout({ children }: AdminLayoutProps) {
     };
 
     const navItems = [
-        { name: 'Dashboard', path: '/admin/dashboard', icon: LayoutDashboard, module: 'dashboard' },
-        { name: 'Contracts', path: '/admin/contracts', icon: FileText, roleExclude: 'super_admin', module: 'contracts' },
-        { name: 'Assign Plot', path: '/admin/assign-plot', icon: MapPin, roleExclude: 'super_admin', module: 'contracts' },
-        { name: 'Reports', path: '/admin/documents', icon: FileText, roleExclude: 'super_admin', module: 'contracts' },
-        { name: 'Audit Logs', path: '/admin/audit', icon: ShieldAlert, roleExclude: 'rcc', module: 'audit' },
-        { name: 'User Accounts', path: '/admin/users', icon: Users, roleRequired: 'super_admin' },
-        { name: 'Control Panel', path: '/admin/control-panel', icon: LayoutDashboard, roleRequired: 'super_admin' },
-        { name: 'Settings', path: '/admin/settings', icon: Settings, roleRequired: 'super_admin' },
-        { name: 'Ordinance', path: '/admin/ordinance', icon: Scale, roleExclude: 'super_admin', module: 'ordinance' },
-        { name: 'Map Editor', path: '/admin/map-editor', icon: MapPin, roleExclude: ['rcc', 'super_admin'], module: 'map_editor' },
-        { name: 'Plots Inventory', path: '/admin/plots', icon: Grid, roleExclude: ['rcc', 'super_admin'], module: 'plots' },
-        { name: 'Pathways Graph', path: '/admin/pathways', icon: GitBranch, roleExclude: ['rcc', 'super_admin'], module: 'pathways' },
+        { name: 'Dashboard', path: '/admin/dashboard', icon: LayoutDashboard },
+        { name: 'Audit Logs', path: '/admin/audit', icon: ShieldAlert },
+        { name: 'User Accounts', path: '/admin/users', icon: Users },
+        { name: 'Control Panel', path: '/admin/control-panel', icon: LayoutDashboard },
+        { name: 'Settings', path: '/admin/settings', icon: Settings },
     ];
 
-    const moduleEnabled = (item: (typeof navItems)[number]) => {
-        if (!item.module || user?.role === 'super_admin') return true;
-        const role = user?.role === 'engineer' ? 'engineer' : user?.role === 'rcc' ? 'rcc' : null;
-        if (!role) return false;
-        const roles = props.features?.roles?.[role];
-        return roles?.[item.module as keyof typeof roles]?.enabled ?? true;
-    };
-
-    const filteredNavItems = navItems.filter(
-        (item) =>
-            moduleEnabled(item) &&
-            (!item.roleRequired || user?.role === item.roleRequired) &&
-            (!item.roleExclude ||
-                (Array.isArray(item.roleExclude)
-                    ? !item.roleExclude.includes(user?.role || '')
-                    : user?.role !== item.roleExclude))
-    );
+    const filteredNavItems = navItems;
 
     const handleLogout = () => {
         router.post('/logout');
@@ -340,8 +275,6 @@ export default function AdminLayout({ children }: AdminLayoutProps) {
                         {filteredNavItems.map((item) => {
                             const Icon = item.icon;
                             const isActive = currentPath === item.path;
-                            const showInquiriesBadge = item.name === 'Inquiries' && pendingInquiriesCount > 0;
-                            const showContractsBadge = item.name === 'Contracts' && draftContractsCount > 0;
                             return (
                                 <Link
                                     key={item.path}
@@ -358,26 +291,6 @@ export default function AdminLayout({ children }: AdminLayoutProps) {
                                 >
                                     <Icon className="w-4 h-4 shrink-0" />
                                     {!collapsed && <span>{item.name}</span>}
-                                    {showInquiriesBadge && !collapsed && (
-                                        <span className="ml-auto min-w-5 h-5 px-1.5 rounded-full bg-emerald-500 text-white text-[10px] font-bold flex items-center justify-center">
-                                            {pendingInquiriesCount > 99 ? '99+' : pendingInquiriesCount}
-                                        </span>
-                                    )}
-                                    {showInquiriesBadge && collapsed && (
-                                        <span className="absolute -top-0.5 -right-0.5 min-w-4 h-4 px-1 rounded-full bg-emerald-500 text-white text-[9px] font-bold flex items-center justify-center">
-                                            {pendingInquiriesCount > 99 ? '99+' : pendingInquiriesCount}
-                                        </span>
-                                    )}
-                                    {showContractsBadge && !collapsed && (
-                                        <span className="ml-auto min-w-5 h-5 px-1.5 rounded-full bg-emerald-500 text-white text-[10px] font-bold flex items-center justify-center">
-                                            {draftContractsCount > 99 ? '99+' : draftContractsCount}
-                                        </span>
-                                    )}
-                                    {showContractsBadge && collapsed && (
-                                        <span className="absolute -top-0.5 -right-0.5 min-w-4 h-4 px-1 rounded-full bg-emerald-500 text-white text-[9px] font-bold flex items-center justify-center">
-                                            {draftContractsCount > 99 ? '99+' : draftContractsCount}
-                                        </span>
-                                    )}
                                 </Link>
                             );
                         })}
@@ -431,7 +344,7 @@ export default function AdminLayout({ children }: AdminLayoutProps) {
                                 <div className="overflow-hidden">
                                     <span className="font-bold text-xs text-slate-900 block truncate">{user?.full_name}</span>
                                     <span className="text-[10px] text-emerald-700 uppercase font-semibold block truncate">
-                                        Role: {user?.role}
+                                        Role: Administrator
                                     </span>
                                 </div>
                             </div>
@@ -457,19 +370,9 @@ export default function AdminLayout({ children }: AdminLayoutProps) {
                             <Menu className="w-5 h-5" />
                         </button>
                         <span className="text-xs text-slate-600 font-medium">
-                            {user?.role === 'rcc' ? (
-                                <span className="text-emerald-700 font-semibold tracking-widest uppercase">
-                                    RCC Admin Portal
-                                </span>
-                            ) : user?.role === 'engineer' ? (
-                                <span className="text-emerald-700 font-semibold tracking-widest uppercase">
-                                    Engineer Workspace & Cemetery Mapping
-                                </span>
-                            ) : (
-                                <span className="text-emerald-700 font-semibold tracking-widest uppercase">
-                                    Super-Admin Portal
-                                </span>
-                            )}
+                            <span className="text-emerald-700 font-semibold tracking-widest uppercase">
+                                Administrator Portal
+                            </span>
                         </span>
                     </div>
 
@@ -580,7 +483,7 @@ export default function AdminLayout({ children }: AdminLayoutProps) {
                                 <div className="flex flex-col gap-1">
                                     <span className="block text-sm font-bold text-slate-900">{profileForm.name}</span>
                                     <span className="text-[10px] text-emerald-700 uppercase font-semibold">
-                                        Role: {user?.role}
+                                        Role: Administrator
                                     </span>
                                     <span className="text-[10px] text-slate-400">
                                         Click the circle to {profileForm.avatar ? 'change' : 'upload'} photo

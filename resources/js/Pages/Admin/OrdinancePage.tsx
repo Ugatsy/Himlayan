@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Settings, Save, X, ShieldCheck, Plus, Trash2, BadgeCheck } from 'lucide-react';
 import type { ReactNode } from 'react';
-import AdminLayout from '@/Layouts/AdminLayout';
+import RccLayout from '@/Layouts/RccLayout';
 
 /** One ordinance period row in the editable schedule (§8.2.2). */
 interface PeriodRow {
@@ -497,4 +497,4 @@ export default function OrdinancePage() {
   );
 }
 
-OrdinancePage.layout = (page: ReactNode) => <AdminLayout>{page}</AdminLayout>;
+OrdinancePage.layout = (page: ReactNode) => <RccLayout>{page}</RccLayout>;

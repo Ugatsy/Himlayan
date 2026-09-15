@@ -17,7 +17,7 @@ import {
 import { motion, AnimatePresence } from 'motion/react';
 import type { ReactNode } from 'react';
 import { Burial, Plot } from '@/types';
-import AdminLayout from '@/Layouts/AdminLayout';
+import RccLayout from '@/Layouts/RccLayout';
 
 interface CalendarDay {
   date: Date;
@@ -872,4 +872,4 @@ export default function BurialSchedulingPage() {
   );
 }
 
-BurialSchedulingPage.layout = (page: ReactNode) => <AdminLayout>{page}</AdminLayout>;
+BurialSchedulingPage.layout = (page: ReactNode) => <RccLayout>{page}</RccLayout>;

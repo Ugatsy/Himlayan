@@ -1,8 +1,10 @@
 import React from 'react';
 import { usePage } from '@inertiajs/react';
+import type { ReactNode } from 'react';
 import type { Plot } from '@/types';
 import ContractEditForm from '@/Components/Contracts/ContractEditForm';
 import type { Contract } from '@/types';
+import RccLayout from '@/Layouts/RccLayout';
 
 interface OrdinanceRateRow {
   max_year: number | null;
@@ -39,3 +41,5 @@ export default function ContractEditPage() {
     />
   );
 }
+
+ContractEditPage.layout = (page: ReactNode) => <RccLayout>{page}</RccLayout>;

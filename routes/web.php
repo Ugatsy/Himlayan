@@ -81,76 +81,79 @@ Route::get('/reserve/confirmation', function () {
 })->middleware('feature:reserve')->name('reserve.confirmation');
 
 Route::get('/dashboard', function () {
-    // Engineers land in their own portal, never the admin dashboard.
     $user = auth()->user();
     if ($user && $user->role === \App\Models\User::ROLE_ENGINEER) {
         return redirect()->route('engineer.home');
+    }
+    if ($user && $user->role === \App\Models\User::ROLE_RCC) {
+        return redirect()->route('rcc.dashboard');
     }
 
     return redirect()->route('admin.dashboard');
 })->middleware(['auth', 'verified'])->name('dashboard');
 
 // Legacy unprefixed admin paths (/records, /contracts, ...) — forward them
-// into the guarded /admin area instead of falling through to a bare 404.
+// into the guarded /rcc area instead of falling through to a bare 404.
 // (/dashboard is handled separately above with role-aware redirecting.)
 foreach ([
-    'records', 'inquiries', 'contracts', 'payments', 'burials',
-    'reports', 'map-editor', 'plots', 'pathways', 'users', 'audit',
-    'settings', 'ordinance', 'control-panel',
+    'records', 'contracts', 'assign-plot', 'documents', 'payments',
+    'burials', 'reports', 'ordinance', 'inquiries',
+] as $rccSlug) {
+    Route::get('/'.$rccSlug, fn () => redirect()->route("rcc.{$rccSlug}"))
+        ->middleware(['auth', 'verified']);
+}
+foreach ([
+    'audit', 'users', 'settings', 'control-panel',
 ] as $adminSlug) {
     Route::get('/'.$adminSlug, fn () => redirect()->route("admin.{$adminSlug}"))
         ->middleware(['auth', 'verified']);
 }
 
-// Admin area — per-tab role whitelists mirroring the sidebar:
-//   super_admin → dashboard, audit logs, user accounts, control panel, settings
-//   rcc         → dashboard, inquiries, contracts, deceased records,
-//                 lot ledger (payments), burial scheduling, ordinance, reports
-// Engineers are hard-blocked at group level; every denial is written to the
-// audit trail as a HIGH-risk event.
-Route::prefix('admin')->middleware(['auth', 'verified', 'role:rcc,super_admin'])->group(function () {
+// Admin area — super_admin only (system management)
+Route::prefix('admin')->middleware(['auth', 'verified', 'role:super_admin'])->group(function () {
     Route::get('/', fn () => redirect()->route('admin.dashboard'))->name('admin');
     Route::get('/dashboard', fn () => Inertia::render('Admin/DashboardPage'))
         ->name('admin.dashboard');
 
-    // --- RCC tabs ---
-    Route::get('/records', fn () => Inertia::render('Admin/DeceasedRecordsPage'))
-        ->middleware(['role:rcc', 'feature_for_role:records'])->name('admin.records');
-    Route::get('/contracts', fn () => Inertia::render('Admin/ContractsPage'))
-        ->middleware(['role:rcc', 'feature_for_role:contracts'])->name('admin.contracts');
-    Route::get('/contracts/create', [\App\Http\Controllers\ContractCreateController::class, 'index'])
-        ->middleware(['role:rcc', 'feature_for_role:contracts'])->name('admin.contracts.create');
-    Route::get('/contracts/{id}/edit', [\App\Http\Controllers\ContractEditController::class, 'index'])
-        ->middleware(['role:rcc', 'feature_for_role:contracts'])->name('admin.contracts.edit');
-    Route::get('/assign-plot', fn () => Inertia::render('Admin/AssignPlotPage'))
-        ->middleware(['role:rcc', 'feature_for_role:contracts'])->name('admin.assign-plot');
-    Route::get('/documents', fn () => Inertia::render('Admin/DocumentsPage'))
-        ->middleware(['role:rcc', 'feature_for_role:contracts'])->name('admin.documents');
-    Route::get('/payments', fn () => Inertia::render('Admin/PaymentsPage'))
-        ->middleware(['role:rcc', 'feature_for_role:payments'])->name('admin.payments');
-    Route::get('/burials', fn () => Inertia::render('Admin/BurialSchedulingPage'))
-        ->middleware(['role:rcc', 'feature_for_role:burials'])->name('admin.burials');
-    Route::get('/reports', fn () => Inertia::render('Admin/ReportsPage'))
-        ->middleware(['role:rcc', 'feature_for_role:reports'])->name('admin.reports');
-    Route::get('/ordinance', fn () => Inertia::render('Admin/OrdinancePage'))
-        ->middleware(['role:rcc', 'feature_for_role:ordinance'])->name('admin.ordinance');
-
-    // --- Super admin tabs ---
     Route::get('/audit', fn () => Inertia::render('Admin/AuditPage'))
-        ->middleware('role:super_admin')->name('admin.audit');
+        ->name('admin.audit');
     Route::get('/users', fn () => Inertia::render('Admin/UsersPage'))
-        ->middleware('role:super_admin')->name('admin.users');
+        ->name('admin.users');
     Route::get('/control-panel', fn () => Inertia::render('Admin/ControlPanelPage'))
-        ->middleware('role:super_admin')->name('admin.control-panel');
+        ->name('admin.control-panel');
     Route::get('/settings', fn () => Inertia::render('Admin/SettingsPage'))
-        ->middleware('role:super_admin')->name('admin.settings');
+        ->name('admin.settings');
+});
 
-    // --- Map tools live in the Engineer workspace; deny everyone here. ---
-    foreach (['map-editor' => 'map_editor', 'plots' => 'plots', 'pathways' => 'pathways'] as $slug => $module) {
-        Route::get('/'.$slug, fn () => Inertia::render('Public/ErrorPage', ['status' => 403]))
-            ->middleware(['role:_none_', "feature_for_role:{$module}"])
-            ->name("admin.{$slug}");
-    }
+// RCC area — rcc role only (cemetery operations)
+Route::prefix('rcc')->middleware(['auth', 'verified', 'role:rcc'])->group(function () {
+    Route::get('/', fn () => redirect()->route('rcc.dashboard'))->name('rcc');
+    Route::get('/dashboard', fn () => Inertia::render('RCC/RccDashboardPage'))
+        ->name('rcc.dashboard');
+
+    // --- RCC operational tabs ---
+    Route::get('/records', fn () => Inertia::render('Admin/DeceasedRecordsPage'))
+        ->middleware('feature_for_role:records')->name('rcc.records');
+    Route::get('/contracts', fn () => Inertia::render('Admin/ContractsPage'))
+        ->middleware('feature_for_role:contracts')->name('rcc.contracts');
+    Route::get('/contracts/create', [\App\Http\Controllers\ContractCreateController::class, 'index'])
+        ->middleware('feature_for_role:contracts')->name('rcc.contracts.create');
+    Route::get('/contracts/{id}/edit', [\App\Http\Controllers\ContractEditController::class, 'index'])
+        ->middleware('feature_for_role:contracts')->name('rcc.contracts.edit');
+    Route::get('/assign-plot', fn () => Inertia::render('Admin/AssignPlotPage'))
+        ->middleware('feature_for_role:contracts')->name('rcc.assign-plot');
+    Route::get('/documents', fn () => Inertia::render('Admin/DocumentsPage'))
+        ->middleware('feature_for_role:contracts')->name('rcc.documents');
+    Route::get('/payments', fn () => Inertia::render('Admin/PaymentsPage'))
+        ->middleware('feature_for_role:payments')->name('rcc.payments');
+    Route::get('/burials', fn () => Inertia::render('Admin/BurialSchedulingPage'))
+        ->middleware('feature_for_role:burials')->name('rcc.burials');
+    Route::get('/reports', fn () => Inertia::render('Admin/ReportsPage'))
+        ->middleware('feature_for_role:reports')->name('rcc.reports');
+    Route::get('/ordinance', fn () => Inertia::render('Admin/OrdinancePage'))
+        ->middleware('feature_for_role:ordinance')->name('rcc.ordinance');
+    Route::get('/inquiries', fn () => Inertia::render('Admin/InquiriesPage'))
+        ->middleware('feature_for_role:inquiries')->name('rcc.inquiries');
 });
 
 Route::get('/engineer', fn () => Inertia::render('Engineer/EngineerHomeScreen'))

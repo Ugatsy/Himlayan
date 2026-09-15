@@ -80,7 +80,7 @@ export default function ErrorPage({ status }: ErrorPageProps) {
 
                     {user && user.role !== 'engineer' && (
                         <Link
-                            href="/admin/dashboard"
+                            href={user.role === 'rcc' ? '/rcc/dashboard' : '/admin/dashboard'}
                             className="flex-1 inline-flex items-center justify-center gap-1.5 py-2.5 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold transition-colors cursor-pointer"
                         >
                             <LayoutDashboard className="w-3.5 h-3.5" />

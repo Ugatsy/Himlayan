@@ -7,7 +7,7 @@ import {
   Loader2,
   AlertTriangle,
 } from 'lucide-react';
-import AdminLayout from '@/Layouts/AdminLayout';
+import RccLayout from '@/Layouts/RccLayout';
 import PlotPickerModal from '@/Components/Admin/PlotPickerModal';
 import type { Contract, Plot } from '@/types';
 
@@ -109,7 +109,7 @@ export default function AssignPlotPage() {
   };
 
   return (
-    <AdminLayout>
+    <RccLayout>
       <div className="space-y-6">
         <div className="flex items-center justify-between">
           <div>
@@ -258,6 +258,6 @@ export default function AssignPlotPage() {
         onConfirm={handleConfirmPlot}
         onCancel={handleCancelPicker}
       />
-    </AdminLayout>
+    </RccLayout>
   );
 }
