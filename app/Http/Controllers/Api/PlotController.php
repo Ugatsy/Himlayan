@@ -7,6 +7,7 @@ use App\Models\ApartmentStack;
 use App\Models\Burial;
 use App\Models\DeceasedRecord;
 use App\Models\Plot;
+use App\Services\LegacyPlotMatcher;
 use App\Services\RentalComputationService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -251,7 +252,14 @@ class PlotController extends Controller
                 $plot->refresh();
             }
 
-            return response()->json(['success' => true, 'data' => $plot]);
+            // Auto-match imported legacy contracts to this new plot
+            $autoMatched = LegacyPlotMatcher::matchPendingContracts($plot);
+
+            return response()->json([
+                'success' => true,
+                'data' => $plot,
+                'auto_matched' => $autoMatched,
+            ]);
         } catch (\Illuminate\Validation\ValidationException $e) {
             return response()->json([
                 'success' => false,
@@ -322,7 +330,17 @@ class PlotController extends Controller
 
             $plot->save();
 
-            return response()->json(['success' => true, 'data' => $plot->refresh()]);
+            // Auto-match imported legacy contracts when plot_number changed
+            $autoMatched = [];
+            if ($plot->wasChanged('plot_number')) {
+                $autoMatched = LegacyPlotMatcher::matchPendingContracts($plot);
+            }
+
+            return response()->json([
+                'success' => true,
+                'data' => $plot->refresh(),
+                'auto_matched' => $autoMatched,
+            ]);
         } catch (\Illuminate\Validation\ValidationException $e) {
             return response()->json([
                 'success' => false,

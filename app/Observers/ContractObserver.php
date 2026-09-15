@@ -71,6 +71,7 @@ class ContractObserver
             ->whereNotIn('status', [
                 Contract::STATUS_DRAFT,
                 Contract::STATUS_CANCELLED,
+                Contract::STATUS_FOR_PLOT_ASSIGNMENT,
             ])
             ->count();
 

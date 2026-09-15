@@ -146,7 +146,8 @@ class Plot extends Model
     }
 
     /**
-     * Contracts that hold a slot on this plot — excludes draft and cancelled.
+     * Contracts that hold a slot on this plot — excludes draft, cancelled,
+     * and for_plot_assignment (which always has plot_id = null).
      */
     public function occupyingContracts(): HasMany
     {
@@ -154,6 +155,7 @@ class Plot extends Model
             ->whereNotIn('status', [
                 Contract::STATUS_DRAFT,
                 Contract::STATUS_CANCELLED,
+                Contract::STATUS_FOR_PLOT_ASSIGNMENT,
             ]);
     }
 

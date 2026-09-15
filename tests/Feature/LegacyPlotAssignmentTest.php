@@ -1,0 +1,456 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\Client;
+use App\Models\Contract;
+use App\Models\Plot;
+use App\Models\PlotAssignment;
+use App\Models\User;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Str;
+use Tests\TestCase;
+
+class LegacyPlotAssignmentTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private User $rccUser;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        $this->rccUser = User::query()->firstOrCreate(
+            ['email' => 'rcc-assign@himlayan.gov.ph'],
+            [
+                'id' => 'test-rcc-assign',
+                'name' => 'Test RCC Assign',
+                'password' => 'Admin@123',
+                'role' => 'rcc',
+                'is_active' => true,
+            ],
+        );
+    }
+
+    private function createClient(array $overrides = []): Client
+    {
+        return Client::create(array_merge([
+            'id' => 'cli-la-'.Str::random(6),
+            'full_name' => 'Legacy Assign Client',
+            'contact_number' => '0917000'.random_int(10000, 99999),
+        ], $overrides));
+    }
+
+    private function createPlot(array $overrides = []): Plot
+    {
+        return Plot::create(array_merge([
+            'id' => 'plot-la-'.Str::random(6),
+            'plot_number' => 'LA-'.Str::random(4),
+            'section' => 'A',
+            'lot_type' => 'family',
+            'lot_kind' => 'family',
+            'capacity' => 5,
+            'status' => 'available',
+            'ordinance_price' => 2000,
+        ], $overrides));
+    }
+
+    private function createImportedContract(array $overrides = []): Contract
+    {
+        $client = $this->createClient();
+
+        return Contract::create(array_merge([
+            'id' => 'ctr-la-'.Str::random(6),
+            'contract_number' => 'HMC-LA-'.random_int(1000, 9999),
+            'client_id' => $client->id,
+            'plot_id' => null,
+            'contract_date' => now()->toDateString(),
+            'contract_type' => 'new',
+            'total_amount' => 15000,
+            'payment_type' => 'cash',
+            'status' => Contract::STATUS_FOR_PLOT_ASSIGNMENT,
+            'amount_paid' => 0,
+            'balance_remaining' => 15000,
+            'location' => '12',
+            'deceased_name_new' => 'Juan Dela Cruz',
+        ], $overrides));
+    }
+
+    // ── Import behavior ──────────────────────────────────────────────────
+
+    public function test_imported_contract_starts_unassigned(): void
+    {
+        $contract = $this->createImportedContract();
+
+        $this->assertNull($contract->plot_id);
+        $this->assertNull($contract->assignment_status);
+        $this->assertSame(Contract::STATUS_FOR_PLOT_ASSIGNMENT, $contract->status);
+    }
+
+    public function test_imported_contract_with_blank_location(): void
+    {
+        $contract = $this->createImportedContract(['location' => null]);
+
+        $this->assertNull($contract->plot_id);
+        $this->assertNull($contract->location);
+    }
+
+    public function test_imported_contract_with_undefined_location(): void
+    {
+        $contract = $this->createImportedContract(['location' => 'undefined']);
+
+        $this->assertSame('undefined', $contract->location);
+        $this->assertNull($contract->plot_id);
+    }
+
+    public function test_imported_contract_preserves_legacy_location(): void
+    {
+        $contract = $this->createImportedContract(['location' => 'A-027']);
+
+        $this->assertSame('A-027', $contract->location);
+        $this->assertNull($contract->plot_id);
+    }
+
+    // ── Assign endpoint ──────────────────────────────────────────────────
+
+    public function test_assign_unassigned_contract(): void
+    {
+        $this->actingAs($this->rccUser);
+        $plot = $this->createPlot();
+        $contract = $this->createImportedContract();
+
+        $res = $this->postJson("/api/assign-plot/{$contract->id}/assign", [
+            'plot_id' => $plot->id,
+        ]);
+
+        $res->assertOk()->assertJson(['success' => true]);
+
+        $contract->refresh();
+        $this->assertSame($plot->id, $contract->plot_id);
+        $this->assertSame(PlotAssignment::STATUS_ASSIGNED, $contract->assignment_status);
+        $this->assertNotNull($contract->assigned_at);
+        $this->assertSame($this->rccUser->id, $contract->assigned_by);
+        $this->assertSame(Contract::STATUS_DRAFT, $contract->status);
+    }
+
+    public function test_assign_preserves_legacy_location(): void
+    {
+        $this->actingAs($this->rccUser);
+        $plot = $this->createPlot();
+        $contract = $this->createImportedContract(['location' => '12']);
+
+        $this->postJson("/api/assign-plot/{$contract->id}/assign", [
+            'plot_id' => $plot->id,
+        ])->assertOk();
+
+        $contract->refresh();
+        $this->assertSame('12', $contract->location, 'Legacy location must not be overwritten');
+        $this->assertSame($plot->id, $contract->plot_id);
+    }
+
+    public function test_assign_creates_history_record(): void
+    {
+        $this->actingAs($this->rccUser);
+        $plot = $this->createPlot();
+        $contract = $this->createImportedContract();
+
+        $this->postJson("/api/assign-plot/{$contract->id}/assign", [
+            'plot_id' => $plot->id,
+            'reason' => 'Physical verification',
+        ])->assertOk();
+
+        $assignment = PlotAssignment::where('contract_id', $contract->id)->first();
+        $this->assertNotNull($assignment);
+        $this->assertSame($plot->id, $assignment->plot_id);
+        $this->assertSame(PlotAssignment::STATUS_ASSIGNED, $assignment->status);
+        $this->assertSame('Physical verification', $assignment->reason);
+        $this->assertNotNull($assignment->assigned_at);
+        $this->assertSame($this->rccUser->id, $assignment->assigned_by);
+    }
+
+    public function test_assign_rejects_already_assigned_contract(): void
+    {
+        $this->actingAs($this->rccUser);
+        $plot1 = $this->createPlot(['plot_number' => 'P1']);
+        $plot2 = $this->createPlot(['plot_number' => 'P2']);
+        $contract = $this->createImportedContract();
+
+        $this->postJson("/api/assign-plot/{$contract->id}/assign", [
+            'plot_id' => $plot1->id,
+        ])->assertOk();
+
+        $this->postJson("/api/assign-plot/{$contract->id}/assign", [
+            'plot_id' => $plot2->id,
+        ])->assertStatus(422);
+    }
+
+    public function test_assign_rejects_full_plot(): void
+    {
+        $this->actingAs($this->rccUser);
+        $plot = $this->createPlot(['capacity' => 1]);
+        $contract1 = $this->createImportedContract(['id' => 'ctr-full-1']);
+        $contract2 = $this->createImportedContract(['id' => 'ctr-full-2']);
+
+        $this->postJson("/api/assign-plot/{$contract1->id}/assign", [
+            'plot_id' => $plot->id,
+        ])->assertOk();
+
+        $this->postJson("/api/assign-plot/{$contract2->id}/assign", [
+            'plot_id' => $plot->id,
+        ])->assertStatus(422);
+    }
+
+    public function test_assign_rejects_nonexistent_plot(): void
+    {
+        $this->actingAs($this->rccUser);
+        $contract = $this->createImportedContract();
+
+        $this->postJson("/api/assign-plot/{$contract->id}/assign", [
+            'plot_id' => 'plot-nonexistent',
+        ])->assertStatus(422);
+    }
+
+    public function test_assign_rejects_soft_deleted_plot(): void
+    {
+        $this->actingAs($this->rccUser);
+        $plot = $this->createPlot();
+        $plot->delete();
+        $contract = $this->createImportedContract();
+
+        // In SQLite (test DB), exists:plots,id may pass for soft-deleted records
+        // because the global SoftDeletes scope isn't applied to raw exists queries.
+        // Plot::find() then returns null, producing a 404.
+        $this->postJson("/api/assign-plot/{$contract->id}/assign", [
+            'plot_id' => $plot->id,
+        ])->assertStatus(404);
+    }
+
+    // ── Verify endpoint ──────────────────────────────────────────────────
+
+    public function test_verify_assigned_contract(): void
+    {
+        $this->actingAs($this->rccUser);
+        $plot = $this->createPlot();
+        $contract = $this->createImportedContract();
+
+        $this->postJson("/api/assign-plot/{$contract->id}/assign", [
+            'plot_id' => $plot->id,
+        ])->assertOk();
+
+        $this->postJson("/api/assign-plot/{$contract->id}/verify")->assertOk();
+
+        $contract->refresh();
+        $this->assertSame(PlotAssignment::STATUS_VERIFIED, $contract->assignment_status);
+        $this->assertNotNull($contract->verified_at);
+        $this->assertSame($this->rccUser->id, $contract->verified_by);
+
+        $assignment = PlotAssignment::where('contract_id', $contract->id)
+            ->where('status', PlotAssignment::STATUS_VERIFIED)
+            ->first();
+        $this->assertNotNull($assignment);
+        $this->assertNotNull($assignment->verified_at);
+        $this->assertSame($this->rccUser->id, $assignment->verified_by);
+    }
+
+    public function test_verify_rejects_unassigned_contract(): void
+    {
+        $this->actingAs($this->rccUser);
+        $contract = $this->createImportedContract();
+
+        $this->postJson("/api/assign-plot/{$contract->id}/verify")->assertStatus(422);
+    }
+
+    public function test_verify_rejects_already_verified(): void
+    {
+        $this->actingAs($this->rccUser);
+        $plot = $this->createPlot();
+        $contract = $this->createImportedContract();
+
+        $this->postJson("/api/assign-plot/{$contract->id}/assign", [
+            'plot_id' => $plot->id,
+        ])->assertOk();
+
+        $this->postJson("/api/assign-plot/{$contract->id}/verify")->assertOk();
+        $this->postJson("/api/assign-plot/{$contract->id}/verify")->assertStatus(422);
+    }
+
+    // ── Unassign endpoint ────────────────────────────────────────────────
+
+    public function test_unassign_clears_plot_and_reverts_status(): void
+    {
+        $this->actingAs($this->rccUser);
+        $plot = $this->createPlot();
+        $contract = $this->createImportedContract();
+
+        $this->postJson("/api/assign-plot/{$contract->id}/assign", [
+            'plot_id' => $plot->id,
+        ])->assertOk();
+
+        $this->postJson("/api/assign-plot/{$contract->id}/unassign")->assertOk();
+
+        $contract->refresh();
+        $this->assertNull($contract->plot_id);
+        $this->assertNull($contract->assignment_status);
+        $this->assertNull($contract->assigned_at);
+        $this->assertNull($contract->assigned_by);
+        $this->assertNull($contract->verified_at);
+        $this->assertNull($contract->verified_by);
+        // for_plot_assignment contracts revert to for_plot_assignment
+        $this->assertSame(Contract::STATUS_FOR_PLOT_ASSIGNMENT, $contract->status);
+    }
+
+    public function test_unassign_creates_history_record(): void
+    {
+        $this->actingAs($this->rccUser);
+        $plot = $this->createPlot();
+        $contract = $this->createImportedContract();
+
+        $this->postJson("/api/assign-plot/{$contract->id}/assign", [
+            'plot_id' => $plot->id,
+        ])->assertOk();
+
+        $this->postJson("/api/assign-plot/{$contract->id}/unassign", [
+            'reason' => 'Wrong location',
+        ])->assertOk();
+
+        // The unassign creates a NEW history record with the reason.
+        // The original assign record is updated to unassigned but without reason.
+        $unassignRecord = PlotAssignment::where('contract_id', $contract->id)
+            ->where('status', PlotAssignment::STATUS_UNASSIGNED)
+            ->whereNotNull('reason')
+            ->first();
+        $this->assertNotNull($unassignRecord, 'Expected a new unassign history record with reason');
+        $this->assertSame($plot->id, $unassignRecord->plot_id);
+        $this->assertSame('Wrong location', $unassignRecord->reason);
+        $this->assertNotNull($unassignRecord->unassigned_at);
+        $this->assertSame($this->rccUser->id, $unassignRecord->unassigned_by);
+    }
+
+    public function test_unassign_preserves_legacy_location(): void
+    {
+        $this->actingAs($this->rccUser);
+        $plot = $this->createPlot();
+        $contract = $this->createImportedContract(['location' => '12']);
+
+        $this->postJson("/api/assign-plot/{$contract->id}/assign", [
+            'plot_id' => $plot->id,
+        ])->assertOk();
+
+        $this->postJson("/api/assign-plot/{$contract->id}/unassign")->assertOk();
+
+        $contract->refresh();
+        $this->assertSame('12', $contract->location, 'Legacy location must survive unassign');
+    }
+
+    public function test_unassign_rejects_unassigned_contract(): void
+    {
+        $this->actingAs($this->rccUser);
+        $contract = $this->createImportedContract();
+
+        $this->postJson("/api/assign-plot/{$contract->id}/unassign")->assertStatus(422);
+    }
+
+    // ── Reassignment ─────────────────────────────────────────────────────
+
+    public function test_reassign_after_unassign(): void
+    {
+        $this->actingAs($this->rccUser);
+        $plot1 = $this->createPlot(['plot_number' => 'R-1']);
+        $plot2 = $this->createPlot(['plot_number' => 'R-2']);
+        $contract = $this->createImportedContract();
+
+        // Assign to plot1
+        $this->postJson("/api/assign-plot/{$contract->id}/assign", [
+            'plot_id' => $plot1->id,
+        ])->assertOk();
+
+        // Unassign
+        $this->postJson("/api/assign-plot/{$contract->id}/unassign")->assertOk();
+
+        // Assign to plot2
+        $this->postJson("/api/assign-plot/{$contract->id}/assign", [
+            'plot_id' => $plot2->id,
+        ])->assertOk();
+
+        $contract->refresh();
+        $this->assertSame($plot2->id, $contract->plot_id);
+        $this->assertSame(PlotAssignment::STATUS_ASSIGNED, $contract->assignment_status);
+
+        // History should have 3 records: assigned(p1), unassigned(p1), assigned(p2)
+        $history = PlotAssignment::where('contract_id', $contract->id)->get();
+        $this->assertCount(3, $history);
+    }
+
+    // ── Capacity enforcement ─────────────────────────────────────────────
+
+    public function test_assign_respects_capacity(): void
+    {
+        $this->actingAs($this->rccUser);
+        $plot = $this->createPlot(['capacity' => 2]);
+
+        $c1 = $this->createImportedContract(['id' => 'ctr-cap-1']);
+        $c2 = $this->createImportedContract(['id' => 'ctr-cap-2']);
+        $c3 = $this->createImportedContract(['id' => 'ctr-cap-3']);
+
+        $this->postJson("/api/assign-plot/{$c1->id}/assign", ['plot_id' => $plot->id])->assertOk();
+        $this->postJson("/api/assign-plot/{$c2->id}/assign", ['plot_id' => $plot->id])->assertOk();
+        $this->postJson("/api/assign-plot/{$c3->id}/assign", ['plot_id' => $plot->id])->assertStatus(422);
+    }
+
+    // ── History endpoint ─────────────────────────────────────────────────
+
+    public function test_history_returns_assignments(): void
+    {
+        $this->actingAs($this->rccUser);
+        $plot = $this->createPlot();
+        $contract = $this->createImportedContract();
+
+        $this->postJson("/api/assign-plot/{$contract->id}/assign", [
+            'plot_id' => $plot->id,
+        ])->assertOk();
+
+        $res = $this->getJson("/api/assign-plot/{$contract->id}/history")->assertOk();
+        $data = $res->json('data');
+
+        $this->assertCount(1, $data);
+        $this->assertSame(PlotAssignment::STATUS_ASSIGNED, $data[0]['status']);
+        $this->assertSame($plot->id, $data[0]['plot_id']);
+    }
+
+    // ── Stats endpoint ───────────────────────────────────────────────────
+
+    public function test_stats_returns_correct_counts(): void
+    {
+        $this->actingAs($this->rccUser);
+        $plot = $this->createPlot();
+
+        $c1 = $this->createImportedContract(['id' => 'ctr-stat-1']);
+        $c2 = $this->createImportedContract(['id' => 'ctr-stat-2']);
+
+        $this->postJson("/api/assign-plot/{$c1->id}/assign", ['plot_id' => $plot->id])->assertOk();
+
+        $res = $this->getJson('/api/assign-plot/stats')->assertOk();
+        $data = $res->json('data');
+
+        $this->assertGreaterThan(0, $data['total']);
+        $this->assertGreaterThan(0, $data['assigned']);
+    }
+
+    // ── Occupancy consistency ────────────────────────────────────────────
+
+    public function test_for_plot_assignment_does_not_occupy_plot(): void
+    {
+        $plot = $this->createPlot(['capacity' => 5]);
+
+        $this->createImportedContract([
+            'id' => 'ctr-occ-test',
+            'plot_id' => null,
+        ]);
+
+        $plot->refresh();
+        $this->assertSame('available', $plot->status);
+        $this->assertSame(0, $plot->occupant_count);
+        $this->assertSame(5, $plot->remaining_capacity);
+    }
+}

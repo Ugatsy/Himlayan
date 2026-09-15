@@ -17,6 +17,7 @@ import {
     Eye,
     EyeOff,
     Briefcase,
+    ScrollText,
 } from 'lucide-react';
 
 import solanoLguSealImg from '@/assets/images/solano_lgu_seal_1784964597638.jpg';
@@ -212,8 +213,8 @@ export default function RccLayout({ children }: RccLayoutProps) {
     const navItems = [
         { name: 'Dashboard', path: '/rcc/dashboard', icon: LayoutDashboard, module: 'dashboard' },
         { name: 'Contracts', path: '/rcc/contracts', icon: FileText, module: 'contracts' },
-        { name: 'Assign Plot', path: '/rcc/assign-plot', icon: MapPin, module: 'contracts' },
-        { name: 'Reports', path: '/rcc/documents', icon: Briefcase, module: 'contracts' },
+        { name: 'Records', path: '/rcc/records', icon: ScrollText, module: 'records' },
+        { name: 'Reports', path: '/rcc/reports', icon: Briefcase, module: 'reports' },
         { name: 'Ordinance', path: '/rcc/ordinance', icon: Scale, module: 'ordinance' },
     ];
 

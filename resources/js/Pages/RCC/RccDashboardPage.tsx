@@ -12,13 +12,18 @@ import {
   Calendar,
   CheckCircle2,
   User as UserIcon,
+  FileText,
+  MapPin,
+  CreditCard,
+  BadgeCheck,
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { router, usePage } from '@inertiajs/react';
 import type { ReactNode } from 'react';
-import { ActivityLog, Inquiry, Burial } from '@/types';
+import { ActivityLog, Contract, Inquiry, Burial } from '@/types';
 import { AuthUser } from '@/types/inertia';
 import RccLayout from '@/Layouts/RccLayout';
+import NextActionBadge from '@/Components/Contracts/NextActionBadge';
 
 export default function RccDashboardPage() {
   const user = usePage().props.auth.user as AuthUser | null;
@@ -28,15 +33,17 @@ export default function RccDashboardPage() {
 
   const [inquiries, setInquiries] = useState<Inquiry[]>([]);
   const [burials, setBurials] = useState<Burial[]>([]);
-  const [activeTab, setActiveTab] = useState<'burials' | 'inquiries' | 'activity'>('burials');
+  const [contracts, setContracts] = useState<Contract[]>([]);
+  const [activeTab, setActiveTab] = useState<'burials' | 'inquiries' | 'activity' | 'workqueue'>('workqueue');
 
   useEffect(() => {
     const fetchDashboard = async () => {
       try {
-        const [dashRes, inqRes, burRes] = await Promise.all([
+        const [dashRes, inqRes, burRes, ctrRes] = await Promise.all([
           window.axios.get('/api/dashboard'),
           window.axios.get('/api/inquiries'),
           window.axios.get('/api/burials'),
+          window.axios.get('/api/contracts'),
         ]);
 
         if (dashRes.data?.success) {
@@ -47,6 +54,9 @@ export default function RccDashboardPage() {
         }
         if (burRes.data?.success) {
           setBurials(burRes.data.data);
+        }
+        if (ctrRes.data?.success) {
+          setContracts(ctrRes.data.data);
         }
       } catch (err) {
         console.error('Error fetching dashboard stats:', err);
@@ -183,87 +193,26 @@ export default function RccDashboardPage() {
         </div>
       </div>
 
-      {/* Quick Action Center */}
-      <div className="space-y-3">
-        <h3 className="text-xs font-bold text-slate-400 uppercase tracking-wider">Operational Shortcut Hub</h3>
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-          <button
-            onClick={() => router.visit('/rcc/burials')}
-            className="group relative bg-white border border-slate-200/80 rounded-2xl p-5 text-left transition-all hover:shadow-md hover:border-emerald-600/30 cursor-pointer"
-          >
-            <div className="flex items-center gap-4">
-              <div className="w-11 h-11 bg-amber-50 rounded-xl flex items-center justify-center text-amber-600 shrink-0 group-hover:scale-110 transition-transform">
-                <Calendar className="w-5 h-5" />
-              </div>
-              <div className="flex-1 min-w-0">
-                <h4 className="text-sm font-bold text-slate-900 group-hover:text-emerald-800 transition-colors">Schedule Interment</h4>
-                <p className="text-[11px] text-slate-500 mt-0.5 truncate">Book a new burial service & select plot</p>
-              </div>
-              <div className="w-7 h-7 rounded-full bg-slate-50 flex items-center justify-center text-slate-400 group-hover:bg-emerald-50 group-hover:text-emerald-700 transition-colors">
-                <ArrowRight className="w-4 h-4" />
-              </div>
-            </div>
-          </button>
-
-          <button
-            onClick={() => router.visit('/rcc/inquiries')}
-            className="group relative bg-white border border-slate-200/80 rounded-2xl p-5 text-left transition-all hover:shadow-md hover:border-emerald-600/30 cursor-pointer"
-          >
-            <div className="flex items-center gap-4">
-              <div className="w-11 h-11 bg-rose-50 rounded-xl flex items-center justify-center text-rose-600 shrink-0 group-hover:scale-110 transition-transform">
-                <MessageSquare className="w-5 h-5" />
-              </div>
-              <div className="flex-1 min-w-0">
-                <h4 className="text-sm font-bold text-slate-900 group-hover:text-emerald-800 transition-colors">Review Inquiries</h4>
-                <p className="text-[11px] text-slate-500 mt-0.5 truncate">Answer visitor queries & assign tentative plots</p>
-              </div>
-              <div className="w-7 h-7 rounded-full bg-slate-50 flex items-center justify-center text-slate-400 group-hover:bg-emerald-50 group-hover:text-emerald-700 transition-colors">
-                <ArrowRight className="w-4 h-4" />
-              </div>
-            </div>
-          </button>
-
-          <button
-            onClick={() => router.visit('/rcc/contracts')}
-            className="group relative bg-white border border-slate-200/80 rounded-2xl p-5 text-left transition-all hover:shadow-md hover:border-emerald-600/30 cursor-pointer"
-          >
-            <div className="flex items-center gap-4">
-              <div className="w-11 h-11 bg-emerald-50 rounded-xl flex items-center justify-center text-emerald-700 shrink-0 group-hover:scale-110 transition-transform">
-                <Briefcase className="w-5 h-5" />
-              </div>
-              <div className="flex-1 min-w-0">
-                <h4 className="text-sm font-bold text-slate-900 group-hover:text-emerald-800 transition-colors">Deeds & Transfers</h4>
-                <p className="text-[11px] text-slate-500 mt-0.5 truncate">Register lot sales, contracts, and transfers</p>
-              </div>
-              <div className="w-7 h-7 rounded-full bg-slate-50 flex items-center justify-center text-slate-400 group-hover:bg-emerald-50 group-hover:text-emerald-700 transition-colors">
-                <ArrowRight className="w-4 h-4" />
-              </div>
-            </div>
-          </button>
-        </div>
-      </div>
-
-      {/* Interactive Live Workspace (Tabbed priority lists) */}
+      {/* Work Queue - Needs Attention */}
       <div className="bg-white border border-slate-200/80 rounded-2xl shadow-xs overflow-hidden">
-        {/* Tabs Header */}
         <div className="border-b border-slate-100 bg-slate-50/50 px-6 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div className="flex items-center gap-2">
             <Briefcase className="w-4 h-4 text-emerald-700" />
-            <span className="text-xs font-bold uppercase tracking-wider text-slate-700">Clerk Action Console</span>
+            <span className="text-xs font-bold uppercase tracking-wider text-slate-700">Needs Attention</span>
           </div>
           <div className="flex items-center gap-1.5 self-start sm:self-auto overflow-x-auto">
             <button
-              onClick={() => setActiveTab('burials')}
+              onClick={() => setActiveTab('workqueue')}
               className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 ${
-                activeTab === 'burials'
+                activeTab === 'workqueue'
                   ? 'bg-emerald-700 text-white shadow-sm'
                   : 'bg-transparent text-slate-500 hover:text-slate-800 hover:bg-slate-100'
               }`}
             >
-              <Calendar className="w-3.5 h-3.5" />
-              <span>Upcoming Burials</span>
-              <span className={`text-[9px] px-1.5 py-0.5 rounded-full font-extrabold ${activeTab === 'burials' ? 'bg-white/20 text-white' : 'bg-slate-200/80 text-slate-700'}`}>
-                {burials.filter(b => b.burial_status === 'scheduled').length}
+              <FileText className="w-3.5 h-3.5" />
+              <span>Contracts</span>
+              <span className={`text-[9px] px-1.5 py-0.5 rounded-full font-extrabold ${activeTab === 'workqueue' ? 'bg-white/20 text-white' : 'bg-slate-200/80 text-slate-700'}`}>
+                {contracts.filter(c => c.status !== 'released' && c.status !== 'cancelled').length}
               </span>
             </button>
             <button
@@ -275,10 +224,24 @@ export default function RccDashboardPage() {
               }`}
             >
               <MessageSquare className="w-3.5 h-3.5" />
-              <span>Client Inquiries</span>
+              <span>Inquiries</span>
               {inquiries.filter(i => i.status === 'pending').length > 0 && (
                 <span className="w-2 h-2 rounded-full bg-rose-500" />
               )}
+            </button>
+            <button
+              onClick={() => setActiveTab('burials')}
+              className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 ${
+                activeTab === 'burials'
+                  ? 'bg-emerald-700 text-white shadow-sm'
+                  : 'bg-transparent text-slate-500 hover:text-slate-800 hover:bg-slate-100'
+              }`}
+            >
+              <Calendar className="w-3.5 h-3.5" />
+              <span>Burials</span>
+              <span className={`text-[9px] px-1.5 py-0.5 rounded-full font-extrabold ${activeTab === 'burials' ? 'bg-white/20 text-white' : 'bg-slate-200/80 text-slate-700'}`}>
+                {burials.filter(b => b.burial_status === 'scheduled').length}
+              </span>
             </button>
             <button
               onClick={() => setActiveTab('activity')}
@@ -289,14 +252,100 @@ export default function RccDashboardPage() {
               }`}
             >
               <Activity className="w-3.5 h-3.5" />
-              <span>Live Event Log</span>
+              <span>Activity</span>
             </button>
           </div>
         </div>
 
-        {/* Tab Contents */}
         <div className="p-6">
           <AnimatePresence mode="wait">
+            {activeTab === 'workqueue' && (
+              <motion.div
+                key="tab-workqueue"
+                initial={{ opacity: 0, y: 10 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -10 }}
+                transition={{ duration: 0.15 }}
+                className="space-y-4"
+              >
+                <div className="flex items-center justify-between">
+                  <div>
+                    <h4 className="text-xs font-bold text-slate-900 uppercase tracking-wider">Contracts Needing Action</h4>
+                    <p className="text-[10px] text-slate-400">Click a contract to open it directly in the workspace</p>
+                  </div>
+                  <button
+                    onClick={() => router.visit('/rcc/contracts')}
+                    className="text-xs text-emerald-700 hover:text-emerald-800 font-bold flex items-center gap-1 hover:underline cursor-pointer"
+                  >
+                    <span>View All</span>
+                    <ArrowUpRight className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+
+                {/* Grouped status counts */}
+                {contracts.filter(c => c.status !== 'released' && c.status !== 'cancelled').length > 0 && (
+                  <div className="flex flex-wrap gap-2">
+                    {[
+                      { status: 'draft', label: 'Draft', color: 'bg-slate-100 text-slate-600 border-slate-200' },
+                      { status: 'for_plot_assignment', label: 'Needs Plot', color: 'bg-amber-50 text-amber-700 border-amber-200' },
+                      { status: 'rental_computed', label: 'Awaiting Payment', color: 'bg-sky-50 text-sky-700 border-sky-200' },
+                      { status: 'paid', label: 'Paid', color: 'bg-emerald-50 text-emerald-700 border-emerald-200' },
+                      { status: 'pending_approval', label: 'Pending Approval', color: 'bg-violet-50 text-violet-700 border-violet-200' },
+                      { status: 'approved', label: 'Approved', color: 'bg-blue-50 text-blue-700 border-blue-200' },
+                    ].map(({ status, label, color }) => {
+                      const count = contracts.filter(c => c.status === status).length;
+                      if (count === 0) return null;
+                      return (
+                        <span key={status} className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[9px] font-bold border ${color}`}>
+                          {label}: {count}
+                        </span>
+                      );
+                    })}
+                  </div>
+                )}
+
+                {contracts.filter(c => c.status !== 'released' && c.status !== 'cancelled').length === 0 ? (
+                  <div className="py-12 text-center border-2 border-dashed border-slate-100 rounded-2xl">
+                    <Inbox className="w-8 h-8 text-slate-300 mx-auto mb-2" />
+                    <p className="text-xs text-slate-400 font-medium">All contracts are finalized. Great work!</p>
+                  </div>
+                ) : (
+                  <div className="space-y-2">
+                    {contracts
+                      .filter(c => c.status !== 'released' && c.status !== 'cancelled')
+                      .slice(0, 8)
+                      .map((c) => {
+                        const plotAssigned = Boolean(c.plot_id || c.plot);
+                        return (
+                          <button
+                            key={c.id}
+                            onClick={() => router.visit(`/rcc/contracts?contract=${c.id}`)}
+                            className="w-full p-3 rounded-xl border border-slate-100 hover:border-emerald-200 bg-white hover:bg-emerald-50/50 transition-all cursor-pointer text-left flex items-center justify-between gap-3"
+                          >
+                            <div className="min-w-0 flex-1">
+                              <div className="flex items-center gap-2">
+                                <span className="font-mono text-[10px] font-bold text-emerald-700">{c.contract_number || c.id.slice(-8)}</span>
+                                <NextActionBadge
+                                  status={c.status}
+                                  plotAssigned={plotAssigned}
+                                  approvedByTreasurer={c.approved_by_treasurer_at}
+                                  approvedByMayor={c.approved_by_mayor_at}
+                                />
+                              </div>
+                              <div className="text-xs font-bold text-slate-900 mt-1 truncate">{c.client?.full_name || 'N/A'}</div>
+                              <div className="text-[10px] text-slate-500 font-medium">
+                                {plotAssigned ? `Lot #${c.plot?.plot_number}` : 'No plot'} · ₱{(c.total_amount || 0).toLocaleString()}
+                              </div>
+                            </div>
+                            <ArrowRight className="w-4 h-4 text-slate-300 shrink-0" />
+                          </button>
+                        );
+                      })}
+                  </div>
+                )}
+              </motion.div>
+            )}
+
             {activeTab === 'burials' && (
               <motion.div
                 key="tab-burials"
@@ -311,13 +360,6 @@ export default function RccDashboardPage() {
                     <h4 className="text-xs font-bold text-slate-900 uppercase tracking-wider">Scheduled Interments</h4>
                     <p className="text-[10px] text-slate-400">Chronological schedule of incoming burial services</p>
                   </div>
-                  <button
-                    onClick={() => router.visit('/rcc/burials')}
-                    className="text-xs text-emerald-700 hover:text-emerald-800 font-bold flex items-center gap-1 hover:underline cursor-pointer"
-                  >
-                    <span>Manage Schedule</span>
-                    <ArrowUpRight className="w-3.5 h-3.5" />
-                  </button>
                 </div>
 
                 {burials.length === 0 ? (
@@ -330,48 +372,23 @@ export default function RccDashboardPage() {
                     <table className="w-full text-left text-xs text-slate-600">
                       <thead className="bg-slate-50 text-slate-500 uppercase text-[9px] tracking-wider border-b border-slate-100">
                         <tr>
-                          <th className="p-3 font-bold">Deceased Individual</th>
-                          <th className="p-3 font-bold">Lifespan Timeline</th>
-                          <th className="p-3 font-bold">Interment Schedule</th>
-                          <th className="p-3 font-bold">Target Plot</th>
-                          <th className="p-3 font-bold text-right">Service Status</th>
+                          <th className="p-3 font-bold">Deceased</th>
+                          <th className="p-3 font-bold">Schedule</th>
+                          <th className="p-3 font-bold">Plot</th>
+                          <th className="p-3 font-bold text-right">Status</th>
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-slate-100">
                         {burials.slice(0, 5).map((b) => (
                           <tr key={b.id} className="hover:bg-slate-50/50 transition-colors">
-                            <td className="p-3 font-bold text-slate-900 flex items-center gap-2">
-                              <div className="w-7 h-7 rounded-lg bg-amber-50 text-amber-700 flex items-center justify-center text-[10px] font-bold uppercase shrink-0">
-                                {b.deceased_name.substring(0, 2)}
-                              </div>
-                              <span>{b.deceased_name}</span>
-                            </td>
-                            <td className="p-3 text-slate-500 text-[11px]">
-                              {b.date_of_birth ? new Date(b.date_of_birth).toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric' }) : '—'} 
-                              {' '}to{' '} 
-                              <span className="font-semibold text-rose-700">
-                                {b.date_of_death ? new Date(b.date_of_death).toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric' }) : '—'}
-                              </span>
-                            </td>
+                            <td className="p-3 font-bold text-slate-900">{b.deceased_name}</td>
                             <td className="p-3 font-medium text-slate-800">
-                              <div className="flex items-center gap-1.5 text-emerald-800 font-bold">
-                                <Clock className="w-3.5 h-3.5 shrink-0" />
-                                <span>
-                                  {new Date(b.burial_date).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}
-                                </span>
-                              </div>
-                              <div className="text-[10px] text-slate-400 mt-0.5">
-                                {new Date(b.burial_date).toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' })}
-                              </div>
+                              {new Date(b.burial_date).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}
                             </td>
-                            <td className="p-3 font-mono text-[11px] text-slate-600 font-bold">
-                              {b.plot_id ? b.plot_id.toUpperCase() : '—'}
-                            </td>
+                            <td className="p-3 font-mono text-[11px] text-slate-600 font-bold">{b.plot_id || '—'}</td>
                             <td className="p-3 text-right">
-                              <span className={`inline-flex px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider ${
-                                b.burial_status === 'scheduled'
-                                  ? 'bg-amber-50 text-amber-700 border border-amber-200'
-                                  : 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                              <span className={`inline-flex px-2 py-0.5 rounded-full text-[10px] font-bold uppercase ${
+                                b.burial_status === 'scheduled' ? 'bg-amber-50 text-amber-700 border border-amber-200' : 'bg-emerald-50 text-emerald-700 border border-emerald-200'
                               }`}>
                                 {b.burial_status}
                               </span>
@@ -396,16 +413,9 @@ export default function RccDashboardPage() {
               >
                 <div className="flex items-center justify-between">
                   <div>
-                    <h4 className="text-xs font-bold text-slate-900 uppercase tracking-wider">Client Reservation Inquiries</h4>
-                    <p className="text-[10px] text-slate-400">Public inquiries from visitors interested in lot reservations</p>
+                    <h4 className="text-xs font-bold text-slate-900 uppercase tracking-wider">Client Inquiries</h4>
+                    <p className="text-[10px] text-slate-400">Public inquiries from visitors</p>
                   </div>
-                  <button
-                    onClick={() => router.visit('/rcc/inquiries')}
-                    className="text-xs text-emerald-700 hover:text-emerald-800 font-bold flex items-center gap-1 hover:underline cursor-pointer"
-                  >
-                    <span>Open Inquiries Desk</span>
-                    <ArrowUpRight className="w-3.5 h-3.5" />
-                  </button>
                 </div>
 
                 {inquiries.length === 0 ? (
@@ -414,40 +424,20 @@ export default function RccDashboardPage() {
                     <p className="text-xs text-slate-400 font-medium">No customer inquiries submitted yet.</p>
                   </div>
                 ) : (
-                  <div className="space-y-3">
-                    {inquiries.slice(0, 3).map((inq) => (
-                      <div key={inq.id} className="p-4 rounded-xl border border-slate-100 bg-slate-50/50 hover:bg-slate-50 transition-colors flex flex-col md:flex-row md:items-center justify-between gap-4">
-                        <div className="space-y-1.5 max-w-2xl">
-                          <div className="flex items-center gap-2 flex-wrap">
-                            <span className="font-bold text-slate-900">{inq.full_name || inq.client?.full_name}</span>
-                            <span className="text-[10px] text-slate-400">&bull;</span>
-                            <span className="text-slate-500 font-mono text-[11px]">{inq.email}</span>
-                            <span className="text-[10px] text-slate-400">&bull;</span>
-                            <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">{new Date(inq.created_at || inq.inquiry_date).toLocaleDateString()}</span>
-                            <span className="text-[10px] text-slate-400">&bull;</span>
-                            <span className={`inline-flex px-1.5 py-0.5 rounded-full text-[9px] font-bold uppercase ${
-                              inq.status === 'pending'
-                                ? 'bg-rose-50 text-rose-700 border border-rose-100'
-                                : 'bg-emerald-50 text-emerald-700 border border-emerald-100'
-                            }`}>
-                              {inq.status}
-                            </span>
-                          </div>
-                          <p className="text-xs text-slate-600 line-clamp-2 italic">
-                            &ldquo;{inq.message || 'No written message. Interested in plot reservation.'}&rdquo;
-                          </p>
-                          {inq.deceased_name && (
-                            <div className="text-[10px] font-semibold text-slate-500 flex items-center gap-1 bg-slate-100 px-2 py-0.5 rounded-md w-fit">
-                              <UserIcon className="w-3 h-3 text-slate-400" />
-                              <span>Deceased: {inq.deceased_name}</span>
-                            </div>
-                          )}
+                  <div className="space-y-2">
+                    {inquiries.slice(0, 5).map((inq) => (
+                      <div key={inq.id} className="p-3 rounded-xl border border-slate-100 hover:bg-slate-50 transition-colors flex items-center justify-between gap-3">
+                        <div className="min-w-0">
+                          <span className="font-bold text-slate-900 text-xs">{inq.full_name || inq.client?.full_name}</span>
+                          <span className={`ml-2 inline-flex px-1.5 py-0.5 rounded-full text-[9px] font-bold uppercase ${inq.status === 'pending' ? 'bg-rose-50 text-rose-700 border border-rose-100' : 'bg-emerald-50 text-emerald-700 border border-emerald-100'}`}>
+                            {inq.status}
+                          </span>
                         </div>
                         <button
-                          onClick={() => router.visit('/rcc/inquiries')}
-                          className="self-start md:self-auto bg-emerald-700 hover:bg-emerald-800 text-white font-bold text-[11px] py-1.5 px-3.5 rounded-lg shadow-sm transition-all cursor-pointer active:scale-95"
+                          onClick={() => router.visit('/rcc/contracts')}
+                          className="bg-emerald-700 hover:bg-emerald-800 text-white font-bold text-[10px] py-1 px-2.5 rounded-lg shrink-0"
                         >
-                          Open & Reply
+                          Convert
                         </button>
                       </div>
                     ))}
@@ -465,11 +455,9 @@ export default function RccDashboardPage() {
                 transition={{ duration: 0.15 }}
                 className="space-y-4"
               >
-                <div className="flex items-center justify-between">
-                  <div>
-                    <h4 className="text-xs font-bold text-slate-900 uppercase tracking-wider">Live System Events</h4>
-                    <p className="text-[10px] text-slate-400">Activity stream representing secure platform auditing</p>
-                  </div>
+                <div>
+                  <h4 className="text-xs font-bold text-slate-900 uppercase tracking-wider">Live System Events</h4>
+                  <p className="text-[10px] text-slate-400">Activity stream representing secure platform auditing</p>
                 </div>
 
                 <div className="space-y-3 max-h-[350px] overflow-y-auto pr-2">

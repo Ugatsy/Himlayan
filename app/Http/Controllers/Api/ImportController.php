@@ -15,6 +15,32 @@ use Illuminate\Support\Str;
 class ImportController extends Controller
 {
     /**
+     * Normalize a legacy plot location value from imported Excel data.
+     *
+     * Trims whitespace and filters out placeholder/invalid values.
+     * Does NOT aggressively transform (e.g. "01" and "1" remain distinct).
+     */
+    private static function normalizeLegacyLocation(?string $value): ?string
+    {
+        if ($value === null) {
+            return null;
+        }
+
+        $trimmed = trim($value);
+
+        if ($trimmed === '') {
+            return null;
+        }
+
+        $invalid = ['undefined', 'n/a', 'unknown', 'na', '-', 'none', 'n a'];
+
+        if (in_array(strtolower($trimmed), $invalid, true)) {
+            return null;
+        }
+
+        return $trimmed;
+    }
+    /**
      * Bulk-import legacy contracts from the web UI drag-and-drop parser.
      *
      * Creates an ImportBatch record, then processes each row inside its own
@@ -47,6 +73,7 @@ class ImportController extends Controller
             'rows.*.lot_type' => ['nullable', 'string'],
             'rows.*.date_of_birth' => ['nullable', 'string'],
             'rows.*.date_of_death' => ['nullable', 'string'],
+            'rows.*.legacy_plot_location' => ['nullable', 'string'],
         ]);
 
         $batchId = 'imp-'.Str::uuid();
@@ -137,9 +164,16 @@ class ImportController extends Controller
                     $ordinancePeriod = $row['ordinance_period'] ?? null;
                     $lotType = $row['lot_type'] ?? null;
 
-                    // Determine status based on whether lot details (columns F-I) are present
-                    $hasLotDetails = ! empty($row['loc']) || ! empty($row['tomb']);
-                    $contractStatus = $hasLotDetails ? 'draft' : 'for_plot_assignment';
+                    // Determine the legacy plot location from explicit field or loc/tomb columns
+                    $rawLegacyLocation = $row['legacy_plot_location']
+                        ?? $row['loc']
+                        ?? $row['tomb']
+                        ?? null;
+                    $legacyPlotLocation = self::normalizeLegacyLocation($rawLegacyLocation);
+
+                    // Imported contracts always start as for_plot_assignment
+                    // (plot_id is null until assigned)
+                    $contractStatus = Contract::STATUS_FOR_PLOT_ASSIGNMENT;
 
                     $contract = Contract::create([
                         'id' => $contractId,
@@ -151,6 +185,7 @@ class ImportController extends Controller
                         'ordinance_period' => $ordinancePeriod,
                         'lot_type' => $lotType,
                         'location' => $row['location'] ?? null,
+                        'legacy_plot_location' => $legacyPlotLocation,
                         'commencement_date' => $commencementDate,
                         'expiration_date' => $expirationDate,
                         'total_amount' => $totalAmount ?? 0,

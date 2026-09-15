@@ -1,0 +1,216 @@
+import React, { useState } from 'react';
+import { X, CreditCard, CheckCircle2, AlertTriangle } from 'lucide-react';
+import type { Contract } from '@/types';
+
+interface RecordPaymentModalProps {
+  contract: Contract;
+  onClose: () => void;
+  onRecorded: () => void;
+}
+
+export default function RecordPaymentModal({ contract, onClose, onRecorded }: RecordPaymentModalProps) {
+  const [amount, setAmount] = useState('');
+  const [paymentDate, setPaymentDate] = useState(new Date().toISOString().slice(0, 10));
+  const [receiptNumber, setReceiptNumber] = useState('');
+  const [paymentMethod, setPaymentMethod] = useState('cash');
+  const [af51Number, setAf51Number] = useState('');
+  const [notes, setNotes] = useState('');
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [success, setSuccess] = useState(false);
+
+  const balance = Math.max(0, (contract.total_amount || 0) - (contract.amount_paid || 0));
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!amount || parseFloat(amount) <= 0) return;
+    setSubmitting(true);
+    setError(null);
+    try {
+      const res = await window.axios.post('/api/payments', {
+        contract_id: contract.id,
+        amount: parseFloat(amount),
+        payment_date: paymentDate,
+        receipt_number: receiptNumber || null,
+        payment_method: paymentMethod,
+        af_51_number: af51Number || null,
+        notes: notes || null,
+      });
+      if (res.data?.success) {
+        setSuccess(true);
+        setTimeout(() => {
+          onRecorded();
+          onClose();
+        }, 1200);
+      } else {
+        setError(res.data?.error || 'Failed to record payment.');
+      }
+    } catch (err: unknown) {
+      const axiosErr = err as { response?: { data?: { error?: string } } };
+      setError(axiosErr.response?.data?.error || 'Failed to record payment.');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  if (success) {
+    return (
+      <div className="fixed inset-0 z-50 bg-black/40 backdrop-blur-sm flex items-center justify-center p-4">
+        <div className="bg-white border border-slate-200 rounded-3xl max-w-sm w-full p-8 text-center shadow-2xl">
+          <div className="w-14 h-14 bg-emerald-100 rounded-full flex items-center justify-center mx-auto mb-4">
+            <CheckCircle2 className="w-7 h-7 text-emerald-600" />
+          </div>
+          <h3 className="text-lg font-heading font-bold text-slate-900">Payment Recorded</h3>
+          <p className="text-xs text-slate-500 mt-2">The payment has been successfully recorded.</p>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="fixed inset-0 z-50 bg-black/40 backdrop-blur-sm flex items-center justify-center p-4">
+      <div className="bg-white border border-slate-200 rounded-3xl max-w-lg w-full shadow-2xl relative max-h-[90vh] overflow-y-auto">
+        <div className="absolute top-0 left-0 right-0 h-1.5 bg-emerald-600" />
+        <div className="flex items-center justify-between px-6 py-4 border-b border-slate-100">
+          <div>
+            <span className="text-[10px] font-bold uppercase tracking-widest text-emerald-700">Record Payment</span>
+            <h3 className="text-base font-heading italic font-bold text-slate-900">
+              Contract #{contract.contract_number || contract.id.slice(-8)}
+            </h3>
+          </div>
+          <button onClick={onClose} className="p-1.5 hover:bg-slate-100 rounded-lg">
+            <X className="w-4 h-4 text-slate-400" />
+          </button>
+        </div>
+
+        <form onSubmit={handleSubmit} className="p-6 space-y-4 text-xs font-semibold">
+          {/* Balance summary */}
+          <div className="bg-slate-50 border border-slate-200 rounded-2xl p-4 grid grid-cols-3 gap-3">
+            <div>
+              <span className="text-[9px] uppercase tracking-wider text-slate-400 font-bold block">Total</span>
+              <span className="text-sm font-heading font-bold text-slate-900">₱{(contract.total_amount || 0).toLocaleString()}</span>
+            </div>
+            <div>
+              <span className="text-[9px] uppercase tracking-wider text-slate-400 font-bold block">Paid</span>
+              <span className="text-sm font-heading font-bold text-emerald-700">₱{(contract.amount_paid || 0).toLocaleString()}</span>
+            </div>
+            <div>
+              <span className="text-[9px] uppercase tracking-wider text-slate-400 font-bold block">Balance</span>
+              <span className="text-sm font-heading font-bold text-amber-700">₱{balance.toLocaleString()}</span>
+            </div>
+          </div>
+
+          {error && (
+            <div className="bg-rose-50 border border-rose-200 text-rose-700 text-xs px-4 py-3 rounded-xl flex items-center gap-2">
+              <AlertTriangle className="w-4 h-4 shrink-0" />
+              {error}
+            </div>
+          )}
+
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className="block text-[11px] font-bold text-slate-600 mb-1">Amount (₱) *</label>
+              <input
+                type="number"
+                min="0.01"
+                step="0.01"
+                max={balance}
+                value={amount}
+                onChange={(e) => setAmount(e.target.value)}
+                placeholder="0.00"
+                required
+                className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 text-xs focus:outline-none focus:border-emerald-600"
+              />
+              {amount && parseFloat(amount) > 0 && (
+                <p className="text-[9px] text-slate-400 mt-1">
+                  Remaining after: ₱{Math.max(0, balance - parseFloat(amount)).toLocaleString()}
+                </p>
+              )}
+            </div>
+            <div>
+              <label className="block text-[11px] font-bold text-slate-600 mb-1">Payment Date *</label>
+              <input
+                type="date"
+                value={paymentDate}
+                onChange={(e) => setPaymentDate(e.target.value)}
+                required
+                className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 text-xs focus:outline-none focus:border-emerald-600"
+              />
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className="block text-[11px] font-bold text-slate-600 mb-1">OR Number</label>
+              <input
+                type="text"
+                value={receiptNumber}
+                onChange={(e) => setReceiptNumber(e.target.value)}
+                placeholder="e.g. OR-2026-00001"
+                className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 font-mono text-xs focus:outline-none focus:border-emerald-600"
+              />
+            </div>
+            <div>
+              <label className="block text-[11px] font-bold text-slate-600 mb-1">Payment Method</label>
+              <select
+                value={paymentMethod}
+                onChange={(e) => setPaymentMethod(e.target.value)}
+                className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 text-xs focus:outline-none focus:border-emerald-600"
+              >
+                <option value="cash">Cash</option>
+                <option value="check">Check</option>
+                <option value="bank_transfer">Bank Transfer</option>
+                <option value="gcash">GCash</option>
+                <option value="other">Other</option>
+              </select>
+            </div>
+          </div>
+
+          <div>
+            <label className="block text-[11px] font-bold text-slate-600 mb-1">AF-51 Number</label>
+            <input
+              type="text"
+              value={af51Number}
+              onChange={(e) => setAf51Number(e.target.value)}
+              placeholder="Optional"
+              className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 text-xs focus:outline-none focus:border-emerald-600"
+            />
+          </div>
+
+          <div>
+            <label className="block text-[11px] font-bold text-slate-600 mb-1">Notes</label>
+            <input
+              type="text"
+              value={notes}
+              onChange={(e) => setNotes(e.target.value)}
+              placeholder="Optional notes"
+              className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 text-xs focus:outline-none focus:border-emerald-600"
+            />
+          </div>
+
+          <div className="flex gap-3 pt-2">
+            <button
+              type="button"
+              onClick={onClose}
+              className="flex-1 bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold py-2.5 rounded-xl text-xs transition-colors cursor-pointer"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              disabled={submitting || !amount || parseFloat(amount) <= 0}
+              className="flex-1 bg-emerald-600 hover:bg-emerald-500 text-white font-bold py-2.5 rounded-xl text-xs flex items-center justify-center gap-2 transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+            >
+              {submitting ? (
+                <div className="animate-spin w-4 h-4 border-2 border-white border-t-transparent rounded-full" />
+              ) : (
+                <CreditCard className="w-4 h-4" />
+              )}
+              {submitting ? 'Recording...' : 'Record Payment'}
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+}

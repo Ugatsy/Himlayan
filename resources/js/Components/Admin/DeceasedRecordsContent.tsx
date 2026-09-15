@@ -12,7 +12,9 @@ import {
   ChevronRight,
   Users,
   FileText,
+  Upload,
 } from 'lucide-react';
+import ContractImportModal from '@/Components/Admin/ContractImportModal';
 
 interface DeceasedRecordContract {
   id: string;
@@ -54,6 +56,7 @@ export default function DeceasedRecordsContent() {
   const pageSize = 25;
 
   const [selectedRecord, setSelectedRecord] = useState<DeceasedRecord | null>(null);
+  const [showImportModal, setShowImportModal] = useState(false);
 
   const formatDate = (d?: string | null) => {
     if (!d) return '—';
@@ -209,6 +212,13 @@ export default function DeceasedRecordsContent() {
         </div>
 
         <div className="flex items-center gap-2.5 flex-wrap shrink-0 justify-end">
+          <button
+            onClick={() => setShowImportModal(true)}
+            className="border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-bold px-3.5 py-2 rounded-xl text-xs flex items-center gap-2 transition-all cursor-pointer shadow-sm active:scale-95"
+          >
+            <Upload className="w-3.5 h-3.5 text-emerald-700" />
+            <span>Import</span>
+          </button>
           <button
             onClick={handleExportToExcel}
             className="border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-bold px-3.5 py-2 rounded-xl text-xs flex items-center gap-2 transition-all cursor-pointer shadow-sm active:scale-95"
@@ -457,6 +467,15 @@ export default function DeceasedRecordsContent() {
           </div>
         </div>
       )}
+
+      <ContractImportModal
+        open={showImportModal}
+        onClose={() => setShowImportModal(false)}
+        onImported={() => {
+          setShowImportModal(false);
+          fetchDeceasedRecords();
+        }}
+      />
     </div>
   );
 }

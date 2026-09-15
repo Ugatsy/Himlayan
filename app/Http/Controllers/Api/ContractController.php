@@ -394,8 +394,14 @@ class ContractController extends Controller
             ], 422);
         }
 
-        // The RCC physically carries the printed contract to the Treasurer's office;
-        // this records that the wet signature was seen, from any lifecycle status.
+        // Treasurer approval is only valid during the approval stage.
+        if ($contract->status !== Contract::STATUS_PENDING_APPROVAL) {
+            return response()->json([
+                'success' => false,
+                'error' => 'Treasurer approval can only be recorded for contracts in pending_approval status.',
+            ], 422);
+        }
+
         $contract->update(['approved_by_treasurer_at' => now()]);
 
         if ($contract->client) {
@@ -429,9 +435,14 @@ class ContractController extends Controller
             ], 422);
         }
 
-        // Records the wet signature seen at the Mayor's office. The contract only
-        // moves to "approved" when it is legally allowed to do so (pending_approval);
-        // earlier-stage contracts simply keep the recorded timestamps.
+        // Mayor approval is only valid during the approval stage.
+        if ($contract->status !== Contract::STATUS_PENDING_APPROVAL) {
+            return response()->json([
+                'success' => false,
+                'error' => 'Mayor approval can only be recorded for contracts in pending_approval status.',
+            ], 422);
+        }
+
         $contract->update(['approved_by_mayor_at' => now()]);
 
         if ($contract->canTransitionTo(Contract::STATUS_APPROVED)) {
@@ -915,6 +926,18 @@ TOOLBAR;
             'deceased_date_of_birth' => 'nullable|date',
             'deceased_date_of_death' => 'required_if:add_deceased,true|nullable|date',
         ]);
+
+        // Server-side capacity check: if adding a new deceased, the plot must have room.
+        if (! empty($validated['add_deceased']) && $contract->plot_id) {
+            $plot = $contract->plot;
+            if ($plot && $plot->remaining_capacity <= 0) {
+                return response()->json([
+                    'success' => false,
+                    'error' => 'Plot has reached its maximum capacity ('.$plot->occupant_count.'/'.$plot->capacity.' occupied). Cannot add another deceased person.',
+                    'code' => 'PLOT_FULL',
+                ], 422);
+            }
+        }
 
         $newCommencement = $contract->expiration_date ? $contract->expiration_date->toDateString() : now()->toDateString();
         $newExpiration = \Carbon\Carbon::parse($newCommencement)->addYears(10)->toDateString();

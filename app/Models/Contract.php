@@ -60,6 +60,7 @@ class Contract extends Model
         'balance_remaining',
         'lot_count',
         'location',
+        'legacy_plot_location',
         'deceased_name_new',
         'deceased_name_old',
         'died_on_new',
@@ -69,6 +70,11 @@ class Contract extends Model
         'date_paid',
         'collected_by',
         'import_batch_id',
+        'assignment_status',
+        'assigned_at',
+        'assigned_by',
+        'verified_at',
+        'verified_by',
     ];
 
     protected function casts(): array
@@ -90,6 +96,8 @@ class Contract extends Model
             'af_51_date' => 'date',
             'approved_by_treasurer_at' => 'datetime',
             'approved_by_mayor_at' => 'datetime',
+            'assigned_at' => 'datetime',
+            'verified_at' => 'datetime',
         ];
     }
 
@@ -141,6 +149,21 @@ class Contract extends Model
     public function deceasedRecord(): HasOne
     {
         return $this->hasOne(DeceasedRecord::class);
+    }
+
+    public function assignedByUser(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'assigned_by');
+    }
+
+    public function verifiedByUser(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'verified_by');
+    }
+
+    public function plotAssignments(): HasMany
+    {
+        return $this->hasMany(PlotAssignment::class);
     }
 
     /**

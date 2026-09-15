@@ -140,7 +140,7 @@ Route::prefix('rcc')->middleware(['auth', 'verified', 'role:rcc'])->group(functi
         ->middleware('feature_for_role:contracts')->name('rcc.contracts.create');
     Route::get('/contracts/{id}/edit', [\App\Http\Controllers\ContractEditController::class, 'index'])
         ->middleware('feature_for_role:contracts')->name('rcc.contracts.edit');
-    Route::get('/assign-plot', fn () => Inertia::render('Admin/AssignPlotPage'))
+    Route::get('/assign-plot', fn () => Inertia::render('Admin/PlotAssignmentPage'))
         ->middleware('feature_for_role:contracts')->name('rcc.assign-plot');
     Route::get('/documents', fn () => Inertia::render('Admin/DocumentsPage'))
         ->middleware('feature_for_role:contracts')->name('rcc.documents');
@@ -255,7 +255,11 @@ Route::prefix('api')->middleware('web')->group(function () {
         Route::delete('import-batches/{id}', [ImportController::class, 'destroy'])->middleware('feature_for_role:contracts');
 
         Route::get('assign-plot', [\App\Http\Controllers\Api\AssignPlotController::class, 'index'])->middleware('feature_for_role:contracts');
+        Route::get('assign-plot/stats', [\App\Http\Controllers\Api\AssignPlotController::class, 'stats'])->middleware('feature_for_role:contracts');
         Route::post('assign-plot/{contract}/assign', [\App\Http\Controllers\Api\AssignPlotController::class, 'assign'])->middleware('feature_for_role:contracts')->where('contract', '[^/]+');
+        Route::post('assign-plot/{contract}/verify', [\App\Http\Controllers\Api\AssignPlotController::class, 'verify'])->middleware('feature_for_role:contracts')->where('contract', '[^/]+');
+        Route::post('assign-plot/{contract}/unassign', [\App\Http\Controllers\Api\AssignPlotController::class, 'unassign'])->middleware('feature_for_role:contracts')->where('contract', '[^/]+');
+        Route::get('assign-plot/{contract}/history', [\App\Http\Controllers\Api\AssignPlotController::class, 'history'])->middleware('feature_for_role:contracts')->where('contract', '[^/]+');
 
         // Read-only apartment stacks for contract walk-in (no map_editor gate)
         Route::get('plots/{plot}/stacks', [PlotController::class, 'stacksIndex'])->middleware('feature_for_role:contracts')->where('plot', '[^/]+');

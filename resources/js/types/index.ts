@@ -81,6 +81,8 @@ export type ContractStatus =
   | 'completed'
   | 'cancelled';
 
+export type AssignmentStatus = 'unassigned' | 'assigned' | 'verified';
+
 export type InquiryStatus = 'pending' | 'contacted' | 'approved' | 'rejected' | 'completed' | 'closed';
 
 export type BurialStatus = 'scheduled' | 'completed' | 'cancelled';
@@ -320,6 +322,7 @@ export interface Contract {
     dimension?: string;
     lot_count?: number;
     location?: string;
+    legacy_plot_location?: string | null;
     deceased_name_new?: string;
     deceased_name_old?: string;
     died_on_new?: string;
@@ -340,11 +343,21 @@ export interface Contract {
     af_51_date?: string;
     approved_by_treasurer_at?: string;
     approved_by_mayor_at?: string;
+    assignment_status?: AssignmentStatus | null;
+    assigned_at?: string | null;
+    assigned_by?: string | null;
+    verified_at?: string | null;
+    verified_by?: string | null;
+    assignedByUser?: User | null;
+    verifiedByUser?: User | null;
+    import_batch_id?: string | null;
+    importBatch?: ImportBatch | null;
     installment_schedules?: InstallmentSchedule[];
     payments?: Payment[];
     burials?: Burial[];
     burial_permit?: BurialPermit | null;
     deceased_record?: DeceasedRecord | null;
+    plot_assignments?: PlotAssignment[];
     createdAt: string;
     created_at?: string;
 }
@@ -555,6 +568,45 @@ export interface ActivityLog {
     attempted_url?: string | null;
     createdAt: string;
     created_at?: string;
+}
+
+export interface ImportBatch {
+    id: string;
+    source_file: string;
+    file_type?: string;
+    user_id?: string;
+    rows_total: number;
+    rows_imported: number;
+    rows_skipped: number;
+    errors?: string[] | null;
+    status?: string;
+    created_at?: string;
+    updated_at?: string;
+    unassigned_count?: number;
+    assigned_count?: number;
+    verified_count?: number;
+}
+
+export type PlotAssignmentStatus = 'assigned' | 'unassigned' | 'verified';
+
+export interface PlotAssignment {
+    id: string;
+    contract_id: string;
+    plot_id?: string | null;
+    status: PlotAssignmentStatus;
+    reason?: string | null;
+    assigned_by?: string | null;
+    unassigned_by?: string | null;
+    verified_by?: string | null;
+    assigned_at?: string | null;
+    unassigned_at?: string | null;
+    verified_at?: string | null;
+    plot?: Plot | null;
+    assignedByUser?: User | null;
+    unassignedByUser?: User | null;
+    verifiedByUser?: User | null;
+    created_at?: string;
+    updated_at?: string;
 }
 
 export interface CemeteryMap {
