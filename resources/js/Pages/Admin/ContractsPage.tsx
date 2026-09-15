@@ -156,10 +156,16 @@ export default function ContractsPage() {
     }
     contracts.forEach((c) => {
       if (statusFilter === 'inquiry') return;
-      const groupedStatus = c.status === 'for_plot_assignment' ? 'assign_plot'
-        : (c.status === 'approved' || c.status === 'released') ? 'approved'
-        : c.status === 'cancelled' ? 'cancelled'
-        : 'processing';
+      const groupedStatus =
+        c.status === 'cancelled' ? 'cancelled'
+        : c.status === 'for_plot_assignment' ? 'plot'
+        : c.status === 'draft' && !c.plot_id ? 'plot'
+        : c.status === 'draft' ? 'contract'
+        : c.status === 'permit_issued' || c.status === 'rental_computed' ? 'payment'
+        : c.status === 'paid' ? 'print'
+        : c.status === 'pending_approval' ? 'approval'
+        : c.status === 'approved' || c.status === 'released' ? 'release'
+        : 'contract';
       if (statusFilter !== 'all' && groupedStatus !== statusFilter) return;
       const matchesSearch =
         (c.contract_number || '').toLowerCase().includes(search.toLowerCase()) ||
@@ -172,13 +178,18 @@ export default function ContractsPage() {
   }, [contracts, inquiries, search, statusFilter]);
 
   const statusCounts = useMemo(() => {
-    const c = { all: contracts.length + inquiries.length, inquiry: 0, assign_plot: 0, processing: 0, approved: 0, cancelled: 0 };
+    const c = { all: contracts.length + inquiries.length, inquiry: 0, contract: 0, plot: 0, payment: 0, print: 0, approval: 0, release: 0, cancelled: 0 };
     inquiries.forEach(() => { c.inquiry++; });
     contracts.forEach((row) => {
-      if (row.status === 'for_plot_assignment') c.assign_plot++;
-      else if (row.status === 'approved' || row.status === 'released') c.approved++;
-      else if (row.status === 'cancelled') c.cancelled++;
-      else c.processing++;
+      if (row.status === 'cancelled') c.cancelled++;
+      else if (row.status === 'for_plot_assignment') c.plot++;
+      else if (row.status === 'draft' && !row.plot_id) c.plot++;
+      else if (row.status === 'draft') c.contract++;
+      else if (row.status === 'permit_issued' || row.status === 'rental_computed') c.payment++;
+      else if (row.status === 'paid') c.print++;
+      else if (row.status === 'pending_approval') c.approval++;
+      else if (row.status === 'approved' || row.status === 'released') c.release++;
+      else c.contract++;
     });
     return c;
   }, [contracts, inquiries]);
@@ -186,9 +197,12 @@ export default function ContractsPage() {
   const STATUS_TAB_CONFIG: Record<string, { label: string; color: string; bg: string; border: string }> = {
     all: { label: 'All', color: 'text-slate-700', bg: 'bg-slate-100', border: 'border-slate-300' },
     inquiry: { label: 'Inquiry', color: 'text-blue-700', bg: 'bg-blue-50', border: 'border-blue-200' },
-    assign_plot: { label: 'Assign Plot', color: 'text-violet-700', bg: 'bg-violet-50', border: 'border-violet-200' },
-    processing: { label: 'Processing', color: 'text-amber-700', bg: 'bg-amber-50', border: 'border-amber-200' },
-    approved: { label: 'Approved', color: 'text-emerald-700', bg: 'bg-emerald-50', border: 'border-emerald-200' },
+    contract: { label: 'Contract', color: 'text-slate-700', bg: 'bg-slate-100', border: 'border-slate-300' },
+    plot: { label: 'Plot', color: 'text-violet-700', bg: 'bg-violet-50', border: 'border-violet-200' },
+    payment: { label: 'Payment', color: 'text-amber-700', bg: 'bg-amber-50', border: 'border-amber-200' },
+    print: { label: 'Print', color: 'text-sky-700', bg: 'bg-sky-50', border: 'border-sky-200' },
+    approval: { label: 'Approval', color: 'text-emerald-700', bg: 'bg-emerald-50', border: 'border-emerald-200' },
+    release: { label: 'Release', color: 'text-emerald-800', bg: 'bg-emerald-100', border: 'border-emerald-300' },
     cancelled: { label: 'Cancelled', color: 'text-rose-700', bg: 'bg-rose-50', border: 'border-rose-200' },
   };
 
@@ -253,7 +267,7 @@ export default function ContractsPage() {
       </div>
 
       <div className="flex gap-2 flex-wrap">
-        {(['all', 'inquiry', 'assign_plot', 'processing', 'approved', 'cancelled'] as const).map((key) => {
+        {(['all', 'inquiry', 'contract', 'plot', 'payment', 'print', 'approval', 'release', 'cancelled'] as const).map((key) => {
           const cfg = STATUS_TAB_CONFIG[key];
           const isActive = statusFilter === key;
           return (
