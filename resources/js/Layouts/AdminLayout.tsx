@@ -315,13 +315,6 @@ export default function AdminLayout({ children }: AdminLayoutProps) {
                                     user?.full_name?.charAt(0) || 'U'
                                 )}
                             </button>
-                            <button
-                                onClick={handleLogout}
-                                title="Logout"
-                                className="p-2 rounded-xl text-slate-500 hover:text-rose-600 hover:bg-slate-200 transition-colors cursor-pointer"
-                            >
-                                <LogOut className="w-4 h-4" />
-                            </button>
                         </div>
                     ) : (
                         <div className="flex items-center justify-between">
@@ -348,13 +341,6 @@ export default function AdminLayout({ children }: AdminLayoutProps) {
                                     </span>
                                 </div>
                             </div>
-                            <button
-                                onClick={handleLogout}
-                                title="Logout"
-                                className="p-2 rounded-xl text-slate-500 hover:text-rose-600 hover:bg-slate-200 transition-colors cursor-pointer"
-                            >
-                                <LogOut className="w-4 h-4" />
-                            </button>
                         </div>
                     )}
                 </div>
@@ -431,6 +417,14 @@ export default function AdminLayout({ children }: AdminLayoutProps) {
                                 </>
                             )}
                         </div>
+
+                        <button
+                            onClick={handleLogout}
+                            title="Logout"
+                            className="p-2 rounded-xl text-slate-500 hover:text-rose-600 hover:bg-slate-100 transition-colors cursor-pointer"
+                        >
+                            <LogOut className="w-5 h-5" />
+                        </button>
                     </div>
                 </header>
 
