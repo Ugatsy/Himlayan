@@ -1,6 +1,6 @@
 import React, { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { router } from '@inertiajs/react';
-import { ArrowLeft, MapPin, Phone, Mail, X, Search, Landmark, Wallet, CalendarDays } from 'lucide-react';
+import { ArrowLeft, MapPin, Phone, Mail, X, Search, Landmark, Wallet, CalendarDays, Pencil, Eye } from 'lucide-react';
 import type { Contract, Payment, Plot } from '@/types';
 import type { PlotStack } from '@/Components/Admin/MiniCemeteryMap';
 import { ContractFormSection } from '@/Components/Admin/ContractFormSection';
@@ -111,6 +111,10 @@ export default function ContractEditForm({
     if (toastTimer.current) window.clearTimeout(toastTimer.current);
     toastTimer.current = window.setTimeout(() => setToast(null), 3500);
   }, []);
+
+  // ── Read-only / Edit toggle ──
+  // Imported records start in read-only mode; regular contracts start editable.
+  const [isEditing, setIsEditing] = useState(!initialContract.import_batch_id);
 
   // ── Edit form state (initialized from contract) ──
   const [editContractType, setEditContractType] = useState(initialContract.contract_type);
@@ -641,6 +645,20 @@ export default function ContractEditForm({
             <span className="shrink-0 rounded-full border border-slate-200 bg-slate-100 px-3 py-1 text-[10px] font-bold tracking-widest text-slate-500 uppercase">
               {initialContract.status}
             </span>
+            {initialContract.import_batch_id && (
+              <button
+                type="button"
+                onClick={() => setIsEditing(!isEditing)}
+                className={`shrink-0 flex items-center gap-1.5 px-3 py-1 rounded-full text-[10px] font-bold tracking-widest uppercase border transition-colors cursor-pointer ${
+                  isEditing
+                    ? 'bg-amber-50 text-amber-700 border-amber-200 hover:bg-amber-100'
+                    : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100'
+                }`}
+              >
+                {isEditing ? <Eye className="w-3 h-3" /> : <Pencil className="w-3 h-3" />}
+                {isEditing ? 'View Mode' : 'Edit'}
+              </button>
+            )}
           </div>
         </div>
 
@@ -648,7 +666,7 @@ export default function ContractEditForm({
         <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[minmax(0,1fr)_320px]">
           {/* ── Form ── */}
           <div className="min-w-0">
-            <form onSubmit={handleSubmit} className="space-y-4 text-xs font-semibold">
+            <form onSubmit={handleSubmit} className={`space-y-4 text-xs font-semibold ${!isEditing ? 'pointer-events-none opacity-70' : ''}`}>
               {/* ── SECTION 1: Informant / Lessee ── */}
               <ContractFormSection title="Informant / Lessee" description="Client details and current plot assignment">
                 <div className="bg-slate-50 p-3.5 rounded-2xl border border-slate-150 space-y-1 text-[11px]">
@@ -1276,7 +1294,8 @@ export default function ContractEditForm({
                 </button>
                 <button
                   type="submit"
-                  className="flex-1 bg-amber-600 hover:bg-amber-500 text-white font-bold py-2.5 rounded-xl shadow-sm"
+                  disabled={!isEditing}
+                  className="flex-1 bg-amber-600 hover:bg-amber-500 text-white font-bold py-2.5 rounded-xl shadow-sm disabled:opacity-40 disabled:cursor-not-allowed"
                 >
                   Save Changes
                 </button>
@@ -1337,6 +1356,14 @@ export default function ContractEditForm({
                       {peso(parseFloat(editTotalAmount) || 0)}
                     </span>
                   </div>
+                  {(initialContract.additional_fees_total ?? 0) > 0 && (
+                    <div className="flex items-baseline justify-between gap-3 text-[11px] font-medium">
+                      <span className="min-w-0 text-amber-600">Additional fees</span>
+                      <span className="shrink-0 font-bold text-amber-700">
+                        + {peso(initialContract.additional_fees_total ?? 0)}
+                      </span>
+                    </div>
+                  )}
                   <div className="flex items-baseline justify-between gap-3 text-[11px] font-medium">
                     <span className="min-w-0 text-slate-500">Amount paid</span>
                     <span className="shrink-0 font-bold text-emerald-700">
@@ -1349,7 +1376,7 @@ export default function ContractEditForm({
                       {peso(
                         Math.max(
                           0,
-                          (parseFloat(editTotalAmount) || 0) - (parseFloat(editAmountPaid) || 0),
+                          (parseFloat(editTotalAmount) || 0) + (initialContract.additional_fees_total || 0) - (parseFloat(editAmountPaid) || 0),
                         ),
                       )}
                     </span>
@@ -1361,7 +1388,7 @@ export default function ContractEditForm({
                     {peso(
                       Math.max(
                         0,
-                        (parseFloat(editTotalAmount) || 0) - (parseFloat(editAmountPaid) || 0),
+                        (parseFloat(editTotalAmount) || 0) + (initialContract.additional_fees_total || 0) - (parseFloat(editAmountPaid) || 0),
                       ),
                     )}
                   </span>

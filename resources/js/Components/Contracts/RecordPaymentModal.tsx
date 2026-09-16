@@ -19,7 +19,7 @@ export default function RecordPaymentModal({ contract, onClose, onRecorded }: Re
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState(false);
 
-  const balance = Math.max(0, (contract.total_amount || 0) - (contract.amount_paid || 0));
+  const balance = Math.max(0, (contract.total_amount || 0) + (contract.additional_fees_total || 0) - (contract.amount_paid || 0));
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -89,6 +89,9 @@ export default function RecordPaymentModal({ contract, onClose, onRecorded }: Re
             <div>
               <span className="text-[9px] uppercase tracking-wider text-slate-400 font-bold block">Total</span>
               <span className="text-sm font-heading font-bold text-slate-900">₱{(contract.total_amount || 0).toLocaleString()}</span>
+              {(contract.additional_fees_total ?? 0) > 0 && (
+                <span className="text-[9px] text-amber-600 font-bold block">+ ₱{(contract.additional_fees_total || 0).toLocaleString()} fees</span>
+              )}
             </div>
             <div>
               <span className="text-[9px] uppercase tracking-wider text-slate-400 font-bold block">Paid</span>

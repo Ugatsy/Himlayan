@@ -7,6 +7,7 @@ use App\Http\Requests\StoreContractRequest;
 use App\Models\ActivityLog;
 use App\Models\BurialPermit;
 use App\Models\Contract;
+use App\Models\ContractAdditionalFee;
 use App\Models\DeceasedRecord;
 use App\Models\Inquiry;
 use App\Models\Plot;
@@ -244,7 +245,7 @@ class ContractController extends Controller
         // from SUM(payments.amount) on their own).
         if (array_key_exists('amount_paid', $data)) {
             $contract->amount_paid = (float) $data['amount_paid'];
-            $contract->balance_remaining = max(0, (float) $contract->total_amount - (float) $contract->amount_paid);
+            $contract->balance_remaining = max(0, (float) $contract->total_amount + (float) $contract->additional_fees_total - (float) $contract->amount_paid);
         }
 
         // Plot reassignment: the replacement lot must still have remaining
@@ -328,7 +329,7 @@ class ContractController extends Controller
         // straight to paid when the contract reaches rental_computed.
         if ($contract->import_batch_id
             && $contract->status === Contract::STATUS_RENTAL_COMPUTED
-            && $contract->amount_paid >= $contract->total_amount
+            && $contract->amount_paid >= ($contract->total_amount + ($contract->additional_fees_total ?? 0))
             && $contract->canTransitionTo(Contract::STATUS_PAID)
         ) {
             $contract->markPaid();
@@ -426,7 +427,11 @@ class ContractController extends Controller
             return response()->json(['success' => false, 'error' => 'Contract not found'], 404);
         }
 
-        if ($contract->approved_by_treasurer_at) {
+        // For re-approval: original timestamp exists but re-approval doesn't yet.
+        $isReapproval = $contract->approved_by_treasurer_at && ! $contract->reapproved_by_treasurer_at;
+        $isFirstApproval = ! $contract->approved_by_treasurer_at;
+
+        if (! $isFirstApproval && ! $isReapproval) {
             return response()->json([
                 'success' => false,
                 'error' => 'Treasurer signature has already been recorded for this contract.',
@@ -441,13 +446,17 @@ class ContractController extends Controller
             ], 422);
         }
 
-        $contract->update(['approved_by_treasurer_at' => now()]);
+        if ($isReapproval) {
+            $contract->update(['reapproved_by_treasurer_at' => now()]);
+        } else {
+            $contract->update(['approved_by_treasurer_at' => now()]);
+        }
 
         if ($contract->client) {
             $contract->client->notify(new ContractApproved($contract, 'treasurer'));
         }
 
-        ActivityLog::record('APPROVE_CONTRACT', 'Contracts', "Verified Treasurer signature for contract {$contract->contract_number}", $request);
+        ActivityLog::record('APPROVE_CONTRACT', 'Contracts', "Verified Treasurer signature for contract {$contract->contract_number}" . ($isReapproval ? ' (re-approval)' : ''), $request);
 
         return response()->json(['success' => true, 'data' => $contract->load(['client', 'plot', 'preparedBy'])]);
     }
@@ -460,14 +469,22 @@ class ContractController extends Controller
             return response()->json(['success' => false, 'error' => 'Contract not found'], 404);
         }
 
-        if ($contract->approved_by_mayor_at) {
+        // For re-approval: original timestamp exists but re-approval doesn't yet.
+        $isReapproval = $contract->approved_by_mayor_at && ! $contract->reapproved_by_mayor_at;
+        $isFirstApproval = ! $contract->approved_by_mayor_at;
+
+        if (! $isFirstApproval && ! $isReapproval) {
             return response()->json([
                 'success' => false,
                 'error' => 'Mayor signature has already been recorded for this contract.',
             ], 422);
         }
 
-        if (! $contract->approved_by_treasurer_at) {
+        // Must have treasurer approval (original or re-approval) before mayor.
+        $treasurerDone = $isFirstApproval
+            ? $contract->approved_by_treasurer_at
+            : $contract->reapproved_by_treasurer_at;
+        if (! $treasurerDone) {
             return response()->json([
                 'success' => false,
                 'error' => 'Treasurer must verify the contract before the Mayor.',
@@ -482,7 +499,11 @@ class ContractController extends Controller
             ], 422);
         }
 
-        $contract->update(['approved_by_mayor_at' => now()]);
+        if ($isReapproval) {
+            $contract->update(['reapproved_by_mayor_at' => now()]);
+        } else {
+            $contract->update(['approved_by_mayor_at' => now()]);
+        }
 
         if ($contract->canTransitionTo(Contract::STATUS_APPROVED)) {
             $contract->markApproved();
@@ -492,7 +513,7 @@ class ContractController extends Controller
             $contract->client->notify(new ContractApproved($contract, 'mayor'));
         }
 
-        ActivityLog::record('APPROVE_CONTRACT', 'Contracts', "Verified Mayor signature for contract {$contract->contract_number}", $request);
+        ActivityLog::record('APPROVE_CONTRACT', 'Contracts', "Verified Mayor signature for contract {$contract->contract_number}" . ($isReapproval ? ' (re-approval)' : ''), $request);
 
         return response()->json(['success' => true, 'data' => $contract->load(['client', 'plot', 'preparedBy'])]);
     }
@@ -529,7 +550,7 @@ class ContractController extends Controller
             'af_51_number' => $payment->af_51_number ?? $contract->af_51_number,
             'af_51_date' => $payment->af_51_date ?? $contract->af_51_date,
             'amount_paid' => (float) $contract->amount_paid,
-            'balance_remaining' => max(0, (float) $contract->total_amount - (float) $contract->amount_paid),
+            'balance_remaining' => max(0, (float) $contract->total_amount + (float) $contract->additional_fees_total - (float) $contract->amount_paid),
         ])->save();
 
         $contract->submitForApproval();
@@ -890,10 +911,13 @@ TOOLBAR;
         }
 
         if (! $contract->approved_by_treasurer_at || ! $contract->approved_by_mayor_at) {
-            return response()->json([
-                'success' => false,
-                'error' => 'Both Treasurer and Mayor must approve before finalizing.',
-            ], 422);
+            // Also allow finalization if re-approval timestamps exist
+            if (! ($contract->reapproved_by_treasurer_at && $contract->reapproved_by_mayor_at)) {
+                return response()->json([
+                    'success' => false,
+                    'error' => 'Both Treasurer and Mayor must approve before finalizing.',
+                ], 422);
+            }
         }
 
         $user = $request->user();
@@ -1060,6 +1084,83 @@ TOOLBAR;
             'message' => 'Contract renewed successfully.',
             'data' => $contract->load(['client', 'plot', 'preparedBy', 'deceasedRecord']),
         ]);
+    }
+
+    /**
+     * Add an additional fee (penalty, surcharge, adjustment) to a contract.
+     */
+    public function storeFee(Request $request, string $contractId): JsonResponse
+    {
+        $contract = Contract::find($contractId);
+
+        if (! $contract) {
+            return response()->json(['success' => false, 'error' => 'Contract not found'], 404);
+        }
+
+        $data = $request->validate([
+            'fee_type' => ['required', 'string', 'in:penalty,surcharge,adjustment,other'],
+            'amount' => ['required', 'numeric', 'min:0.01'],
+            'description' => ['nullable', 'string', 'max:500'],
+        ]);
+
+        $fee = $contract->addFee(
+            $data['fee_type'],
+            $data['amount'],
+            $data['description'] ?? null,
+            $request->user()?->id,
+        );
+
+        ActivityLog::record('ADD_CONTRACT_FEE', 'Contracts', "Added {$data['fee_type']} fee of ₱{$data['amount']} to contract {$contract->contract_number}", $request);
+
+        return response()->json([
+            'success' => true,
+            'data' => $fee->load('addedByUser'),
+            'contract' => $contract->fresh()->load(['client', 'plot', 'additionalFees']),
+        ], 201);
+    }
+
+    /**
+     * List additional fees for a contract.
+     */
+    public function indexFees(string $contractId): JsonResponse
+    {
+        $contract = Contract::find($contractId);
+
+        if (! $contract) {
+            return response()->json(['success' => false, 'error' => 'Contract not found'], 404);
+        }
+
+        $fees = $contract->additionalFees()->with('addedByUser')->orderByDesc('created_at')->get();
+
+        return response()->json(['success' => true, 'data' => $fees]);
+    }
+
+    /**
+     * Delete an additional fee from a contract.
+     */
+    public function destroyFee(Request $request, string $contractId, string $feeId): JsonResponse
+    {
+        $contract = Contract::find($contractId);
+
+        if (! $contract) {
+            return response()->json(['success' => false, 'error' => 'Contract not found'], 404);
+        }
+
+        $fee = ContractAdditionalFee::where('contract_id', $contractId)->find($feeId);
+
+        if (! $fee) {
+            return response()->json(['success' => false, 'error' => 'Fee not found'], 404);
+        }
+
+        $fee->delete();
+
+        $contract->additional_fees_total = $contract->additionalFees()->sum('amount');
+        $contract->save();
+        $contract->refreshPaymentTotals();
+
+        ActivityLog::record('DELETE_CONTRACT_FEE', 'Contracts', "Deleted fee {$feeId} (₱{$fee->amount}) from contract {$contract->contract_number}", $request);
+
+        return response()->json(['success' => true, 'contract' => $contract->fresh()->load(['client', 'plot', 'additionalFees'])]);
     }
 
     private static function combineDeceasedName(array $data): string

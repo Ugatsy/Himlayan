@@ -295,6 +295,20 @@ export interface BurialPermit {
     created_at?: string;
 }
 
+export type ContractFeeType = 'penalty' | 'surcharge' | 'adjustment' | 'other';
+
+export interface ContractAdditionalFee {
+    id: string;
+    contract_id: string;
+    fee_type: ContractFeeType;
+    amount: number;
+    description?: string | null;
+    added_by?: string | null;
+    addedByUser?: User | null;
+    created_at?: string;
+    updated_at?: string;
+}
+
 export interface Contract {
     id: string;
     contract_number?: string;
@@ -345,6 +359,10 @@ export interface Contract {
     af_51_date?: string;
     approved_by_treasurer_at?: string;
     approved_by_mayor_at?: string;
+    reapproved_by_treasurer_at?: string;
+    reapproved_by_mayor_at?: string;
+    additional_fees_total?: number;
+    additional_fees?: ContractAdditionalFee[];
     assignment_status?: AssignmentStatus | null;
     assigned_at?: string | null;
     assigned_by?: string | null;

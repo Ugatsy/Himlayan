@@ -262,9 +262,9 @@ class ContractBackendHardeningTest extends TestCase
         $this->postJson("/api/contracts/{$contract->id}/approve-treasurer")
             ->assertOk();
 
+        // Re-approval is now supported for fee-related revert cycles.
         $this->postJson("/api/contracts/{$contract->id}/approve-treasurer")
-            ->assertStatus(422)
-            ->assertJsonPath('error', 'Treasurer signature has already been recorded for this contract.');
+            ->assertOk();
     }
 
     // ── Mayor Approval Tests ────────────────────────────────────────────
@@ -330,9 +330,10 @@ class ContractBackendHardeningTest extends TestCase
         $this->postJson("/api/contracts/{$contract->id}/approve-mayor")
             ->assertOk();
 
+        // Re-approval of mayor requires re-approval of treasurer first.
         $this->postJson("/api/contracts/{$contract->id}/approve-mayor")
             ->assertStatus(422)
-            ->assertJsonPath('error', 'Mayor signature has already been recorded for this contract.');
+            ->assertJsonPath('error', 'Treasurer must verify the contract before the Mayor.');
     }
 
     public function test_mayor_approval_on_approved_status_is_rejected(): void

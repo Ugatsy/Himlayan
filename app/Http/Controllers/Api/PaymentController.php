@@ -71,7 +71,7 @@ class PaymentController extends Controller
         // once every recorded payment satisfies this condition.
         $contract = $payment->contract?->fresh();
 
-        if ($contract && $contract->amount_paid >= (float) $contract->total_amount && $contract->canTransitionTo(Contract::STATUS_PAID)) {
+        if ($contract && $contract->amount_paid >= ((float) $contract->total_amount + (float) $contract->additional_fees_total) && $contract->canTransitionTo(Contract::STATUS_PAID)) {
             $contract->markPaid();
         }
 

@@ -11,8 +11,10 @@ import {
   CheckCircle2,
   AlertTriangle,
   Trash2,
+  Plus,
+  DollarSign,
 } from 'lucide-react';
-import type { Contract, Payment, Plot } from '@/types';
+import type { Contract, Payment, Plot, ContractAdditionalFee } from '@/types';
 import ContractStepper from './ContractStepper';
 import NextActionBadge, { getNextAction } from './NextActionBadge';
 import ApprovalActions from './ApprovalActions';
@@ -68,6 +70,12 @@ export default function ContractWorkspace({
   const [renewLoading, setRenewLoading] = useState(false);
 
   const [payments, setPayments] = useState<Payment[]>([]);
+  const [additionalFees, setAdditionalFees] = useState<ContractAdditionalFee[]>([]);
+  const [showAddFeeModal, setShowAddFeeModal] = useState(false);
+  const [feeType, setFeeType] = useState<string>('penalty');
+  const [feeAmount, setFeeAmount] = useState('');
+  const [feeDescription, setFeeDescription] = useState('');
+  const [feeSubmitting, setFeeSubmitting] = useState(false);
 
   useEffect(() => {
     setContract(initialContract);
@@ -96,11 +104,23 @@ export default function ContractWorkspace({
     }
   }, [contract.id]);
 
+  const fetchAdditionalFees = useCallback(async () => {
+    try {
+      const res = await window.axios.get(`/api/contracts/${contract.id}/fees`);
+      if (res.data?.success && Array.isArray(res.data.data)) {
+        setAdditionalFees(res.data.data);
+      }
+    } catch {
+      setAdditionalFees([]);
+    }
+  }, [contract.id]);
+
   useEffect(() => {
     fetchPayments();
-  }, [fetchPayments]);
+    fetchAdditionalFees();
+  }, [fetchPayments, fetchAdditionalFees]);
 
-  const balance = Math.max(0, (contract.total_amount || 0) - (contract.amount_paid || 0));
+  const balance = Math.max(0, (contract.total_amount || 0) + (contract.additional_fees_total || 0) - (contract.amount_paid || 0));
   const plotAssigned = Boolean(contract.plot_id || contract.plot);
   const hasContractDetails = Boolean(contract.lot_type && contract.ordinance_period && contract.total_amount);
 
@@ -119,7 +139,8 @@ export default function ContractWorkspace({
     setContract(updated);
     onContractUpdated(updated);
     fetchPayments();
-  }, [onContractUpdated, fetchPayments]);
+    fetchAdditionalFees();
+  }, [onContractUpdated, fetchPayments, fetchAdditionalFees]);
 
   const handleDelete = async () => {
     try {
@@ -177,6 +198,44 @@ export default function ContractWorkspace({
     }
   };
 
+  const handleAddFee = async () => {
+    if (!feeAmount || parseFloat(feeAmount) <= 0) return;
+    setFeeSubmitting(true);
+    try {
+      const res = await window.axios.post(`/api/contracts/${contract.id}/fees`, {
+        fee_type: feeType,
+        amount: parseFloat(feeAmount),
+        description: feeDescription || null,
+      });
+      if (res.data?.success) {
+        const updated = res.data.contract ?? { ...contract, ...res.data.data };
+        handleContractUpdate(updated);
+        setShowAddFeeModal(false);
+        setFeeAmount('');
+        setFeeDescription('');
+        showToast('success', 'Fee added successfully.');
+      }
+    } catch (err: unknown) {
+      const axiosErr = err as { response?: { data?: { error?: string } } };
+      showToast('error', axiosErr.response?.data?.error || 'Failed to add fee.');
+    } finally {
+      setFeeSubmitting(false);
+    }
+  };
+
+  const handleDeleteFee = async (feeId: string) => {
+    try {
+      const res = await window.axios.delete(`/api/contracts/${contract.id}/fees/${feeId}`);
+      if (res.data?.success) {
+        handleContractUpdate(res.data.contract);
+        showToast('success', 'Fee removed.');
+      }
+    } catch (err: unknown) {
+      const axiosErr = err as { response?: { data?: { error?: string } } };
+      showToast('error', axiosErr.response?.data?.error || 'Failed to delete fee.');
+    }
+  };
+
   const handlePlotAssigned = async (plot: Plot) => {
     try {
       const res = await window.axios.post(`/api/assign-plot/${contract.id}/assign`, { plot_id: plot.id });
@@ -197,7 +256,7 @@ export default function ContractWorkspace({
 
   const needsPlotAssignment = contract.status === 'for_plot_assignment' || (contract.status === 'draft' && !plotAssigned);
   const needsContractCompletion = contract.status === 'draft' && plotAssigned && !hasContractDetails;
-  const canRecordPayment = contract.status === 'rental_computed' || contract.status === 'permit_issued' || contract.status === 'paid' || contract.status === 'pending_approval';
+  const canRecordPayment = contract.status === 'rental_computed' || contract.status === 'permit_issued' || contract.status === 'paid' || contract.status === 'pending_approval' || contract.status === 'approved' || contract.status === 'released';
   const canGenerate = contract.status === 'paid' && !contract.approved_by_treasurer_at;
   const canPrint = contract.status === 'paid' || contract.status === 'pending_approval' || contract.status === 'approved' || contract.status === 'released';
   const isApproved = contract.status === 'approved';
@@ -205,6 +264,8 @@ export default function ContractWorkspace({
   const canApprove = contract.status === 'pending_approval';
   const canFinalize = contract.status === 'pending_approval' && contract.approved_by_treasurer_at && contract.approved_by_mayor_at;
   const canRenew = isApproved || isReleased;
+  const canEditContract = contract.import_batch_id
+    && ['rental_computed', 'paid', 'pending_approval', 'approved', 'released'].includes(contract.status);
 
   const plotCapacity = contract.plot
     ? { total: contract.plot.capacity, occupied: contract.plot.occupant_count ?? 0, available: contract.plot.remaining_capacity ?? contract.plot.capacity }
@@ -393,6 +454,14 @@ export default function ContractWorkspace({
                     <RefreshCw className="w-4 h-4" /> Renew
                   </button>
                 )}
+                {canEditContract && (
+                  <button
+                    onClick={handleEditContract}
+                    className="bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold px-4 py-2 rounded-xl text-xs flex items-center gap-2 border border-slate-200 transition-colors cursor-pointer shrink-0"
+                  >
+                    <FileText className="w-4 h-4" /> Complete Contract
+                  </button>
+                )}
               </div>
             </div>
           )}
@@ -523,6 +592,11 @@ export default function ContractWorkspace({
               <div className="bg-slate-50 p-3 rounded-xl border border-slate-200">
                 <span className="text-slate-400 text-[9px] uppercase tracking-wider font-bold block">Total Amount</span>
                 <span className="font-bold text-slate-900">₱{(contract.total_amount || 0).toLocaleString()}</span>
+                {(contract.additional_fees_total ?? 0) > 0 && (
+                  <span className="text-[9px] text-amber-600 font-bold block mt-0.5">
+                    + ₱{(contract.additional_fees_total ?? 0).toLocaleString()} fees = ₱{((contract.total_amount || 0) + (contract.additional_fees_total || 0)).toLocaleString()}
+                  </span>
+                )}
               </div>
               <div className="bg-slate-50 p-3 rounded-xl border border-slate-200">
                 <span className="text-slate-400 text-[9px] uppercase tracking-wider font-bold block">Amount Paid</span>
@@ -556,7 +630,7 @@ export default function ContractWorkspace({
 
           {/* ── PAYMENT HISTORY ── */}
           <ContractFormSection title="Payment History" description="Recorded payments for this contract">
-            {(contract.status === 'rental_computed' || contract.status === 'permit_issued') && (
+            {(contract.status === 'rental_computed' || contract.status === 'permit_issued' || contract.status === 'paid' || contract.status === 'approved' || contract.status === 'released') && (
               <button
                 onClick={() => setShowPaymentModal(true)}
                 className="w-full bg-emerald-600 hover:bg-emerald-500 text-white font-bold py-2.5 rounded-xl text-xs flex items-center justify-center gap-2 transition-colors cursor-pointer mb-3"
@@ -595,6 +669,49 @@ export default function ContractWorkspace({
                     ))}
                   </tbody>
                 </table>
+              </div>
+            )}
+          </ContractFormSection>
+
+          {/* ── ADDITIONAL FEES ── */}
+          <ContractFormSection title="Additional Fees" description="Penalties, surcharges, and adjustments">
+            <button
+              onClick={() => setShowAddFeeModal(true)}
+              className="w-full bg-amber-50 hover:bg-amber-100 text-amber-700 font-bold py-2.5 rounded-xl text-xs flex items-center justify-center gap-2 transition-colors cursor-pointer mb-3 border border-amber-200"
+            >
+              <Plus className="w-4 h-4" /> Add Fee
+            </button>
+            {additionalFees.length === 0 ? (
+              <div className="text-center py-4 text-xs text-slate-400">
+                <DollarSign className="w-6 h-6 text-slate-200 mx-auto mb-1" />
+                <p>No additional fees.</p>
+              </div>
+            ) : (
+              <div className="space-y-2">
+                {additionalFees.map((fee) => (
+                  <div key={fee.id} className="bg-amber-50 border border-amber-200 rounded-xl p-3 flex items-center justify-between">
+                    <div>
+                      <span className="text-[9px] uppercase tracking-wider font-bold text-amber-600 block">{fee.fee_type}</span>
+                      <span className="text-sm font-bold text-amber-900">₱{fee.amount.toLocaleString()}</span>
+                      {fee.description && (
+                        <p className="text-[10px] text-amber-700 mt-0.5">{fee.description}</p>
+                      )}
+                    </div>
+                    <button
+                      onClick={() => handleDeleteFee(fee.id)}
+                      className="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition-colors cursor-pointer"
+                      title="Remove fee"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                ))}
+                {(contract.additional_fees_total ?? 0) > 0 && (
+                  <div className="bg-amber-100 border border-amber-300 rounded-xl p-3 text-center">
+                    <span className="text-[9px] uppercase tracking-wider font-bold text-amber-700 block">Total Additional Fees</span>
+                    <span className="text-base font-heading font-bold text-amber-900">₱{(contract.additional_fees_total ?? 0).toLocaleString()}</span>
+                  </div>
+                )}
               </div>
             )}
           </ContractFormSection>
@@ -850,6 +967,70 @@ export default function ContractWorkspace({
             <div className="flex gap-2.5 pt-2">
               <button onClick={() => setShowDeleteConfirm(false)} className="w-1/2 bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold py-2 rounded-xl text-xs">Cancel</button>
               <button onClick={handleDelete} className="w-1/2 bg-rose-600 hover:bg-rose-500 text-white font-bold py-2 rounded-xl text-xs transition-all active:scale-95">Delete</button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Add Fee Modal */}
+      {showAddFeeModal && (
+        <div className="fixed inset-0 z-[60] bg-black/40 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="bg-white border border-slate-200 rounded-3xl max-w-sm w-full p-6 space-y-4 shadow-2xl relative">
+            <div className="absolute top-0 left-0 right-0 h-1.5 bg-amber-500 rounded-t-3xl" />
+            <div className="flex items-center justify-between">
+              <h3 className="text-base font-heading italic font-bold text-slate-900">Add Fee</h3>
+              <button onClick={() => setShowAddFeeModal(false)} className="p-1 hover:bg-slate-100 rounded-lg">
+                <X className="w-4 h-4 text-slate-400" />
+              </button>
+            </div>
+            <div className="space-y-3">
+              <div>
+                <label className="text-[10px] font-bold text-slate-500 uppercase">Fee Type</label>
+                <select
+                  value={feeType}
+                  onChange={(e) => setFeeType(e.target.value)}
+                  className="w-full mt-1 px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg text-xs focus:outline-none focus:border-amber-500"
+                >
+                  <option value="penalty">Penalty</option>
+                  <option value="surcharge">Surcharge</option>
+                  <option value="adjustment">Adjustment</option>
+                  <option value="other">Other</option>
+                </select>
+              </div>
+              <div>
+                <label className="text-[10px] font-bold text-slate-500 uppercase">Amount (₱) *</label>
+                <input
+                  type="number"
+                  min="0.01"
+                  step="0.01"
+                  value={feeAmount}
+                  onChange={(e) => setFeeAmount(e.target.value)}
+                  placeholder="0.00"
+                  required
+                  className="w-full mt-1 px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg text-xs focus:outline-none focus:border-amber-500"
+                />
+              </div>
+              <div>
+                <label className="text-[10px] font-bold text-slate-500 uppercase">Description</label>
+                <input
+                  type="text"
+                  value={feeDescription}
+                  onChange={(e) => setFeeDescription(e.target.value)}
+                  placeholder="Optional reason for this fee"
+                  className="w-full mt-1 px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg text-xs focus:outline-none focus:border-amber-500"
+                />
+              </div>
+            </div>
+            <div className="flex gap-3 pt-2">
+              <button onClick={() => setShowAddFeeModal(false)} className="flex-1 bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold py-2.5 rounded-xl text-xs transition-colors cursor-pointer">Cancel</button>
+              <button
+                onClick={handleAddFee}
+                disabled={feeSubmitting || !feeAmount || parseFloat(feeAmount) <= 0}
+                className="flex-1 bg-amber-600 hover:bg-amber-500 text-white font-bold py-2.5 rounded-xl text-xs flex items-center justify-center gap-2 transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+              >
+                {feeSubmitting ? <div className="animate-spin w-4 h-4 border-2 border-white border-t-transparent rounded-full" /> : <DollarSign className="w-4 h-4" />}
+                {feeSubmitting ? 'Adding...' : 'Add Fee'}
+              </button>
             </div>
           </div>
         </div>

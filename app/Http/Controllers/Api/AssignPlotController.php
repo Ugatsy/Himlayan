@@ -211,7 +211,7 @@ class AssignPlotController extends Controller
             // straight to paid. The Payment record was created during import.
             if ($freshContract->import_batch_id
                 && $freshContract->status === Contract::STATUS_RENTAL_COMPUTED
-                && $freshContract->amount_paid >= $freshContract->total_amount
+                && $freshContract->amount_paid >= ($freshContract->total_amount + ($freshContract->additional_fees_total ?? 0))
                 && $freshContract->canTransitionTo(Contract::STATUS_PAID)
             ) {
                 $freshContract->markPaid();

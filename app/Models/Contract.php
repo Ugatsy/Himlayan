@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Models\ContractAdditionalFee;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -58,8 +59,11 @@ class Contract extends Model
         'af_51_date',
         'approved_by_treasurer_at',
         'approved_by_mayor_at',
+        'reapproved_by_treasurer_at',
+        'reapproved_by_mayor_at',
         'amount_paid',
         'balance_remaining',
+        'additional_fees_total',
         'lot_count',
         'location',
         'legacy_plot_location',
@@ -98,8 +102,11 @@ class Contract extends Model
             'af_51_date' => 'date',
             'approved_by_treasurer_at' => 'datetime',
             'approved_by_mayor_at' => 'datetime',
+            'reapproved_by_treasurer_at' => 'datetime',
+            'reapproved_by_mayor_at' => 'datetime',
             'assigned_at' => 'datetime',
             'verified_at' => 'datetime',
+            'additional_fees_total' => 'float',
         ];
     }
 
@@ -168,21 +175,59 @@ class Contract extends Model
         return $this->hasMany(PlotAssignment::class);
     }
 
+    public function additionalFees(): HasMany
+    {
+        return $this->hasMany(ContractAdditionalFee::class);
+    }
+
     /**
      * Recompute the paid / remaining amounts from the recorded payments.
+     * Includes additional fees in the effective amount due.
      */
     public function refreshPaymentTotals(): void
     {
         $paid = (float) $this->payments()->sum('amount');
         $this->amount_paid = $paid;
-        $this->balance_remaining = max(0, (float) $this->total_amount - $paid);
+        $this->balance_remaining = max(0, (float) $this->total_amount + (float) $this->additional_fees_total - $paid);
         $this->save();
+    }
+
+    /**
+     * Add an additional fee (penalty, surcharge, adjustment) to this contract.
+     *
+     * Updates the fees total, refreshes payment totals, and reverts the
+     * contract to rental_computed if the fee creates an outstanding balance
+     * on a contract that was already paid/approved/released.
+     */
+    public function addFee(string $feeType, float $amount, ?string $description, ?string $addedBy): ContractAdditionalFee
+    {
+        $fee = ContractAdditionalFee::create([
+            'id' => 'cfee-'.\Illuminate\Support\Str::uuid(),
+            'contract_id' => $this->id,
+            'fee_type' => $feeType,
+            'amount' => $amount,
+            'description' => $description,
+            'added_by' => $addedBy,
+        ]);
+
+        $this->additional_fees_total = $this->additionalFees()->sum('amount');
+        $this->save();
+
+        $this->refreshPaymentTotals();
+
+        if (in_array($this->status, [self::STATUS_PAID, self::STATUS_APPROVED, self::STATUS_RELEASED], true)) {
+            if ($this->balance_remaining > 0 && $this->canTransitionTo(self::STATUS_RENTAL_COMPUTED)) {
+                $this->markRentalComputed();
+            }
+        }
+
+        return $fee;
     }
 
     private const TRANSITIONS = [
         self::STATUS_DRAFT => [self::STATUS_FOR_PLOT_ASSIGNMENT],
         self::STATUS_PERMIT_ISSUED => [self::STATUS_DRAFT],
-        self::STATUS_RENTAL_COMPUTED => [self::STATUS_DRAFT, self::STATUS_PERMIT_ISSUED],
+        self::STATUS_RENTAL_COMPUTED => [self::STATUS_DRAFT, self::STATUS_PERMIT_ISSUED, self::STATUS_PAID, self::STATUS_APPROVED, self::STATUS_RELEASED],
         self::STATUS_PAID => [self::STATUS_PERMIT_ISSUED, self::STATUS_RENTAL_COMPUTED],
         self::STATUS_PENDING_APPROVAL => [self::STATUS_RENTAL_COMPUTED, self::STATUS_PAID],
         self::STATUS_APPROVED => [self::STATUS_PENDING_APPROVAL],

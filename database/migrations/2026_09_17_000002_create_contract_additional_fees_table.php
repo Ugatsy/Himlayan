@@ -9,12 +9,13 @@ return new class extends Migration
     public function up(): void
     {
         Schema::create('contract_additional_fees', function (Blueprint $table) {
-            $table->uuid('id')->primary();
-            $table->uuid('contract_id')->foreignId('contract_id')->constrained()->cascadeOnDelete();
+            $table->string('id', 50)->primary();
+            $table->string('contract_id', 50);
+            $table->foreign('contract_id')->references('id')->on('contracts')->cascadeOnDelete();
             $table->string('fee_type');
             $table->decimal('amount', 12, 2);
             $table->text('description')->nullable();
-            $table->string('added_by')->nullable()->foreignId('added_by')->nullable()->constrained('users');
+            $table->string('added_by')->nullable();
             $table->timestamps();
         });
     }
