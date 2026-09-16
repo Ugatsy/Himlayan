@@ -72,7 +72,8 @@ export default function ContractImportModal({ open, onClose, onImported }: Props
       hdrs.forEach((h, idx) => {
         if (h.includes('name of deceased') || h === 'name of deceased') colMap.name = idx;
         else if (h.includes('official receipt') || h.includes('or no')) colMap.or_number = idx;
-        else if (h.includes('amount paid') || h.includes('amount')) colMap.amount = idx;
+        else if (h.includes('amount paid')) colMap.amount_paid = idx;
+        else if (h.includes('amount')) colMap.amount = idx;
         else if (h.includes('informant')) colMap.informant = idx;
         else if (h.includes('loc')) colMap.loc = idx;
         else if (h.includes('tomb') || h.includes('lot')) colMap.tomb = idx;
@@ -176,6 +177,7 @@ export default function ContractImportModal({ open, onClose, onImported }: Props
         const informantName = get('informant_name') || get('informant');
         const addrParts = [get('addr_no'), get('addr_street'), get('addr_brgy'), get('addr_town')].filter(Boolean);
         const amount = parseFloat(get('amount')) || 0;
+        const amountPaid = parseFloat(get('amount_paid')) || 0;
         const columnJDate = getDate('date_contract');
 
         const dateOfBirth = getDate('born');
@@ -188,6 +190,7 @@ export default function ContractImportModal({ open, onClose, onImported }: Props
           plot_number: '',
           contract_type: 'new',
           total_amount: amount,
+          amount_paid: amountPaid,
           payment_type: 'cash',
           deceased_name: deceasedName,
           address: addrParts.join(', '),
@@ -219,7 +222,7 @@ export default function ContractImportModal({ open, onClose, onImported }: Props
         deceased_name: item.deceased_name || null,
         contract_type: item.contract_type || 'new',
         total_amount: item.total_amount || 0,
-        amount_paid: item.total_amount || 0,
+        amount_paid: item.amount_paid || 0,
         payment_type: item.payment_type || 'cash',
         or_number: item.or_number || null,
         date_paid: item.date_paid || null,

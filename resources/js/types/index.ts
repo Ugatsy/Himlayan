@@ -312,6 +312,7 @@ export interface Contract {
     contract_date: string;
     contract_type: ContractType;
     commencement_date?: string;
+    original_commencement_date?: string;
     expiration_date?: string;
     total_amount: number;
     payment_type: PaymentType;
@@ -333,6 +334,7 @@ export interface Contract {
     collected_by?: string;
     status: ContractStatus;
     term_status?: 'active' | 'expiring_soon' | 'expired' | 'renewed';
+    renewal_count?: number;
     prepared_by?: string | User | null;
     prepared_by_name?: string;
     prepared_by_title?: string;

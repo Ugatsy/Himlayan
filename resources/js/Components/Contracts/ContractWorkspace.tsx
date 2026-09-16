@@ -1,4 +1,5 @@
 import React, { Suspense, useCallback, useEffect, useRef, useState } from 'react';
+import { router } from '@inertiajs/react';
 import {
   X,
   User,
@@ -101,6 +102,7 @@ export default function ContractWorkspace({
 
   const balance = Math.max(0, (contract.total_amount || 0) - (contract.amount_paid || 0));
   const plotAssigned = Boolean(contract.plot_id || contract.plot);
+  const hasContractDetails = Boolean(contract.lot_type && contract.ordinance_period && contract.total_amount);
 
   const nextAction = getNextAction(
     contract.status,
@@ -108,6 +110,10 @@ export default function ContractWorkspace({
     contract.approved_by_treasurer_at,
     contract.approved_by_mayor_at,
   );
+
+  const handleEditContract = useCallback(() => {
+    router.get(`/rcc/contracts/${contract.id}/edit`);
+  }, [contract.id]);
 
   const handleContractUpdate = useCallback((updated: Contract) => {
     setContract(updated);
@@ -190,13 +196,15 @@ export default function ContractWorkspace({
   };
 
   const needsPlotAssignment = contract.status === 'for_plot_assignment' || (contract.status === 'draft' && !plotAssigned);
-  const canRecordPayment = contract.status === 'rental_computed' || contract.status === 'paid' || contract.status === 'pending_approval';
-  const canGenerate = contract.status === 'paid';
+  const needsContractCompletion = contract.status === 'draft' && plotAssigned && !hasContractDetails;
+  const canRecordPayment = contract.status === 'rental_computed' || contract.status === 'permit_issued' || contract.status === 'paid' || contract.status === 'pending_approval';
+  const canGenerate = contract.status === 'paid' && !contract.approved_by_treasurer_at;
+  const canPrint = contract.status === 'paid' || contract.status === 'pending_approval' || contract.status === 'approved' || contract.status === 'released';
   const isApproved = contract.status === 'approved';
   const isReleased = contract.status === 'released';
   const canApprove = contract.status === 'pending_approval';
+  const canFinalize = contract.status === 'pending_approval' && contract.approved_by_treasurer_at && contract.approved_by_mayor_at;
   const canRenew = isApproved || isReleased;
-  const canPrint = isApproved || isReleased;
 
   const plotCapacity = contract.plot
     ? { total: contract.plot.capacity, occupied: contract.plot.occupant_count ?? 0, available: contract.plot.remaining_capacity ?? contract.plot.capacity }
@@ -240,6 +248,7 @@ export default function ContractWorkspace({
             approvedByTreasurer={contract.approved_by_treasurer_at}
             approvedByMayor={contract.approved_by_mayor_at}
             plotAssigned={plotAssigned}
+            hasContractDetails={hasContractDetails}
             className="mt-3"
           />
         </div>
@@ -263,9 +272,51 @@ export default function ContractWorkspace({
                   <div>
                     <span className="text-[9px] uppercase tracking-wider font-bold text-slate-500 block">Next Action Required</span>
                     <p className="text-sm font-bold text-slate-900">{nextAction.label}</p>
+                    {needsPlotAssignment && (
+                      <p className="text-[10px] text-slate-500 mt-0.5">
+                        {contract.legacy_plot_location
+                          ? `Legacy location: ${contract.legacy_plot_location} — assign the correct cemetery plot.`
+                          : 'Assign a cemetery plot to this contract before proceeding.'}
+                      </p>
+                    )}
+                    {needsContractCompletion && (
+                      <p className="text-[10px] text-slate-500 mt-0.5">
+                        Plot assigned. Complete the remaining contract details (lot type, ordinance period, amount) before payment.
+                      </p>
+                    )}
+                    {canRecordPayment && !canGenerate && !canApprove && !canFinalize && (
+                      <p className="text-[10px] text-slate-500 mt-0.5">
+                        Contract details are set. Record the payment to proceed to print and approval.
+                      </p>
+                    )}
+                    {canGenerate && (
+                      <p className="text-[10px] text-slate-500 mt-0.5">
+                        Payment recorded. Generate the printable contract and submit for approval.
+                      </p>
+                    )}
+                    {canPrint && canApprove && !canFinalize && (
+                      <p className="text-[10px] text-slate-500 mt-0.5">
+                        Print the contract for wet signatures. Treasurer and Mayor must sign before release.
+                      </p>
+                    )}
+                    {canFinalize && (
+                      <p className="text-[10px] text-slate-500 mt-0.5">
+                        Both signatures recorded. Finalize to create the burial record and release.
+                      </p>
+                    )}
+                    {isApproved && !isReleased && (
+                      <p className="text-[10px] text-slate-500 mt-0.5">
+                        Fully approved. Finalize to create the burial record and mark as released.
+                      </p>
+                    )}
+                    {isReleased && (
+                      <p className="text-[10px] text-slate-500 mt-0.5">
+                        All steps complete. You can renew this contract to extend the term.
+                      </p>
+                    )}
                   </div>
                 </div>
-                {/* Single CTA button for the next action */}
+                {/* CTA buttons */}
                 {needsPlotAssignment && (
                   <button
                     onClick={() => setShowPlotPicker(true)}
@@ -274,7 +325,15 @@ export default function ContractWorkspace({
                     <MapPin className="w-4 h-4" /> Assign Plot
                   </button>
                 )}
-                {canRecordPayment && (
+                {needsContractCompletion && (
+                  <button
+                    onClick={handleEditContract}
+                    className="bg-amber-600 hover:bg-amber-500 text-white font-bold px-4 py-2 rounded-xl text-xs flex items-center gap-2 transition-colors cursor-pointer shrink-0"
+                  >
+                    <FileText className="w-4 h-4" /> Complete Contract
+                  </button>
+                )}
+                {canRecordPayment && !canGenerate && !canApprove && !canFinalize && (
                   <button
                     onClick={() => setShowPaymentModal(true)}
                     className="bg-sky-600 hover:bg-sky-500 text-white font-bold px-4 py-2 rounded-xl text-xs flex items-center gap-2 transition-colors cursor-pointer shrink-0"
@@ -283,24 +342,42 @@ export default function ContractWorkspace({
                   </button>
                 )}
                 {canGenerate && (
-                  <button
-                    onClick={async () => {
-                      try {
-                        const res = await window.axios.post(`/api/contracts/${contract.id}/generate`);
-                        if (res.data?.success) {
-                          handleContractUpdate({ ...contract, ...res.data.data });
-                          showToast('success', 'Contract generated and submitted for approval.');
+                  <div className="flex gap-2 shrink-0">
+                    <button
+                      onClick={async () => {
+                        try {
+                          const res = await window.axios.post(`/api/contracts/${contract.id}/generate`);
+                          if (res.data?.success) {
+                            handleContractUpdate({ ...contract, ...res.data.data });
+                            showToast('success', 'Contract generated and submitted for approval.');
+                          }
+                        } catch {
+                          showToast('error', 'Failed to generate contract.');
                         }
-                      } catch {
-                        showToast('error', 'Failed to generate contract.');
-                      }
-                    }}
-                    className="bg-violet-600 hover:bg-violet-500 text-white font-bold px-4 py-2 rounded-xl text-xs flex items-center gap-2 transition-colors cursor-pointer shrink-0"
+                      }}
+                      className="bg-violet-600 hover:bg-violet-500 text-white font-bold px-4 py-2 rounded-xl text-xs flex items-center gap-2 transition-colors cursor-pointer"
+                    >
+                      <FileText className="w-4 h-4" /> Generate Contract
+                    </button>
+                  </div>
+                )}
+                {canPrint && canApprove && !canFinalize && (
+                  <button
+                    onClick={() => window.open(`/api/contracts/${contract.id}/preview`, '_blank')}
+                    className="bg-emerald-600 hover:bg-emerald-500 text-white font-bold px-4 py-2 rounded-xl text-xs flex items-center gap-2 transition-colors cursor-pointer shrink-0"
                   >
-                    <FileText className="w-4 h-4" /> Generate Contract
+                    <Printer className="w-4 h-4" /> Print Contract
                   </button>
                 )}
-                {canApprove && (
+                {canFinalize && (
+                  <button
+                    onClick={handleFinalize}
+                    className="bg-emerald-600 hover:bg-emerald-500 text-white font-bold px-4 py-2 rounded-xl text-xs flex items-center gap-2 transition-colors cursor-pointer shrink-0"
+                  >
+                    <CheckCircle2 className="w-4 h-4" /> Finalize & Release
+                  </button>
+                )}
+                {isApproved && !isReleased && (
                   <button
                     onClick={handleFinalize}
                     className="bg-emerald-600 hover:bg-emerald-500 text-white font-bold px-4 py-2 rounded-xl text-xs flex items-center gap-2 transition-colors cursor-pointer shrink-0"
@@ -458,21 +535,28 @@ export default function ContractWorkspace({
               <div className="bg-slate-50 p-3 rounded-xl border border-slate-200">
                 <span className="text-slate-400 text-[9px] uppercase tracking-wider font-bold block">Term</span>
                 <span className="font-bold text-slate-900 text-[10px]">
-                  {contract.commencement_date
-                    ? new Date(contract.commencement_date).toLocaleDateString('en-PH', { month: 'short', year: 'numeric' })
-                    : '—'}
+                  {contract.original_commencement_date
+                    ? new Date(contract.original_commencement_date).toLocaleDateString('en-PH', { month: 'short', year: 'numeric' })
+                    : contract.commencement_date
+                      ? new Date(contract.commencement_date).toLocaleDateString('en-PH', { month: 'short', year: 'numeric' })
+                      : '—'}
                   {' → '}
                   {contract.expiration_date
                     ? new Date(contract.expiration_date).toLocaleDateString('en-PH', { month: 'short', year: 'numeric' })
                     : '—'}
                 </span>
+                {(contract.renewal_count ?? 0) > 0 && (
+                  <span className="text-[9px] text-slate-500 font-medium block mt-0.5">
+                    {contract.renewal_count} {contract.renewal_count === 1 ? 'renewal' : 'renewals'}
+                  </span>
+                )}
               </div>
             </div>
           </ContractFormSection>
 
           {/* ── PAYMENT HISTORY ── */}
           <ContractFormSection title="Payment History" description="Recorded payments for this contract">
-            {canRecordPayment && (
+            {(contract.status === 'rental_computed' || contract.status === 'permit_issued') && (
               <button
                 onClick={() => setShowPaymentModal(true)}
                 className="w-full bg-emerald-600 hover:bg-emerald-500 text-white font-bold py-2.5 rounded-xl text-xs flex items-center justify-center gap-2 transition-colors cursor-pointer mb-3"
@@ -529,7 +613,7 @@ export default function ContractWorkspace({
             </div>
           </ContractFormSection>
 
-          {/* ── PRINT & DOCUMENTS (only when printable) ── */}
+          {/* ── PRINT & DOCUMENTS ── */}
           {canPrint && (
             <ContractFormSection title="Print & Documents" description="Preview and print official forms">
               <div className="space-y-3">

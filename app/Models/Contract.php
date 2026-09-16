@@ -37,6 +37,7 @@ class Contract extends Model
         'contract_date',
         'contract_type',
         'commencement_date',
+        'original_commencement_date',
         'expiration_date',
         'total_amount',
         'payment_type',
@@ -47,6 +48,7 @@ class Contract extends Model
         'dimension',
         'status',
         'term_status',
+        'renewal_count',
         'prepared_by',
         'prepared_by_name',
         'prepared_by_title',
@@ -183,7 +185,7 @@ class Contract extends Model
         self::STATUS_RENTAL_COMPUTED => [self::STATUS_DRAFT, self::STATUS_PERMIT_ISSUED],
         self::STATUS_PAID => [self::STATUS_PERMIT_ISSUED, self::STATUS_RENTAL_COMPUTED],
         self::STATUS_PENDING_APPROVAL => [self::STATUS_RENTAL_COMPUTED, self::STATUS_PAID],
-        self::STATUS_APPROVED => [self::STATUS_PENDING_APPROVAL, self::STATUS_FOR_PLOT_ASSIGNMENT],
+        self::STATUS_APPROVED => [self::STATUS_PENDING_APPROVAL],
         self::STATUS_RELEASED => [self::STATUS_APPROVED],
     ];
 

@@ -291,8 +291,47 @@ class ContractController extends Controller
         // status writes needed here. The observer detects plot_id and
         // status changes and recomputes both old and new plot statuses.
 
+        // For imported historical records, derive missing fields from
+        // authoritative existing data before checking auto-skip.
+        if ($contract->import_batch_id) {
+            // Derive ordinance_period from commencement_date if not set.
+            // The commencement_date is the authoritative contract term
+            // start date that determines which ordinance rates apply.
+            if (! $contract->ordinance_period) {
+                $date = $contract->commencement_date ?? $contract->contract_date;
+                if ($date) {
+                    $year = \Carbon\Carbon::parse($date)->year;
+                    $ordinancePeriod = match (true) {
+                        $year < 2002  => 'pre_2002',
+                        $year <= 2013 => '2002_2013',
+                        default       => '2013_present',
+                    };
+                    $contract->update(['ordinance_period' => $ordinancePeriod]);
+                }
+            }
+
+            // Derive lot_type from assigned plot if not set.
+            // Contract lot_type uses 'individual'/'family'; Plot uses
+            // 'single'/'family'/'apartment'. Map accordingly.
+            if (! $contract->lot_type && $contract->plot?->lot_type) {
+                $lotType = $contract->plot->lot_type === 'family' ? 'family' : 'individual';
+                $contract->update(['lot_type' => $lotType]);
+            }
+        }
+
         if ($contract->lot_type && $contract->ordinance_period && $contract->total_amount && $contract->canTransitionTo(Contract::STATUS_RENTAL_COMPUTED)) {
             $contract->markRentalComputed();
+        }
+
+        // For imported records that already have full payment data from
+        // the spreadsheet, auto-skip the Record Payment step and jump
+        // straight to paid when the contract reaches rental_computed.
+        if ($contract->import_batch_id
+            && $contract->status === Contract::STATUS_RENTAL_COMPUTED
+            && $contract->amount_paid >= $contract->total_amount
+            && $contract->canTransitionTo(Contract::STATUS_PAID)
+        ) {
+            $contract->markPaid();
         }
 
         ActivityLog::record('UPDATE_CONTRACT', 'Contracts', "Updated contract {$id} status to {$contract->status}", $request);
@@ -843,6 +882,13 @@ TOOLBAR;
             return response()->json(['success' => false, 'error' => 'Contract not found'], 404);
         }
 
+        if ($contract->status !== Contract::STATUS_APPROVED) {
+            return response()->json([
+                'success' => false,
+                'error' => 'Only approved contracts can be finalized.',
+            ], 422);
+        }
+
         if (! $contract->approved_by_treasurer_at || ! $contract->approved_by_mayor_at) {
             return response()->json([
                 'success' => false,
@@ -879,9 +925,8 @@ TOOLBAR;
             'af_date' => $contract->af_51_date,
         ]);
 
-        // Mark contract as released (directly, since draft status bypasses transition check)
-        $contract->status = 'released';
-        $contract->save();
+        // Mark contract as released
+        $contract->markReleased();
 
         ActivityLog::record('FINALIZE_CONTRACT', 'Contracts', "Finalized contract {$contract->contract_number} — created burial record {$burial->id}", $request);
 
@@ -990,9 +1035,17 @@ TOOLBAR;
 
             // Extend the contract term
             $contract->contract_type = 'renewal';
+
+            // Preserve the original commencement date on first renewal.
+            // On subsequent renewals, keep the original intact.
+            if (! $contract->original_commencement_date) {
+                $contract->original_commencement_date = $contract->commencement_date;
+            }
+
             $contract->commencement_date = $newCommencement;
             $contract->expiration_date = $newExpiration;
             $contract->contract_date = $newCommencement;
+            $contract->renewal_count = $contract->renewal_count + 1;
             $contract->status = Contract::STATUS_APPROVED;
             $contract->term_status = 'active';
             $contract->save();

@@ -1,22 +1,39 @@
 import type { ReactNode } from 'react';
+import { useState } from 'react';
 import RccLayout from '@/Layouts/RccLayout';
 import DeceasedRecordsContent from '@/Components/Admin/DeceasedRecordsContent';
+import ImportBatchList from '@/Components/Admin/ImportBatchList';
 
 export default function DeceasedRecordsPage() {
+  const [activeTab, setActiveTab] = useState<'records' | 'imports'>('records');
+
   return (
     <div className="space-y-6">
-      {/* Header Area */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 bg-white p-6 border border-slate-200/80 rounded-3xl shadow-xs">
-        <div>
-          <span className="text-xs font-bold uppercase tracking-widest text-emerald-700">Deceased Registry</span>
-          <h1 className="text-2xl font-heading italic font-bold text-slate-900 mt-0.5">Deceased Records</h1>
-          <p className="text-xs text-slate-500 font-medium mt-0.5">
-            Deceased records from contracts and inquiries.
-          </p>
-        </div>
+      {/* Tab Navigation */}
+      <div className="bg-white border border-slate-200/80 rounded-3xl p-1 shadow-xs inline-flex gap-1">
+        <button
+          onClick={() => setActiveTab('records')}
+          className={`px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+            activeTab === 'records'
+              ? 'bg-slate-900 text-white'
+              : 'text-slate-500 hover:bg-slate-100'
+          }`}
+        >
+          Deceased Records
+        </button>
+        <button
+          onClick={() => setActiveTab('imports')}
+          className={`px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+            activeTab === 'imports'
+              ? 'bg-slate-900 text-white'
+              : 'text-slate-500 hover:bg-slate-100'
+          }`}
+        >
+          Import History
+        </button>
       </div>
 
-      <DeceasedRecordsContent />
+      {activeTab === 'records' ? <DeceasedRecordsContent /> : <ImportBatchList />}
     </div>
   );
 }

@@ -2,7 +2,6 @@ import React, { Suspense, useCallback, useEffect, useMemo, useRef, useState } fr
 import { router } from '@inertiajs/react';
 import { ArrowLeft, MapPin, Phone, Mail, X, Search, Landmark, Wallet, CalendarDays } from 'lucide-react';
 import type { Contract, Payment, Plot } from '@/types';
-import AdminLayout from '@/Layouts/AdminLayout';
 import type { PlotStack } from '@/Components/Admin/MiniCemeteryMap';
 import { ContractFormSection } from '@/Components/Admin/ContractFormSection';
 
@@ -619,7 +618,7 @@ export default function ContractEditForm({
   };
 
   return (
-    <AdminLayout>
+    <>
       <div className="w-full px-4 py-6">
         {/* ── Page header ── */}
         <div className="border-b border-slate-200 pb-4 mb-5">
@@ -1409,7 +1408,7 @@ export default function ContractEditForm({
           </div>
         </div>
       )}
-    </AdminLayout>
+    </>
   );
 }
 

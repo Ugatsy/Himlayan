@@ -8,6 +8,7 @@ use App\Models\Contract;
 use App\Models\DeceasedRecord;
 use App\Models\ImportBatch;
 use App\Models\ImportBatchLog;
+use App\Models\Payment;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
@@ -189,8 +190,8 @@ class ImportController extends Controller
                         'commencement_date' => $commencementDate,
                         'expiration_date' => $expirationDate,
                         'total_amount' => $totalAmount ?? 0,
-                        'amount_paid' => 0,
-                        'balance_remaining' => $totalAmount ?? 0,
+                        'amount_paid' => $amountPaid,
+                        'balance_remaining' => max(0, ($totalAmount ?? 0) - $amountPaid),
                         'payment_type' => $paymentType,
                         'or_number' => $row['or_number'] ?? null,
                         'date_paid' => $rawDatePaid,
@@ -209,6 +210,38 @@ class ImportController extends Controller
                         'summary' => "Created contract #{$contract->contract_number}",
                         'performed_at' => now(),
                     ]);
+
+                    // Create a Payment record when the spreadsheet has payment data.
+                    // This preserves historical payment info and allows the auto-transition
+                    // to 'paid' to fire when the contract reaches rental_computed status.
+                    if ($amountPaid > 0) {
+                        $paymentId = 'pay-'.Str::uuid();
+                        Payment::create([
+                            'id' => $paymentId,
+                            'contract_id' => $contractId,
+                            'amount' => $amountPaid,
+                            'payment_date' => $rawDatePaid ?? now()->toDateString(),
+                            'payment_method' => 'cash',
+                            'receipt_number' => $row['or_number'] ?? 'OR-IMP-'.random_int(10000, 99999),
+                            'collected_by' => \Auth::id(),
+                            'import_batch_id' => $batchId,
+                        ]);
+
+                        ImportBatchLog::create([
+                            'id' => 'ibl-'.Str::uuid(),
+                            'import_batch_id' => $batchId,
+                            'user_id' => \Auth::id(),
+                            'action' => 'created',
+                            'entity_type' => Payment::class,
+                            'entity_id' => $paymentId,
+                            'summary' => "Created payment record (₱{$amountPaid}) for contract #{$contract->contract_number}",
+                            'performed_at' => now(),
+                        ]);
+
+                        // Refresh payment totals so amount_paid and balance_remaining
+                        // are computed from the actual Payment records.
+                        $contract->refreshPaymentTotals();
+                    }
 
                     if ($deceasedName !== null && $deceasedName !== '') {
                         $drId = 'dr-'.Str::uuid();

@@ -233,7 +233,7 @@ export default function RccLayout({ children }: RccLayoutProps) {
     };
 
     return (
-        <div className="min-h-screen bg-slate-50 text-slate-900 font-body flex">
+        <div className="h-screen overflow-hidden bg-slate-50 text-slate-900 font-body flex">
             {sidebarOpen && (
                 <div
                     onClick={() => setSidebarOpen(false)}
@@ -359,7 +359,7 @@ export default function RccLayout({ children }: RccLayoutProps) {
                 </div>
             </aside>
 
-            <div className="flex-1 flex flex-col min-w-0">
+            <div className="flex-1 flex flex-col min-w-0 min-h-0">
                 <header className="h-16 bg-white border-b border-slate-200 px-6 flex items-center justify-between z-30 shadow-xs">
                     <div className="flex items-center gap-3">
                         <button

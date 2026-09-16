@@ -30,6 +30,7 @@ interface ContractStepperProps {
   approvedByTreasurer?: string | null;
   approvedByMayor?: string | null;
   plotAssigned?: boolean;
+  hasContractDetails?: boolean;
   className?: string;
 }
 
@@ -38,6 +39,7 @@ export function computeStepperSteps(
   approvedByTreasurer?: string | null,
   approvedByMayor?: string | null,
   plotAssigned?: boolean,
+  hasContractDetails?: boolean,
 ): StepperStep[] {
   const isReleased = status === 'released';
   const isApproved = status === 'approved' || isReleased;
@@ -46,34 +48,38 @@ export function computeStepperSteps(
   const isRentalComputed = status === 'rental_computed';
   const isDraft = status === 'draft';
   const isForPlot = status === 'for_plot_assignment';
+  const isPermitIssued = status === 'permit_issued';
 
   const treasurerDone = Boolean(approvedByTreasurer);
   const mayorDone = Boolean(approvedByMayor);
+
+  const contractDone = hasContractDetails || isRentalComputed || isPermitIssued || isPaid || isPendingApproval || isApproved || isReleased;
+  const plotDone = Boolean(plotAssigned) && !isForPlot;
 
   const steps: StepperStep[] = [
     {
       key: 'contract',
       label: 'Contract',
       icon: FileText,
-      completed: !isDraft && !isForPlot,
-      active: isDraft || isForPlot,
+      completed: contractDone,
+      active: !contractDone,
       disabled: false,
     },
     {
       key: 'plot',
       label: 'Plot',
       icon: MapPin,
-      completed: Boolean(plotAssigned) && !isForPlot,
-      active: isForPlot || (isDraft && !plotAssigned),
+      completed: plotDone,
+      active: isForPlot || (isDraft && !plotDone),
       disabled: false,
     },
     {
       key: 'payment',
       label: 'Payment',
       icon: CreditCard,
-      completed: isPaid || isPendingApproval || isApproved,
-      active: isRentalComputed || (isPaid && !isPendingApproval && !isApproved),
-      disabled: !isRentalComputed && !isPaid,
+      completed: isPaid || isPendingApproval || isApproved || isReleased,
+      active: (isRentalComputed || isPermitIssued) && !isPaid && !isPendingApproval && !isApproved,
+      disabled: !isRentalComputed && !isPermitIssued && !isPaid,
     },
     {
       key: 'print',
@@ -113,9 +119,10 @@ export default function ContractStepper({
   approvedByTreasurer,
   approvedByMayor,
   plotAssigned,
+  hasContractDetails,
   className = '',
 }: ContractStepperProps) {
-  const steps = computeStepperSteps(currentStatus, approvedByTreasurer, approvedByMayor, plotAssigned);
+  const steps = computeStepperSteps(currentStatus, approvedByTreasurer, approvedByMayor, plotAssigned, hasContractDetails);
 
   return (
     <div className={`flex items-center gap-0 ${className}`}>
