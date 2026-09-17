@@ -39,8 +39,11 @@ export const InquirerFormPage: React.FC = () => {
     const [inquirerGender, setInquirerGender] = useState('');
     const [addressNo, setAddressNo] = useState('');
     const [street, setStreet] = useState('');
+    const [municipalities, setMunicipalities] = useState<string[]>([]);
+    const [barangays, setBarangays] = useState<string[]>([]);
+    const [town, setTown] = useState('');
     const [barangay, setBarangay] = useState('');
-    const [town, setTown] = useState('Solano');
+    const [addressLoading, setAddressLoading] = useState(true);
     const [contactNumbers, setContactNumbers] = useState<string[]>(['']);
     const [emails, setEmails] = useState<string[]>(['']);
     const [deceasedFirstName, setDeceasedFirstName] = useState('');
@@ -82,6 +85,44 @@ export const InquirerFormPage: React.FC = () => {
         };
         fetchCemeteries();
     }, []);
+
+    useEffect(() => {
+        const fetchMunicipalities = async () => {
+            try {
+                const res = await window.axios.get('/api/inquirer/municipalities');
+                if (res.data?.success && Array.isArray(res.data.data)) {
+                    setMunicipalities(res.data.data);
+                }
+            } catch (err) {
+                console.error('Error fetching municipalities:', err);
+            } finally {
+                setAddressLoading(false);
+            }
+        };
+        fetchMunicipalities();
+    }, []);
+
+    useEffect(() => {
+        if (!town) {
+            setBarangays([]);
+            setBarangay('');
+            return;
+        }
+        let cancelled = false;
+        const fetchBarangays = async () => {
+            try {
+                const res = await window.axios.get('/api/inquirer/barangays', { params: { municipality: town } });
+                if (!cancelled && res.data?.success && Array.isArray(res.data.data)) {
+                    setBarangays(res.data.data);
+                }
+            } catch (err) {
+                console.error('Error fetching barangays:', err);
+                if (!cancelled) setBarangays([]);
+            }
+        };
+        fetchBarangays();
+        return () => { cancelled = true; };
+    }, [town]);
 
     useEffect(() => {
         let cancelled = false;
@@ -349,12 +390,37 @@ export const InquirerFormPage: React.FC = () => {
                                     <input type="text" value={street} onChange={(e) => setStreet(e.target.value)} placeholder="Rizal St." className="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-xs text-slate-900 focus:outline-none focus:border-emerald-600" />
                                 </div>
                                 <div>
-                                    <label className="block text-[10px] font-semibold text-slate-600 mb-1">Barangay</label>
-                                    <input type="text" value={barangay} onChange={(e) => setBarangay(e.target.value)} placeholder="San Luis" className="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-xs text-slate-900 focus:outline-none focus:border-emerald-600" />
+                                    <label className="block text-[10px] font-semibold text-slate-600 mb-1">Municipality *</label>
+                                    <select
+                                        required
+                                        value={town}
+                                        onChange={(e) => {
+                                            setTown(e.target.value);
+                                            setBarangay('');
+                                        }}
+                                        disabled={addressLoading}
+                                        className="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-xs text-slate-900 focus:outline-none focus:border-emerald-600 disabled:opacity-60"
+                                    >
+                                        <option value="">{addressLoading ? 'Loading...' : 'Select Municipality'}</option>
+                                        {municipalities.map((m) => (
+                                            <option key={m} value={m}>{m}</option>
+                                        ))}
+                                    </select>
                                 </div>
                                 <div>
-                                    <label className="block text-[10px] font-semibold text-slate-600 mb-1">Town</label>
-                                    <input type="text" required value={town} onChange={(e) => setTown(e.target.value)} placeholder="Solano" className="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-xs text-slate-900 focus:outline-none focus:border-emerald-600" />
+                                    <label className="block text-[10px] font-semibold text-slate-600 mb-1">Barangay *</label>
+                                    <select
+                                        required
+                                        value={barangay}
+                                        onChange={(e) => setBarangay(e.target.value)}
+                                        disabled={!town}
+                                        className="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-xs text-slate-900 focus:outline-none focus:border-emerald-600 disabled:opacity-60"
+                                    >
+                                        <option value="">{!town ? 'Select municipality first' : 'Select Barangay'}</option>
+                                        {barangays.map((b) => (
+                                            <option key={b} value={b}>{b}</option>
+                                        ))}
+                                    </select>
                                 </div>
                             </div>
                         </div>

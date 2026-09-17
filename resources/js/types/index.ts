@@ -355,8 +355,6 @@ export interface Contract {
     preparedBy?: User;
     approved_by_superadmin_at?: string;
     death_certificate_number?: string;
-    af_51_number?: string;
-    af_51_date?: string;
     approved_by_treasurer_at?: string;
     approved_by_mayor_at?: string;
     reapproved_by_treasurer_at?: string;
@@ -497,7 +495,6 @@ export interface Payment {
     payment_date: string;
     payment_method: PaymentMethod;
     receipt_number?: string;
-    af_51_number?: string;
     collected_by?: string;
     notes?: string;
     createdAt: string;

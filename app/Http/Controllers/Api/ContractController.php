@@ -100,8 +100,6 @@ class ContractController extends Controller
                 'prepared_by_name' => $data['prepared_by_name'] ?? null,
                 'prepared_by_title' => $data['prepared_by_title'] ?? null,
                 'death_certificate_number' => $data['death_certificate_number'] ?? null,
-                'af_51_number' => $data['af_51_number'] ?? null,
-                'af_51_date' => $data['af_51_date'] ?? null,
                 'or_number' => $data['or_number'] ?? null,
                 'date_paid' => $data['date_paid'] ?? null,
                 'collected_by' => $data['collected_by'] ?? null,
@@ -214,8 +212,6 @@ class ContractController extends Controller
             'payment_type' => ['nullable', 'string', 'in:cash,installment'],
             'installments' => ['nullable', 'integer', 'min:2', 'max:60'],
             'death_certificate_number' => ['nullable', 'string'],
-            'af_51_number' => ['nullable', 'string'],
-            'af_51_date' => ['nullable', 'date'],
             'prepared_by' => ['nullable', 'string', 'exists:users,id'],
             'prepared_by_name' => ['nullable', 'string', 'max:255'],
             'prepared_by_title' => ['nullable', 'string', 'max:255'],
@@ -520,7 +516,7 @@ class ContractController extends Controller
 
     /**
      * Generate the printable contract from the recorded payment
-     * (AF-51 / OR number / OR date / amount) and submit it for approval.
+     * (OR number / OR date / amount) and submit it for approval.
      */
     public function generate(Request $request, string $id): JsonResponse
     {
@@ -547,8 +543,6 @@ class ContractController extends Controller
         }
 
         $contract->fill([
-            'af_51_number' => $payment->af_51_number ?? $contract->af_51_number,
-            'af_51_date' => $payment->af_51_date ?? $contract->af_51_date,
             'amount_paid' => (float) $contract->amount_paid,
             'balance_remaining' => max(0, (float) $contract->total_amount + (float) $contract->additional_fees_total - (float) $contract->amount_paid),
         ])->save();
@@ -945,8 +939,8 @@ TOOLBAR;
             'term_begin' => $contract->commencement_date ? $contract->commencement_date->format('Y') : null,
             'term_end' => $contract->expiration_date ? $contract->expiration_date->format('Y') : null,
             'death_certificate_number' => $contract->death_certificate_number,
-            'af_number' => $contract->af_51_number,
-            'af_date' => $contract->af_51_date,
+            'af_number' => null,
+            'af_date' => null,
         ]);
 
         // Mark contract as released

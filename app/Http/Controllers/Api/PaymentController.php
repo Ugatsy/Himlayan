@@ -25,9 +25,9 @@ class PaymentController extends Controller
         $data = $request->validate([
             'contract_id' => ['required', 'string', 'exists:contracts,id'],
             'amount' => ['required', 'numeric', 'min:0'],
-            'payment_method' => ['nullable', 'string', 'in:cash,installment'],
+            'payment_date' => ['nullable', 'date'],
+            'payment_method' => ['nullable', 'string', 'in:cash,check,bank_transfer,gcash,installment,other'],
             'receipt_number' => ['nullable', 'string'],
-            'af_51_number' => ['nullable', 'string'],
             'notes' => ['nullable', 'string'],
         ]);
 
@@ -54,10 +54,9 @@ class PaymentController extends Controller
             'id' => 'pay-'.Str::uuid(),
             'contract_id' => $data['contract_id'],
             'amount' => $data['amount'],
-            'payment_date' => now()->toDateString(),
+            'payment_date' => $data['payment_date'] ?? now()->toDateString(),
             'payment_method' => $data['payment_method'] ?? 'cash',
             'receipt_number' => $data['receipt_number'] ?? 'OR-2026-'.random_int(10000, 99999),
-            'af_51_number' => $data['af_51_number'] ?? null,
             'collected_by' => $request->user()?->id,
             'notes' => $data['notes'] ?? null,
         ]);
@@ -81,7 +80,7 @@ class PaymentController extends Controller
 
         ActivityLog::record('LOG_PAYMENT', 'Payments', "Logged payment of ₱{$data['amount']} (OR: {$payment->receipt_number})", $request);
 
-        return response()->json(['success' => true, 'data' => $payment->load('contract')]);
+        return response()->json(['success' => true, 'data' => $payment->fresh(['contract'])]);
     }
 
     public function update(Request $request, string $id): JsonResponse
@@ -92,7 +91,7 @@ class PaymentController extends Controller
             return response()->json(['success' => false, 'error' => 'Payment not found'], 404);
         }
 
-        $payment->fill($request->only(['amount', 'payment_method', 'receipt_number', 'af_51_number', 'notes']));
+        $payment->fill($request->only(['amount', 'payment_method', 'receipt_number', 'notes']));
         $payment->save();
 
         $payment->contract?->refreshPaymentTotals();

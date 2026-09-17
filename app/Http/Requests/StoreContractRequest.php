@@ -43,8 +43,6 @@ class StoreContractRequest extends FormRequest
             'payment_type' => ['nullable', 'string', 'in:cash,installment'],
             'installments' => ['nullable', 'integer', 'min:2', 'max:60'],
             'death_certificate_number' => ['nullable', 'string'],
-            'af_51_number' => ['nullable', 'string'],
-            'af_51_date' => ['nullable', 'date'],
             'or_number' => ['nullable', 'string'],
             'date_paid' => ['nullable', 'date'],
             'collected_by' => ['nullable', 'string'],

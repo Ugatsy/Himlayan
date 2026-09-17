@@ -200,6 +200,8 @@ Route::prefix('api')->middleware('web')->group(function () {
     Route::post('inquirer-inquiries', [InquiryController::class, 'storeInquirer'])->middleware('feature:inquirer_form');
     Route::get('inquirer/lot-quote', [InquiryController::class, 'publicLotQuote'])->middleware('feature:inquirer_form');
     Route::get('inquirer/cemeteries', [InquiryController::class, 'publicCemeteries'])->middleware('feature:inquirer_form');
+    Route::get('inquirer/municipalities', [InquiryController::class, 'municipalities']);
+    Route::get('inquirer/barangays', [InquiryController::class, 'barangays']);
     Route::get('reserve/plans', [ReserveController::class, 'plans'])->middleware('feature:reserve');
     Route::get('reserve/columbarium', [ReserveController::class, 'columbarium'])->middleware('feature:reserve');
     Route::get('reserve/lots', [ReserveController::class, 'lots'])->middleware('feature:reserve');

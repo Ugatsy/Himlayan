@@ -51,6 +51,9 @@ export default function InquiriesPage() {
   const [requestedBurialDate, setRequestedBurialDate] = useState('');
   const [message, setMessage] = useState('');
 
+  const [addTown, setAddTown] = useState('');
+  const [addBarangay, setAddBarangay] = useState('');
+
   const [editFullName, setEditFullName] = useState('');
   const [editInquirerFirstName, setEditInquirerFirstName] = useState('');
   const [editInquirerLastName, setEditInquirerLastName] = useState('');
@@ -66,6 +69,16 @@ export default function InquiriesPage() {
   const [editRequestedBurialDate, setEditRequestedBurialDate] = useState('');
   const [editMessage, setEditMessage] = useState('');
   const [editStatus, setEditStatus] = useState<'pending' | 'approved' | 'rejected'>('pending');
+
+  const [editTown, setEditTown] = useState('');
+  const [editBarangay, setEditBarangay] = useState('');
+  const [editTownLegacy, setEditTownLegacy] = useState('');
+  const [editBarangayLegacy, setEditBarangayLegacy] = useState('');
+
+  const [municipalities, setMunicipalities] = useState<string[]>([]);
+  const [addBarangays, setAddBarangays] = useState<string[]>([]);
+  const [editBarangays, setEditBarangays] = useState<string[]>([]);
+  const [addressLoading, setAddressLoading] = useState(true);
 
   const fetchInquiries = async () => {
     setLoading(true);
@@ -100,6 +113,60 @@ export default function InquiriesPage() {
     fetchPlots();
   }, []);
 
+  useEffect(() => {
+    const fetchMunicipalities = async () => {
+      try {
+        const res = await window.axios.get('/api/inquirer/municipalities');
+        if (res.data?.success && Array.isArray(res.data.data)) {
+          setMunicipalities(res.data.data);
+        }
+      } catch (err) {
+        console.error('Error fetching municipalities:', err);
+      } finally {
+        setAddressLoading(false);
+      }
+    };
+    fetchMunicipalities();
+  }, []);
+
+  useEffect(() => {
+    if (!addTown) { setAddBarangays([]); setAddBarangay(''); return; }
+    let cancelled = false;
+    const fetch = async () => {
+      try {
+        const res = await window.axios.get('/api/inquirer/barangays', { params: { municipality: addTown } });
+        if (!cancelled && res.data?.success && Array.isArray(res.data.data)) {
+          setAddBarangays(res.data.data);
+        }
+      } catch { if (!cancelled) setAddBarangays([]); }
+    };
+    fetch();
+    return () => { cancelled = true; };
+  }, [addTown]);
+
+  useEffect(() => {
+    if (!editTown) { setEditBarangays([]); setEditBarangayLegacy(''); return; }
+    let cancelled = false;
+    const fetch = async () => {
+      try {
+        const res = await window.axios.get('/api/inquirer/barangays', { params: { municipality: editTown } });
+        if (!cancelled && res.data?.success && Array.isArray(res.data.data)) {
+          setEditBarangays(res.data.data);
+          const existingBrgy = editingInquiry?.informant_address_brgy || '';
+          if (existingBrgy && !res.data.data.includes(existingBrgy)) {
+            setEditBarangayLegacy(existingBrgy);
+            setEditBarangay('');
+          } else {
+            setEditBarangayLegacy('');
+            setEditBarangay(existingBrgy);
+          }
+        }
+      } catch { if (!cancelled) { setEditBarangays([]); setEditBarangayLegacy(''); } }
+    };
+    fetch();
+    return () => { cancelled = true; };
+  }, [editTown]);
+
   const handleStatusChange = async (id: string, status: string) => {
     try {
       const res = await window.axios.patch(`/api/inquiries/${id}`, { status });
@@ -130,6 +197,8 @@ export default function InquiriesPage() {
         deceased_last_name: deceasedLastName,
         deceased_middle_initial: deceasedMiddleInitial || undefined,
         deceased_gender: deceasedGender || undefined,
+        informant_address_town: addTown || undefined,
+        informant_address_brgy: addBarangay || undefined,
       });
 
       if (res.data?.success) {
@@ -146,6 +215,8 @@ export default function InquiriesPage() {
         setDeceasedMiddleInitial('');
         setDeceasedGender('');
         setRequestedBurialDate('');
+        setAddTown('');
+        setAddBarangay('');
         fetchInquiries();
       }
     } catch (err) {
@@ -170,6 +241,14 @@ export default function InquiriesPage() {
     setEditRequestedBurialDate(inq.requested_burial_date || '');
     setEditMessage(inq.message || '');
     setEditStatus(inq.status as 'pending' | 'approved' | 'rejected');
+
+    const existingTown = inq.informant_address_town || '';
+    const existingBrgy = inq.informant_address_brgy || '';
+    const townIsValid = municipalities.includes(existingTown);
+    setEditTownLegacy(townIsValid ? '' : existingTown);
+    setEditTown(townIsValid ? existingTown : '');
+    setEditBarangayLegacy('');
+    setEditBarangay(existingBrgy);
   };
 
   const handleEditInquirySubmit = async (e: React.FormEvent) => {
@@ -191,6 +270,8 @@ export default function InquiriesPage() {
         requested_burial_date: editRequestedBurialDate || undefined,
         message: editMessage || undefined,
         status: editStatus,
+        informant_address_town: editTown || editTownLegacy || undefined,
+        informant_address_brgy: editBarangay || editBarangayLegacy || undefined,
       });
 
       if (res.data?.success) {
@@ -788,6 +869,37 @@ export default function InquiriesPage() {
                 </div>
               </div>
 
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-600 mb-1">Municipality</label>
+                  <select
+                    value={addTown}
+                    onChange={(e) => { setAddTown(e.target.value); setAddBarangay(''); }}
+                    disabled={addressLoading}
+                    className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 text-xs text-slate-900 cursor-pointer focus:outline-none disabled:opacity-60"
+                  >
+                    <option value="">{addressLoading ? 'Loading...' : 'Select Municipality'}</option>
+                    {municipalities.map((m) => (
+                      <option key={m} value={m}>{m}</option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-600 mb-1">Barangay</label>
+                  <select
+                    value={addBarangay}
+                    onChange={(e) => setAddBarangay(e.target.value)}
+                    disabled={!addTown}
+                    className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 text-xs text-slate-900 cursor-pointer focus:outline-none disabled:opacity-60"
+                  >
+                    <option value="">{!addTown ? 'Select municipality first' : 'Select Barangay'}</option>
+                    {addBarangays.map((b) => (
+                      <option key={b} value={b}>{b}</option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+
               <div>
                 <label className="block text-[11px] font-bold text-slate-600 mb-1">Target Lot Designation</label>
                 <select value={plotId} onChange={(e) => setPlotId(e.target.value)} className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 text-xs text-slate-900 cursor-pointer focus:outline-none">
@@ -865,6 +977,43 @@ export default function InquiriesPage() {
                 <div>
                   <label className="block text-[11px] font-bold text-slate-600 mb-1">Email Address</label>
                   <input type="email" value={editEmail} onChange={(e) => setEditEmail(e.target.value)} className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 text-xs focus:outline-none" />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-600 mb-1">Municipality</label>
+                  <select
+                    value={editTown}
+                    onChange={(e) => { setEditTown(e.target.value); setEditBarangay(''); setEditBarangayLegacy(''); }}
+                    disabled={addressLoading}
+                    className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 text-xs text-slate-900 cursor-pointer focus:outline-none disabled:opacity-60"
+                  >
+                    <option value="">{addressLoading ? 'Loading...' : 'Select Municipality'}</option>
+                    {editTownLegacy && (
+                      <option value="" disabled>— Current: {editTownLegacy} —</option>
+                    )}
+                    {municipalities.map((m) => (
+                      <option key={m} value={m}>{m}</option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-600 mb-1">Barangay</label>
+                  <select
+                    value={editBarangay}
+                    onChange={(e) => setEditBarangay(e.target.value)}
+                    disabled={!editTown}
+                    className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 text-xs text-slate-900 cursor-pointer focus:outline-none disabled:opacity-60"
+                  >
+                    <option value="">{!editTown ? 'Select municipality first' : 'Select Barangay'}</option>
+                    {editBarangayLegacy && (
+                      <option value="" disabled>— Current: {editBarangayLegacy} —</option>
+                    )}
+                    {editBarangays.map((b) => (
+                      <option key={b} value={b}>{b}</option>
+                    ))}
+                  </select>
                 </div>
               </div>
 

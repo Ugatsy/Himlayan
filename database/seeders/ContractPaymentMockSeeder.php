@@ -59,8 +59,6 @@ class ContractPaymentMockSeeder extends Seeder
                 'dimension' => '2.5m x 2.5m',
                 'status' => 'paid',
                 'prepared_by' => 'usr-1',
-                'af_51_number' => 'AF51-2026-0458',
-                'af_51_date' => '2026-07-22',
                 'death_certificate_number' => 'DC-2026-0312',
                 'amount_paid' => 20000,
                 'balance_remaining' => 0,
@@ -103,8 +101,6 @@ class ContractPaymentMockSeeder extends Seeder
                 'dimension' => '2.5m x 2.5m',
                 'status' => 'released',
                 'prepared_by' => 'usr-1',
-                'af_51_number' => 'AF51-2026-0471',
-                'af_51_date' => '2026-07-25',
                 'approved_by_superadmin_at' => '2026-07-26T09:00:00Z',
                 'approved_by_treasurer_at' => '2026-07-26T10:00:00Z',
                 'approved_by_mayor_at' => '2026-07-27T08:00:00Z',
@@ -119,12 +115,12 @@ class ContractPaymentMockSeeder extends Seeder
         }
 
         $payments = [
-            ['pay-mock-1', 'ctr-mock-1', 5000, '2026-07-22', 'cash', 'OR-2026-01521', 'AF51-2026-0458', 'Downpayment for Family Lot B-05'],
-            ['pay-mock-2', 'ctr-mock-1', 15000, '2026-08-05', 'cash', 'OR-2026-01588', 'AF51-2026-0458', 'Full settlement of balance'],
-            ['pay-mock-3', 'ctr-mock-3', 15000, '2026-07-25', 'cash', 'OR-2026-01540', 'AF51-2026-0471', 'Full payment for plot'],
+            ['pay-mock-1', 'ctr-mock-1', 5000, '2026-07-22', 'cash', 'OR-2026-01521', 'Downpayment for Family Lot B-05'],
+            ['pay-mock-2', 'ctr-mock-1', 15000, '2026-08-05', 'cash', 'OR-2026-01588', 'Full settlement of balance'],
+            ['pay-mock-3', 'ctr-mock-3', 15000, '2026-07-25', 'cash', 'OR-2026-01540', 'Full payment for plot'],
         ];
 
-        foreach ($payments as [$id, $contractId, $amount, $date, $method, $receipt, $af51, $notes]) {
+        foreach ($payments as [$id, $contractId, $amount, $date, $method, $receipt, $notes]) {
             Payment::updateOrCreate(
                 ['id' => $id],
                 [
@@ -133,7 +129,6 @@ class ContractPaymentMockSeeder extends Seeder
                     'payment_date' => $date,
                     'payment_method' => $method,
                     'receipt_number' => $receipt,
-                    'af_51_number' => $af51,
                     'collected_by' => 'usr-1',
                     'notes' => $notes,
                 ]

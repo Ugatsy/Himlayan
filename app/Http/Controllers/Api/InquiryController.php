@@ -438,4 +438,47 @@ class InquiryController extends Controller
 
         return $data['deceased_name'] ?? '';
     }
+
+    /**
+     * GET /api/inquirer/municipalities
+     *
+     * Returns the 15 Nueva Vizcaya municipality names. No auth or feature
+     * gate — this is public reference data consumed by both the public
+     * inquirer form and the admin inquiries panel.
+     */
+    public function municipalities(): JsonResponse
+    {
+        return response()->json([
+            'success' => true,
+            'data' => config('nueva-vizcaya-addresses.municipalities', []),
+        ]);
+    }
+
+    /**
+     * GET /api/inquirer/barangays?municipality=Bayombong
+     *
+     * Returns the barangay list for a given Nueva Vizcaya municipality.
+     * No auth or feature gate — public reference data.
+     *
+     * TODO: After a data-cleanup pass on legacy free-text values, stricter
+     * validation (Rule::in) can be added for informant_address_town and
+     * informant_address_brgy on the store/update endpoints.
+     */
+    public function barangays(Request $request): JsonResponse
+    {
+        $municipality = $request->query('municipality', '');
+        $all = config('nueva-vizcaya-addresses.barangays', []);
+
+        if (! $municipality || ! isset($all[$municipality])) {
+            return response()->json([
+                'success' => true,
+                'data' => [],
+            ]);
+        }
+
+        return response()->json([
+            'success' => true,
+            'data' => $all[$municipality],
+        ]);
+    }
 }

@@ -378,32 +378,32 @@ export default function ContractWorkspace({
                   </div>
                 </div>
                 {/* CTA buttons */}
-                {needsPlotAssignment && (
-                  <button
-                    onClick={() => setShowPlotPicker(true)}
-                    className="bg-amber-600 hover:bg-amber-500 text-white font-bold px-4 py-2 rounded-xl text-xs flex items-center gap-2 transition-colors cursor-pointer shrink-0"
-                  >
-                    <MapPin className="w-4 h-4" /> Assign Plot
-                  </button>
-                )}
-                {needsContractCompletion && (
-                  <button
-                    onClick={handleEditContract}
-                    className="bg-amber-600 hover:bg-amber-500 text-white font-bold px-4 py-2 rounded-xl text-xs flex items-center gap-2 transition-colors cursor-pointer shrink-0"
-                  >
-                    <FileText className="w-4 h-4" /> Complete Contract
-                  </button>
-                )}
-                {canRecordPayment && !canGenerate && !canApprove && !canFinalize && (
-                  <button
-                    onClick={() => setShowPaymentModal(true)}
-                    className="bg-sky-600 hover:bg-sky-500 text-white font-bold px-4 py-2 rounded-xl text-xs flex items-center gap-2 transition-colors cursor-pointer shrink-0"
-                  >
-                    <CreditCard className="w-4 h-4" /> Record Payment
-                  </button>
-                )}
-                {canGenerate && (
-                  <div className="flex gap-2 shrink-0">
+                <div className="flex flex-col gap-2 shrink-0">
+                  {needsPlotAssignment && (
+                    <button
+                      onClick={() => setShowPlotPicker(true)}
+                      className="bg-amber-600 hover:bg-amber-500 text-white font-bold px-4 py-2 rounded-xl text-xs flex items-center gap-2 transition-colors cursor-pointer shrink-0"
+                    >
+                      <MapPin className="w-4 h-4" /> Assign Plot
+                    </button>
+                  )}
+                  {needsContractCompletion && (
+                    <button
+                      onClick={handleEditContract}
+                      className="bg-amber-600 hover:bg-amber-500 text-white font-bold px-4 py-2 rounded-xl text-xs flex items-center gap-2 transition-colors cursor-pointer shrink-0"
+                    >
+                      <FileText className="w-4 h-4" /> Complete Contract
+                    </button>
+                  )}
+                  {canRecordPayment && !canGenerate && !canApprove && !canFinalize && (
+                    <button
+                      onClick={() => setShowPaymentModal(true)}
+                      className="bg-sky-600 hover:bg-sky-500 text-white font-bold px-4 py-2 rounded-xl text-xs flex items-center gap-2 transition-colors cursor-pointer shrink-0"
+                    >
+                      <CreditCard className="w-4 h-4" /> Record Payment
+                    </button>
+                  )}
+                  {canGenerate && (
                     <button
                       onClick={async () => {
                         try {
@@ -416,52 +416,52 @@ export default function ContractWorkspace({
                           showToast('error', 'Failed to generate contract.');
                         }
                       }}
-                      className="bg-violet-600 hover:bg-violet-500 text-white font-bold px-4 py-2 rounded-xl text-xs flex items-center gap-2 transition-colors cursor-pointer"
+                      className="bg-violet-600 hover:bg-violet-500 text-white font-bold px-4 py-2 rounded-xl text-xs flex items-center gap-2 transition-colors cursor-pointer shrink-0"
                     >
                       <FileText className="w-4 h-4" /> Generate Contract
                     </button>
-                  </div>
-                )}
-                {canPrint && canApprove && !canFinalize && (
-                  <button
-                    onClick={() => window.open(`/api/contracts/${contract.id}/preview`, '_blank')}
-                    className="bg-emerald-600 hover:bg-emerald-500 text-white font-bold px-4 py-2 rounded-xl text-xs flex items-center gap-2 transition-colors cursor-pointer shrink-0"
-                  >
-                    <Printer className="w-4 h-4" /> Print Contract
-                  </button>
-                )}
-                {canFinalize && (
-                  <button
-                    onClick={handleFinalize}
-                    className="bg-emerald-600 hover:bg-emerald-500 text-white font-bold px-4 py-2 rounded-xl text-xs flex items-center gap-2 transition-colors cursor-pointer shrink-0"
-                  >
-                    <CheckCircle2 className="w-4 h-4" /> Finalize & Release
-                  </button>
-                )}
-                {isApproved && !isReleased && (
-                  <button
-                    onClick={handleFinalize}
-                    className="bg-emerald-600 hover:bg-emerald-500 text-white font-bold px-4 py-2 rounded-xl text-xs flex items-center gap-2 transition-colors cursor-pointer shrink-0"
-                  >
-                    <CheckCircle2 className="w-4 h-4" /> Finalize & Release
-                  </button>
-                )}
-                {canRenew && (
-                  <button
-                    onClick={() => setShowRenewModal(true)}
-                    className="bg-blue-50 hover:bg-blue-100 text-blue-700 font-bold px-4 py-2 rounded-xl text-xs flex items-center gap-2 border border-blue-200 transition-colors cursor-pointer shrink-0"
-                  >
-                    <RefreshCw className="w-4 h-4" /> Renew
-                  </button>
-                )}
-                {canEditContract && (
-                  <button
-                    onClick={handleEditContract}
-                    className="bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold px-4 py-2 rounded-xl text-xs flex items-center gap-2 border border-slate-200 transition-colors cursor-pointer shrink-0"
-                  >
-                    <FileText className="w-4 h-4" /> Complete Contract
-                  </button>
-                )}
+                  )}
+                  {canPrint && canApprove && !canFinalize && (
+                    <button
+                      onClick={() => window.open(`/api/contracts/${contract.id}/preview`, '_blank')}
+                      className="bg-emerald-600 hover:bg-emerald-500 text-white font-bold px-4 py-2 rounded-xl text-xs flex items-center gap-2 transition-colors cursor-pointer shrink-0"
+                    >
+                      <Printer className="w-4 h-4" /> Print Contract
+                    </button>
+                  )}
+                  {canFinalize && (
+                    <button
+                      onClick={handleFinalize}
+                      className="bg-emerald-600 hover:bg-emerald-500 text-white font-bold px-4 py-2 rounded-xl text-xs flex items-center gap-2 transition-colors cursor-pointer shrink-0"
+                    >
+                      <CheckCircle2 className="w-4 h-4" /> Finalize & Release
+                    </button>
+                  )}
+                  {isApproved && !isReleased && (
+                    <button
+                      onClick={handleFinalize}
+                      className="bg-emerald-600 hover:bg-emerald-500 text-white font-bold px-4 py-2 rounded-xl text-xs flex items-center gap-2 transition-colors cursor-pointer shrink-0"
+                    >
+                      <CheckCircle2 className="w-4 h-4" /> Finalize & Release
+                    </button>
+                  )}
+                  {canRenew && (
+                    <button
+                      onClick={() => setShowRenewModal(true)}
+                      className="bg-blue-50 hover:bg-blue-100 text-blue-700 font-bold px-4 py-2 rounded-xl text-xs flex items-center gap-2 border border-blue-200 transition-colors cursor-pointer shrink-0"
+                    >
+                      <RefreshCw className="w-4 h-4" /> Renew
+                    </button>
+                  )}
+                  {canEditContract && (
+                    <button
+                      onClick={handleEditContract}
+                      className="bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold px-4 py-2 rounded-xl text-xs flex items-center gap-2 border border-slate-200 transition-colors cursor-pointer shrink-0"
+                    >
+                      <FileText className="w-4 h-4" /> Complete Contract
+                    </button>
+                  )}
+                </div>
               </div>
             </div>
           )}
@@ -754,40 +754,6 @@ export default function ContractWorkspace({
                     </button>
                   </div>
                 </div>
-
-                <div className="bg-slate-50 border border-slate-200 rounded-xl p-4 flex items-center justify-between">
-                  <div>
-                    <p className="text-xs font-bold text-slate-700">AF-58 Burial Permit</p>
-                    <p className="text-[10px] text-slate-500 mt-0.5">
-                      {contract.burial_permit ? 'Permit has been issued' : 'Not yet issued'}
-                    </p>
-                  </div>
-                  {contract.burial_permit ? (
-                    <button
-                      onClick={() => window.open(`/api/contracts/${contract.id}/burial-permit`, '_blank')}
-                      className="bg-white hover:bg-slate-50 text-slate-700 font-bold px-3 py-1.5 rounded-lg text-[11px] border border-slate-200 flex items-center gap-1.5 transition-colors cursor-pointer"
-                    >
-                      <Printer className="w-3 h-3" /> View Permit
-                    </button>
-                  ) : (
-                    <button
-                      onClick={async () => {
-                        try {
-                          const res = await window.axios.post(`/api/contracts/${contract.id}/burial-permit`);
-                          if (res.data?.success) {
-                            handleContractUpdate({ ...contract, burial_permit: res.data.data });
-                            showToast('success', 'Burial permit generated.');
-                          }
-                        } catch {
-                          showToast('error', 'Failed to generate burial permit.');
-                        }
-                      }}
-                      className="bg-emerald-600 hover:bg-emerald-500 text-white font-bold px-3 py-1.5 rounded-lg text-[11px] flex items-center gap-1.5 transition-colors cursor-pointer"
-                    >
-                      <FileText className="w-3 h-3" /> Generate Permit
-                    </button>
-                  )}
-                </div>
               </div>
             </ContractFormSection>
           )}
@@ -816,14 +782,11 @@ export default function ContractWorkspace({
         <RecordPaymentModal
           contract={contract}
           onClose={() => setShowPaymentModal(false)}
-          onRecorded={() => {
+          onRecorded={(updatedContract) => {
             fetchPayments();
-            window.axios.get('/api/contracts').then((res) => {
-              if (res.data?.success) {
-                const updated = res.data.data.find((c: Contract) => c.id === contract.id);
-                if (updated) handleContractUpdate(updated);
-              }
-            });
+            if (updatedContract) {
+              handleContractUpdate(updatedContract);
+            }
           }}
         />
       )}

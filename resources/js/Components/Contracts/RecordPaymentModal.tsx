@@ -5,21 +5,19 @@ import type { Contract } from '@/types';
 interface RecordPaymentModalProps {
   contract: Contract;
   onClose: () => void;
-  onRecorded: () => void;
+  onRecorded: (updatedContract?: Contract) => void;
 }
 
 export default function RecordPaymentModal({ contract, onClose, onRecorded }: RecordPaymentModalProps) {
-  const [amount, setAmount] = useState('');
+  const balance = Math.max(0, (contract.total_amount || 0) + (contract.additional_fees_total || 0) - (contract.amount_paid || 0));
+  const [amount, setAmount] = useState(balance > 0 ? String(balance) : '');
   const [paymentDate, setPaymentDate] = useState(new Date().toISOString().slice(0, 10));
-  const [receiptNumber, setReceiptNumber] = useState('');
+  const [receiptNumber, setReceiptNumber] = useState(contract.or_number ?? '');
   const [paymentMethod, setPaymentMethod] = useState('cash');
-  const [af51Number, setAf51Number] = useState('');
   const [notes, setNotes] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState(false);
-
-  const balance = Math.max(0, (contract.total_amount || 0) + (contract.additional_fees_total || 0) - (contract.amount_paid || 0));
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -33,13 +31,13 @@ export default function RecordPaymentModal({ contract, onClose, onRecorded }: Re
         payment_date: paymentDate,
         receipt_number: receiptNumber || null,
         payment_method: paymentMethod,
-        af_51_number: af51Number || null,
         notes: notes || null,
       });
       if (res.data?.success) {
         setSuccess(true);
+        const updatedContract = res.data.data?.contract as Contract | undefined;
         setTimeout(() => {
-          onRecorded();
+          onRecorded(updatedContract);
           onClose();
         }, 1200);
       } else {
@@ -84,22 +82,36 @@ export default function RecordPaymentModal({ contract, onClose, onRecorded }: Re
         </div>
 
         <form onSubmit={handleSubmit} className="p-6 space-y-4 text-xs font-semibold">
-          {/* Balance summary */}
-          <div className="bg-slate-50 border border-slate-200 rounded-2xl p-4 grid grid-cols-3 gap-3">
-            <div>
-              <span className="text-[9px] uppercase tracking-wider text-slate-400 font-bold block">Total</span>
-              <span className="text-sm font-heading font-bold text-slate-900">₱{(contract.total_amount || 0).toLocaleString()}</span>
-              {(contract.additional_fees_total ?? 0) > 0 && (
-                <span className="text-[9px] text-amber-600 font-bold block">+ ₱{(contract.additional_fees_total || 0).toLocaleString()} fees</span>
-              )}
+          {/* Contract info + Balance summary */}
+          <div className="bg-slate-50 border border-slate-200 rounded-2xl p-4 space-y-3">
+            <div className="flex items-center justify-between">
+              <div>
+                <span className="text-[9px] uppercase tracking-wider text-slate-400 font-bold block">Client</span>
+                <span className="text-sm font-heading font-bold text-slate-900">
+                  {contract.client?.full_name || '—'}
+                </span>
+              </div>
+              <div className="text-right">
+                <span className="text-[9px] uppercase tracking-wider text-slate-400 font-bold block">Status</span>
+                <span className="text-[10px] font-bold text-slate-700 uppercase">{contract.status?.replace(/_/g, ' ')}</span>
+              </div>
             </div>
-            <div>
-              <span className="text-[9px] uppercase tracking-wider text-slate-400 font-bold block">Paid</span>
-              <span className="text-sm font-heading font-bold text-emerald-700">₱{(contract.amount_paid || 0).toLocaleString()}</span>
-            </div>
-            <div>
-              <span className="text-[9px] uppercase tracking-wider text-slate-400 font-bold block">Balance</span>
-              <span className="text-sm font-heading font-bold text-amber-700">₱{balance.toLocaleString()}</span>
+            <div className="grid grid-cols-3 gap-3 pt-1 border-t border-slate-200">
+              <div>
+                <span className="text-[9px] uppercase tracking-wider text-slate-400 font-bold block">Total</span>
+                <span className="text-sm font-heading font-bold text-slate-900">₱{(contract.total_amount || 0).toLocaleString()}</span>
+                {(contract.additional_fees_total ?? 0) > 0 && (
+                  <span className="text-[9px] text-amber-600 font-bold block">+ ₱{(contract.additional_fees_total || 0).toLocaleString()} fees</span>
+                )}
+              </div>
+              <div>
+                <span className="text-[9px] uppercase tracking-wider text-slate-400 font-bold block">Paid</span>
+                <span className="text-sm font-heading font-bold text-emerald-700">₱{(contract.amount_paid || 0).toLocaleString()}</span>
+              </div>
+              <div>
+                <span className="text-[9px] uppercase tracking-wider text-slate-400 font-bold block">Balance</span>
+                <span className="text-sm font-heading font-bold text-amber-700">₱{balance.toLocaleString()}</span>
+              </div>
             </div>
           </div>
 
@@ -167,17 +179,6 @@ export default function RecordPaymentModal({ contract, onClose, onRecorded }: Re
                 <option value="other">Other</option>
               </select>
             </div>
-          </div>
-
-          <div>
-            <label className="block text-[11px] font-bold text-slate-600 mb-1">AF-51 Number</label>
-            <input
-              type="text"
-              value={af51Number}
-              onChange={(e) => setAf51Number(e.target.value)}
-              placeholder="Optional"
-              className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 text-xs focus:outline-none focus:border-emerald-600"
-            />
           </div>
 
           <div>

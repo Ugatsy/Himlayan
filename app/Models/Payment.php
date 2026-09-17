@@ -21,7 +21,6 @@ class Payment extends Model
         'payment_date',
         'payment_method',
         'receipt_number',
-        'af_51_number',
         'collected_by',
         'notes',
         'import_batch_id',

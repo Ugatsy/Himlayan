@@ -111,8 +111,11 @@ export default function ContractForm({
   const [clientEmails, setClientEmails] = useState<string[]>(['']);
   const [clientAddressNo, setClientAddressNo] = useState('');
   const [clientStreet, setClientStreet] = useState('');
+  const [municipalities, setMunicipalities] = useState<string[]>([]);
+  const [barangays, setBarangays] = useState<string[]>([]);
   const [clientBarangay, setClientBarangay] = useState('');
-  const [clientTown, setClientTown] = useState('Solano');
+  const [clientTown, setClientTown] = useState('');
+  const [addressLoading, setAddressLoading] = useState(true);
 
   // ── Plot State ──
   const [selectedMapId, setSelectedMapId] = useState('');
@@ -248,6 +251,41 @@ export default function ContractForm({
     // Only run on mount — handlePickInquiry is stable enough for this.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // ── Nueva Vizcaya address data ──
+  useEffect(() => {
+    const fetchMunicipalities = async () => {
+      try {
+        const res = await window.axios.get('/api/inquirer/municipalities');
+        if (res.data?.success && Array.isArray(res.data.data)) {
+          setMunicipalities(res.data.data);
+        }
+      } catch (err) {
+        console.error('Error fetching municipalities:', err);
+      } finally {
+        setAddressLoading(false);
+      }
+    };
+    fetchMunicipalities();
+  }, []);
+
+  useEffect(() => {
+    if (!clientTown) { setBarangays([]); setClientBarangay(''); return; }
+    let cancelled = false;
+    const fetchBarangays = async () => {
+      try {
+        const res = await window.axios.get('/api/inquirer/barangays', { params: { municipality: clientTown } });
+        if (!cancelled && res.data?.success && Array.isArray(res.data.data)) {
+          setBarangays(res.data.data);
+        }
+      } catch (err) {
+        console.error('Error fetching barangays:', err);
+        if (!cancelled) setBarangays([]);
+      }
+    };
+    fetchBarangays();
+    return () => { cancelled = true; };
+  }, [clientTown]);
 
   // ── Emit form snapshot to parent for live preview ──
   useEffect(() => {
@@ -629,12 +667,34 @@ export default function ContractForm({
                 <input type="text" value={clientStreet} onChange={(e) => setClientStreet(e.target.value)} placeholder="Rizal St." className="w-full bg-white border border-slate-200 rounded-lg px-2.5 py-1.5 text-xs focus:outline-none" />
               </div>
               <div>
-                <label className="text-[10px] font-semibold text-slate-600 block mb-0.5">Barangay</label>
-                <input type="text" value={clientBarangay} onChange={(e) => setClientBarangay(e.target.value)} placeholder="San Luis" className="w-full bg-white border border-slate-200 rounded-lg px-2.5 py-1.5 text-xs focus:outline-none" />
+                <label className="text-[10px] font-semibold text-slate-600 block mb-0.5">Municipality *</label>
+                <select
+                  required
+                  value={clientTown}
+                  onChange={(e) => { setClientTown(e.target.value); setClientBarangay(''); }}
+                  disabled={addressLoading}
+                  className="w-full bg-white border border-slate-200 rounded-lg px-2.5 py-1.5 text-xs focus:outline-none disabled:opacity-60"
+                >
+                  <option value="">{addressLoading ? 'Loading...' : 'Select'}</option>
+                  {municipalities.map((m) => (
+                    <option key={m} value={m}>{m}</option>
+                  ))}
+                </select>
               </div>
               <div>
-                <label className="text-[10px] font-semibold text-slate-600 block mb-0.5">Town</label>
-                <input type="text" required value={clientTown} onChange={(e) => setClientTown(e.target.value)} placeholder="Solano" className="w-full bg-white border border-slate-200 rounded-lg px-2.5 py-1.5 text-xs focus:outline-none" />
+                <label className="text-[10px] font-semibold text-slate-600 block mb-0.5">Barangay *</label>
+                <select
+                  required
+                  value={clientBarangay}
+                  onChange={(e) => setClientBarangay(e.target.value)}
+                  disabled={!clientTown}
+                  className="w-full bg-white border border-slate-200 rounded-lg px-2.5 py-1.5 text-xs focus:outline-none disabled:opacity-60"
+                >
+                  <option value="">{!clientTown ? 'Select municipality first' : 'Select'}</option>
+                  {barangays.map((b) => (
+                    <option key={b} value={b}>{b}</option>
+                  ))}
+                </select>
               </div>
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">

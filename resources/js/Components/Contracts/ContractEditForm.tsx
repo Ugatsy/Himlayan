@@ -130,8 +130,6 @@ export default function ContractEditForm({
     initialContract.lot_area != null ? String(initialContract.lot_area) : '',
   );
   const [editDimension, setEditDimension] = useState(initialContract.dimension || '');
-  const [editAf51Number, setEditAf51Number] = useState(initialContract.af_51_number || '');
-  const [editAf51Date, setEditAf51Date] = useState(toDateInput(initialContract.af_51_date));
   const [editLotCount, setEditLotCount] = useState(initialContract.lot_count || 1);
   const [editLocation, setEditLocation] = useState(initialContract.location || '');
   const [editDeceasedNameNew, setEditDeceasedNameNew] = useState(
@@ -591,8 +589,6 @@ export default function ContractEditForm({
         expiration_date: editExpirationDate || null,
         total_amount: parseFloat(editTotalAmount),
         amount_paid: parseFloat(editAmountPaid) || 0,
-        af_51_number: editAf51Number || null,
-        af_51_date: editAf51Date || null,
         prepared_by: editPreparerChoice !== '__manual__' ? editPreparerChoice : null,
         prepared_by_name: editPreparerName.trim() || null,
         prepared_by_title: editPreparerTitle || null,
