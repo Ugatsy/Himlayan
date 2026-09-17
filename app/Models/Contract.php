@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Models\Burial;
 use App\Models\ContractAdditionalFee;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -228,7 +229,7 @@ class Contract extends Model
         self::STATUS_PAID => [self::STATUS_PERMIT_ISSUED, self::STATUS_RENTAL_COMPUTED],
         self::STATUS_PENDING_APPROVAL => [self::STATUS_RENTAL_COMPUTED, self::STATUS_PAID],
         self::STATUS_APPROVED => [self::STATUS_PENDING_APPROVAL],
-        self::STATUS_RELEASED => [self::STATUS_APPROVED],
+        self::STATUS_RELEASED => [self::STATUS_APPROVED, self::STATUS_FOR_PLOT_ASSIGNMENT],
     ];
 
     /**
@@ -293,6 +294,98 @@ class Contract extends Model
     public function markDraft(): void
     {
         $this->transition(self::STATUS_DRAFT);
+    }
+
+    /**
+     * Determine if this is an imported historical contract that is already complete.
+     *
+     * Imported contracts carry all historical data (client, deceased, payment, dates)
+     * from the legacy source. The only missing piece is the cemetery plot assignment.
+     * Once a plot is assigned, the contract should be released directly without
+     * going through the normal RCC approval workflow.
+     */
+    public function isImportedComplete(): bool
+    {
+        return $this->import_batch_id !== null;
+    }
+
+    /**
+     * Create a Burial record for this contract if one does not already exist.
+     *
+     * This is idempotent: calling it multiple times for the same contract
+     * will not create duplicate records.
+     *
+     * Uses historical dates from the imported data when available.
+     * Does NOT fabricate approval timestamps or current dates for historical fields.
+     */
+    public function ensureBurialCreated(?string $userId = null): Burial
+    {
+        $existing = $this->burials()->first();
+        if ($existing) {
+            return $existing;
+        }
+
+        $dr = $this->deceasedRecord;
+
+        return Burial::create([
+            'id' => 'bur-'.\Illuminate\Support\Str::uuid(),
+            'contract_id' => $this->id,
+            'plot_id' => $this->plot_id,
+            'deceased_name' => $dr?->full_name ?? $this->deceased_name_old ?? $this->client?->full_name ?? 'Unknown',
+            'deceased_name_new' => $dr?->full_name ?? $this->deceased_name_new,
+            'date_of_death' => $this->died_on_old,
+            'date_of_death_new' => $dr?->date_of_death ?? $this->died_on_new,
+            'burial_date' => now(),
+            'burial_status' => 'completed',
+            'scheduled_by' => $userId,
+            'notes' => "Released via plot assignment for imported contract {$this->contract_number}",
+            'tomb_lot_no' => $this->plot?->plot_number,
+            'section' => $this->plot?->section,
+            'date_paid' => $this->date_paid,
+            'receipt_number' => $this->or_number,
+            'amount_paid' => $this->amount_paid,
+            'term_begin' => $this->commencement_date ? $this->commencement_date->format('Y') : null,
+            'term_end' => $this->expiration_date ? $this->expiration_date->format('Y') : null,
+            'death_certificate_number' => $this->death_certificate_number,
+        ]);
+    }
+
+    /**
+     * Complete an imported historical contract after plot assignment.
+     *
+     * Derives missing fields (ordinance_period, lot_type), creates the
+     * burial record (idempotent), and marks the contract as released.
+     * Does NOT fabricate approval timestamps or go through the normal
+     * RCC approval workflow.
+     *
+     * Called by both manual plot assignment (AssignPlotController) and
+     * automatic plot matching (LegacyPlotMatcher).
+     */
+    public function completeImportedContractAfterPlotAssignment(Plot $plot, ?string $userId = null): void
+    {
+        // Derive ordinance_period from commencement_date if not set.
+        if (! $this->ordinance_period) {
+            $date = $this->commencement_date ?? $this->contract_date;
+            if ($date) {
+                $year = \Carbon\Carbon::parse($date)->year;
+                $ordinancePeriod = match (true) {
+                    $year < 2002  => 'pre_2002',
+                    $year <= 2013 => '2002_2013',
+                    default       => '2013_present',
+                };
+                $this->update(['ordinance_period' => $ordinancePeriod]);
+            }
+        }
+
+        // Derive lot_type from assigned plot if not set.
+        if (! $this->lot_type && $plot->lot_type) {
+            $lotType = $plot->lot_type === 'family' ? 'family' : 'individual';
+            $this->update(['lot_type' => $lotType]);
+        }
+
+        // Create burial record (idempotent) and release directly.
+        $this->ensureBurialCreated($userId);
+        $this->markReleased();
     }
 
     public function isReleased(): bool

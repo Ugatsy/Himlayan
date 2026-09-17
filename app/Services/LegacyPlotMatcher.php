@@ -106,10 +106,15 @@ class LegacyPlotMatcher
                 'assigned_by' => null, // system auto-assign
             ]);
 
-            // Step 2: Transition status from for_plot_assignment → draft
-            // Uses existing transition method (enforces TRANSITIONS matrix)
-            if ($contract->status === Contract::STATUS_FOR_PLOT_ASSIGNMENT) {
-                $contract->markDraft();
+            // Step 2: For imported complete contracts, release directly.
+            // These are historical records that don't need the normal RCC workflow.
+            if ($contract->isImportedComplete()) {
+                $contract->completeImportedContractAfterPlotAssignment($plot);
+            } else {
+                // Normal workflow: transition from for_plot_assignment → draft
+                if ($contract->status === Contract::STATUS_FOR_PLOT_ASSIGNMENT) {
+                    $contract->markDraft();
+                }
             }
 
             // Step 3: Create audit trail

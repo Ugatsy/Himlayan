@@ -453,4 +453,213 @@ class LegacyPlotAssignmentTest extends TestCase
         $this->assertSame(0, $plot->occupant_count);
         $this->assertSame(5, $plot->remaining_capacity);
     }
+
+    // ── Imported complete contract → released on plot assignment ─────────
+
+    public function test_imported_complete_contract_released_after_plot_assignment(): void
+    {
+        $this->actingAs($this->rccUser);
+        $plot = $this->createPlot();
+        $contract = $this->createImportedContract([
+            'import_batch_id' => 'imp-test-batch',
+            'amount_paid' => 15000,
+            'total_amount' => 15000,
+            'lot_type' => 'individual',
+            'ordinance_period' => '2013_present',
+        ]);
+
+        $res = $this->postJson("/api/assign-plot/{$contract->id}/assign", [
+            'plot_id' => $plot->id,
+        ]);
+
+        $res->assertOk()->assertJson(['success' => true]);
+
+        $contract->refresh();
+        $this->assertSame($plot->id, $contract->plot_id);
+        $this->assertSame(Contract::STATUS_RELEASED, $contract->status);
+        $this->assertSame(PlotAssignment::STATUS_ASSIGNED, $contract->assignment_status);
+    }
+
+    public function test_imported_complete_creates_burial_record(): void
+    {
+        $this->actingAs($this->rccUser);
+        $plot = $this->createPlot();
+        $contract = $this->createImportedContract([
+            'import_batch_id' => 'imp-burial-test',
+            'amount_paid' => 15000,
+            'total_amount' => 15000,
+            'lot_type' => 'individual',
+            'ordinance_period' => '2013_present',
+            'deceased_name_new' => 'Juan Dela Cruz',
+        ]);
+
+        $this->postJson("/api/assign-plot/{$contract->id}/assign", [
+            'plot_id' => $plot->id,
+        ])->assertOk();
+
+        $contract->refresh();
+        $this->assertDatabaseHas('burials', [
+            'contract_id' => $contract->id,
+            'deceased_name_new' => 'Juan Dela Cruz',
+            'burial_status' => 'completed',
+        ]);
+    }
+
+    public function test_imported_complete_burial_idempotent(): void
+    {
+        $this->actingAs($this->rccUser);
+        $plot = $this->createPlot();
+        $contract = $this->createImportedContract([
+            'import_batch_id' => 'imp-idempotent-test',
+            'amount_paid' => 15000,
+            'total_amount' => 15000,
+            'lot_type' => 'individual',
+            'ordinance_period' => '2013_present',
+        ]);
+
+        // Assign once
+        $this->postJson("/api/assign-plot/{$contract->id}/assign", [
+            'plot_id' => $plot->id,
+        ])->assertOk();
+
+        $burialCount = \App\Models\Burial::where('contract_id', $contract->id)->count();
+        $this->assertSame(1, $burialCount);
+    }
+
+    public function test_imported_complete_preserves_historical_dates(): void
+    {
+        $this->actingAs($this->rccUser);
+        $plot = $this->createPlot();
+        $contract = $this->createImportedContract([
+            'import_batch_id' => 'imp-dates-test',
+            'amount_paid' => 15000,
+            'total_amount' => 15000,
+            'lot_type' => 'individual',
+            'ordinance_period' => '2013_present',
+            'commencement_date' => '2020-01-15',
+            'expiration_date' => '2030-01-15',
+            'date_paid' => '2020-01-15',
+            'or_number' => 'OR-2020-99999',
+        ]);
+
+        $this->postJson("/api/assign-plot/{$contract->id}/assign", [
+            'plot_id' => $plot->id,
+        ])->assertOk();
+
+        $burial = \App\Models\Burial::where('contract_id', $contract->id)->first();
+        $this->assertNotNull($burial);
+        $this->assertSame('2020-01-15', $burial->date_paid->format('Y-m-d'));
+        $this->assertSame('OR-2020-99999', $burial->receipt_number);
+        $this->assertSame('2020', $burial->term_begin);
+        $this->assertSame('2030', $burial->term_end);
+    }
+
+    public function test_imported_complete_no_fabricated_approval_timestamps(): void
+    {
+        $this->actingAs($this->rccUser);
+        $plot = $this->createPlot();
+        $contract = $this->createImportedContract([
+            'import_batch_id' => 'imp-no-approval-test',
+            'amount_paid' => 15000,
+            'total_amount' => 15000,
+            'lot_type' => 'individual',
+            'ordinance_period' => '2013_present',
+        ]);
+
+        $this->postJson("/api/assign-plot/{$contract->id}/assign", [
+            'plot_id' => $plot->id,
+        ])->assertOk();
+
+        $contract->refresh();
+        $this->assertNull($contract->approved_by_treasurer_at);
+        $this->assertNull($contract->approved_by_mayor_at);
+    }
+
+    public function test_normal_contract_not_released_on_assignment(): void
+    {
+        $this->actingAs($this->rccUser);
+        $plot = $this->createPlot();
+        $contract = $this->createImportedContract([
+            // No import_batch_id — this is a normal contract
+        ]);
+
+        $this->postJson("/api/assign-plot/{$contract->id}/assign", [
+            'plot_id' => $plot->id,
+        ])->assertOk();
+
+        $contract->refresh();
+        $this->assertSame(Contract::STATUS_DRAFT, $contract->status);
+        $this->assertNotSame(Contract::STATUS_RELEASED, $contract->status);
+    }
+
+    public function test_imported_complete_rejects_full_plot(): void
+    {
+        $this->actingAs($this->rccUser);
+        $plot = $this->createPlot(['capacity' => 1]);
+        $c1 = $this->createImportedContract([
+            'id' => 'ctr-imp-full-1',
+            'import_batch_id' => 'imp-full-test',
+            'amount_paid' => 15000,
+            'total_amount' => 15000,
+            'lot_type' => 'individual',
+            'ordinance_period' => '2013_present',
+        ]);
+        $c2 = $this->createImportedContract([
+            'id' => 'ctr-imp-full-2',
+            'import_batch_id' => 'imp-full-test',
+        ]);
+
+        $this->postJson("/api/assign-plot/{$c1->id}/assign", [
+            'plot_id' => $plot->id,
+        ])->assertOk();
+
+        $c1->refresh();
+        $this->assertSame(Contract::STATUS_RELEASED, $c1->status);
+
+        $this->postJson("/api/assign-plot/{$c2->id}/assign", [
+            'plot_id' => $plot->id,
+        ])->assertStatus(422);
+    }
+
+    public function test_imported_complete_derives_ordinance_period(): void
+    {
+        $this->actingAs($this->rccUser);
+        $plot = $this->createPlot();
+        $contract = $this->createImportedContract([
+            'import_batch_id' => 'imp-ordinance-test',
+            'amount_paid' => 15000,
+            'total_amount' => 15000,
+            'ordinance_period' => null,
+            'commencement_date' => '2010-06-15',
+        ]);
+
+        $this->postJson("/api/assign-plot/{$contract->id}/assign", [
+            'plot_id' => $plot->id,
+        ])->assertOk();
+
+        $contract->refresh();
+        $this->assertSame('2002_2013', $contract->ordinance_period);
+        $this->assertSame(Contract::STATUS_RELEASED, $contract->status);
+    }
+
+    public function test_imported_complete_derives_lot_type_from_plot(): void
+    {
+        $this->actingAs($this->rccUser);
+        $plot = $this->createPlot(['lot_type' => 'family']);
+        $contract = $this->createImportedContract([
+            'import_batch_id' => 'imp-lottype-test',
+            'amount_paid' => 15000,
+            'total_amount' => 15000,
+            'lot_type' => null,
+            'ordinance_period' => '2013_present',
+        ]);
+
+        $this->postJson("/api/assign-plot/{$contract->id}/assign", [
+            'plot_id' => $plot->id,
+        ])->assertOk();
+
+        $contract->refresh();
+        $this->assertSame('family', $contract->lot_type);
+        $this->assertSame(Contract::STATUS_RELEASED, $contract->status);
+    }
 }

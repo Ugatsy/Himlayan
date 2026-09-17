@@ -159,62 +159,60 @@ class AssignPlotController extends Controller
                 'assigned_by' => $user?->id,
             ]);
 
-            // Transition from for_plot_assignment to draft after plot is assigned
-            if ($freshContract->status === Contract::STATUS_FOR_PLOT_ASSIGNMENT) {
-                $freshContract->markDraft();
-            }
+            // For imported complete contracts, skip the normal RCC workflow entirely.
+            // These are historical records with all data already present — the only
+            // missing piece was the plot. Assign plot → derive fields → release.
+            if ($freshContract->isImportedComplete()) {
+                $freshContract->completeImportedContractAfterPlotAssignment($plot, $user?->id);
+            } else {
+                // Normal workflow: transition through intermediate states.
 
-            // For imported historical records, derive missing fields from
-            // authoritative existing data before checking auto-skip.
-            if ($freshContract->import_batch_id) {
-                // Derive ordinance_period from commencement_date if not set.
-                // The commencement_date is the authoritative contract term
-                // start date that determines which ordinance rates apply.
-                if (! $freshContract->ordinance_period) {
-                    $date = $freshContract->commencement_date ?? $freshContract->contract_date;
-                    if ($date) {
-                        $year = \Carbon\Carbon::parse($date)->year;
-                        $ordinancePeriod = match (true) {
-                            $year < 2002  => 'pre_2002',
-                            $year <= 2013 => '2002_2013',
-                            default       => '2013_present',
-                        };
-                        $freshContract->update(['ordinance_period' => $ordinancePeriod]);
+                // Transition from for_plot_assignment to draft after plot is assigned
+                if ($freshContract->status === Contract::STATUS_FOR_PLOT_ASSIGNMENT) {
+                    $freshContract->markDraft();
+                }
+
+                // For imported historical records that aren't fully complete,
+                // derive missing fields before checking auto-skip.
+                if ($freshContract->import_batch_id) {
+                    if (! $freshContract->ordinance_period) {
+                        $date = $freshContract->commencement_date ?? $freshContract->contract_date;
+                        if ($date) {
+                            $year = \Carbon\Carbon::parse($date)->year;
+                            $ordinancePeriod = match (true) {
+                                $year < 2002  => 'pre_2002',
+                                $year <= 2013 => '2002_2013',
+                                default       => '2013_present',
+                            };
+                            $freshContract->update(['ordinance_period' => $ordinancePeriod]);
+                        }
+                    }
+
+                    if (! $freshContract->lot_type && $plot->lot_type) {
+                        $lotType = $plot->lot_type === 'family' ? 'family' : 'individual';
+                        $freshContract->update(['lot_type' => $lotType]);
                     }
                 }
 
-                // Derive lot_type from assigned plot if not set.
-                // Contract lot_type uses 'individual'/'family'; Plot uses
-                // 'single'/'family'/'apartment'. Map accordingly.
-                if (! $freshContract->lot_type && $plot->lot_type) {
-                    $lotType = $plot->lot_type === 'family' ? 'family' : 'individual';
-                    $freshContract->update(['lot_type' => $lotType]);
+                // Auto-complete the Contract stage if required fields are present.
+                if ($freshContract->import_batch_id
+                    && $freshContract->status === Contract::STATUS_DRAFT
+                    && $freshContract->lot_type
+                    && $freshContract->ordinance_period
+                    && $freshContract->total_amount > 0
+                ) {
+                    $freshContract->markRentalComputed();
                 }
-            }
 
-            // For imported historical records, auto-complete the Contract stage
-            // if the required fields (lot_type, ordinance_period, total_amount)
-            // are now present. Skip the "Complete Contract" dead end and jump
-            // straight to rental_computed. Requires total_amount > 0 because
-            // a zero amount would cause immediate paid transition on payment.
-            if ($freshContract->import_batch_id
-                && $freshContract->status === Contract::STATUS_DRAFT
-                && $freshContract->lot_type
-                && $freshContract->ordinance_period
-                && $freshContract->total_amount > 0
-            ) {
-                $freshContract->markRentalComputed();
-            }
-
-            // For imported records that already have full payment data from
-            // the spreadsheet, auto-skip the Record Payment step and jump
-            // straight to paid. The Payment record was created during import.
-            if ($freshContract->import_batch_id
-                && $freshContract->status === Contract::STATUS_RENTAL_COMPUTED
-                && $freshContract->amount_paid >= ($freshContract->total_amount + ($freshContract->additional_fees_total ?? 0))
-                && $freshContract->canTransitionTo(Contract::STATUS_PAID)
-            ) {
-                $freshContract->markPaid();
+                // Auto-skip the Record Payment step for imported records
+                // that already have full payment data.
+                if ($freshContract->import_batch_id
+                    && $freshContract->status === Contract::STATUS_RENTAL_COMPUTED
+                    && $freshContract->amount_paid >= ($freshContract->total_amount + ($freshContract->additional_fees_total ?? 0))
+                    && $freshContract->canTransitionTo(Contract::STATUS_PAID)
+                ) {
+                    $freshContract->markPaid();
+                }
             }
 
             // Record assignment history

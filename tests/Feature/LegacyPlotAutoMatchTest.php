@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\Burial;
 use App\Models\Client;
 use App\Models\Contract;
 use App\Models\Plot;
@@ -675,5 +676,39 @@ class LegacyPlotAutoMatchTest extends TestCase
 
         $this->assertGreaterThan(0, $data['total']);
         $this->assertGreaterThan(0, $data['assigned']);
+    }
+
+    // ── Imported Complete: Auto-Release via LegacyPlotMatcher ──────────────
+
+    public function test_imported_complete_auto_match_releases_directly(): void
+    {
+        $this->actingAs($this->rccUser);
+        $plot = $this->createPlot(['plot_number' => 'S-IMP']);
+
+        $contract = $this->createImportedContract([
+            'id' => 'ctr-auto-release',
+            'import_batch_id' => 'imp-auto-release',
+            'legacy_plot_location' => 'S-IMP',
+            'died_on_old' => '2018-03-10',
+            'date_paid' => '2019-06-01',
+            'or_number' => 'OR-AUTO-001',
+            'amount_paid' => 12000,
+            'total_amount' => 12000,
+            'commencement_date' => '2019-06-01',
+            'expiration_date' => '2029-06-01',
+        ]);
+
+        $matched = LegacyPlotMatcher::matchPendingContracts($plot);
+
+        $this->assertSame(1, $matched);
+
+        $contract->refresh();
+        $this->assertSame(Contract::STATUS_RELEASED, $contract->status);
+        $this->assertSame($plot->id, $contract->plot_id);
+
+        $burial = Burial::where('contract_id', $contract->id)->first();
+        $this->assertNotNull($burial);
+        $this->assertSame('completed', $burial->burial_status);
+        $this->assertSame('2019-06-01', $burial->date_paid->format('Y-m-d'));
     }
 }
