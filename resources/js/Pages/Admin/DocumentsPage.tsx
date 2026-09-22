@@ -285,7 +285,7 @@ export default function DocumentsPage() {
           toDateStr(c.date_paid as string),
           str(c.or_number as string),
           Number(c.total_amount) || 0,
-          toYear(c.commencement_date as string),
+          toYear((c.original_commencement_date || c.commencement_date) as string),
           toYear(c.expiration_date as string),
           str(client.full_name as string),
           addressNo,

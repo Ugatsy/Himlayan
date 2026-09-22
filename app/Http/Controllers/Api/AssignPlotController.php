@@ -159,59 +159,78 @@ class AssignPlotController extends Controller
                 'assigned_by' => $user?->id,
             ]);
 
-            // For imported complete contracts, skip the normal RCC workflow entirely.
-            // These are historical records with all data already present — the only
-            // missing piece was the plot. Assign plot → derive fields → release.
-            if ($freshContract->isImportedComplete()) {
-                $freshContract->completeImportedContractAfterPlotAssignment($plot, $user?->id);
-            } else {
-                // Normal workflow: transition through intermediate states.
+            // Imported contracts: assign the plot and transition directly to
+            // approved. The imported data represents a historically complete
+            // contract — it does not need payment, generation, or approval.
+            if ($freshContract->import_batch_id) {
+                // Fill only missing derived fields from the assigned plot.
+                if (! $freshContract->ordinance_period) {
+                    $date = $freshContract->commencement_date ?? $freshContract->contract_date;
+                    if ($date) {
+                        $year = \Carbon\Carbon::parse($date)->year;
+                        $ordinancePeriod = match (true) {
+                            $year < 2002  => 'pre_2002',
+                            $year <= 2013 => '2002_2013',
+                            default       => '2013_present',
+                        };
+                        $freshContract->update(['ordinance_period' => $ordinancePeriod]);
+                    }
+                }
 
-                // Transition from for_plot_assignment to draft after plot is assigned
+                if (! $freshContract->lot_type && $plot->lot_type) {
+                    $lotType = $plot->lot_type === 'family' ? 'family' : 'individual';
+                    $freshContract->update(['lot_type' => $lotType]);
+                }
+
+                // Transition to approved — the imported contract is historically
+                // complete and only needs release.
+                if ($freshContract->canTransitionTo(Contract::STATUS_APPROVED)) {
+                    $freshContract->markApproved();
+                    $freshContract->refresh();
+                }
+            } else {
+                // Normal workflow: transition from for_plot_assignment to draft.
                 if ($freshContract->status === Contract::STATUS_FOR_PLOT_ASSIGNMENT) {
                     $freshContract->markDraft();
+                    $freshContract->refresh();
                 }
 
-                // For imported historical records that aren't fully complete,
-                // derive missing fields before checking auto-skip.
-                if ($freshContract->import_batch_id) {
-                    if (! $freshContract->ordinance_period) {
-                        $date = $freshContract->commencement_date ?? $freshContract->contract_date;
-                        if ($date) {
-                            $year = \Carbon\Carbon::parse($date)->year;
-                            $ordinancePeriod = match (true) {
-                                $year < 2002  => 'pre_2002',
-                                $year <= 2013 => '2002_2013',
-                                default       => '2013_present',
-                            };
-                            $freshContract->update(['ordinance_period' => $ordinancePeriod]);
-                        }
-                    }
+                // Auto-derive rental/payment fields from the plot for contracts
+                // that were created without plot details (new walk-in workflow).
+                $lotType = $plot->lot_kind === 'family' ? 'family' : 'individual';
 
-                    if (! $freshContract->lot_type && $plot->lot_type) {
-                        $lotType = $plot->lot_type === 'family' ? 'family' : 'individual';
-                        $freshContract->update(['lot_type' => $lotType]);
+                if (! $freshContract->ordinance_period) {
+                    $date = $freshContract->commencement_date ?? $freshContract->contract_date;
+                    if ($date) {
+                        $year = \Carbon\Carbon::parse($date)->year;
+                        $ordinancePeriod = match (true) {
+                            $year < 2002  => 'pre_2002',
+                            $year <= 2013 => '2002_2013',
+                            default       => '2013_present',
+                        };
+                        $freshContract->update(['ordinance_period' => $ordinancePeriod]);
                     }
                 }
 
-                // Auto-complete the Contract stage if required fields are present.
-                if ($freshContract->import_batch_id
-                    && $freshContract->status === Contract::STATUS_DRAFT
-                    && $freshContract->lot_type
-                    && $freshContract->ordinance_period
-                    && $freshContract->total_amount > 0
-                ) {
-                    $freshContract->markRentalComputed();
+                if (! $freshContract->lot_type) {
+                    $freshContract->update(['lot_type' => $lotType]);
                 }
 
-                // Auto-skip the Record Payment step for imported records
-                // that already have full payment data.
-                if ($freshContract->import_batch_id
-                    && $freshContract->status === Contract::STATUS_RENTAL_COMPUTED
-                    && $freshContract->amount_paid >= ($freshContract->total_amount + ($freshContract->additional_fees_total ?? 0))
-                    && $freshContract->canTransitionTo(Contract::STATUS_PAID)
-                ) {
-                    $freshContract->markPaid();
+                if ((float) $freshContract->total_amount <= 0) {
+                    $computed = \App\Services\RentalComputationService::computeLotPrice(
+                        $lotType,
+                        $plot->actual_width_m,
+                        $plot->actual_length_m,
+                    );
+                    $freshContract->update([
+                        'total_amount' => $computed['price'],
+                    ]);
+                }
+
+                $freshContract->refreshPaymentTotals();
+
+                if ($freshContract->commencement_date && $freshContract->expiration_date) {
+                    $freshContract->computeTermStatus();
                 }
             }
 
@@ -355,6 +374,7 @@ class AssignPlotController extends Controller
         $shouldRevertToForPlotAssignment = in_array($contract->status, [
                 Contract::STATUS_APPROVED,
                 Contract::STATUS_DRAFT,
+                Contract::STATUS_RENTAL_COMPUTED,
             ], true)
             && $contract->assignment_status === PlotAssignment::STATUS_ASSIGNED;
 

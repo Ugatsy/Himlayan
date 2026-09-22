@@ -10,11 +10,13 @@ use App\Models\Contract;
 use App\Models\ContractAdditionalFee;
 use App\Models\DeceasedRecord;
 use App\Models\Inquiry;
+use App\Models\Payment;
 use App\Models\Plot;
 use App\Models\User;
 use App\Notifications\ContractApproved;
 use App\Notifications\ContractReleased;
 use App\Services\InquiryToContractMapper;
+use App\Services\ContractWorkspaceService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -38,6 +40,25 @@ class ContractController extends Controller
             });
 
         return response()->json(['success' => true, 'data' => $contracts]);
+    }
+
+    /**
+     * Get the computed workspace state for a contract.
+     *
+     * Returns stage states, next action, and metadata for the
+     * Contract Workspace UI. This is the single authoritative
+     * computation — the frontend consumes this directly.
+     */
+    public function workspace(Contract $contract): JsonResponse
+    {
+        $contract->refresh();
+        $contract->autoAdvanceStatus();
+        $contract->refresh();
+
+        $service = app(ContractWorkspaceService::class);
+        $workspace = $service->build($contract);
+
+        return response()->json(['success' => true, 'data' => $workspace]);
     }
 
     public function store(StoreContractRequest $request): JsonResponse
@@ -108,10 +129,8 @@ class ContractController extends Controller
             ]);
 
             $contract->computeTermStatus();
-
-            if ($contract->lot_type && $contract->ordinance_period && $contract->total_amount && $contract->canTransitionTo(Contract::STATUS_RENTAL_COMPUTED)) {
-                $contract->markRentalComputed();
-            }
+            $contract->autoAdvanceStatus();
+            $contract->refresh();
 
             if (($data['payment_type'] ?? 'cash') === 'installment') {
                 $installments = $data['installments'] ?? 12;
@@ -316,20 +335,8 @@ class ContractController extends Controller
             }
         }
 
-        if ($contract->lot_type && $contract->ordinance_period && $contract->total_amount && $contract->canTransitionTo(Contract::STATUS_RENTAL_COMPUTED)) {
-            $contract->markRentalComputed();
-        }
-
-        // For imported records that already have full payment data from
-        // the spreadsheet, auto-skip the Record Payment step and jump
-        // straight to paid when the contract reaches rental_computed.
-        if ($contract->import_batch_id
-            && $contract->status === Contract::STATUS_RENTAL_COMPUTED
-            && $contract->amount_paid >= ($contract->total_amount + ($contract->additional_fees_total ?? 0))
-            && $contract->canTransitionTo(Contract::STATUS_PAID)
-        ) {
-            $contract->markPaid();
-        }
+        $contract->autoAdvanceStatus();
+        $contract->refresh();
 
         ActivityLog::record('UPDATE_CONTRACT', 'Contracts', "Updated contract {$id} status to {$contract->status}", $request);
 
@@ -590,10 +597,17 @@ class ContractController extends Controller
             $perLotRate = 'P ' . number_format((float) $contract->total_amount / $lotCount, 2);
         }
 
-        // Fetch all deceased records for contracts on the same plot
+        // Derive old/new deceased from actual deceased_records table.
+        // "New" = latest record; "Old" = second-to-latest (the one before the newest).
         $existingDeceasedNames = [];
         $latestExistingDeathDate = null;
+        $deceasedNewName = null;
+        $deceasedNewDod = null;
+        $deceasedOldName = null;
+        $deceasedOldDod = null;
+
         if ($contract->plot_id) {
+            // Sibling contracts on the same plot (for historical deceased context)
             $siblingContracts = Contract::where('plot_id', $contract->plot_id)
                 ->where('id', '!=', $contract->id)
                 ->with('deceasedRecord')
@@ -613,6 +627,7 @@ class ContractController extends Controller
                 }
             }
 
+            // Include current contract's old deceased data from denormalized fields
             if ($contract->deceased_name_old) {
                 $oldNames = array_map('trim', explode(',', $contract->deceased_name_old));
                 $existingDeceasedNames = array_merge($existingDeceasedNames, $oldNames);
@@ -622,6 +637,35 @@ class ContractController extends Controller
                 if (! $latestExistingDeathDate || $oldDied->gt($latestExistingDeathDate)) {
                     $latestExistingDeathDate = $oldDied;
                 }
+            }
+        }
+
+        // Derive old/new from deceased_records (chronological by sort_order)
+        $records = $contract->deceasedRecords()->orderBy('sort_order')->get();
+        $hasNewDeceased = $contract->contract_type === 'renewal' && $records->count() >= 2;
+
+        if ($hasNewDeceased) {
+            // Renew + New Deceased: old = second-to-last, new = last
+            $deceasedOldRecord = $records->slice(-2, 1)->first();
+            $deceasedNewRecord = $records->last();
+            $deceasedOldName = $deceasedOldRecord?->full_name;
+            $deceasedOldDod = $deceasedOldRecord?->date_of_death;
+            $deceasedNewName = $deceasedNewRecord?->full_name;
+            $deceasedNewDod = $deceasedNewRecord?->date_of_death;
+        } elseif ($records->count() === 1) {
+            // Single deceased record (renew-only or first contract)
+            // For renewal-only: show as "Old" (existing), "New" blank
+            if ($contract->contract_type === 'renewal') {
+                $deceasedOldName = $records->first()?->full_name;
+                $deceasedOldDod = $records->first()?->date_of_death;
+                $deceasedNewName = null;
+                $deceasedNewDod = null;
+            } else {
+                // New contract: show as "New", "Old" blank
+                $deceasedNewName = $records->first()?->full_name;
+                $deceasedNewDod = $records->first()?->date_of_death;
+                $deceasedOldName = null;
+                $deceasedOldDod = null;
             }
         }
 
@@ -639,6 +683,10 @@ class ContractController extends Controller
             'collectedByPosition' => '',
             'existingDeceasedNames' => $existingDeceasedNames,
             'latestExistingDeathDate' => $latestExistingDeathDate,
+            'deceasedNewName' => $deceasedNewName,
+            'deceasedNewDod' => $deceasedNewDod,
+            'deceasedOldName' => $deceasedOldName,
+            'deceasedOldDod' => $deceasedOldDod,
         ])->render();
 
         // Debug: save rendered HTML for inspection
@@ -694,9 +742,14 @@ class ContractController extends Controller
             $perLotRate = 'P ' . number_format((float) $contract->total_amount / $lotCount, 2);
         }
 
-        // Fetch all deceased records for contracts on the same plot
+        // Derive old/new deceased from actual deceased_records table.
         $existingDeceasedNames = [];
         $latestExistingDeathDate = null;
+        $deceasedNewName = null;
+        $deceasedNewDod = null;
+        $deceasedOldName = null;
+        $deceasedOldDod = null;
+
         if ($contract->plot_id) {
             $siblingContracts = Contract::where('plot_id', $contract->plot_id)
                 ->where('id', '!=', $contract->id)
@@ -704,12 +757,10 @@ class ContractController extends Controller
                 ->get();
 
             foreach ($siblingContracts as $sibling) {
-                // Collect deceased names from sibling contracts
                 $name = $sibling->deceasedRecord?->full_name ?? $sibling->deceased_name_new;
                 if ($name) {
                     $existingDeceasedNames[] = $name;
                 }
-                // Track the most recent death date
                 $dod = $sibling->deceasedRecord?->date_of_death ?? $sibling->died_on_new;
                 if ($dod) {
                     $dodDate = \Carbon\Carbon::parse($dod);
@@ -719,7 +770,6 @@ class ContractController extends Controller
                 }
             }
 
-            // Also include the current contract's old deceased data
             if ($contract->deceased_name_old) {
                 $oldNames = array_map('trim', explode(',', $contract->deceased_name_old));
                 $existingDeceasedNames = array_merge($existingDeceasedNames, $oldNames);
@@ -729,6 +779,27 @@ class ContractController extends Controller
                 if (! $latestExistingDeathDate || $oldDied->gt($latestExistingDeathDate)) {
                     $latestExistingDeathDate = $oldDied;
                 }
+            }
+        }
+
+        // Derive old/new from deceased_records (chronological by sort_order)
+        $records = $contract->deceasedRecords()->orderBy('sort_order')->get();
+        $hasNewDeceased = $contract->contract_type === 'renewal' && $records->count() >= 2;
+
+        if ($hasNewDeceased) {
+            $deceasedOldRecord = $records->slice(-2, 1)->first();
+            $deceasedNewRecord = $records->last();
+            $deceasedOldName = $deceasedOldRecord?->full_name;
+            $deceasedOldDod = $deceasedOldRecord?->date_of_death;
+            $deceasedNewName = $deceasedNewRecord?->full_name;
+            $deceasedNewDod = $deceasedNewRecord?->date_of_death;
+        } elseif ($records->count() === 1) {
+            if ($contract->contract_type === 'renewal') {
+                $deceasedOldName = $records->first()?->full_name;
+                $deceasedOldDod = $records->first()?->date_of_death;
+            } else {
+                $deceasedNewName = $records->first()?->full_name;
+                $deceasedNewDod = $records->first()?->date_of_death;
             }
         }
 
@@ -746,6 +817,10 @@ class ContractController extends Controller
             'collectedByPosition' => '',
             'existingDeceasedNames' => $existingDeceasedNames,
             'latestExistingDeathDate' => $latestExistingDeathDate,
+            'deceasedNewName' => $deceasedNewName,
+            'deceasedNewDod' => $deceasedNewDod,
+            'deceasedOldName' => $deceasedOldName,
+            'deceasedOldDod' => $deceasedOldDod,
         ])->render();
 
         $toolbar = <<<'TOOLBAR'
@@ -759,10 +834,19 @@ class ContractController extends Controller
 </div>
 <div id="edit-panel" style="display:none;position:fixed;top:50px;right:20px;z-index:10000;background:#fff;color:#1a1a1a;border-radius:12px;box-shadow:0 8px 32px rgba(0,0,0,.3);width:320px;font-family:system-ui;font-size:13px;padding:0;overflow:hidden;">
   <div style="background:#1f2d5c;color:#fff;padding:10px 16px;display:flex;justify-content:space-between;align-items:center;border-radius:12px 12px 0 0;">
-    <span style="font-weight:700;font-size:14px;">Override Signatories</span>
+    <span style="font-weight:700;font-size:14px;">Edit Names</span>
     <button id="close-edit-panel" style="background:none;border:none;color:#fff;cursor:pointer;font-size:18px;line-height:1;">&times;</button>
   </div>
   <div style="padding:16px;">
+    <div style="margin-bottom:14px;">
+      <label style="display:block;font-weight:600;margin-bottom:6px;color:#6b7280;font-size:11px;text-transform:uppercase;letter-spacing:.5px;">Prepared By</label>
+      <input id="edit-prepared-by-name" type="text" style="width:100%;padding:7px 10px;border:1px solid #d1d5db;border-radius:6px;font-size:13px;margin-bottom:6px;" placeholder="Name">
+      <input id="edit-prepared-by-title" type="text" style="width:100%;padding:7px 10px;border:1px solid #d1d5db;border-radius:6px;font-size:13px;" placeholder="Title">
+    </div>
+    <div style="margin-bottom:14px;">
+      <label style="display:block;font-weight:600;margin-bottom:6px;color:#6b7280;font-size:11px;text-transform:uppercase;letter-spacing:.5px;">Collected By</label>
+      <input id="edit-collected-by-name" type="text" style="width:100%;padding:7px 10px;border:1px solid #d1d5db;border-radius:6px;font-size:13px;" placeholder="Name">
+    </div>
     <div style="margin-bottom:14px;">
       <label style="display:block;font-weight:600;margin-bottom:6px;color:#6b7280;font-size:11px;text-transform:uppercase;letter-spacing:.5px;">Recommending Approval</label>
       <input id="edit-treasurer-name" type="text" style="width:100%;padding:7px 10px;border:1px solid #d1d5db;border-radius:6px;font-size:13px;margin-bottom:6px;" placeholder="Name">
@@ -812,11 +896,17 @@ document.addEventListener('DOMContentLoaded', function(){
   var defaultTreasurerTitle = document.getElementById('treasurer-title').textContent.trim();
   var defaultMayorName = document.getElementById('mayor-name').textContent.trim();
   var defaultMayorTitle = document.getElementById('mayor-title').textContent.trim();
+  var defaultPreparedByName = document.getElementById('prepared-by-name').textContent.trim();
+  var defaultPreparedByTitle = document.getElementById('prepared-by-title').textContent.trim();
+  var defaultCollectedByName = document.getElementById('collected-by-name').textContent.trim();
 
   var editName = document.getElementById('edit-treasurer-name');
   var editTitle = document.getElementById('edit-treasurer-title');
   var editMayorName = document.getElementById('edit-mayor-name');
   var editMayorTitle = document.getElementById('edit-mayor-title');
+  var editPreparedByName = document.getElementById('edit-prepared-by-name');
+  var editPreparedByTitle = document.getElementById('edit-prepared-by-title');
+  var editCollectedByName = document.getElementById('edit-collected-by-name');
 
   toggleBtn.addEventListener('click', function(){
     panel.style.display = panel.style.display === 'none' ? 'block' : 'none';
@@ -829,13 +919,20 @@ document.addEventListener('DOMContentLoaded', function(){
     if(editTitle.value.trim()) document.getElementById('treasurer-title').textContent = editTitle.value.trim();
     if(editMayorName.value.trim()) document.getElementById('mayor-name').textContent = editMayorName.value.trim().toUpperCase();
     if(editMayorTitle.value.trim()) document.getElementById('mayor-title').textContent = editMayorTitle.value.trim();
+    if(editPreparedByName.value.trim()) document.getElementById('prepared-by-name').textContent = editPreparedByName.value.trim().toUpperCase();
+    if(editPreparedByTitle.value.trim()) document.getElementById('prepared-by-title').textContent = editPreparedByTitle.value.trim();
+    if(editCollectedByName.value.trim()) document.getElementById('collected-by-name').textContent = editCollectedByName.value.trim().toUpperCase();
   });
   resetBtn.addEventListener('click', function(){
     document.getElementById('treasurer-name').textContent = defaultTreasurerName;
     document.getElementById('treasurer-title').textContent = defaultTreasurerTitle;
     document.getElementById('mayor-name').textContent = defaultMayorName;
     document.getElementById('mayor-title').textContent = defaultMayorTitle;
+    document.getElementById('prepared-by-name').textContent = defaultPreparedByName;
+    document.getElementById('prepared-by-title').textContent = defaultPreparedByTitle;
+    document.getElementById('collected-by-name').textContent = defaultCollectedByName;
     editName.value = ''; editTitle.value = ''; editMayorName.value = ''; editMayorTitle.value = '';
+    editPreparedByName.value = ''; editPreparedByTitle.value = ''; editCollectedByName.value = '';
   });
 });
 </script>
@@ -904,13 +1001,17 @@ TOOLBAR;
             ], 422);
         }
 
-        if (! $contract->approved_by_treasurer_at || ! $contract->approved_by_mayor_at) {
-            // Also allow finalization if re-approval timestamps exist
-            if (! ($contract->reapproved_by_treasurer_at && $contract->reapproved_by_mayor_at)) {
-                return response()->json([
-                    'success' => false,
-                    'error' => 'Both Treasurer and Mayor must approve before finalizing.',
-                ], 422);
+        // Imported contracts are historically complete — skip the approval
+        // timestamp requirement since they have no system approval metadata.
+        if (! $contract->import_batch_id) {
+            if (! $contract->approved_by_treasurer_at || ! $contract->approved_by_mayor_at) {
+                // Also allow finalization if re-approval timestamps exist
+                if (! ($contract->reapproved_by_treasurer_at && $contract->reapproved_by_mayor_at)) {
+                    return response()->json([
+                        'success' => false,
+                        'error' => 'Both Treasurer and Mayor must approve before finalizing.',
+                    ], 422);
+                }
             }
         }
 
@@ -961,18 +1062,20 @@ TOOLBAR;
     /**
      * Renew an approved/released contract.
      *
-     * Extends the contract term by 10 years from today. Optionally adds a new
-     * deceased person to the same contract/plot.
+     * Records a new payment, optionally adds a new deceased record,
+     * updates client info, and resets the contract into the
+     * generate → approval → release workflow.
      */
     public function renew(Request $request, string $id): JsonResponse
     {
-        $contract = Contract::with(['client', 'plot', 'deceasedRecord'])->find($id);
+        $contract = Contract::with(['client', 'plot', 'deceasedRecord', 'deceasedRecords', 'payments'])->find($id);
 
         if (! $contract) {
             abort(404, 'Contract not found');
         }
 
-        if (! in_array($contract->status, [Contract::STATUS_APPROVED, Contract::STATUS_RELEASED], true)) {
+        if (! in_array($contract->status, [Contract::STATUS_APPROVED, Contract::STATUS_RELEASED], true)
+            && ! ($contract->import_batch_id !== null && $contract->plot_id !== null)) {
             return response()->json([
                 'success' => false,
                 'error' => 'Only approved or released contracts can be renewed.',
@@ -981,6 +1084,11 @@ TOOLBAR;
 
         $validated = $request->validate([
             'add_deceased' => 'required|boolean',
+            // Client info (optional — prefilled from existing)
+            'full_name' => 'nullable|string|max:255',
+            'address' => 'nullable|string|max:500',
+            'contact_number' => 'nullable|string|max:50',
+            'email' => 'nullable|email|max:255',
             // New deceased fields (required when add_deceased = true)
             'deceased_first_name' => 'required_if:add_deceased,true|nullable|string|max:255',
             'deceased_last_name' => 'required_if:add_deceased,true|nullable|string|max:255',
@@ -988,6 +1096,13 @@ TOOLBAR;
             'deceased_gender' => 'nullable|string|max:20',
             'deceased_date_of_birth' => 'nullable|date',
             'deceased_date_of_death' => 'required_if:add_deceased,true|nullable|date',
+            // Payment info (required for renewal)
+            'payment_amount' => 'required|numeric|min:0.01',
+            'payment_date' => 'required|date',
+            'receipt_number' => 'required|string|max:100',
+            'payment_method' => 'nullable|string|in:cash,check,bank_transfer,gcash,installment,other',
+            'collected_by' => 'nullable|string|max:255',
+            'notes' => 'nullable|string|max:500',
         ]);
 
         // Server-side capacity check: if adding a new deceased, the plot must have room.
@@ -1002,36 +1117,36 @@ TOOLBAR;
             }
         }
 
-        $newCommencement = $contract->expiration_date ? $contract->expiration_date->toDateString() : now()->toDateString();
-        $newExpiration = \Carbon\Carbon::parse($newCommencement)->addYears(10)->toDateString();
-
-        $contract = DB::transaction(function () use ($contract, $validated, $newCommencement, $newExpiration) {
-            // Move current new deceased to old
-            $contract->deceased_name_old = $contract->deceased_name_new
-                ? ($contract->deceased_name_old
-                    ? $contract->deceased_name_old.', '.$contract->deceased_name_new
-                    : $contract->deceased_name_new)
-                : $contract->deceased_name_old;
-
-            // Update death dates: keep the most recent old death date
-            if ($contract->died_on_new) {
-                $oldDied = $contract->died_on_old ? \Carbon\Carbon::parse($contract->died_on_old) : null;
-                $newDied = \Carbon\Carbon::parse($contract->died_on_new);
-                if (! $oldDied || $newDied->gt($oldDied)) {
-                    $contract->died_on_old = $contract->died_on_new;
+        $contract = DB::transaction(function () use ($contract, $validated) {
+            // ── 1. Update client information ──
+            if ($contract->client && ($validated['full_name'] ?? null)) {
+                $clientData = [];
+                if (! empty($validated['full_name'])) {
+                    $clientData['full_name'] = $validated['full_name'];
+                }
+                if (array_key_exists('address', $validated)) {
+                    $clientData['address'] = $validated['address'];
+                }
+                if (array_key_exists('contact_number', $validated)) {
+                    $clientData['contact_number'] = $validated['contact_number'];
+                }
+                if (array_key_exists('email', $validated)) {
+                    $clientData['email'] = $validated['email'];
+                }
+                if ($clientData) {
+                    $contract->client->update($clientData);
                 }
             }
 
-            // If adding a new deceased person
+            // ── 2. Handle deceased records ──
             if (! empty($validated['add_deceased']) && ! empty($validated['deceased_last_name'])) {
                 $firstName = $validated['deceased_first_name'] ?? '';
                 $lastName = $validated['deceased_last_name'] ?? '';
                 $mi = $validated['deceased_middle_initial'] ?? '';
                 $fullName = $mi ? "{$firstName} {$mi}. {$lastName}" : "{$firstName} {$lastName}";
 
-                $contract->deceased_name_new = $fullName;
-                $contract->died_on_new = $validated['deceased_date_of_death'] ?? null;
-                $contract->born_on_new = $validated['deceased_date_of_birth'] ?? null;
+                // Compute sort_order: max existing + 1
+                $maxSort = $contract->deceasedRecords()->max('sort_order') ?? -1;
 
                 DeceasedRecord::create([
                     'id' => 'dr-'.Str::uuid(),
@@ -1043,40 +1158,74 @@ TOOLBAR;
                     'date_of_birth' => $validated['deceased_date_of_birth'] ?? null,
                     'date_of_death' => $validated['deceased_date_of_death'] ?? null,
                     'contract_id' => $contract->id,
+                    'sort_order' => $maxSort + 1,
                 ]);
-            } else {
-                // Renewal only — clear new deceased fields
-                $contract->deceased_name_new = null;
-                $contract->died_on_new = null;
-                $contract->born_on_new = null;
+
+                // Refresh to pick up the new record
+                $contract->load('deceasedRecords', 'deceasedRecord');
             }
 
-            // Extend the contract term
-            $contract->contract_type = 'renewal';
+            // ── 3. Record renewal payment ──
+            $payment = Payment::create([
+                'id' => 'pay-'.Str::uuid(),
+                'contract_id' => $contract->id,
+                'amount' => $validated['payment_amount'],
+                'payment_date' => $validated['payment_date'],
+                'payment_method' => $validated['payment_method'] ?? 'cash',
+                'receipt_number' => $validated['receipt_number'],
+                'collected_by' => $validated['collected_by'] ?? $request->user()?->id,
+                'notes' => ($validated['notes'] ?? null)
+                    ? 'Renewal: '.$validated['notes']
+                    : 'Renewal payment',
+            ]);
 
-            // Preserve the original commencement date on first renewal.
-            // On subsequent renewals, keep the original intact.
+            // Compute payment totals directly (skip autoAdvanceStatus —
+            // we control the status transition explicitly below).
+            $totalPaid = (float) $contract->payments()->sum('amount');
+            $totalAmount = (float) $contract->total_amount + (float) ($contract->additional_fees_total ?? 0);
+
+            // ── 4. Preserve original term dates on first renewal ──
             if (! $contract->original_commencement_date) {
                 $contract->original_commencement_date = $contract->commencement_date;
+                $contract->original_expiration_date = $contract->expiration_date;
             }
 
-            $contract->commencement_date = $newCommencement;
-            $contract->expiration_date = $newExpiration;
-            $contract->contract_date = $newCommencement;
-            $contract->renewal_count = $contract->renewal_count + 1;
-            $contract->status = Contract::STATUS_APPROVED;
-            $contract->term_status = 'active';
-            $contract->save();
+            // ── 5. Set new term dates (10 years from payment date) ──
+            $newCommencement = \Carbon\Carbon::parse($validated['payment_date'])->toDateString();
+            $newExpiration = \Carbon\Carbon::parse($newCommencement)->addYears(10)->toDateString();
+
+            // ── 6. Update contract for renewal cycle ──
+            $contract->update([
+                'contract_type' => 'renewal',
+                'commencement_date' => $newCommencement,
+                'expiration_date' => $newExpiration,
+                'contract_date' => $newCommencement,
+                'renewal_count' => $contract->renewal_count + 1,
+                'or_number' => $validated['receipt_number'],
+                'date_paid' => $validated['payment_date'],
+                'collected_by' => $validated['collected_by'] ?? $request->user()?->id,
+                'amount_paid' => $totalPaid,
+                'balance_remaining' => max(0, $totalAmount - $totalPaid),
+                'status' => Contract::STATUS_PAID,
+                'term_status' => 'active',
+                // Clear approval/release timestamps for the new renewal cycle
+                'approved_by_treasurer_at' => null,
+                'approved_by_mayor_at' => null,
+                'reapproved_by_treasurer_at' => null,
+                'reapproved_by_mayor_at' => null,
+            ]);
+
+            $contract->refresh();
 
             return $contract;
         });
 
-        ActivityLog::record('RENEW_CONTRACT', 'Contracts', "Renewed contract {$contract->contract_number} — new term {$newCommencement} to {$newExpiration}", $request);
+        ActivityLog::record('RENEW_CONTRACT', 'Contracts', "Renewed contract {$contract->contract_number} — new term {$contract->commencement_date} to {$contract->expiration_date}", $request);
 
         return response()->json([
             'success' => true,
-            'message' => 'Contract renewed successfully.',
-            'data' => $contract->load(['client', 'plot', 'preparedBy', 'deceasedRecord']),
+            'message' => 'Contract renewed. Next: Generate Contract → Approval → Release.',
+            'data' => $contract->load(['client', 'plot', 'preparedBy', 'deceasedRecord', 'deceasedRecords', 'payments']),
         ]);
     }
 

@@ -327,6 +327,7 @@ export interface Contract {
     contract_type: ContractType;
     commencement_date?: string;
     original_commencement_date?: string;
+    original_expiration_date?: string;
     expiration_date?: string;
     total_amount: number;
     payment_type: PaymentType;
@@ -375,6 +376,7 @@ export interface Contract {
     burials?: Burial[];
     burial_permit?: BurialPermit | null;
     deceased_record?: DeceasedRecord | null;
+    deceased_records?: DeceasedRecord[];
     plot_assignments?: PlotAssignment[];
     createdAt: string;
     created_at?: string;

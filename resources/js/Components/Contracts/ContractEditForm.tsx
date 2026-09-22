@@ -117,7 +117,26 @@ export default function ContractEditForm({
   const [isEditing, setIsEditing] = useState(!initialContract.import_batch_id);
 
   // ── Edit form state (initialized from contract) ──
-  const [editContractType, setEditContractType] = useState(initialContract.contract_type);
+  // When the DeceasedRecord only has full_name but no split first/last,
+  // parse the full name into individual fields.
+  const parseFullName = (full: string): { first: string; last: string; mi: string } => {
+    if (!full) return { first: '', last: '', mi: '' };
+    const parts = full.trim().split(/\s+/);
+    if (parts.length === 1) return { first: parts[0], last: '', mi: '' };
+    if (parts.length === 2) return { first: parts[0], last: parts[1], mi: '' };
+    // "First MI. Last" or "First MI Last"
+    const miCandidate = parts[parts.length - 2];
+    if (miCandidate.endsWith('.') && miCandidate.length <= 3) {
+      return { first: parts.slice(0, parts.length - 2).join(' '), last: parts[parts.length - 1], mi: miCandidate.replace('.', '') };
+    }
+    return { first: parts[0], last: parts.slice(1).join(' '), mi: '' };
+  };
+  const fullName = initialContract.deceased_record?.full_name || initialContract.deceased_name_new || '';
+  const drFirstName = initialContract.deceased_record?.first_name || '';
+  const drLastName = initialContract.deceased_record?.last_name || '';
+  const drMI = initialContract.deceased_record?.middle_initial || '';
+  const parsed = (!drFirstName && !drLastName && fullName) ? parseFullName(fullName) : null;
+
   const [editTotalAmount, setEditTotalAmount] = useState(String(initialContract.total_amount || 2000));
   const [editAmountPaid, setEditAmountPaid] = useState(String(initialContract.amount_paid ?? 0));
   const [editOrNumber, setEditOrNumber] = useState(initialContract.or_number || '');
@@ -132,26 +151,22 @@ export default function ContractEditForm({
   const [editDimension, setEditDimension] = useState(initialContract.dimension || '');
   const [editLotCount, setEditLotCount] = useState(initialContract.lot_count || 1);
   const [editLocation, setEditLocation] = useState(initialContract.location || '');
-  const [editDeceasedNameNew, setEditDeceasedNameNew] = useState(
-    initialContract.deceased_record?.full_name || initialContract.deceased_name_new || '',
-  );
+  const [editDeceasedNameNew, setEditDeceasedNameNew] = useState(fullName);
   const [editDeceasedFirstName, setEditDeceasedFirstName] = useState(
-    initialContract.deceased_record?.first_name || '',
+    drFirstName || parsed?.first || '',
   );
   const [editDeceasedLastName, setEditDeceasedLastName] = useState(
-    initialContract.deceased_record?.last_name || '',
+    drLastName || parsed?.last || '',
   );
   const [editDeceasedMiddleInitial, setEditDeceasedMiddleInitial] = useState(
-    initialContract.deceased_record?.middle_initial || '',
+    drMI || parsed?.mi || '',
   );
   const [editDeceasedGender, setEditDeceasedGender] = useState(
     initialContract.deceased_record?.gender || '',
   );
-  const [editDeceasedNameOld, setEditDeceasedNameOld] = useState(initialContract.deceased_name_old || '');
   const [editDiedOnNew, setEditDiedOnNew] = useState(
     toDateInput(initialContract.deceased_record?.date_of_death || initialContract.died_on_new),
   );
-  const [editDiedOnOld, setEditDiedOnOld] = useState(toDateInput(initialContract.died_on_old));
   const [editBornOnNew, setEditBornOnNew] = useState(
     toDateInput(initialContract.deceased_record?.date_of_birth || initialContract.born_on_new),
   );
@@ -541,21 +556,6 @@ export default function ContractEditForm({
     return () => { cancelled = true; };
   }, [editStagedPlot?.id, editStagedPlot?.lot_view, editStagedPlot?.lot_type]);
 
-  // ── useEffect: Auto-populate old deceased from plot records for renewal ──
-  useEffect(() => {
-    if (editContractType === 'renewal') {
-      const names = (editStagedPlot?.occupants?.filter(o => o.label !== 'Available').map(o => o.label) ?? []);
-      if (names.length > 0) {
-        setEditDeceasedNameOld(names.join(', '));
-      }
-      if (latestDeathOnPlot) {
-        setEditDiedOnOld(latestDeathOnPlot);
-      }
-    } else {
-      setEditDeceasedNameOld('');
-      setEditDiedOnOld('');
-    }
-  }, [editContractType, editStagedPlot, latestDeathOnPlot]);
 
   // ── Submit handler ──
   const handleSubmit = async (e: React.FormEvent) => {
@@ -565,7 +565,6 @@ export default function ContractEditForm({
       const res = await window.axios.put(`/api/contracts/${initialContract.id}`, {
         plot_id: editStagedPlot?.id || null,
         space_number: editSelectedSpaceNumber || null,
-        contract_type: editContractType,
         ordinance_period: editOrdinancePeriod || null,
         lot_type: editLotType || null,
         lot_view: editLotView || null,
@@ -574,16 +573,14 @@ export default function ContractEditForm({
         lot_count: editLotType === 'family' ? editLotCount : 1,
         location: editLocation || null,
         deceased_name_new:
-          editDeceasedLastName || editDeceasedFirstName ? null : editDeceasedNameNew || null,
+          (editDeceasedFirstName || editDeceasedLastName)
+            ? [editDeceasedFirstName, editDeceasedMiddleInitial ? `${editDeceasedMiddleInitial}.` : '', editDeceasedLastName].filter(Boolean).join(' ')
+            : editDeceasedNameNew || null,
         deceased_first_name: editDeceasedFirstName || null,
         deceased_last_name: editDeceasedLastName || null,
         deceased_middle_initial: editDeceasedMiddleInitial || null,
         deceased_gender: editDeceasedGender || null,
-        deceased_name_old:
-          editContractType === 'renewal' && plotHasDeceasedRecord ? editDeceasedNameOld || null : null,
         died_on_new: editDiedOnNew || null,
-        died_on_old:
-          editContractType === 'renewal' && plotHasDeceasedRecord ? editDiedOnOld || null : null,
         born_on_new: editBornOnNew || null,
         commencement_date: editCommencementDate || null,
         expiration_date: editExpirationDate || null,
@@ -663,8 +660,8 @@ export default function ContractEditForm({
           {/* ── Form ── */}
           <div className="min-w-0">
             <form onSubmit={handleSubmit} className={`space-y-4 text-xs font-semibold ${!isEditing ? 'pointer-events-none opacity-70' : ''}`}>
-              {/* ── SECTION 1: Informant / Lessee ── */}
-              <ContractFormSection title="Informant / Lessee" description="Client details and current plot assignment">
+              {/* ── SECTION 1: Contract Details ── */}
+              <ContractFormSection title="Contract Details" description="Contract summary, type, deceased records, and preparer">
                 <div className="bg-slate-50 p-3.5 rounded-2xl border border-slate-150 space-y-1 text-[11px]">
                   <div className="flex items-center justify-between">
                     <span className="font-mono font-bold text-emerald-700">
@@ -726,10 +723,191 @@ export default function ContractEditForm({
                     </button>
                   </div>
                 </div>
+
+                {plotHasDeceasedRecord && (
+                  <p className="text-[9px] text-slate-400 font-medium">
+                    Previous records on this lot are shown read-only below.
+                  </p>
+                )}
+
+                {/* Deceased fields */}
+                <p className="text-[9px] font-bold text-emerald-700 uppercase tracking-wider mb-1.5">
+                  Deceased
+                </p>
+                <div className="grid grid-cols-4 gap-3 mb-3">
+                  <div>
+                    <label className="block text-[11px] font-bold text-slate-600 mb-1">Last Name</label>
+                    <input
+                      type="text"
+                      value={editDeceasedLastName}
+                      onChange={(e) => setEditDeceasedLastName(e.target.value)}
+                      placeholder="Last name"
+                      className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 focus:outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-bold text-slate-600 mb-1">First Name</label>
+                    <input
+                      type="text"
+                      value={editDeceasedFirstName}
+                      onChange={(e) => setEditDeceasedFirstName(e.target.value)}
+                      placeholder="First name"
+                      className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 focus:outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-bold text-slate-600 mb-1">Middle Initial</label>
+                    <input
+                      type="text"
+                      value={editDeceasedMiddleInitial}
+                      onChange={(e) => setEditDeceasedMiddleInitial(e.target.value)}
+                      placeholder="M.I."
+                      className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 focus:outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-bold text-slate-600 mb-1">Gender</label>
+                    <select
+                      value={editDeceasedGender}
+                      onChange={(e) => setEditDeceasedGender(e.target.value)}
+                      className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 focus:outline-none"
+                    >
+                      <option value="">Select</option>
+                      <option value="male">Male</option>
+                      <option value="female">Female</option>
+                    </select>
+                  </div>
+                </div>
+                <div className="grid grid-cols-2 gap-3 mb-4">
+                  <div>
+                    <label className="block text-[11px] font-bold text-slate-600 mb-1">Date of Birth</label>
+                    <input
+                      type="date"
+                      value={editBornOnNew}
+                      onChange={(e) => setEditBornOnNew(e.target.value)}
+                      className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 focus:outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-bold text-slate-600 mb-1">Date Died</label>
+                    <input
+                      type="date"
+                      value={editDiedOnNew}
+                      onChange={(e) => setEditDiedOnNew(e.target.value)}
+                      className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 focus:outline-none"
+                    />
+                  </div>
+                </div>
+
+                {/* Previously Interred table */}
+                <p className="text-[9px] font-bold text-slate-500 uppercase tracking-wider mb-1.5">
+                  Previously Interred on This Plot
+                </p>
+                {editOldDeceasedRecords.length > 0 ? (
+                  <div className="bg-slate-50 border border-slate-200 rounded-xl overflow-hidden mb-4">
+                    <div className="grid grid-cols-3 gap-3 px-3 py-1.5 bg-slate-100 text-[9px] font-bold text-slate-500 uppercase tracking-wider">
+                      <span>Name</span>
+                      <span>Date of Birth</span>
+                      <span>Date Died</span>
+                    </div>
+                    {editOldDeceasedRecords.map((rec, i) => (
+                      <div
+                        key={i}
+                        className="grid grid-cols-3 gap-3 px-3 py-2 border-t border-slate-100 text-[11px] text-slate-700"
+                      >
+                        <span className="font-semibold">{rec.name || '—'}</span>
+                        <span>
+                          {rec.date_of_birth
+                            ? new Date(rec.date_of_birth).toLocaleDateString('en-PH', {
+                                month: 'short',
+                                day: 'numeric',
+                                year: 'numeric',
+                              })
+                            : '—'}
+                        </span>
+                        <span>
+                          {rec.date_died
+                            ? new Date(rec.date_died).toLocaleDateString('en-PH', {
+                                month: 'short',
+                                day: 'numeric',
+                                year: 'numeric',
+                              })
+                            : '—'}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <p className="text-[10px] text-slate-400 italic mb-4">
+                    No previous deceased records found for this plot.
+                  </p>
+                )}
+
+                {/* RCC Details */}
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-[10px] font-bold text-slate-500 mb-1">
+                      Preparer — Staff
+                    </label>
+                    <select
+                      value={editPreparerChoice}
+                      onChange={(e) => {
+                        setEditPreparerChoice(e.target.value);
+                        if (e.target.value !== '__manual__') {
+                          const staff = rccStaff.find((s) => s.id === e.target.value);
+                          setEditPreparerName(staff?.name ?? '');
+                          setEditPreparerTitle(staff?.title ?? '');
+                        } else {
+                          setEditPreparerName('');
+                          setEditPreparerTitle('');
+                        }
+                      }}
+                      className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-900 cursor-pointer focus:outline-none"
+                    >
+                      <option value="__manual__">Other (type manually)</option>
+                      {rccStaff.map((s) => (
+                        <option key={s.id} value={s.id}>
+                          {s.name}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div>
+                    <label className="block text-[10px] font-bold text-slate-500 mb-1">Preparer Name</label>
+                    <input
+                      type="text"
+                      value={
+                        editPreparerChoice === '__manual__'
+                          ? editPreparerName
+                          : (rccStaff.find((s) => s.id === editPreparerChoice)?.name ?? editPreparerName)
+                      }
+                      onChange={(e) => setEditPreparerName(e.target.value)}
+                      placeholder="Cashier / RCC name"
+                      className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs focus:outline-none"
+                    />
+                  </div>
+                </div>
+                <div className="grid grid-cols-2 gap-3 mt-3">
+                  <div>
+                    <label className="block text-[10px] font-bold text-slate-500 mb-1">Title</label>
+                    <input
+                      type="text"
+                      value={
+                        editPreparerChoice === '__manual__'
+                          ? editPreparerTitle
+                          : (rccStaff.find((s) => s.id === editPreparerChoice)?.title ?? editPreparerTitle)
+                      }
+                      onChange={(e) => setEditPreparerTitle(e.target.value)}
+                      placeholder="Position / Title"
+                      className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs focus:outline-none"
+                    />
+                  </div>
+                </div>
               </ContractFormSection>
 
-              {/* ── SECTION 2: Plots ── */}
-              <ContractFormSection title="Plots" description="Location, plot selection, lot type, ordinance, and auto-computed price">
+              {/* ── SECTION 2: Plot Assignment ── */}
+              <ContractFormSection title="Plot Assignment" description="Location, plot selection, lot type, ordinance, and auto-computed price">
                 <div>
                   <label className="block text-[11px] font-bold text-slate-600 mb-1">Plot Location *</label>
                   <select
@@ -945,171 +1123,15 @@ export default function ContractEditForm({
                 </div>
 
                 <div className="flex items-center justify-between bg-emerald-50 border border-emerald-200 rounded-xl px-3.5 py-2.5">
-                  <span className="text-[11px] font-bold text-slate-600">Total Price (auto-computed)</span>
+                  <span className="text-[11px] font-bold text-slate-600">Plot / Ordinance Price (auto-computed)</span>
                   <span className="text-base font-heading font-bold text-emerald-800">
                     {peso(parseFloat(editTotalAmount) || 0)}
                   </span>
                 </div>
               </ContractFormSection>
 
-              {/* ── SECTION 3: Contract Type ── */}
-              <ContractFormSection title="Contract Type" description="New or renewal designation">
-                <div className="grid grid-cols-2 gap-3">
-                  <button
-                    type="button"
-                    onClick={() => setEditContractType('new')}
-                    className={`px-3 py-2.5 rounded-xl border text-[11px] font-bold transition-all cursor-pointer text-left ${
-                      editContractType === 'new'
-                        ? 'bg-emerald-700 border-emerald-700 text-white shadow-sm'
-                        : 'bg-slate-50 border-slate-200 text-slate-600 hover:border-emerald-600'
-                    }`}
-                  >
-                    [ {editContractType === 'new' ? 'X' : '  '} ] New
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setEditContractType('renewal')}
-                    className={`px-3 py-2.5 rounded-xl border text-[11px] font-bold transition-all cursor-pointer text-left ${
-                      editContractType === 'renewal'
-                        ? 'bg-emerald-700 border-emerald-700 text-white shadow-sm'
-                        : 'bg-slate-50 border-slate-200 text-slate-600 hover:border-emerald-600'
-                    }`}
-                  >
-                    [ {editContractType === 'renewal' ? 'X' : '  '} ] Renewal
-                  </button>
-                </div>
-                {editContractType === 'new' && (
-                  <p className="text-[9px] text-slate-400 font-medium">
-                    New contract — update the new deceased details below. Previous records on the lot are shown read-only.
-                  </p>
-                )}
-                {editContractType === 'renewal' && (
-                  <p className="text-[9px] text-slate-400 font-medium">
-                    {plotHasDeceasedRecord
-                      ? 'Renewal — previous deceased records on this lot are shown read-only below.'
-                      : 'Renewal — no previous deceased data on record for this plot yet.'}
-                  </p>
-                )}
-              </ContractFormSection>
-
-              {/* ── SECTION 4: Deceased Record ── */}
-              <ContractFormSection title="Deceased Record" description="Details of the deceased interred or previously on the lot">
-                {/* NEW DECEASED — always visible, editable */}
-                <p className="text-[9px] font-bold text-emerald-700 uppercase tracking-wider mb-1.5">
-                  New Deceased
-                </p>
-                <div className="grid grid-cols-4 gap-3 mb-3">
-                  <div>
-                    <label className="block text-[11px] font-bold text-slate-600 mb-1">Last Name</label>
-                    <input
-                      type="text"
-                      value={editDeceasedLastName}
-                      onChange={(e) => setEditDeceasedLastName(e.target.value)}
-                      placeholder="Last name"
-                      className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 focus:outline-none"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-[11px] font-bold text-slate-600 mb-1">First Name</label>
-                    <input
-                      type="text"
-                      value={editDeceasedFirstName}
-                      onChange={(e) => setEditDeceasedFirstName(e.target.value)}
-                      placeholder="First name"
-                      className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 focus:outline-none"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-[11px] font-bold text-slate-600 mb-1">Middle Initial</label>
-                    <input
-                      type="text"
-                      value={editDeceasedMiddleInitial}
-                      onChange={(e) => setEditDeceasedMiddleInitial(e.target.value)}
-                      placeholder="M.I."
-                      className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 focus:outline-none"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-[11px] font-bold text-slate-600 mb-1">Gender</label>
-                    <select
-                      value={editDeceasedGender}
-                      onChange={(e) => setEditDeceasedGender(e.target.value)}
-                      className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 focus:outline-none"
-                    >
-                      <option value="">Select</option>
-                      <option value="male">Male</option>
-                      <option value="female">Female</option>
-                    </select>
-                  </div>
-                </div>
-                <div className="grid grid-cols-2 gap-3 mb-4">
-                  <div>
-                    <label className="block text-[11px] font-bold text-slate-600 mb-1">Date of Birth</label>
-                    <input
-                      type="date"
-                      value={editBornOnNew}
-                      onChange={(e) => setEditBornOnNew(e.target.value)}
-                      className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 focus:outline-none"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-[11px] font-bold text-slate-600 mb-1">Date Died</label>
-                    <input
-                      type="date"
-                      value={editDiedOnNew}
-                      onChange={(e) => setEditDiedOnNew(e.target.value)}
-                      className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 focus:outline-none"
-                    />
-                  </div>
-                </div>
-
-                {/* OLD DECEASED — always visible, read-only from plot records */}
-                <p className="text-[9px] font-bold text-slate-500 uppercase tracking-wider mb-1.5">
-                  Previously Interred on This Plot
-                </p>
-                {editOldDeceasedRecords.length > 0 ? (
-                  <div className="bg-slate-50 border border-slate-200 rounded-xl overflow-hidden mb-4">
-                    <div className="grid grid-cols-3 gap-3 px-3 py-1.5 bg-slate-100 text-[9px] font-bold text-slate-500 uppercase tracking-wider">
-                      <span>Name</span>
-                      <span>Date of Birth</span>
-                      <span>Date Died</span>
-                    </div>
-                    {editOldDeceasedRecords.map((rec, i) => (
-                      <div
-                        key={i}
-                        className="grid grid-cols-3 gap-3 px-3 py-2 border-t border-slate-100 text-[11px] text-slate-700"
-                      >
-                        <span className="font-semibold">{rec.name || '—'}</span>
-                        <span>
-                          {rec.date_of_birth
-                            ? new Date(rec.date_of_birth).toLocaleDateString('en-PH', {
-                                month: 'short',
-                                day: 'numeric',
-                                year: 'numeric',
-                              })
-                            : '—'}
-                        </span>
-                        <span>
-                          {rec.date_died
-                            ? new Date(rec.date_died).toLocaleDateString('en-PH', {
-                                month: 'short',
-                                day: 'numeric',
-                                year: 'numeric',
-                              })
-                            : '—'}
-                        </span>
-                      </div>
-                    ))}
-                  </div>
-                ) : (
-                  <p className="text-[10px] text-slate-400 italic mb-4">
-                    No previous deceased records found for this plot.
-                  </p>
-                )}
-              </ContractFormSection>
-
-              {/* ── SECTION 5: Term of Contract ── */}
-              <ContractFormSection title="Term of Contract" description="OR reference, rental period, and payment">
+              {/* ── SECTION 3: Payment & Term ── */}
+              <ContractFormSection title="Payment & Term" description="OR reference, rental period, and payment">
                 {/* Row 1: OR + Date Paid */}
                 <div className="grid grid-cols-2 gap-3 mb-3">
                   <div>
@@ -1208,74 +1230,10 @@ export default function ContractEditForm({
                       {peso(
                         Math.max(
                           0,
-                          (parseFloat(editTotalAmount) || 0) - (parseFloat(editAmountPaid) || 0),
+                          (parseFloat(editTotalAmount) || 0) + (initialContract.additional_fees_total || 0) - (parseFloat(editAmountPaid) || 0),
                         ),
                       )}
                     </p>
-                  </div>
-                </div>
-              </ContractFormSection>
-
-              {/* ── SECTION 6: RCC Details ── */}
-              <ContractFormSection title="RCC Details" description="Preparer and collection information">
-                <div className="grid grid-cols-2 gap-3">
-                  <div>
-                    <label className="block text-[10px] font-bold text-slate-500 mb-1">
-                      Preparer — Staff
-                    </label>
-                    <select
-                      value={editPreparerChoice}
-                      onChange={(e) => {
-                        setEditPreparerChoice(e.target.value);
-                        if (e.target.value !== '__manual__') {
-                          const staff = rccStaff.find((s) => s.id === e.target.value);
-                          setEditPreparerName(staff?.name ?? '');
-                          setEditPreparerTitle(staff?.title ?? '');
-                        } else {
-                          setEditPreparerName('');
-                          setEditPreparerTitle('');
-                        }
-                      }}
-                      className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-900 cursor-pointer focus:outline-none"
-                    >
-                      <option value="__manual__">Other (type manually)</option>
-                      {rccStaff.map((s) => (
-                        <option key={s.id} value={s.id}>
-                          {s.name}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-
-                  <div>
-                    <label className="block text-[10px] font-bold text-slate-500 mb-1">Preparer Name</label>
-                    <input
-                      type="text"
-                      value={
-                        editPreparerChoice === '__manual__'
-                          ? editPreparerName
-                          : (rccStaff.find((s) => s.id === editPreparerChoice)?.name ?? editPreparerName)
-                      }
-                      onChange={(e) => setEditPreparerName(e.target.value)}
-                      placeholder="Cashier / RCC name"
-                      className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs focus:outline-none"
-                    />
-                  </div>
-                </div>
-                <div className="grid grid-cols-2 gap-3 mt-3">
-                  <div>
-                    <label className="block text-[10px] font-bold text-slate-500 mb-1">Title</label>
-                    <input
-                      type="text"
-                      value={
-                        editPreparerChoice === '__manual__'
-                          ? editPreparerTitle
-                          : (rccStaff.find((s) => s.id === editPreparerChoice)?.title ?? editPreparerTitle)
-                      }
-                      onChange={(e) => setEditPreparerTitle(e.target.value)}
-                      placeholder="Position / Title"
-                      className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs focus:outline-none"
-                    />
                   </div>
                 </div>
               </ContractFormSection>
@@ -1343,31 +1301,35 @@ export default function ContractEditForm({
               {/* ── Fee breakdown ── */}
               <div className="border-t border-slate-100 px-5 py-4">
                 <h3 className="mb-2 text-[11px] font-bold tracking-wide text-slate-400 uppercase">
-                  <Landmark className="mr-1 inline h-3 w-3" /> Fee Breakdown
+                  <Landmark className="mr-1 inline h-3 w-3" /> Financial Summary
                 </h3>
                 <div className="flex flex-col gap-1.5">
                   <div className="flex items-baseline justify-between gap-3 text-[11px] font-medium">
-                    <span className="min-w-0 text-slate-500">Total contract price</span>
+                    <span className="min-w-0 text-slate-500">Plot / Ordinance Price</span>
                     <span className="shrink-0 font-bold text-slate-900">
                       {peso(parseFloat(editTotalAmount) || 0)}
                     </span>
                   </div>
-                  {(initialContract.additional_fees_total ?? 0) > 0 && (
-                    <div className="flex items-baseline justify-between gap-3 text-[11px] font-medium">
-                      <span className="min-w-0 text-amber-600">Additional fees</span>
-                      <span className="shrink-0 font-bold text-amber-700">
-                        + {peso(initialContract.additional_fees_total ?? 0)}
-                      </span>
-                    </div>
-                  )}
                   <div className="flex items-baseline justify-between gap-3 text-[11px] font-medium">
-                    <span className="min-w-0 text-slate-500">Amount paid</span>
+                    <span className="min-w-0 text-amber-600">Additional Fees</span>
+                    <span className="shrink-0 font-bold text-amber-700">
+                      {peso(initialContract.additional_fees_total ?? 0)}
+                    </span>
+                  </div>
+                  <div className="flex items-baseline justify-between gap-3 text-[11px] font-medium border-t border-dashed border-slate-200 pt-1.5">
+                    <span className="min-w-0 font-bold text-slate-700">Total Contract Amount</span>
+                    <span className="shrink-0 font-bold text-slate-900">
+                      {peso((parseFloat(editTotalAmount) || 0) + (initialContract.additional_fees_total ?? 0))}
+                    </span>
+                  </div>
+                  <div className="flex items-baseline justify-between gap-3 text-[11px] font-medium">
+                    <span className="min-w-0 text-slate-500">Amount Paid</span>
                     <span className="shrink-0 font-bold text-emerald-700">
                       {peso(parseFloat(editAmountPaid) || 0)}
                     </span>
                   </div>
-                  <div className="flex items-baseline justify-between gap-3 text-[11px] font-medium">
-                    <span className="min-w-0 text-slate-500">Balance</span>
+                  <div className="flex items-baseline justify-between gap-3 text-[11px] font-medium border-t border-dashed border-slate-200 pt-1.5">
+                    <span className="min-w-0 font-bold text-slate-700">Balance</span>
                     <span className="shrink-0 font-bold text-rose-600">
                       {peso(
                         Math.max(
@@ -1377,17 +1339,6 @@ export default function ContractEditForm({
                       )}
                     </span>
                   </div>
-                </div>
-                <div className="mt-3 flex items-baseline justify-between border-t border-dashed border-slate-200 pt-3">
-                  <span className="text-xs font-bold text-slate-900">Remaining balance</span>
-                  <span className="text-base font-black tracking-tight text-slate-900">
-                    {peso(
-                      Math.max(
-                        0,
-                        (parseFloat(editTotalAmount) || 0) + (initialContract.additional_fees_total || 0) - (parseFloat(editAmountPaid) || 0),
-                      ),
-                    )}
-                  </span>
                 </div>
               </div>
 

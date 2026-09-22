@@ -28,6 +28,15 @@ return new class extends Migration
             Log::info("[Migration 2026_09_04] Dropping plots.current_occupants — non-zero values:", (array) $occupantsSample);
         }
 
+        // Drop the now-unnecessary index on [status, burial_date] BEFORE
+        // dropping the column. SQLite fails to rebuild the index when the
+        // referenced column is dropped, so we must remove the index first.
+        if (Schema::hasIndex('plots', 'plots_status_burial_date_index')) {
+            Schema::table('plots', function ($table) {
+                $table->dropIndex(['status', 'burial_date']);
+            });
+        }
+
         Schema::table('plots', function ($table) {
             $table->dropColumn([
                 'deceased_names',
@@ -41,15 +50,6 @@ return new class extends Migration
 
         // Extend the status enum to include 'full'.
         $this->replaceEnumValues('plots', 'status', ['available', 'occupied', 'full'], 'available');
-
-        // Drop the now-unnecessary index on [status, burial_date].
-        // PostgreSQL auto-drops indexes when the column they reference is
-        // dropped, so guard against the "index does not exist" error.
-        if (Schema::hasIndex('plots', 'plots_status_burial_date_index')) {
-            Schema::table('plots', function ($table) {
-                $table->dropIndex(['status', 'burial_date']);
-            });
-        }
     }
 
     public function down(): void

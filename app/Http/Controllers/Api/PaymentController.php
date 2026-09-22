@@ -37,6 +37,10 @@ class PaymentController extends Controller
             return response()->json(['success' => false, 'error' => 'Contract not found'], 404);
         }
 
+        // Auto-advance status if data conditions are met (e.g. draft → rental_computed).
+        $contract->autoAdvanceStatus();
+        $contract->refresh();
+
         $payableStatuses = [
             Contract::STATUS_RENTAL_COMPUTED,
             Contract::STATUS_PAID,
@@ -64,15 +68,6 @@ class PaymentController extends Controller
         $payment->contract?->refreshPaymentTotals();
 
         $this->allocateToInstallmentSchedules($payment);
-
-        // Assume full payment settles the contract when the paid amount
-        // reaches the total amount. Installment contracts move forward
-        // once every recorded payment satisfies this condition.
-        $contract = $payment->contract?->fresh();
-
-        if ($contract && $contract->amount_paid >= ((float) $contract->total_amount + (float) $contract->additional_fees_total) && $contract->canTransitionTo(Contract::STATUS_PAID)) {
-            $contract->markPaid();
-        }
 
         if ($payment->contract?->client) {
             $payment->contract->client->notify(new PaymentReceived($payment));

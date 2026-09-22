@@ -212,63 +212,39 @@ function imgDataUri(string $r):string{$p=public_path($r);if(!file_exists($p))ret
       per lot is for the duration of TEN (10) YEARS and renewable every ten (10) years.
     </li>
     <li>
-      The rental shall commence on <span class="fill">{{ $contract->commencement_date ? $contract->commencement_date->format('Y') : '________' }}</span> and due on <span class="fill">{{ $contract->expiration_date ? $contract->expiration_date->format('Y') : '________' }}</span>
+      The rental shall commence on <span class="fill">{{ ($contract->original_commencement_date ?? $contract->commencement_date) ? ($contract->original_commencement_date ?? $contract->commencement_date)->format('Y') : '________' }}</span> and due on <span class="fill">{{ $contract->expiration_date ? $contract->expiration_date->format('Y') : '________' }}</span>
       <table class="detail-table">
-  @if($contract->contract_type === 'renewal' && !empty($contract->deceased_name_new))
-  {{-- Renewal with new deceased: show Old/New distinction --}}
+  @if(!empty($deceasedNewName) || !empty($deceasedOldName))
+  {{-- Renewal with new deceased or renewal-only: show Old/New from deceased_records --}}
   <tr>
     <td class="label" style="width:120px;">Name of Deceased:</td>
     <td class="tag" style="width:35px;">New:</td>
-    <td class="fill">{{ $contract->deceasedRecord?->full_name ?? $contract->deceased_name_new ?? '' }}</td>
+    <td class="fill">{{ $deceasedNewName ?? '' }}</td>
   </tr>
   <tr>
     <td></td>
     <td class="tag" style="width:35px;">Old:</td>
-    <td class="fill" style="padding-left:0;">@php
-      if (!empty($existingDeceasedNames)) {
-          $names = array_map('trim', $existingDeceasedNames);
-          if (count($names) === 1) {
-              echo $names[0];
-          } else {
-              $last = array_pop($names);
-              echo implode(', ', $names) . ' and ' . $last;
-          }
-      } else {
-          echo $contract->deceased_name_old ?? '';
-      }
-    @endphp</td>
+    <td class="fill" style="padding-left:0;">{{ $deceasedOldName ?? '' }}</td>
   </tr>
   <tr>
     <td class="label" style="width:120px;">Died on:</td>
     <td class="tag" style="width:35px;">New:</td>
-    <td class="fill">{{ ($contract->deceasedRecord?->date_of_death ?? $contract->died_on_new) ? ($contract->deceasedRecord?->date_of_death ?? $contract->died_on_new)->format('F j, Y') : '' }}</td>
+    <td class="fill">{{ $deceasedNewDod ? $deceasedNewDod->format('F j, Y') : '' }}</td>
   </tr>
   <tr>
     <td></td>
     <td class="tag" style="width:35px;">Old:</td>
-    <td class="fill" style="padding-left:0;">{{ $latestExistingDeathDate ? $latestExistingDeathDate->format('F j, Y') : ($contract->died_on_old ? $contract->died_on_old->format('F j, Y') : '') }}</td>
+    <td class="fill" style="padding-left:0;">{{ $deceasedOldDod ? $deceasedOldDod->format('F j, Y') : '' }}</td>
   </tr>
   @else
-  {{-- Renewal-only or new contract: show as clean single entry --}}
+  {{-- Fallback: no deceased records found --}}
   <tr>
     <td class="label" style="width:120px;">Name of Deceased:</td>
-    <td class="tag" style="width:35px;">New:</td>
     <td class="fill">{{ $contract->deceasedRecord?->full_name ?? $contract->deceased_name_new ?? '' }}</td>
   </tr>
   <tr>
-    <td></td>
-    <td class="tag" style="width:35px;">Old:</td>
-    <td class="fill" style="padding-left:0;">{{ $contract->deceased_name_old ?? '' }}</td>
-  </tr>
-  <tr>
     <td class="label" style="width:120px;">Died on:</td>
-    <td class="tag" style="width:35px;">New:</td>
     <td class="fill">{{ ($contract->deceasedRecord?->date_of_death ?? $contract->died_on_new) ? ($contract->deceasedRecord?->date_of_death ?? $contract->died_on_new)->format('F j, Y') : '' }}</td>
-  </tr>
-  <tr>
-    <td></td>
-    <td class="tag" style="width:35px;">Old:</td>
-    <td class="fill" style="padding-left:0;">{{ $contract->died_on_old ? $contract->died_on_old->format('F j, Y') : '' }}</td>
   </tr>
   @endif
   <tr>
@@ -301,17 +277,20 @@ function imgDataUri(string $r):string{$p=public_path($r);if(!file_exists($p))ret
     <tr><td style="padding-top:24px;">Prepared by:</td></tr>
     <tr>
       <td>
-        <div class="sig-name" style="margin-top:20px;">{{ strtoupper($preparedByName) }}</div>
-        <div class="sig-role">{{ $preparedByPosition }}</div>
+        <div class="sig-name" style="margin-top:20px;" id="prepared-by-name">{{ strtoupper($preparedByName) }}</div>
+        <div class="sig-role" id="prepared-by-title">{{ $preparedByPosition }}</div>
       </td>
     </tr>
   </table>
 
+  @php
+    $latestPayment = $contract->payments()->orderByDesc('payment_date')->first();
+  @endphp
   <table class="payment-table">
-    <tr><td>Collected by:</td><td class="fill">{{ $contract->collected_by ?? '' }}{{-- TODO: collected_by_position column does not exist in contracts table --}}</td></tr>
+    <tr><td>Collected by:</td><td class="fill" id="collected-by-name">{{ $latestPayment?->collected_by ?? $contract->collected_by ?? '' }}</td></tr>
     <tr><td>Amount Paid:</td><td class="fill">{{ $contract->amount_paid ? 'P'.number_format((float)$contract->amount_paid, 2) : '' }}</td></tr>
-    <tr><td>OR No.:</td><td class="fill">{{ $contract->or_number ?? '' }}</td></tr>
-    <tr><td>Date Paid:</td><td class="fill">{{ $contract->date_paid ? $contract->date_paid->format('F j, Y') : '' }}</td></tr>
+    <tr><td>OR No.:</td><td class="fill">{{ $latestPayment?->receipt_number ?? $contract->or_number ?? '' }}</td></tr>
+    <tr><td>Date Paid:</td><td class="fill">{{ $latestPayment?->payment_date ? $latestPayment->payment_date->format('F j, Y') : ($contract->date_paid ? $contract->date_paid->format('F j, Y') : '') }}</td></tr>
   </table>
 
   <table class="approval-table">

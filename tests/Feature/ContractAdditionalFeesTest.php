@@ -253,9 +253,9 @@ class ContractAdditionalFeesTest extends TestCase
         $this->assertEquals($originalMayorTime->timestamp, $contract->approved_by_mayor_at->timestamp);
     }
 
-    // ── Test: Phase 2 auto-skip accounts for additional_fees_total ──
+    // ── Test: Phase 2 auto-skip to paid is REMOVED ──
 
-    public function test_phase2_auto_skip_accounts_for_additional_fees(): void
+    public function test_phase2_does_not_auto_skip_to_paid(): void
     {
         $user = $this->rccUser();
         $client = $this->createClient();
@@ -287,14 +287,14 @@ class ContractAdditionalFeesTest extends TestCase
             'receipt_number' => 'OR-SKIP-' . random_int(10000, 99999),
         ]);
 
-        // Trigger update to fire auto-skip
+        // Trigger update — auto-skip to paid is removed
         $this->actingAs($user)
             ->putJson("/api/contracts/{$contract->id}", [
                 'location' => 'Updated location',
             ]);
 
         $contract->refresh();
-        $this->assertSame(Contract::STATUS_PAID, $contract->status);
+        $this->assertSame(Contract::STATUS_RENTAL_COMPUTED, $contract->status, 'Auto-skip to paid should be removed');
     }
 
     // ── Test: PaymentController auto-mark-paid accounts for fees ──

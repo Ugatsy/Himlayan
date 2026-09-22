@@ -106,15 +106,11 @@ class LegacyPlotMatcher
                 'assigned_by' => null, // system auto-assign
             ]);
 
-            // Step 2: For imported complete contracts, release directly.
-            // These are historical records that don't need the normal RCC workflow.
-            if ($contract->isImportedComplete()) {
-                $contract->completeImportedContractAfterPlotAssignment($plot);
-            } else {
-                // Normal workflow: transition from for_plot_assignment → draft
-                if ($contract->status === Contract::STATUS_FOR_PLOT_ASSIGNMENT) {
-                    $contract->markDraft();
-                }
+            // Do NOT auto-release imported contracts. Plot assignment is a
+            // data correction, not a lifecycle transition. The workspace
+            // service evaluates actual data state without replaying history.
+            if ($contract->status === Contract::STATUS_FOR_PLOT_ASSIGNMENT) {
+                $contract->markDraft();
             }
 
             // Step 3: Create audit trail

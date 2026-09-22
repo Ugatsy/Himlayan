@@ -40,6 +40,7 @@ class Contract extends Model
         'contract_type',
         'commencement_date',
         'original_commencement_date',
+        'original_expiration_date',
         'expiration_date',
         'total_amount',
         'payment_type',
@@ -87,6 +88,8 @@ class Contract extends Model
         return [
             'contract_date' => 'date',
             'commencement_date' => 'date',
+            'original_commencement_date' => 'date',
+            'original_expiration_date' => 'date',
             'expiration_date' => 'date',
             'total_amount' => 'float',
             'amount_paid' => 'float',
@@ -153,9 +156,14 @@ class Contract extends Model
         return $this->hasOne(BurialPermit::class);
     }
 
-    public function deceasedRecord(): HasOne
+    public function deceasedRecords(): \Illuminate\Database\Eloquent\Relations\HasMany
     {
-        return $this->hasOne(DeceasedRecord::class);
+        return $this->hasMany(DeceasedRecord::class)->orderBy('sort_order');
+    }
+
+    public function deceasedRecord(): \Illuminate\Database\Eloquent\Relations\HasOne
+    {
+        return $this->hasOne(DeceasedRecord::class)->latest('sort_order');
     }
 
     public function assignedByUser(): BelongsTo
@@ -188,14 +196,110 @@ class Contract extends Model
         $this->amount_paid = $paid;
         $this->balance_remaining = max(0, (float) $this->total_amount + (float) $this->additional_fees_total - $paid);
         $this->save();
+        $this->autoAdvanceStatus();
+    }
+
+    /**
+     * Auto-advance the contract status based on current data.
+     *
+     * This is the single source of truth for data-driven status transitions.
+     * Uses the SAME stage-completion rules as ContractWorkspaceService to
+     * ensure the database status always matches the workspace UI.
+     *
+     * Called from refreshPaymentTotals(), data-mutation controllers
+     * (PaymentController, ContractController, AssignPlotController), and
+     * read-only endpoints (workspace GET, ContractEditController).
+     *
+     * Status flow:
+     *   for_plot_assignment → draft          (plot stage complete)
+     *   draft → rental_computed              (contract + plot stages complete)
+     *   rental_computed → paid               (contract + plot + payment stages complete)
+     */
+    public function autoAdvanceStatus(): void
+    {
+        $this->loadMissing(['client', 'deceasedRecords', 'plot']);
+
+        $contractComplete = $this->isContractStageComplete();
+        $plotComplete = $this->isPlotStageComplete();
+        $paymentComplete = $this->isPaymentStageComplete();
+
+        // Phase 1: for_plot_assignment → draft (plot stage complete)
+        if ($this->status === self::STATUS_FOR_PLOT_ASSIGNMENT && $plotComplete) {
+            if ($this->canTransitionTo(self::STATUS_DRAFT)) {
+                $this->markDraft();
+                $this->refresh();
+            }
+        }
+
+        // Phase 2: draft → rental_computed (contract + plot stages complete)
+        if ($this->status === self::STATUS_DRAFT && $contractComplete && $plotComplete) {
+            if ($this->canTransitionTo(self::STATUS_RENTAL_COMPUTED)) {
+                $this->markRentalComputed();
+                $this->refresh();
+            }
+        }
+
+        // Phase 3: rental_computed → paid (contract + plot + payment stages complete)
+        if ($this->status === self::STATUS_RENTAL_COMPUTED
+            && $contractComplete && $plotComplete && $paymentComplete
+            && $this->canTransitionTo(self::STATUS_PAID)
+        ) {
+            $this->markPaid();
+            $this->refresh();
+        }
+    }
+
+    /**
+     * Contract stage: client + deceased information.
+     *
+     * Mirrors ContractWorkspaceService::contractStage().
+     * Complete if ANY of: client name, address, deceased name, or date of death has data.
+     */
+    private function isContractStageComplete(): bool
+    {
+        $hasClient = $this->client_id !== null
+            && trim($this->client?->full_name ?? '') !== '';
+        $hasAddress = trim($this->client?->address ?? '') !== '';
+        $hasDeceased = trim($this->deceased_record?->full_name ?? $this->deceased_name_new ?? '') !== '';
+        $hasDod = $this->deceased_record?->date_of_death !== null
+            || $this->died_on_new !== null
+            || $this->died_on_old !== null;
+
+        return $hasClient || $hasAddress || $hasDeceased || $hasDod;
+    }
+
+    /**
+     * Plot stage: plot assignment.
+     *
+     * Mirrors ContractWorkspaceService::plotStage().
+     */
+    private function isPlotStageComplete(): bool
+    {
+        return $this->plot_id !== null && $this->plot !== null;
+    }
+
+    /**
+     * Payment stage: uses persisted payment totals.
+     *
+     * Mirrors ContractWorkspaceService::paymentStage().
+     * Complete if ANY of: OR Number, Paid Amount, or Date Paid has data.
+     */
+    private function isPaymentStageComplete(): bool
+    {
+        $hasOr = trim($this->or_number ?? '') !== '';
+        $hasPaid = (float) $this->amount_paid > 0;
+        $hasDatePaid = $this->date_paid !== null;
+
+        return $hasOr || $hasPaid || $hasDatePaid;
     }
 
     /**
      * Add an additional fee (penalty, surcharge, adjustment) to this contract.
      *
-     * Updates the fees total, refreshes payment totals, and reverts the
-     * contract to rental_computed if the fee creates an outstanding balance
-     * on a contract that was already paid/approved/released.
+     * Updates the fees total and refreshes payment totals. The contract
+     * status is NOT reverted — workspace stage rules (autoAdvanceStatus)
+     * determine the correct status from actual data. Outstanding balances
+     * from fees are reflected in balance_remaining for the workspace UI.
      */
     public function addFee(string $feeType, float $amount, ?string $description, ?string $addedBy): ContractAdditionalFee
     {
@@ -213,12 +317,6 @@ class Contract extends Model
 
         $this->refreshPaymentTotals();
 
-        if (in_array($this->status, [self::STATUS_PAID, self::STATUS_APPROVED, self::STATUS_RELEASED], true)) {
-            if ($this->balance_remaining > 0 && $this->canTransitionTo(self::STATUS_RENTAL_COMPUTED)) {
-                $this->markRentalComputed();
-            }
-        }
-
         return $fee;
     }
 
@@ -228,7 +326,7 @@ class Contract extends Model
         self::STATUS_RENTAL_COMPUTED => [self::STATUS_DRAFT, self::STATUS_PERMIT_ISSUED, self::STATUS_PAID, self::STATUS_APPROVED, self::STATUS_RELEASED],
         self::STATUS_PAID => [self::STATUS_PERMIT_ISSUED, self::STATUS_RENTAL_COMPUTED],
         self::STATUS_PENDING_APPROVAL => [self::STATUS_RENTAL_COMPUTED, self::STATUS_PAID],
-        self::STATUS_APPROVED => [self::STATUS_PENDING_APPROVAL],
+        self::STATUS_APPROVED => [self::STATUS_PENDING_APPROVAL, self::STATUS_FOR_PLOT_ASSIGNMENT],
         self::STATUS_RELEASED => [self::STATUS_APPROVED, self::STATUS_FOR_PLOT_ASSIGNMENT],
     ];
 
@@ -294,98 +392,6 @@ class Contract extends Model
     public function markDraft(): void
     {
         $this->transition(self::STATUS_DRAFT);
-    }
-
-    /**
-     * Determine if this is an imported historical contract that is already complete.
-     *
-     * Imported contracts carry all historical data (client, deceased, payment, dates)
-     * from the legacy source. The only missing piece is the cemetery plot assignment.
-     * Once a plot is assigned, the contract should be released directly without
-     * going through the normal RCC approval workflow.
-     */
-    public function isImportedComplete(): bool
-    {
-        return $this->import_batch_id !== null;
-    }
-
-    /**
-     * Create a Burial record for this contract if one does not already exist.
-     *
-     * This is idempotent: calling it multiple times for the same contract
-     * will not create duplicate records.
-     *
-     * Uses historical dates from the imported data when available.
-     * Does NOT fabricate approval timestamps or current dates for historical fields.
-     */
-    public function ensureBurialCreated(?string $userId = null): Burial
-    {
-        $existing = $this->burials()->first();
-        if ($existing) {
-            return $existing;
-        }
-
-        $dr = $this->deceasedRecord;
-
-        return Burial::create([
-            'id' => 'bur-'.\Illuminate\Support\Str::uuid(),
-            'contract_id' => $this->id,
-            'plot_id' => $this->plot_id,
-            'deceased_name' => $dr?->full_name ?? $this->deceased_name_old ?? $this->client?->full_name ?? 'Unknown',
-            'deceased_name_new' => $dr?->full_name ?? $this->deceased_name_new,
-            'date_of_death' => $this->died_on_old,
-            'date_of_death_new' => $dr?->date_of_death ?? $this->died_on_new,
-            'burial_date' => now(),
-            'burial_status' => 'completed',
-            'scheduled_by' => $userId,
-            'notes' => "Released via plot assignment for imported contract {$this->contract_number}",
-            'tomb_lot_no' => $this->plot?->plot_number,
-            'section' => $this->plot?->section,
-            'date_paid' => $this->date_paid,
-            'receipt_number' => $this->or_number,
-            'amount_paid' => $this->amount_paid,
-            'term_begin' => $this->commencement_date ? $this->commencement_date->format('Y') : null,
-            'term_end' => $this->expiration_date ? $this->expiration_date->format('Y') : null,
-            'death_certificate_number' => $this->death_certificate_number,
-        ]);
-    }
-
-    /**
-     * Complete an imported historical contract after plot assignment.
-     *
-     * Derives missing fields (ordinance_period, lot_type), creates the
-     * burial record (idempotent), and marks the contract as released.
-     * Does NOT fabricate approval timestamps or go through the normal
-     * RCC approval workflow.
-     *
-     * Called by both manual plot assignment (AssignPlotController) and
-     * automatic plot matching (LegacyPlotMatcher).
-     */
-    public function completeImportedContractAfterPlotAssignment(Plot $plot, ?string $userId = null): void
-    {
-        // Derive ordinance_period from commencement_date if not set.
-        if (! $this->ordinance_period) {
-            $date = $this->commencement_date ?? $this->contract_date;
-            if ($date) {
-                $year = \Carbon\Carbon::parse($date)->year;
-                $ordinancePeriod = match (true) {
-                    $year < 2002  => 'pre_2002',
-                    $year <= 2013 => '2002_2013',
-                    default       => '2013_present',
-                };
-                $this->update(['ordinance_period' => $ordinancePeriod]);
-            }
-        }
-
-        // Derive lot_type from assigned plot if not set.
-        if (! $this->lot_type && $plot->lot_type) {
-            $lotType = $plot->lot_type === 'family' ? 'family' : 'individual';
-            $this->update(['lot_type' => $lotType]);
-        }
-
-        // Create burial record (idempotent) and release directly.
-        $this->ensureBurialCreated($userId);
-        $this->markReleased();
     }
 
     public function isReleased(): bool

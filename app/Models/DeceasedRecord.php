@@ -24,6 +24,7 @@ class DeceasedRecord extends Model
         'date_of_birth',
         'date_of_death',
         'contract_id',
+        'sort_order',
         'inquiry_id',
         'import_batch_id',
     ];

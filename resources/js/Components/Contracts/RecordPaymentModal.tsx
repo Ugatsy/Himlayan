@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { X, CreditCard, CheckCircle2, AlertTriangle } from 'lucide-react';
+import { X, CreditCard, CheckCircle2, AlertTriangle, DollarSign, Plus } from 'lucide-react';
 import type { Contract } from '@/types';
 
 interface RecordPaymentModalProps {
@@ -9,7 +9,8 @@ interface RecordPaymentModalProps {
 }
 
 export default function RecordPaymentModal({ contract, onClose, onRecorded }: RecordPaymentModalProps) {
-  const balance = Math.max(0, (contract.total_amount || 0) + (contract.additional_fees_total || 0) - (contract.amount_paid || 0));
+  const effectiveTotal = contract.total_amount || 0;
+  const balance = Math.max(0, effectiveTotal + (contract.additional_fees_total || 0) - (contract.amount_paid || 0));
   const [amount, setAmount] = useState(balance > 0 ? String(balance) : '');
   const [paymentDate, setPaymentDate] = useState(new Date().toISOString().slice(0, 10));
   const [receiptNumber, setReceiptNumber] = useState(contract.or_number ?? '');
@@ -18,6 +19,30 @@ export default function RecordPaymentModal({ contract, onClose, onRecorded }: Re
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState(false);
+
+  const [showAddFee, setShowAddFee] = useState(false);
+  const [feeType, setFeeType] = useState<string>('penalty');
+  const [feeAmount, setFeeAmount] = useState('');
+  const [feeDescription, setFeeDescription] = useState('');
+  const [feeSubmitting, setFeeSubmitting] = useState(false);
+
+  const handleAddFee = async () => {
+    if (!feeAmount || parseFloat(feeAmount) <= 0) return;
+    setFeeSubmitting(true);
+    try {
+      const res = await window.axios.post(`/api/contracts/${contract.id}/fees`, {
+        fee_type: feeType, amount: parseFloat(feeAmount), description: feeDescription || null,
+      });
+      if (res.data?.success) {
+        setShowAddFee(false); setFeeAmount(''); setFeeDescription('');
+        const updatedContract = res.data.data?.contract as Contract | undefined;
+        onRecorded(updatedContract);
+      }
+    } catch (err: unknown) {
+      const axiosErr = err as { response?: { data?: { error?: string } } };
+      setError(axiosErr.response?.data?.error || 'Failed to add fee.');
+    } finally { setFeeSubmitting(false); }
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -98,17 +123,22 @@ export default function RecordPaymentModal({ contract, onClose, onRecorded }: Re
             </div>
             <div className="grid grid-cols-3 gap-3 pt-1 border-t border-slate-200">
               <div>
-                <span className="text-[9px] uppercase tracking-wider text-slate-400 font-bold block">Total</span>
-                <span className="text-sm font-heading font-bold text-slate-900">₱{(contract.total_amount || 0).toLocaleString()}</span>
-                {(contract.additional_fees_total ?? 0) > 0 && (
-                  <span className="text-[9px] text-amber-600 font-bold block">+ ₱{(contract.additional_fees_total || 0).toLocaleString()} fees</span>
-                )}
+                <span className="text-[9px] uppercase tracking-wider text-slate-400 font-bold block">Plot Price</span>
+                <span className="text-sm font-heading font-bold text-slate-900">₱{effectiveTotal.toLocaleString()}</span>
+              </div>
+              <div>
+                <span className="text-[9px] uppercase tracking-wider text-slate-400 font-bold block">Fees</span>
+                <span className="text-sm font-heading font-bold text-amber-700">₱{(contract.additional_fees_total || 0).toLocaleString()}</span>
+              </div>
+              <div>
+                <span className="text-[9px] uppercase tracking-wider text-slate-400 font-bold block">Total Due</span>
+                <span className="text-sm font-heading font-bold text-slate-900">₱{(effectiveTotal + (contract.additional_fees_total || 0)).toLocaleString()}</span>
               </div>
               <div>
                 <span className="text-[9px] uppercase tracking-wider text-slate-400 font-bold block">Paid</span>
                 <span className="text-sm font-heading font-bold text-emerald-700">₱{(contract.amount_paid || 0).toLocaleString()}</span>
               </div>
-              <div>
+              <div className="col-span-2">
                 <span className="text-[9px] uppercase tracking-wider text-slate-400 font-bold block">Balance</span>
                 <span className="text-sm font-heading font-bold text-amber-700">₱{balance.toLocaleString()}</span>
               </div>
@@ -190,6 +220,46 @@ export default function RecordPaymentModal({ contract, onClose, onRecorded }: Re
               placeholder="Optional notes"
               className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 text-xs focus:outline-none focus:border-emerald-600"
             />
+          </div>
+
+          {/* Add Fee Section */}
+          <div className="border border-amber-200 rounded-xl bg-amber-50/50">
+            <button
+              type="button"
+              onClick={() => setShowAddFee(!showAddFee)}
+              className="w-full flex items-center justify-between px-4 py-2.5 text-[11px] font-bold text-amber-700 hover:bg-amber-100/50 transition-colors rounded-xl"
+            >
+              <span className="inline-flex items-center gap-1.5">
+                <Plus className="w-3.5 h-3.5" /> Add Fee
+              </span>
+              <span className="text-[9px] text-amber-500 font-medium">{showAddFee ? 'Collapse' : 'Expand'}</span>
+            </button>
+            {showAddFee && (
+              <div className="px-4 pb-4 space-y-3 border-t border-amber-200 pt-3">
+                <div>
+                  <label className="text-[10px] font-bold text-slate-500 uppercase">Fee Type</label>
+                  <select value={feeType} onChange={(e) => setFeeType(e.target.value)}
+                    className="w-full mt-1 px-3 py-2 bg-white border border-slate-200 rounded-lg text-xs focus:outline-none focus:border-amber-500">
+                    <option value="penalty">Penalty</option><option value="surcharge">Surcharge</option><option value="adjustment">Adjustment</option><option value="other">Other</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="text-[10px] font-bold text-slate-500 uppercase">Amount (₱) *</label>
+                  <input type="number" min="0.01" step="0.01" value={feeAmount} onChange={(e) => setFeeAmount(e.target.value)} placeholder="0.00" required
+                    className="w-full mt-1 px-3 py-2 bg-white border border-slate-200 rounded-lg text-xs focus:outline-none focus:border-amber-500" />
+                </div>
+                <div>
+                  <label className="text-[10px] font-bold text-slate-500 uppercase">Description</label>
+                  <input type="text" value={feeDescription} onChange={(e) => setFeeDescription(e.target.value)} placeholder="Optional reason for this fee"
+                    className="w-full mt-1 px-3 py-2 bg-white border border-slate-200 rounded-lg text-xs focus:outline-none focus:border-amber-500" />
+                </div>
+                <button type="button" onClick={handleAddFee} disabled={feeSubmitting || !feeAmount || parseFloat(feeAmount) <= 0}
+                  className="w-full bg-amber-600 hover:bg-amber-500 text-white font-bold py-2 rounded-lg text-[11px] flex items-center justify-center gap-2 transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed">
+                  {feeSubmitting ? <div className="animate-spin w-3.5 h-3.5 border-2 border-white border-t-transparent rounded-full" /> : <DollarSign className="w-3.5 h-3.5" />}
+                  {feeSubmitting ? 'Adding...' : 'Add Fee'}
+                </button>
+              </div>
+            )}
           </div>
 
           <div className="flex gap-3 pt-2">

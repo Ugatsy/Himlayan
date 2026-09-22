@@ -131,7 +131,8 @@ class LegacyPlotAssignmentTest extends TestCase
         $this->assertSame(PlotAssignment::STATUS_ASSIGNED, $contract->assignment_status);
         $this->assertNotNull($contract->assigned_at);
         $this->assertSame($this->rccUser->id, $contract->assigned_by);
-        $this->assertSame(Contract::STATUS_DRAFT, $contract->status);
+        // Non-imported contracts transition through draft → rental_computed
+        $this->assertSame(Contract::STATUS_RENTAL_COMPUTED, $contract->status);
     }
 
     public function test_assign_preserves_legacy_location(): void
@@ -454,9 +455,9 @@ class LegacyPlotAssignmentTest extends TestCase
         $this->assertSame(5, $plot->remaining_capacity);
     }
 
-    // ── Imported complete contract → released on plot assignment ─────────
+    // ── Imported complete contract → NO auto-release on plot assignment ──
 
-    public function test_imported_complete_contract_released_after_plot_assignment(): void
+    public function test_imported_complete_contract_not_released_after_plot_assignment(): void
     {
         $this->actingAs($this->rccUser);
         $plot = $this->createPlot();
@@ -476,11 +477,11 @@ class LegacyPlotAssignmentTest extends TestCase
 
         $contract->refresh();
         $this->assertSame($plot->id, $contract->plot_id);
-        $this->assertSame(Contract::STATUS_RELEASED, $contract->status);
+        $this->assertSame(Contract::STATUS_FOR_PLOT_ASSIGNMENT, $contract->status, 'Import must NOT auto-release or transition status');
         $this->assertSame(PlotAssignment::STATUS_ASSIGNED, $contract->assignment_status);
     }
 
-    public function test_imported_complete_creates_burial_record(): void
+    public function test_imported_complete_no_burial_created_on_plot_assignment(): void
     {
         $this->actingAs($this->rccUser);
         $plot = $this->createPlot();
@@ -498,14 +499,11 @@ class LegacyPlotAssignmentTest extends TestCase
         ])->assertOk();
 
         $contract->refresh();
-        $this->assertDatabaseHas('burials', [
-            'contract_id' => $contract->id,
-            'deceased_name_new' => 'Juan Dela Cruz',
-            'burial_status' => 'completed',
-        ]);
+        $burialCount = \App\Models\Burial::where('contract_id', $contract->id)->count();
+        $this->assertSame(0, $burialCount, 'Import must NOT create burial on plot assignment');
     }
 
-    public function test_imported_complete_burial_idempotent(): void
+    public function test_imported_complete_no_burial_created_idempotent(): void
     {
         $this->actingAs($this->rccUser);
         $plot = $this->createPlot();
@@ -517,41 +515,12 @@ class LegacyPlotAssignmentTest extends TestCase
             'ordinance_period' => '2013_present',
         ]);
 
-        // Assign once
         $this->postJson("/api/assign-plot/{$contract->id}/assign", [
             'plot_id' => $plot->id,
         ])->assertOk();
 
         $burialCount = \App\Models\Burial::where('contract_id', $contract->id)->count();
-        $this->assertSame(1, $burialCount);
-    }
-
-    public function test_imported_complete_preserves_historical_dates(): void
-    {
-        $this->actingAs($this->rccUser);
-        $plot = $this->createPlot();
-        $contract = $this->createImportedContract([
-            'import_batch_id' => 'imp-dates-test',
-            'amount_paid' => 15000,
-            'total_amount' => 15000,
-            'lot_type' => 'individual',
-            'ordinance_period' => '2013_present',
-            'commencement_date' => '2020-01-15',
-            'expiration_date' => '2030-01-15',
-            'date_paid' => '2020-01-15',
-            'or_number' => 'OR-2020-99999',
-        ]);
-
-        $this->postJson("/api/assign-plot/{$contract->id}/assign", [
-            'plot_id' => $plot->id,
-        ])->assertOk();
-
-        $burial = \App\Models\Burial::where('contract_id', $contract->id)->first();
-        $this->assertNotNull($burial);
-        $this->assertSame('2020-01-15', $burial->date_paid->format('Y-m-d'));
-        $this->assertSame('OR-2020-99999', $burial->receipt_number);
-        $this->assertSame('2020', $burial->term_begin);
-        $this->assertSame('2030', $burial->term_end);
+        $this->assertSame(0, $burialCount, 'Import must NOT create burial records');
     }
 
     public function test_imported_complete_no_fabricated_approval_timestamps(): void
@@ -588,7 +557,8 @@ class LegacyPlotAssignmentTest extends TestCase
         ])->assertOk();
 
         $contract->refresh();
-        $this->assertSame(Contract::STATUS_DRAFT, $contract->status);
+        // Non-imported contracts now transition to rental_computed after plot assignment
+        $this->assertSame(Contract::STATUS_RENTAL_COMPUTED, $contract->status);
         $this->assertNotSame(Contract::STATUS_RELEASED, $contract->status);
     }
 
@@ -614,7 +584,7 @@ class LegacyPlotAssignmentTest extends TestCase
         ])->assertOk();
 
         $c1->refresh();
-        $this->assertSame(Contract::STATUS_RELEASED, $c1->status);
+        $this->assertSame(Contract::STATUS_FOR_PLOT_ASSIGNMENT, $c1->status, 'Import must NOT auto-release or transition status');
 
         $this->postJson("/api/assign-plot/{$c2->id}/assign", [
             'plot_id' => $plot->id,
@@ -639,7 +609,7 @@ class LegacyPlotAssignmentTest extends TestCase
 
         $contract->refresh();
         $this->assertSame('2002_2013', $contract->ordinance_period);
-        $this->assertSame(Contract::STATUS_RELEASED, $contract->status);
+        $this->assertSame(Contract::STATUS_FOR_PLOT_ASSIGNMENT, $contract->status, 'Import must NOT auto-release');
     }
 
     public function test_imported_complete_derives_lot_type_from_plot(): void
@@ -660,6 +630,190 @@ class LegacyPlotAssignmentTest extends TestCase
 
         $contract->refresh();
         $this->assertSame('family', $contract->lot_type);
-        $this->assertSame(Contract::STATUS_RELEASED, $contract->status);
+        $this->assertSame(Contract::STATUS_FOR_PLOT_ASSIGNMENT, $contract->status, 'Import must NOT auto-release');
+    }
+
+    // ── Walk-in (non-imported) plot assignment ─────────────────────────
+
+    private function createWalkInContract(array $overrides = []): Contract
+    {
+        $client = $this->createClient();
+
+        return Contract::create(array_merge([
+            'id' => 'ctr-wk-'.Str::random(6),
+            'contract_number' => 'HMC-WK-'.random_int(1000, 9999),
+            'client_id' => $client->id,
+            'plot_id' => null,
+            'contract_date' => now()->toDateString(),
+            'contract_type' => 'new',
+            'total_amount' => 0,
+            'payment_type' => 'cash',
+            'status' => Contract::STATUS_FOR_PLOT_ASSIGNMENT,
+            'amount_paid' => 0,
+            'balance_remaining' => 0,
+            'deceased_name_new' => 'Juan Dela Cruz',
+            'died_on_new' => now()->subYear()->toDateString(),
+        ], $overrides));
+    }
+
+    public function test_walkin_assign_derives_total_amount_from_plot(): void
+    {
+        $this->actingAs($this->rccUser);
+        $plot = $this->createPlot([
+            'lot_kind' => 'individual',
+            'lot_type' => 'individual',
+            'actual_width_m' => 3,
+            'actual_length_m' => 4,
+            'ordinance_price' => 5000,
+        ]);
+        $contract = $this->createWalkInContract([
+            'total_amount' => 0,
+        ]);
+
+        $this->postJson("/api/assign-plot/{$contract->id}/assign", [
+            'plot_id' => $plot->id,
+        ])->assertOk();
+
+        $contract->refresh();
+        $this->assertGreaterThan(0, (float) $contract->total_amount, 'total_amount must be derived from plot');
+        $this->assertSame('individual', $contract->lot_type);
+        $this->assertNotNull($contract->ordinance_period);
+    }
+
+    public function test_walkin_assign_transitions_to_rental_computed(): void
+    {
+        $this->actingAs($this->rccUser);
+        $plot = $this->createPlot([
+            'lot_kind' => 'individual',
+            'actual_width_m' => 3,
+            'actual_length_m' => 4,
+            'ordinance_price' => 5000,
+        ]);
+        $contract = $this->createWalkInContract([
+            'total_amount' => 0,
+        ]);
+
+        $this->postJson("/api/assign-plot/{$contract->id}/assign", [
+            'plot_id' => $plot->id,
+        ])->assertOk();
+
+        $contract->refresh();
+        $this->assertSame(Contract::STATUS_RENTAL_COMPUTED, $contract->status);
+    }
+
+    public function test_walkin_assign_no_auto_release(): void
+    {
+        $this->actingAs($this->rccUser);
+        $plot = $this->createPlot();
+        $contract = $this->createWalkInContract();
+
+        $this->postJson("/api/assign-plot/{$contract->id}/assign", [
+            'plot_id' => $plot->id,
+        ])->assertOk();
+
+        $contract->refresh();
+        $this->assertNotSame(Contract::STATUS_RELEASED, $contract->status);
+        $this->assertNotSame(Contract::STATUS_APPROVED, $contract->status);
+        $this->assertNotSame(Contract::STATUS_PENDING_APPROVAL, $contract->status);
+        $this->assertNull($contract->approved_by_treasurer_at);
+        $this->assertNull($contract->approved_by_mayor_at);
+    }
+
+    public function test_walkin_assign_no_burial_created(): void
+    {
+        $this->actingAs($this->rccUser);
+        $plot = $this->createPlot();
+        $contract = $this->createWalkInContract([
+            'deceased_name_new' => 'Juan Dela Cruz',
+        ]);
+
+        $this->postJson("/api/assign-plot/{$contract->id}/assign", [
+            'plot_id' => $plot->id,
+        ])->assertOk();
+
+        $burialCount = \App\Models\Burial::where('contract_id', $contract->id)->count();
+        $this->assertSame(0, $burialCount, 'Walk-in must NOT create burial on plot assignment');
+    }
+
+    public function test_walkin_assign_refreshes_payment_totals(): void
+    {
+        $this->actingAs($this->rccUser);
+        $plot = $this->createPlot([
+            'lot_kind' => 'individual',
+            'actual_width_m' => 3,
+            'actual_length_m' => 4,
+            'ordinance_price' => 5000,
+        ]);
+        $contract = $this->createWalkInContract([
+            'amount_paid' => 0,
+            'total_amount' => 0,
+        ]);
+
+        $this->postJson("/api/assign-plot/{$contract->id}/assign", [
+            'plot_id' => $plot->id,
+        ])->assertOk();
+
+        $contract->refresh();
+        $this->assertGreaterThan(0, (float) $contract->total_amount);
+        // refreshPaymentTotals sums from the payments() table,
+        // so without Payment records, amount_paid resets to 0
+        // and balance = total_amount.
+        $this->assertEqualsWithDelta(
+            $contract->total_amount,
+            $contract->balance_remaining,
+            0.01,
+            'balance_remaining must equal total_amount when no payments exist',
+        );
+    }
+
+    public function test_walkin_existing_total_amount_not_overwritten(): void
+    {
+        $this->actingAs($this->rccUser);
+        $plot = $this->createPlot([
+            'lot_kind' => 'individual',
+            'actual_width_m' => 3,
+            'actual_length_m' => 4,
+            'ordinance_price' => 5000,
+        ]);
+        $contract = $this->createWalkInContract([
+            'total_amount' => 99999,
+        ]);
+
+        $this->postJson("/api/assign-plot/{$contract->id}/assign", [
+            'plot_id' => $plot->id,
+        ])->assertOk();
+
+        $contract->refresh();
+        $this->assertEquals(99999, $contract->total_amount, 'Existing total_amount must not be overwritten');
+    }
+
+    public function test_imported_assign_no_auto_derive_payment_fields(): void
+    {
+        $this->actingAs($this->rccUser);
+        $plot = $this->createPlot([
+            'lot_kind' => 'individual',
+            'lot_type' => 'individual',
+            'actual_width_m' => 3,
+            'actual_length_m' => 4,
+            'ordinance_price' => 5000,
+        ]);
+        $contract = $this->createImportedContract([
+            'import_batch_id' => 'imp-no-derive',
+            'total_amount' => 0,
+            'lot_type' => null,
+            'ordinance_period' => null,
+        ]);
+
+        $this->postJson("/api/assign-plot/{$contract->id}/assign", [
+            'plot_id' => $plot->id,
+        ])->assertOk();
+
+        $contract->refresh();
+        // Imported contracts must NOT have total_amount auto-derived.
+        // lot_type and ordinance_period are filled by existing import logic (acceptable).
+        $this->assertEquals(0, (float) $contract->total_amount, 'Imported contracts must NOT have total_amount auto-derived');
+        $this->assertSame(Contract::STATUS_FOR_PLOT_ASSIGNMENT, $contract->status, 'Imported contracts must NOT transition status');
+        $this->assertNull($contract->approved_by_treasurer_at);
+        $this->assertNull($contract->approved_by_mayor_at);
     }
 }

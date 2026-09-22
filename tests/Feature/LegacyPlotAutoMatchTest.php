@@ -144,7 +144,8 @@ class LegacyPlotAutoMatchTest extends TestCase
         $this->assertSame($plot->id, $contract->plot_id);
         $this->assertSame(PlotAssignment::STATUS_ASSIGNED, $contract->assignment_status);
         $this->assertNotNull($contract->assigned_at);
-        $this->assertSame(Contract::STATUS_DRAFT, $contract->status);
+        // Non-imported contracts now transition through draft → rental_computed
+        $this->assertSame(Contract::STATUS_RENTAL_COMPUTED, $contract->status);
     }
 
     public function test_manual_assignment_preserves_legacy_plot_location(): void
@@ -402,7 +403,8 @@ class LegacyPlotAutoMatchTest extends TestCase
         ])->assertOk();
 
         $contract->refresh();
-        $this->assertSame(Contract::STATUS_DRAFT, $contract->status);
+        // Non-imported contracts transition to rental_computed after assignment
+        $this->assertSame(Contract::STATUS_RENTAL_COMPUTED, $contract->status);
         $this->assertSame($plot1->id, $contract->plot_id);
 
         // Now try to auto-match to plot2 — should NOT reassign
@@ -500,7 +502,8 @@ class LegacyPlotAutoMatchTest extends TestCase
         ])->assertOk();
 
         $contract->refresh();
-        $this->assertSame(Contract::STATUS_DRAFT, $contract->status);
+        // Non-imported contracts transition to rental_computed after assignment
+        $this->assertSame(Contract::STATUS_RENTAL_COMPUTED, $contract->status);
 
         $this->postJson("/api/assign-plot/{$contract->id}/unassign")->assertOk();
 
@@ -532,7 +535,8 @@ class LegacyPlotAutoMatchTest extends TestCase
         $contract->refresh();
         $this->assertSame($plot2->id, $contract->plot_id);
         $this->assertSame(PlotAssignment::STATUS_ASSIGNED, $contract->assignment_status);
-        $this->assertSame(Contract::STATUS_DRAFT, $contract->status);
+        // Non-imported contracts transition to rental_computed after assignment
+        $this->assertSame(Contract::STATUS_RENTAL_COMPUTED, $contract->status);
 
         // History should have 3 records: assigned(p1), unassigned(p1), assigned(p2)
         $history = PlotAssignment::where('contract_id', $contract->id)->get();
@@ -678,37 +682,33 @@ class LegacyPlotAutoMatchTest extends TestCase
         $this->assertGreaterThan(0, $data['assigned']);
     }
 
-    // ── Imported Complete: Auto-Release via LegacyPlotMatcher ──────────────
+    // ── Imported Complete: Auto-Match transitions to draft (NO auto-release) ──
 
-    public function test_imported_complete_auto_match_releases_directly(): void
+    public function test_imported_complete_auto_match_transitions_to_draft(): void
     {
         $this->actingAs($this->rccUser);
         $plot = $this->createPlot(['plot_number' => 'S-IMP']);
 
         $contract = $this->createImportedContract([
-            'id' => 'ctr-auto-release',
-            'import_batch_id' => 'imp-auto-release',
+            'id' => 'ctr-no-release',
+            'import_batch_id' => 'imp-no-release',
             'legacy_plot_location' => 'S-IMP',
             'died_on_old' => '2018-03-10',
             'date_paid' => '2019-06-01',
-            'or_number' => 'OR-AUTO-001',
+            'or_number' => 'OR-NO-RELEASE-001',
             'amount_paid' => 12000,
             'total_amount' => 12000,
             'commencement_date' => '2019-06-01',
             'expiration_date' => '2029-06-01',
         ]);
 
-        $matched = LegacyPlotMatcher::matchPendingContracts($plot);
-
-        $this->assertSame(1, $matched);
+        LegacyPlotMatcher::matchPendingContracts($plot);
 
         $contract->refresh();
-        $this->assertSame(Contract::STATUS_RELEASED, $contract->status);
+        $this->assertSame(Contract::STATUS_DRAFT, $contract->status, 'Import must NOT auto-release');
         $this->assertSame($plot->id, $contract->plot_id);
 
         $burial = Burial::where('contract_id', $contract->id)->first();
-        $this->assertNotNull($burial);
-        $this->assertSame('completed', $burial->burial_status);
-        $this->assertSame('2019-06-01', $burial->date_paid->format('Y-m-d'));
+        $this->assertNull($burial, 'Import must NOT create burial on auto-match');
     }
 }

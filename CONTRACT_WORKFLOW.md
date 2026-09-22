@@ -1,625 +1,489 @@
-# Himlayan Cemetery Management — Contract Workflow Documentation
+# Contract Workspace — Complete Workflow Guide
 
-> **System:** Laravel + Inertia + React (Himlayan Memorial Park, Solano, Nueva Vizcaya)
-> **Form Reference:** MTO.F.004 — Municipal Cemetery Lot Rental Contract
+> After plot assignment, the system directs you to **Complete Contract**. This document explains every section, field, button, and database connection you'll encounter from that point through to release.
 
 ---
 
 ## Table of Contents
 
-1. [Overview](#overview)
-2. [Path A — Inquirer-Initiated Workflow (Public)](#path-a--inquirer-initiated-workflow-public)
-3. [Path B — RCC-Direct Contract Creation (No Inquirer)](#path-b--rcc-direct-contract-contract-creation-no-inquirer)
-4. [Single Lot vs Family Lot](#single-lot-vs-family-lot)
-5. [Contract Fields — Complete Reference](#contract-fields--complete-reference)
-6. [Contract Status Lifecycle](#contract-status-lifecycle)
-7. [Manual / Wet-Signature Approval Process](#manual--wet-signature-approval-process)
-8. [Plot Assignment & Map Reflection](#plot-assignment--map-reflection)
-9. [Deceased Records — Post-Contract Burial Entry](#deceased-records--post-contract-burial-entry)
+1. [What Happens After Plot Assignment](#1-what-happens-after-plot-assignment)
+2. [The Workspace View](#2-the-workspace-view)
+3. [Stage 1 — Contract (Complete Contract)](#3-stage-1--contract)
+4. [Stage 2 — Plot (Assign Plot)](#4-stage-2--plot)
+5. [Stage 3 — Payment (Record Payment)](#5-stage-3--payment)
+6. [Stage 4 — Print (Generate Contract)](#6-stage-4--print)
+7. [Stage 5 — Approval (Treasurer & Mayor)](#7-stage-5--approval)
+8. [Stage 6 — Release (Finalize)](#8-stage-6--release)
+9. [The Next Action Button](#9-the-next-action-button)
+10. [Database Connections](#10-database-connections)
+11. [Status Flow Diagram](#11-status-flow-diagram)
+12. [All Buttons Reference](#12-all-buttons-reference)
 
 ---
 
-## Overview
+## 1. What Happens After Plot Assignment
 
-The system supports **two entry points** for creating a Lot Rental Contract:
+When you assign a plot to a contract, the status transitions:
 
-| Path | Trigger | Who starts it |
-|------|---------|---------------|
-| **A — Inquirer-Initiated** | Public fills out the Inquirer Form on the website | Inquirer (public user) |
-| **B — RCC-Direct** | RCC creates a contract directly from the Admin panel | RCC staff |
+| Contract Type | From Status | To Status |
+|---|---|---|
+| New | `for_plot_assignment` | `draft` |
+| Imported (legacy) | `for_plot_assignment` | `for_plot_assignment` (stays) |
 
-Both paths converge into the **same contract record** and the same approval workflow.
-
----
-
-## Path A — Inquirer-Initiated Workflow (Public)
-
-### Step 1: Public Inquirer Submits Form
-
-The inquirer (or their representative) visits the website and fills out one of two forms:
-
-#### Option A1: Inquiry Page (`/inquiry`)
-A simpler form, typically accessed from a specific lot's detail page with pre-filled plot info.
-
-**Fields collected:**
-
-| Field | Required | Notes |
-|-------|----------|-------|
-| Inquirer Last Name | Yes | |
-| Inquirer First Name | Yes | |
-| Inquirer Middle Initial | No | |
-| Inquirer Gender | Yes | `male` / `female` |
-| Contact Phone Number | Yes | Primary phone |
-| Email Address | No | |
-| Deceased Last Name | Yes | |
-| Deceased First Name | Yes | |
-| Deceased Middle Initial | No | |
-| Deceased Gender | Yes | `male` / `female` |
-| Requested Burial Date | No | |
-| Message / Notes | No | Free-text |
-
-#### Option A2: Inquirer Form (`/inquirer-form`)
-The full inquirer form with file upload and cemetery selection.
-
-**Fields collected:**
-
-| Field | Required | Notes |
-|-------|----------|-------|
-| Inquirer Last Name | Yes | |
-| Inquirer First Name | Yes | |
-| Inquirer Middle Initial | No | |
-| Inquirer Gender | Yes | `male` / `female` |
-| Contact Phone Number (up to 3) | Yes (1st) | Additional phones optional |
-| Email Address (up to 3) | No | Additional emails optional |
-| Cemetery Selection | Yes | Searchable dropdown of engineer-created cemeteries |
-| Deceased Last Name | Yes | |
-| Deceased First Name | Yes | |
-| Deceased Middle Initial | No | |
-| Deceased Gender | Yes | `male` / `female` |
-| Lot Type | Yes | `single` or `family` |
-| Lot Count | Yes | 1–5 (only selectable if `family` type) |
-| Message / Notes | No | Free-text |
-| Certificate of Death | Yes | PDF/JPG/PNG/WebP, max 10 MB |
-
-**On submission:**
-- A `Client` record is auto-created or matched from the contact info
-- An `Inquiry` record is created with status `pending`
-- The inquiry appears on the RCC's **Inquiries Page** (`/admin/inquiries`)
-
-### Step 2: RCC Reviews the Inquiry
-
-The RCC sees the inquiry on the Inquiries Page and can:
-
-1. **View details** — full inquirer info, deceased info, uploaded certificate
-2. **Change status** to `contacted` — after reaching out to the inquirer
-3. **Change status** to `approved` — triggers auto-plot reservation + contract creation
-4. **Change status** to `rejected` — if the inquiry cannot be fulfilled
-5. **Change status** to `closed` — if resolved outside the system
-
-### Step 3: Approval Triggers Automatic Actions
-
-When the RCC sets the inquiry status to **`approved`**, the system automatically:
-
-1. **Reserves the plot** — Sets the plot's status to `reserved`, records burial date, inquirer name, and deceased name on the plot
-2. **Creates a draft contract** — Auto-generates a `Contract` record with:
-
-```
-Contract Number:  HMC-{YYYY}-{random 4-digit}
-Status:           draft
-Client:           from the inquiry
-Plot:             assigned plot from the inquiry
-Inquiry Link:     linked via inquiry_id
-Location:         cemetery name from the inquiry
-Deceased Name:    from the inquiry
-Commencement:     today
-Expiration:       today + 10 years
-Payment Type:     installment (default)
-Total Amount:     plot price
-```
-
-### Step 4: RCC Opens the Draft Contract
-
-The RCC navigates to **Contracts Page** (`/admin/contracts`) and opens the draft. The "Deed" button on the InquiriesPage also deep-links directly to the contract edit form.
-
-The RCC then fills in the remaining deed fields (see [Contract Fields](#contract-fields--complete-reference) below) — ordinance period, lot type (individual/family), lot area, dimensions, etc.
+The workspace then shows a **"Next Action"** card pointing you to **"Complete Contract"** — this means you need to fill in the remaining contract information (deceased details, terms, etc.) before proceeding.
 
 ---
 
-## Path B — RCC-Direct Contract Creation (No Inquirer)
+## 2. The Workspace View
 
-The RCC can bypass the entire inquirer flow and create a contract directly. This is the **manual walk-in** process.
+When you open a contract workspace, you see:
 
-### Step 1: RCC Clicks "Create Draft Contract"
+### Header
+- Contract number (e.g., `CTR-2026-00001`)
+- Client full name
+- Plot number/location (if assigned)
+- Status badge (color-coded)
+- Close button (X)
 
-On the **Contracts Page**, the RCC clicks the "Create Draft Contract" button. A modal form opens with:
+### ContractStepper (Progress Bar)
+Six stages displayed horizontally:
 
-#### Client / Owner Selection
-| Field | Required | Notes |
-|-------|----------|-------|
-| Client | Yes | Dropdown of existing clients, OR inline "New Client" form |
-| New Client First Name | If new | |
-| New Client Last Name | If new | |
-| New Client Phone | If new | |
-| New Client Email | If new | |
-| New Client Address | If new | |
+| Step | Icon | Label |
+|------|------|-------|
+| 1 | 📄 FileText | Contract |
+| 2 | 📍 MapPin | Plot |
+| 3 | 💳 CreditCard | Payment |
+| 4 | 🖨️ Printer | Print |
+| 5 | ✅ BadgeCheck | Approval |
+| 6 | ✔️ CheckCircle2 | Release |
 
-#### Plot Assignment
-| Field | Required | Notes |
-|-------|----------|-------|
-| Plot | Yes | Dropdown + clickable MiniCemeteryMap to pick visually |
+**Stage colors:**
+- **Green circle** = complete (or historical for imported records)
+- **Amber circle** = active (needs action now)
+- **Grey circle** = not started / waiting
 
-#### Contract Details
-| Field | Required | Notes |
-|-------|----------|-------|
-| Contract Type | Yes | `new` or `renewal` |
-| Contract Date | Yes | Defaults to today |
-| Lot Type | Yes | `individual` or `family` |
-| Lot Count | Yes | Number of lots (default: 1) |
-| Location | Yes | Physical location text (e.g. "Solano Municipal Cemetery, Brgy. Roxas...") |
+**Historical indicator:** Imported contracts show an **"H"** badge on stages that were completed outside the system (e.g., approval done on paper).
 
-#### Deceased Information
-| Field | Required | Notes |
-|-------|----------|-------|
-| Deceased Name (New) | Yes | Person to be interred |
-| Date of Death (New) | No | |
-| Deceased Name (Old) | No | Previous occupant, if any |
-| Date of Death (Old) | No | |
-
-#### Rental Period
-| Field | Required | Notes |
-|-------|----------|-------|
-| Commencement Date | Yes | Rental start |
-| Expiration Date | Yes | Rental end (default: commencement + 10 years) |
-
-#### RCC Details (Ordinance & Lot Specs)
-| Field | Required | Notes |
-|-------|----------|-------|
-| Ordinance Period | Yes | `pre_2002`, `2002_2013`, or `2013_present` |
-| Lot Area (sqm) | No | e.g. `2.00` |
-| Dimension | No | e.g. "1m x 2m" |
-
-#### Payment Information
-| Field | Required | Notes |
-|-------|----------|-------|
-| Total Amount | Yes | Computed from lot_count × ordinance fee |
-| Payment Type | Yes | `cash` or `installment` |
-| Amount Paid | No | Initial payment, if any |
-| OR Number | No | Official Receipt number |
-| Date Paid | No | |
-| Collected By | No | Cashier/RCC name |
-
-#### Government Documents
-| Field | Required | Notes |
-|-------|----------|-------|
-| Death Certificate Number | No | |
-| AF-51 Number | No | Application form number |
-| AF-51 Date | No | |
-
-### Step 2: Contract is Created
-
-On submit, the contract is saved with status `draft` (or auto-transitions to `rental_computed` if lot_type + ordinance_period + total_amount are all provided). The RCC can then proceed through the status lifecycle.
-
-### Additional Direct Entry: CSV Import
-
-The RCC can also bulk-import contracts via CSV. For each row:
-- Auto-creates a client if one doesn't exist from the contact info
-- Creates a contract with all mapped fields
+### Import Metadata Banner
+If the contract was imported from a legacy file, a yellow banner shows:
+- Source file name
+- Import date
+- Imported by (staff name)
 
 ---
 
-## Single Lot vs Family Lot
+## 3. Stage 1 — Contract
 
-The system uses **two different lot_type enums** — one on the **Plot** (map geometry) and one on the **Contract** (deed form):
+This is where you fill in all contract details. Clicking **"Complete Contract"** navigates to the edit page.
 
-### Plot Lot Type (Map & Catalog)
+### Section: Client Information
+| Field | Display | Database Column |
+|-------|---------|----------------|
+| Client Name | Read-only | `clients.full_name` |
+| Address | Read-only | `clients.address` |
+| Contact | Read-only | `clients.contact_number` |
+| Email | Read-only | `clients.email` |
 
-| Value | Description | Typical Capacity |
-|-------|-------------|-----------------|
-| `single` | Individual burial plot | 1 burial |
-| `family` | Family plot, can hold multiple burials | 2–5 burials |
-| `apartment` | Multi-tier columbarium-style | Varies |
-| `path` | Walkway / pathway (non-burial) | N/A |
-| `border` | Border/edge marker | N/A |
-| `entrance` | Gate/entrance marker | N/A |
-| `block` | Block section marker | N/A |
+### Section: Deceased Record
+| Field | Input Type | Database Column | Table |
+|-------|-----------|----------------|-------|
+| Last Name | Text | `deceased_records.last_name` | `deceased_records` |
+| First Name | Text | `deceased_records.first_name` | `deceased_records` |
+| Middle Initial | Text | `deceased_records.middle_initial` | `deceased_records` |
+| Gender | Select (male/female) | `deceased_records.gender` | `deceased_records` |
+| Date of Birth | Date picker | `deceased_records.date_of_birth` | `deceased_records` |
+| Date Died | Date picker | `deceased_records.date_of_death` | `deceased_records` |
 
-### Contract Lot Type (Deed Form — MTO.F.004)
+**Previously Interred on Plot:** A read-only table showing old deceased records from the same plot (fetched via `/api/inquiries/by-plot/{plotId}`).
 
-| Value | Description | Used When |
-|-------|-------------|-----------|
-| `individual` | Single person/lot contract | 1 lot, single burial |
-| `family` | Family contract covering multiple lots | 2–5 lots, family burials |
+### Section: Plot Details
+| Field | Input Type | Database Column | Table |
+|-------|-----------|----------------|-------|
+| Cemetery Map | Select | `plots.cemetery_id` | `plots` |
+| Plot | Visual picker (MiniCemeteryMap) | — | — |
+| Plot Type | Select | `contracts.lot_view` | `contracts` |
+| Ordinance Period | Select | `contracts.ordinance_period` | `contracts` |
+| Lot Type | Toggle (individual/family) | `contracts.lot_type` | `contracts` |
+| Plot Height (m) | Number (family only) | `plots.actual_length_m` | `plots` |
+| Plot Width (m) | Number (family only) | `plots.actual_width_m` | `plots` |
+| Total Price | Display (auto-computed) | `contracts.total_amount` | `contracts` |
 
-### Key Differences
+### Section: Contract Type
+| Field | Input Type | Database Column |
+|-------|-----------|----------------|
+| Contract Type | Toggle (new/renewal) | `contracts.contract_type` |
 
-| Aspect | Individual (Single) Lot | Family Lot |
-|--------|------------------------|------------|
-| **Lot Count on Contract** | 1 | 2–5 |
-| **Total Amount** | 1 × ordinance fee | lot_count × ordinance fee |
-| **Deceased Persons** | 1 name on deed | Multiple names possible |
-| **Map Representation** | Single plot cell | Cluster of adjacent plot cells |
-| **Inquirer Form** | Lot type = `single`, lot_count = 1 | Lot type = `family`, lot_count = 1–5 |
-| **Ordinance Fee** | Same per-lot rate | Same per-lot rate, multiplied by count |
-| **Typical Size** | ~2 sqm per lot | ~2 sqm per lot × count |
-| **Rental Period** | 10 years from commencement | 10 years from commencement |
+### Section: Term of Contract
+| Field | Input Type | Database Column | Notes |
+|-------|-----------|----------------|-------|
+| OR No. | Text | `contracts.or_number` | Official receipt number |
+| Date Paid | Date | `contracts.date_paid` | |
+| Commencement Date | Date | `contracts.commencement_date` | |
+| Due Date | Display (auto) | `contracts.expiration_date` | Computed: commencement + 10 years |
+| Term Status | Display (auto) | `contracts.term_status` | active/expiring_soon/expired |
+| Rental Price | Display | `contracts.total_amount` | |
+| Amount Paid | Number | `contracts.amount_paid` | |
+| Balance | Display (auto) | `contracts.balance_remaining` | |
 
-### Pricing Formula
+### Section: RCC Details
+| Field | Input Type | Database Column |
+|-------|-----------|----------------|
+| Preparer | Select (from `rccStaff`) | `contracts.prepared_by` |
+| Preparer Name | Text (auto-filled) | `contracts.prepared_by_name` |
+| Title | Text | `contracts.prepared_by_title` |
 
-```
-total_amount = lot_count × lot_fee
-```
-
-Where `lot_fee` comes from the ordinance settings (default ₱2,000 per lot for the `2013_present` period).
-
----
-
-## Contract Fields — Complete Reference
-
-These are **all fields** on the `contracts` table, organized by section as they appear in the admin form and printed deed:
-
-### Identification
-
-| Field | Type | Required | Description |
-|-------|------|----------|-------------|
-| `id` | string (UUID) | Auto | Primary key, format: `ctr-{uuid}` |
-| `contract_number` | string | Auto | Format: `HMC-{YYYY}-{4-digit random}` |
-| `contract_date` | date | Yes | Date the contract is created |
-| `contract_type` | enum | Yes | `new` or `renewal` |
-
-### Parties
-
-| Field | Type | Required | Description |
-|-------|------|----------|-------------|
-| `client_id` | string (FK) | Yes | The lot owner / lessee |
-| `prepared_by` | string (FK) | Auto | The RCC user who prepared the contract |
-| `inquiry_id` | string (FK) | No | Link to the originating inquiry (null if RCC-direct) |
-
-### Lot / Plot Information
-
-| Field | Type | Required | Description |
-|-------|------|----------|-------------|
-| `plot_id` | string (FK) | No | The assigned plot on the cemetery map |
-| `lot_type` | enum | Yes | `individual` or `family` |
-| `lot_count` | integer | Yes | Number of lots (1–5), default: 1 |
-| `lot_area` | decimal(10,2) | No | Area in square meters |
-| `dimension` | string | No | e.g. "1m x 2m" |
-| `location` | string | Yes | Physical location text (cemetery name + address) |
-
-### Deceased Information
-
-| Field | Type | Required | Description |
-|-------|------|----------|-------------|
-| `deceased_name_new` | string | Yes | Name of person to be interred |
-| `died_on_new` | date | No | Date of death of new deceased |
-| `deceased_name_old` | string | No | Previous occupant (for renewal/transfer) |
-| `died_on_old` | date | No | Date of death of previous occupant |
-
-### Rental Period
-
-| Field | Type | Required | Description |
-|-------|------|----------|-------------|
-| `commencement_date` | date | Yes | Rental start date |
-| `expiration_date` | date | Yes | Rental end date (default: +10 years) |
-
-### Ordinance & Pricing
-
-| Field | Type | Required | Description |
-|-------|------|----------|-------------|
-| `ordinance_period` | enum | Yes | `pre_2002`, `2002_2013`, or `2013_present` |
-| `total_amount` | decimal(12,2) | Yes | Total rental amount |
-| `payment_type` | enum | Yes | `cash` or `installment` |
-| `amount_paid` | decimal(12,2) | Auto | Sum of recorded payments |
-| `balance_remaining` | decimal(12,2) | Auto | `total_amount - amount_paid` |
-
-### Payment Details
-
-| Field | Type | Required | Description |
-|-------|------|----------|-------------|
-| `or_number` | string | No | Official Receipt number |
-| `date_paid` | date | No | Date of payment |
-| `collected_by` | string | No | Name of cashier/RCC who collected |
-
-### Government Documents
-
-| Field | Type | Required | Description |
-|-------|------|----------|-------------|
-| `death_certificate_number` | string | No | |
-| `af_51_number` | string | No | AF-51 application form number |
-| `af_51_date` | date | No | Date of AF-51 |
-
-### Approval Signatures (Wet-Signature Workflow)
-
-| Field | Type | Description |
-|-------|------|-------------|
-| `approved_by_superadmin_at` | datetime | Super admin approval timestamp |
-| `approved_by_treasurer_at` | datetime | Treasurer wet-signature timestamp |
-| `approved_by_mayor_at` | datetime | Mayor wet-signature timestamp |
-
-### System References
-
-| Field | Type | Description |
-|-------|------|-------------|
-| `pre_need_plan_id` | string (FK) | Link to pre-need plan (if applicable) |
-| `columbary_niche_id` | string (FK) | Link to columbary niche (if applicable) |
+### Submit
+- **Button:** "Save Changes"
+- **API:** `PUT /api/contracts/{id}`
+- **On success:** If `lot_type + ordinance_period + total_amount` are all set, status auto-transitions to `rental_computed`. Returns to workspace.
 
 ---
 
-## Contract Status Lifecycle
+## 4. Stage 2 — Plot
 
-The contract progresses through **7 statuses** in a strict state machine:
+If no plot is assigned yet, the workspace shows an **"Assign Plot"** button.
 
-```
-┌──────────┐
-│  DRAFT   │  ← Initial status on creation
-└────┬─────┘
-     │
-     ▼
-┌──────────────────┐
-│  PERMIT_ISSUED   │  ← Burial permit is issued
-└────┬─────────────┘
-     │
-     ▼
-┌──────────────────────┐
-│  RENTAL_COMPUTED     │  ← lot_type + ordinance + amount all set
-└────┬─────────────────┘
-     │
-     ▼
-┌──────────┐
-│  PAID    │  ← Payment(s) recorded
-└────┬─────┘
-     │
-     ▼
-┌─────────────────────┐
-│  PENDING_APPROVAL   │  ← "Generate Contract" clicked (wet-sig ready)
-└────┬────────────────┘
-     │
-     ▼
-┌──────────────┐
-│  APPROVED    │  ← Mayor signed (treasurer must sign first)
-└────┬─────────┘
-     │
-     ▼
-┌──────────────┐
-│  RELEASED    │  ← Final — also creates Burial record
-└──────────────┘
-```
+### Assign Plot Flow
+1. Click **"Assign Plot"** → opens `PlotPickerModal`
+2. Select a cemetery map → visual plot picker appears
+3. Click an available (green) plot → confirms selection
+4. **API:** `POST /api/assign-plot/{contractId}/assign` with `{ plot_id }`
+5. **Database changes:**
+   - `contracts.plot_id` = selected plot
+   - `contracts.status` = `draft` (normal) or stays `for_plot_assignment` (imported)
+   - `plots.status` = `occupied` or `full` (depending on lot_type and capacity)
+6. Workspace re-fetches; Plot stage turns green
 
-**Cancelled** can be set from any status.
-
-### Transition Rules (server-enforced)
-
-| Target Status | Can Come From |
-|---------------|---------------|
-| `permit_issued` | `draft` |
-| `rental_computed` | `draft`, `permit_issued` |
-| `paid` | `permit_issued`, `rental_computed` |
-| `pending_approval` | `rental_computed`, `paid` |
-| `approved` | `pending_approval` |
-| `released` | `approved` |
-
-### What Triggers Each Transition
-
-| Status Change | Trigger |
-|---------------|---------|
-| `draft` → `rental_computed` | Auto — when `lot_type`, `ordinance_period`, and `total_amount` are all filled in |
-| `→ paid` | When a payment is recorded on the contract |
-| `paid` → `pending_approval` | RCC clicks **"Generate Contract"** — copies AF-51 and payment data into the deed |
-| `pending_approval` → `approved` | **Mayor signs** the printed contract (after Treasurer has signed) |
-| `approved` → `released` | RCC clicks **"Release"** — also creates a Burial record in Deceased Records |
+### Plot Stage Completion
+- **Complete:** `plot_id` is set AND the `plot` relation exists
+- **Needs Action:** `plot_id` is null or plot relation missing
 
 ---
 
-## Manual / Wet-Signature Approval Process
+## 5. Stage 3 — Payment
 
-After the contract is finalized in the system and printed, the **physical paper-based workflow** begins:
+The workspace displays a **"Record Payment"** button and a table of existing payments.
 
-### Step 1: RCC Generates & Prints the Contract
+### Payment History Table
+| Column | Source |
+|--------|--------|
+| Date | `payments.payment_date` |
+| Amount | `payments.amount` |
+| Method | `payments.payment_method` |
+| OR # | `payments.receipt_number` |
+| Notes | `payments.notes` |
 
-1. RCC opens the contract in the system (status: `paid` or `pending_approval`)
-2. RCC clicks **"Generate Contract"** — this:
-   - Copies AF-51 number and payment details into the contract
-   - Sets status to `pending_approval`
-   - Enables the **Print** button
-3. RCC clicks **Print** — generates the MTO.F.004 deed PDF with:
-   - Contract number, date
-   - Client/owner name and address
-   - Plot number and location
-   - Lot type, lot area, dimensions
-   - Deceased name and date of death
-   - Commencement and expiration dates
-   - Total amount, payment type, amount paid, balance
-   - Ordinance period reference
-   - Signature lines for: Prepared by (RCC), Treasurer, Mayor
+### Record Payment Modal
+| Field | Input Type | Database Column | Required |
+|-------|-----------|----------------|----------|
+| Amount (₱) | Number | `payments.amount` | Yes |
+| Payment Date | Date | `payments.payment_date` | Yes |
+| OR Number | Text | `payments.receipt_number` | No |
+| Payment Method | Select | `payments.payment_method` | Yes |
+| Notes | Text | `payments.notes` | No |
 
-### Step 2: RCC Gives Contract to Informant for Signing
-
-The RCC physically hands the printed contract to the **informant** (the person representing the deceased's family). The informant:
-- Reviews the contract terms
-- Signs as the contracting party / lessee representative
-
-### Step 3: Contract Goes to the Treasurer
-
-The informant (or RCC) brings the signed contract to the **Municipal Treasurer's Office**. The Treasurer:
-- Verifies payment (cash or installment records)
-- Signs the contract in the "Approved by Treasurer" line
-- Stamps with the official treasury seal
-
-### Step 4: Contract Goes to the Mayor
-
-After the Treasurer signs, the contract goes to the **Mayor's Office**. The Mayor:
-- Reviews the contract and Treasurer's approval
-- Signs the contract in the "Approved by Mayor" line
-- Stamps with the municipal seal
-
-### Step 5: RCC Confirms Approval on System
-
-Once the Mayor has signed, the RCC returns to the system and:
-
-1. Opens the contract (status: `pending_approval`)
-2. Records the **Treasurer's signature timestamp** — clicks "Approve Treasurer" → sets `approved_by_treasurer_at`
-3. Records the **Mayor's signature timestamp** — clicks "Approve Mayor" → sets `approved_by_mayor_at`
-4. System transitions status to `approved`
-
-### Step 6: Contract is Released
-
-The RCC clicks **"Release"** on the approved contract:
-- Status transitions to `released`
-- A **Burial record** is automatically created in Deceased Records
-- The plot status changes to `occupied` on the map
-- Deceased person's info is reflected on the cemetery map
-
----
-
-## Plot Assignment & Map Reflection
-
-### How the Plot is Linked to a Contract
-
-- `contracts.plot_id` → foreign key to `plots.id`
-- When a contract is created with a plot, the plot status changes to `reserved`
-- When the contract is released, the plot status changes to `occupied`
-
-### Plot Number & Location on the Contract
-
-The contract includes:
-- **Plot Number** — from `plots.plot_number` (e.g. "A-12", "B-05")
-- **Section** — from `plots.section` (e.g. "Lawn Gardens", "Garden Terraces")
-- **Location** — the `contracts.location` free-text field (e.g. "Solano Municipal Cemetery, Brgy. Roxas, Solano, Nueva Vizcaya")
-
-### Map Reflection
-
-Once a contract reaches `released` status:
-1. The **plot cell on the memorial map** changes color from `reserved` (yellow) to `occupied` (red/gray)
-2. The **deceased person's name** is stored on the plot's `deceased_names` JSON field
-3. Clicking the plot on the map shows:
-   - Deceased name(s)
-   - Burial date
-   - Section and plot number
-   - Contract reference
-4. The plot is no longer available in the public lot catalog
-
-### Occupant Info Shown on Map
-
-From the plot record:
-```
-deceased_names   — JSON array of names buried in this plot
-burial_date      — date of interment
-inquirer_name    — name of the person who inquired
-deceased_name    — primary deceased name
-lease_started_at — from contract commencement_date
-lease_expires_at — from contract expiration_date
-```
-
----
-
-## Deceased Records — Post-Contract Burial Entry
-
-When the contract is **released**, a Burial record is auto-created. The RCC can also manually create or edit burial records. These fields are part of the deceased record:
-
-### Burial Identification
-
-| Field | Description |
+**Balance Display in Modal:**
+| Label | Calculation |
 |-------|-------------|
-| `ledger_number` | Excel ledger number |
-| `tomb_lot_no` | Tomb/lot number text |
-| `tomb_lot_letter` | Sub-letter (e.g. "A", "FL" for apartments) |
-| `tomb_size` | Size code (e.g. "L2", "FL") |
-| `section` | Cemetery section |
+| Total | `contracts.total_amount + contracts.additional_fees_total` |
+| Paid | `contracts.amount_paid` |
+| Balance | `max(0, Total - Paid)` |
 
-### Deceased Person
+**API:** `POST /api/payments` with:
+```json
+{
+  "contract_id": "ctr-xxx",
+  "amount": 5000.00,
+  "payment_date": "2026-09-19",
+  "payment_method": "cash",
+  "receipt_number": "OR-2026-001",
+  "notes": ""
+}
+```
 
-| Field | Description |
-|-------|-------------|
-| `deceased_name` | Primary name (old/previous occupant) |
-| `deceased_name_new` | New/current name (person being interred) |
-| `date_of_birth` | Birth date |
-| `date_of_death` | Old death date |
-| `date_of_death_new` | New death date |
-| `burial_date` | Interment ceremony date/time |
-| `burial_status` | `scheduled` / `completed` / `cancelled` |
+**What happens after payment:**
+1. `Payment` record created in `payments` table
+2. `refreshPaymentTotals()` called → rewrites `amount_paid` and `balance_remaining` on the contract
+3. If `amount_paid >= total_amount + additional_fees_total` → status transitions to `paid`
+4. Workspace re-fetches; Payment stage turns green
 
-### Informant Information
+### Additional Fees
+| Button | API | Effect |
+|--------|-----|--------|
+| **Add Fee** | `POST /api/contracts/{id}/fees` | Creates `ContractAdditionalFee`, may revert status to `rental_computed` |
+| **Delete Fee** | `DELETE /api/contracts/{id}/fees/{feeId}` | Removes fee, recalculates totals |
 
-| Field | Description |
-|-------|-------------|
-| `informant_name` | Full name of informant |
-| `informant_address_no` | House/building number |
-| `informant_address_street` | Street name |
-| `informant_address_brgy` | Barangay |
-| `informant_address_town` | Town/municipality |
-
-### Payment & Documents
-
-| Field | Description |
-|-------|-------------|
-| `date_paid` | Application date |
-| `receipt_number` | OR/receipt number |
-| `amount_paid` | Amount paid |
-| `term_begin` | Rental term start year |
-| `term_end` | Rental term end year |
-| `death_certificate_number` | |
-| `af_number` | AF form number |
-| `af_date` | AF form date |
-
-### Links
-
-| Field | Description |
-|-------|-------------|
-| `plot_id` | FK → plots |
-| `contract_id` | FK → contracts |
-| `scheduled_by` | FK → users (who scheduled the burial) |
+**Fee fields:**
+| Field | DB Column | Table |
+|-------|-----------|-------|
+| Fee Type | `fee_type` | `contract_additional_fees` |
+| Amount | `amount` | `contract_additional_fees` |
+| Description | `description` | `contract_additional_fees` |
 
 ---
 
-## Summary — End-to-End Flow Diagram
+## 6. Stage 4 — Print
+
+After payment is complete, the workspace shows **"Generate Contract"** as the next action.
+
+### Generate Contract
+- **Button:** "Generate Contract"
+- **API:** `POST /api/contracts/{id}/generate`
+- **Requires:** status = `paid`
+- **Transition:** `paid → pending_approval`
+- **Effect:** Contract is submitted for approval; Print stage turns green
+
+### Print Options (after approval)
+| Button | Action | Endpoint |
+|--------|--------|----------|
+| **Print Preview** | Opens HTML in new tab | `GET /api/contracts/{id}/preview` |
+| **Download PDF** | Triggers PDF download | `GET /api/contracts/{id}/print` |
+
+---
+
+## 7. Stage 5 — Approval
+
+Approval requires two signatories: **Treasurer** first, then **Mayor**.
+
+### Approval Section Layout
+
+**When status is `pending_approval`:**
+
+| Role | Button | API Endpoint | DB Change |
+|------|--------|-------------|-----------|
+| Treasurer | "Verify" (green) | `POST /api/contracts/{id}/approve-treasurer` | `approved_by_treasurer_at = NOW()` |
+| Mayor | "Verify" (sky-blue) | `POST /api/contracts/{id}/approve-mayor` | `approved_by_mayor_at = NOW()` |
+
+**Rules:**
+- Treasurer must approve first
+- Mayor button is disabled until Treasurer approves
+- No status change on Treasurer approval (timestamp only)
+- Mayor approval triggers `markApproved()` → `pending_approval → approved`
+
+**When both approved:**
+- Two green "Signed" badges with timestamps
+- No buttons visible
+
+**When imported (historical):**
+- "Historical Approval" message with import source
+- No buttons — approval happened outside the system
+
+---
+
+## 8. Stage 6 — Release
+
+After both approvals, the workspace shows **"Finalize & Release"**.
+
+### Finalize & Release
+- **Button:** "Finalize & Release"
+- **API:** `POST /api/contracts/{id}/finalize`
+- **Requires:** status = `approved` + both approvals present
+- **What it does:**
+  1. Creates a `Burial` record with:
+     - `deceased_name` from `deceased_records`
+     - `plot_id` and `plot` details
+     - `contract_id` link
+     - Payment info
+     - Term dates
+  2. Calls `markReleased()` → `approved → released`
+  3. Logs `FINALIZE_CONTRACT` activity
+- **Release stage turns green;** contract is complete
+
+### For Imported Records (Historical Release)
+- Shows "Historical Release" notice with import source
+- No buttons — release happened outside the system
+
+---
+
+## 9. The Next Action Button
+
+The workspace has a single **"Next Action"** card at the top. It shows the ONE thing you need to do next.
+
+**Priority order (highest first):**
+
+| Priority | Condition | Action Button | What Happens |
+|----------|-----------|---------------|--------------|
+| 1 | Contract info incomplete | "Complete Contract" | Opens edit page |
+| 2 | No plot assigned | "Assign Plot" | Opens plot picker |
+| 3 | Payment needed | "Record Payment" | Opens payment modal |
+| 4 | Ready to generate | "Generate Contract" | Submits for approval |
+| 5a | Needs Treasurer approval | "Treasurer Approval" | Calls approve-treasurer API |
+| 5b | Needs Mayor approval | "Mayor Approval" | Calls approve-mayor API |
+| 6 | Approved, ready to release | "Finalize & Release" | Calls finalize API |
+| 7 | Released, can renew | "Renew Contract" | Opens renewal modal |
+| — | Nothing to do | (hidden) | Contract is complete |
+
+**How it works:**
+- The backend (`ContractWorkspaceService::computeNextAction()`) evaluates all 7 stages and returns a single `{ key, label, stage }` object
+- The frontend (`ContractWorkspace.tsx`) renders a button based on the `key`
+- After every action (payment, approval, etc.), the workspace re-fetches from `GET /api/contracts/{id}/workspace` to get the updated next action
+
+---
+
+## 10. Database Connections
+
+### Tables Involved
 
 ```
-INQUIRER (Public)                    RCC (Admin)                      TREASURER              MAYOR
-       │                                  │                              │                    │
-       │  1. Fill inquiry form            │                              │                    │
-       ├──────────────────────────────►   │                              │                    │
-       │                                  │  2. Review inquiry           │                    │
-       │                                  │  3. Approve → auto-reserve   │                    │
-       │                                  │     plot + create contract   │                    │
-       │                                  │                              │                    │
-       │                                  │  4. Fill deed details        │                    │
-       │                                  │  5. Record payment           │                    │
-       │                                  │  6. Generate contract        │                    │
-       │                                  │  7. Print MTO.F.004          │                    │
-       │                                  │                              │                    │
-       │                                  │  8. Give to informant        │                    │
-       │  ◄── 9. Informant signs ─────────┤                              │                    │
-       │                                  │                              │                    │
-       │                                  │  10. Bring to Treasurer ────►│                    │
-       │                                  │                              │  11. Verify & sign │
-       │                                  │                              ├──────────────►     │
-       │                                  │                              │                    │  12. Sign
-       │                                  │  ◄──── 13. Return signed ────┤◄───────────────────┤
-       │                                  │                              │                    │
-       │                                  │  14. Record on system        │                    │
-       │                                  │      (treasurer timestamp)   │                    │
-       │                                  │      (mayor timestamp)       │                    │
-       │                                  │  15. Status → approved       │                    │
-       │                                  │  16. Release                 │                    │
-       │                                  │      → status → released     │                    │
-       │                                  │      → burial record created │                    │
-       │                                  │      → plot → occupied       │                    │
-       │                                  │      → map reflects deceased │                    │
+contracts ─────────────────────────────────────────────┐
+  ├── clients (client_id)                              │
+  ├── plots (plot_id)                                  │
+  ├── deceased_records (contract_id, HasOne)           │
+  ├── payments (contract_id, HasMany)                  │
+  ├── contract_additional_fees (contract_id, HasMany)  │
+  ├── burials (contract_id, HasMany)                   │
+  ├── burial_permits (contract_id, HasOne)             │
+  ├── import_batches (import_batch_id, BelongsTo)      │
+  ├── users (prepared_by, BelongsTo)                   │
+  ├── inquiries (inquiry_id, BelongsTo)                │
+  └── installment_schedules (contract_id, HasMany)     │
+```
+
+### Key Relationships
+| Relationship | Table | FK | Type |
+|---|---|---|---|
+| Client | `clients` | `contracts.client_id` | BelongsTo |
+| Plot | `plots` | `contracts.plot_id` | BelongsTo |
+| Deceased Record | `deceased_records` | `deceased_records.contract_id` | HasOne |
+| Payments | `payments` | `payments.contract_id` | HasMany |
+| Additional Fees | `contract_additional_fees` | `contract_additional_fees.contract_id` | HasMany |
+| Burials | `burials` | `burials.contract_id` | HasMany |
+| Burial Permit | `burial_permits` | `burial_permits.contract_id` | HasOne |
+| Import Batch | `import_batches` | `contracts.import_batch_id` | BelongsTo |
+| Prepared By (Staff) | `users` | `contracts.prepared_by` | BelongsTo |
+
+### How Data Flows
+
+```
+User fills form → ContractEditForm.tsx
+  → PUT /api/contracts/{id}
+    → ContractController::update()
+      → Updates contracts table columns
+      → Creates/updates deceased_records row
+      → Auto-derives expiration_date, ordinance_period, lot_type
+      → If all fields present → status = 'rental_computed'
+
+User records payment → RecordPaymentModal.tsx
+  → POST /api/payments
+    → PaymentController::store()
+      → Creates payments row
+      → refreshPaymentTotals() on contract
+        → amount_paid = SUM(payments.amount)
+        → balance_remaining = max(0, total + fees - paid)
+      → If fully paid → status = 'paid'
+
+User approves → ApprovalActions.tsx
+  → POST /api/contracts/{id}/approve-treasurer (or /approve-mayor)
+    → ContractController::approveTreasurer() / approveMayor()
+      → Sets approved_by_treasurer_at / approved_by_mayor_at
+      → Mayor approval → markApproved() → status = 'approved'
+
+User releases → ContractWorkspace.tsx
+  → POST /api/contracts/{id}/finalize
+    → ContractController::finalize()
+      → Creates burials row
+      → markReleased() → status = 'released'
 ```
 
 ---
 
-## Key System Files Reference
+## 11. Status Flow Diagram
 
-| Purpose | File |
-|---------|------|
-| Contract Model | `app/Models/Contract.php` |
-| Contract Controller | `app/Http/Controllers/Api/ContractController.php` |
-| Inquiry Controller | `app/Http/Controllers/Api/InquiryController.php` |
-| Contracts Admin Page | `resources/js/Pages/Admin/ContractsPage.tsx` |
-| Inquiries Admin Page | `resources/js/Pages/Admin/InquiriesPage.tsx` |
-| Inquirer Form (Public) | `resources/js/Pages/Public/InquirerFormPage.tsx` |
-| Inquiry Form (Public) | `resources/js/Pages/Public/InquiryPage.tsx` |
-| Deceased Records Page | `resources/js/Pages/Admin/DeceasedRecordsPage.tsx` |
-| Memorial Map | `resources/js/Pages/Public/MemorialMapPage.tsx` |
-| Contract Migration | `database/migrations/2026_08_01_000006_create_contracts_table.php` |
-| TypeScript Types | `resources/js/types/index.ts` |
+### Normal Contract Lifecycle
+```
+draft
+  │ (assign plot)
+  ▼
+rental_computed  ←── auto when lot_type + ordinance_period + total_amount set
+  │ (record payment)
+  ▼
+paid              ←── auto when amount_paid >= total_amount + additional_fees
+  │ (generate contract)
+  ▼
+pending_approval
+  │ (treasurer + mayor approve)
+  ▼
+approved
+  │ (finalize & release)
+  ▼
+released
+```
+
+### Imported Contract Lifecycle
+```
+for_plot_assignment
+  │ (assign plot)
+  ▼
+draft
+  │ (complete contract)
+  ▼
+rental_computed
+  │ (record payment)
+  ▼
+paid
+  │ (generate contract)
+  ▼
+pending_approval
+  │ (approvals)
+  ▼
+approved
+  │ (finalize)
+  ▼
+released
+```
+
+### Imported as Already Released (Historical)
+```
+for_plot_assignment
+  │ (assign plot)
+  ▼
+released (historical)  ←── no system actions, all stages marked "historical"
+```
+
+### Renewal Flow
+```
+released (or approved)
+  │ (renew)
+  ▼
+approved (new term, 10 years extended)
+  │ (finalize & release)
+  ▼
+released
+```
+
+---
+
+## 12. All Buttons Reference
+
+| Button | Location | Handler | API Call | Effect |
+|--------|----------|---------|----------|--------|
+| **Complete Contract** | Next Action Card | `router.get(/rcc/contracts/{id}/edit)` | — | Navigates to edit page |
+| **Assign Plot** | Plot Section / Next Action | `handleAssignPlot(plotId)` | `POST /api/assign-plot/{id}/assign` | Sets plot_id, transitions status |
+| **Change Plot** | Plot Section | Opens PlotPickerModal | Same as above | Replaces plot assignment |
+| **Record Payment** | Payment Section / Next Action | Opens RecordPaymentModal | `POST /api/payments` | Creates payment, updates totals |
+| **Generate Contract** | Next Action Card | `handleGenerate()` | `POST /api/contracts/{id}/generate` | `paid → pending_approval` |
+| **Treasurer Verify** | Approval Section | `handleTreasurerApprove()` | `POST /api/contracts/{id}/approve-treasurer` | Sets `approved_by_treasurer_at` |
+| **Mayor Verify** | Approval Section | `handleMayorApprove()` | `POST /api/contracts/{id}/approve-mayor` | Sets `approved_by_mayor_at`, `pending_approval → approved` |
+| **Finalize & Release** | Release Section / Next Action | `handleFinalize()` | `POST /api/contracts/{id}/finalize` | Creates Burial, `approved → released` |
+| **Print Preview** | Print Section | `window.open()` | `GET /api/contracts/{id}/preview` | Opens HTML in new tab |
+| **Download PDF** | Print Section | `window.open()` | `GET /api/contracts/{id}/print` | Triggers PDF download |
+| **Add Fee** | Additional Fees | `handleAddFee()` | `POST /api/contracts/{id}/fees` | Adds penalty/surcharge |
+| **Delete Fee** | Additional Fees | `handleDeleteFee(id)` | `DELETE /api/contracts/{id}/fees/{id}` | Removes fee, recalculates |
+| **Delete Contract** | Footer | `handleDelete()` | `DELETE /api/contracts/{id}` | Soft-deletes contract |
+| **Renew** | Next Action Card | Opens Renew modal | `POST /api/contracts/{id}/renew` | Extends term 10 years |
+| **Edit** | Under Client Info | `router.get(/rcc/contracts/{id}/edit)` | — | Navigates to edit page |
+
+---
+
+## Quick Reference: What to Do at Each Stage
+
+| You See... | Do This |
+|---|---|
+| "Complete Contract" button | Click → fill in deceased info, plot details, term dates → Save |
+| "Assign Plot" button | Click → pick a plot from the map → Confirm |
+| "Record Payment" button | Click → enter payment amount → Confirm |
+| "Generate Contract" button | Click → contract submitted for approval |
+| "Treasurer Verify" button | Click → treasurer signs off |
+| "Mayor Verify" button | Click → mayor signs off |
+| "Finalize & Release" button | Click → burial record created, contract released |
+| "Renew" button | Click → new 10-year term starts |

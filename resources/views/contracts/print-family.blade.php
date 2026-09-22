@@ -72,7 +72,7 @@
 <div class="condition" style="margin-left:12pt;">every ten (10) years.</div>
 
 <div class="condition">
-    3. The rental shall commence on&nbsp;&nbsp;<span class="dotted-short">{{ $contract->commencement_date ? $contract->commencement_date->format('Y') : '________' }}</span>&nbsp;&nbsp;and due on&nbsp;&nbsp;<span class="dotted-short">{{ $contract->expiration_date ? $contract->expiration_date->format('Y') : '________' }}</span>
+    3. The rental shall commence on&nbsp;&nbsp;<span class="dotted-short">{{ ($contract->original_commencement_date ?? $contract->commencement_date) ? ($contract->original_commencement_date ?? $contract->commencement_date)->format('Y') : '________' }}</span>&nbsp;&nbsp;and due on&nbsp;&nbsp;<span class="dotted-short">{{ $contract->expiration_date ? $contract->expiration_date->format('Y') : '________' }}</span>
 </div>
 
 <table class="deceased">

@@ -181,7 +181,7 @@ const CemeteryLotRentalContract: React.FC<CemeteryLotRentalContractProps> = ({ c
                         The rental of <span style={{ fontWeight: 'bold' }}>{isFamily ? perLotRate : 'P 2,000.00'}</span> per lot is for the duration of TEN (10) YEARS and renewable every ten (10) years.
                     </li>
                     <li style={{ marginBottom: '10px' }}>
-                        The rental shall commence on <span style={{ fontWeight: 'bold' }}>{fmtYear(contract.commencement_date)}</span> and due on <span style={{ fontWeight: 'bold' }}>{fmtYear(contract.expiration_date)}</span>
+                        The rental shall commence on <span style={{ fontWeight: 'bold' }}>{fmtYear(contract.original_commencement_date || contract.commencement_date)}</span> and due on <span style={{ fontWeight: 'bold' }}>{fmtYear(contract.expiration_date)}</span>
                         <table style={{ borderCollapse: 'collapse', margin: '6px 0 6px 22px', fontSize: '13px' }}>
                             <tbody>
                                 <tr>

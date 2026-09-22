@@ -122,14 +122,15 @@ export default function ContractsPage() {
     return () => { if (toastTimer.current) window.clearTimeout(toastTimer.current); };
   }, []);
 
-  // Deep-link support
+  // Deep-link support (?contract= or ?workspace=)
   const { url } = usePage();
   useEffect(() => {
     const params = new URL(url, window.location.origin).searchParams;
-    const targetId = params.get('contract');
+    const targetId = params.get('contract') ?? params.get('workspace');
     if (!targetId) return;
     const search = new URLSearchParams(window.location.search);
     search.delete('contract');
+    search.delete('workspace');
     search.delete('open');
     const qs = search.toString();
     window.history.replaceState({}, '', `${window.location.pathname}${qs ? `?${qs}` : ''}`);
@@ -420,7 +421,7 @@ export default function ContractsPage() {
                           </span>
                         )}
                         <div className="text-[10px] text-slate-500 font-medium">
-                          {c.commencement_date ? new Date(c.commencement_date).toLocaleDateString('en-PH', { month: 'short', year: 'numeric' }) : '—'}
+                          {(c.original_commencement_date || c.commencement_date) ? new Date((c.original_commencement_date || c.commencement_date) as string).toLocaleDateString('en-PH', { month: 'short', year: 'numeric' }) : '—'}
                           {' → '}
                           {c.expiration_date ? new Date(c.expiration_date).toLocaleDateString('en-PH', { month: 'short', year: 'numeric' }) : '—'}
                         </div>

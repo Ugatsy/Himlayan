@@ -237,6 +237,7 @@ Route::prefix('api')->middleware('web')->group(function () {
         Route::post('clients', [ClientController::class, 'store'])->middleware('feature_for_role:contracts');
 
         Route::get('contracts', [ContractController::class, 'index'])->middleware('feature_for_role:contracts');
+        Route::get('contracts/{contract}/workspace', [ContractController::class, 'workspace'])->middleware('feature_for_role:contracts')->where('contract', '[^/]+');
         Route::post('contracts', [ContractController::class, 'store'])->middleware('feature_for_role:contracts');
         Route::put('contracts/{contract}', [ContractController::class, 'update'])->middleware('feature_for_role:contracts')->where('contract', '[^/]+');
         Route::delete('contracts/{contract}', [ContractController::class, 'destroy'])->middleware('feature_for_role:contracts')->where('contract', '[^/]+');
