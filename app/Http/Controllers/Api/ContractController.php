@@ -1262,9 +1262,17 @@ TOOLBAR;
                 $contract->original_expiration_date = $contract->expiration_date;
             }
 
-            // ── 5. Set new term dates (10 years from payment date) ──
-            $newCommencement = \Carbon\Carbon::parse($validated['payment_date'])->toDateString();
-            $newExpiration = \Carbon\Carbon::parse($newCommencement)->addYears(10)->toDateString();
+            // ── 5. New term: commence on payment_date; expire 10 years after
+            //    max(payment_date, current expiration) so an early renew of
+            //    2026→2036 in 2026 becomes 2026→2046 (not the same end year). ──
+            $paymentDate = \Carbon\Carbon::parse($validated['payment_date']);
+            $currentEnd = $contract->expiration_date
+                ? \Carbon\Carbon::parse($contract->expiration_date->toDateString())
+                : $paymentDate;
+            $newCommencement = $paymentDate->toDateString();
+            $newExpiration = $paymentDate->greaterThan($currentEnd)
+                ? $paymentDate->copy()->addYears(10)->toDateString()
+                : $currentEnd->copy()->addYears(10)->toDateString();
 
             // ── 6. Update contract for renewal cycle ──
             // workflow_reset_at marks entry into a current-system workflow

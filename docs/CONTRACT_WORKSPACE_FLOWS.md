@@ -335,7 +335,7 @@ After that, the workspace progression is **identical to Flow B** (assign plot �
 
 | Block | Fields | Defaults / behavior |
 |---|---|---|
-| **Term preview** (info) | current term = `original_commencement_date ?? commencement_date` → `expiration_date`; new term = `payment_date` → `payment_date + 10 years` | live-updates as payment date changes |
+| **Term preview** (info) | current term = `commencement_date` → `expiration_date`; new term = `payment_date` → `max(payment_date, expiration_date) + 10 years` | live-updates as payment date changes |
 | **Renewal type** (radio) | `Renew Only` (`add_deceased=false`) vs `Renew + New Deceased` (`true`) | default Renew Only |
 | **Existing client** (read-only card) | client name, contact, email, address | from `contract.client` |
 | **Informant(s) for this renewal** (repeatable, optional) | per informant: Last/First/MI name grid, Gender, Contact Phone, Email, Address No., Street, Municipality (select from `GET /api/inquirer/municipalities`), Barangay (select fetched per-index from `GET /api/inquirer/barangays`) | "Add Informant" / remove (×) buttons; barangay disabled until municipality chosen; empty rows filtered out before submit |
@@ -356,7 +356,7 @@ Payload: `add_deceased`, `payment_amount`, `payment_date`, `receipt_number`, `pa
    2. Create a `Payment` row (amount, date, method, receipt, `collected_by` = current user, `informants` JSON, notes `"Renewal payment"` / `"Renewal: {notes}"`).
    3. Recompute `totalPaid` (sum of payments) and `totalAmount` (total + fees) **manually** (skips `autoAdvanceStatus` — status is set explicitly below).
    4. **First renewal only:** stash `original_commencement_date` / `original_expiration_date`.
-   5. New term: `commencement = payment_date`, `expiration = payment_date + 10 years`.
+   5. New term: `commencement = payment_date`, `expiration = max(payment_date, current expiration) + 10 years` (early renew of 2026→2036 in 2026 becomes 2026→2046).
    6. **Update the contract in place (same row — renewal is a new cycle on the SAME contract, not a new record):**
       ```
       contract_type      = 'renewal'
@@ -496,7 +496,7 @@ Everything the panel currently renders, top to bottom, with its source. Useful f
 - Minimap loads `GET /api/plots?limit=200` (context polygons within ±0.002°) + `GET /api/reference-images?cemetery_id=` per render.
 
 **③ Payment** (`PaymentSection`) — header action: Record Payment (emerald)
-- Summary grid: **Total Due** (with "₱base + ₱fees" footnote when fees > 0), **Amount Paid** (emerald), **Balance** (amber if > 0 else emerald; prefers `workspace.balance`), **Status** pill (stage label: Paid/Outstanding/Not Started/Pending/Historical — *fourth* status-ish display), **Term** (`original_commencement||commencement → expiration`), **OR Number** (conditional).
+- Summary grid: **Total Due** (with "₱base + ₱fees" footnote when fees > 0), **Amount Paid** (emerald), **Balance** (amber if > 0 else emerald; prefers `workspace.balance`), **Status** pill (stage label: Paid/Outstanding/Not Started/Pending/Historical — *fourth* status-ish display), **Term** (`commencement → expiration`), **OR Number** (conditional).
 - **Payment History** table: OR No., Date, Amount, Method — from `GET /api/payments` filtered client-side by `contract_id`.
 - **Additional Fees** list: fee_type, amount, description, delete (only when `workspace.can_edit`) — from `GET /api/contracts/{id}/fees`; total row.
 - **Second Record Payment button** (full-width, bottom) — duplicate of header action.
@@ -521,7 +521,7 @@ Everything the panel currently renders, top to bottom, with its source. Useful f
 
 **⑦ Renewal** (`RenewalSection`)
 - `can_renew`: term dates row + **Renew Contract** button (blue) → opens renew modal (§6.2).
-- else: "Not currently available" + "Renewed N times" if `renewal_count > 0`.
+- else: "Not currently available". Term row always shows current cycle dates; when `renewal_count > 0` a **N× renewed** badge sits beside the dates (always visible, not only when renew is unavailable).
 
 ### 7.6 Sticky footer
 - Trash icon (left) → Delete confirm modal → `DELETE /api/contracts/{id}`.

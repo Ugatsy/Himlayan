@@ -196,14 +196,22 @@ export default function RenewContractModal({ contract, onClose, onRenewed, onErr
     && (!addDeceased || (deceased.firstName && deceased.lastName && deceased.dod)),
   );
 
-  /** Backend rule: commencement = payment_date, expiration = payment_date + 10 years. */
+  /**
+   * Backend rule: commencement = payment_date; expiration = +10 years from
+   * max(payment_date, current expiration) — early renew of 2026→2036 in 2026
+   * previews as 2026→2046.
+   */
   const newTerm = useMemo(() => {
     const base = paymentDate || new Date().toISOString().slice(0, 10);
-    const d = new Date(`${base}T00:00:00`);
-    d.setFullYear(d.getFullYear() + 10);
-    const end = d.toISOString().slice(0, 10);
-    return { start: yearOf(base), end: yearOf(end) };
-  }, [paymentDate]);
+    const payment = new Date(`${base}T00:00:00`);
+    const currentEnd = contract.expiration_date
+      ? new Date(`${String(contract.expiration_date).slice(0, 10)}T00:00:00`)
+      : payment;
+    const endBase = payment.getTime() > currentEnd.getTime() ? payment : currentEnd;
+    const end = new Date(endBase);
+    end.setFullYear(end.getFullYear() + 10);
+    return { start: yearOf(base), end: yearOf(end.toISOString().slice(0, 10)) };
+  }, [paymentDate, contract.expiration_date]);
 
   // Current cycle term — commencement/expiration only (never original_* mixed with new end).
   const currentTermStart = contract.commencement_date || '';

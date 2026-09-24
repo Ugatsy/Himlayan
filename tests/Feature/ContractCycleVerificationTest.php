@@ -410,7 +410,7 @@ class ContractCycleVerificationTest extends TestCase
         $this->assertSame('generate_contract', $renewRow['next_action']['key']);
     }
 
-    // ── Renewal term: commencement = payment_date, expiration = +10y ────
+    // ── Renewal term: commencement = payment_date, expiration = max(payment, current end) + 10y ────
 
     public function test_renewal_term_starts_from_payment_date_not_historical_payment(): void
     {
@@ -436,7 +436,7 @@ class ContractCycleVerificationTest extends TestCase
             ->postJson("/api/assign-plot/{$contract->id}/assign", ['plot_id' => $this->plot->id])
             ->assertOk();
 
-        // Renewal payment date is Sep 22, 2026 — NOT the historical Jun 5 payment
+        // Early renew: payment Sep 22, 2026 while current end is Jun 5, 2036
         $this->actingAs($this->rccUser)
             ->postJson("/api/contracts/{$contract->id}/renew", $this->renewPayload([
                 'payment_date' => '2026-09-22',
@@ -448,9 +448,10 @@ class ContractCycleVerificationTest extends TestCase
 
         $fresh = $contract->fresh();
 
-        // Current cycle term = renewal payment date → +10 years
+        // Commencement = payment date; expiration extends prior end by 10 years
         $this->assertSame('2026-09-22', $fresh->commencement_date->toDateString());
-        $this->assertSame('2036-09-22', $fresh->expiration_date->toDateString());
+        $this->assertSame('2046-06-05', $fresh->expiration_date->toDateString());
+        $this->assertSame(1, (int) $fresh->renewal_count);
 
         // Historical term preserved on original_* — not mixed into current display fields
         $this->assertSame('2026-06-05', $fresh->original_commencement_date?->toDateString());
@@ -458,7 +459,7 @@ class ContractCycleVerificationTest extends TestCase
 
         $data = $this->ws($contract->id);
         $this->assertSame('2026-09-22', $data['term_begin'], 'Workspace term_begin must be renewal payment date');
-        $this->assertSame('2036-09-22', $data['term_end'], 'Workspace term_end must be payment_date + 10 years');
+        $this->assertSame('2046-06-05', $data['term_end'], 'Workspace term_end must be prior end + 10 years');
         $this->assertFalse($data['is_historical_cycle']);
 
         // Historical payment row still exists alongside the renewal payment

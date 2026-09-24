@@ -41,7 +41,7 @@ export interface ContractWorkspaceData {
   additional_fees_total: number;
   /** Current-cycle commencement (renewal payment date after renew; import term before). */
   term_begin: string | null;
-  /** Current-cycle expiration (commencement + 10 years after renew). */
+  /** Current-cycle expiration (+10y from max(payment_date, prior end) after renew). */
   term_end: string | null;
   can_edit: boolean;
   can_renew: boolean;

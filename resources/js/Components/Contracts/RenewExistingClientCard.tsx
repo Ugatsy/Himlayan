@@ -23,7 +23,7 @@ const valueCls = 'mt-0.5 text-xs font-medium text-slate-800 break-words';
 
 function ReadOnlyField({ label, value }: { label: string; value: string }) {
   return (
-    <div>
+    <div className="min-w-0">
       <div className={labelCls}>{label}</div>
       <div className={valueCls}>{value.trim() || '—'}</div>
     </div>
@@ -86,12 +86,12 @@ export default function RenewExistingClientCard({
           onMunicipalityChange={onMunicipalityChange}
         />
       ) : (
-        <>
+        <div className="grid grid-cols-2 gap-x-4 gap-y-3">
           <ReadOnlyField label="Name" value={name} />
           <ReadOnlyField label="Address" value={address} />
-          <ReadOnlyField label="Contact(s)" value={contacts} />
-          <ReadOnlyField label="Email(s)" value={emails} />
-        </>
+          <ReadOnlyField label="Contact" value={contacts} />
+          <ReadOnlyField label="Email" value={emails} />
+        </div>
       )}
     </div>
   );
