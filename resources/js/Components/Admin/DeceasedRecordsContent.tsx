@@ -13,6 +13,7 @@ import {
   Users,
   FileText,
 } from 'lucide-react';
+import { formatClientName, formatMiddleName } from '@/lib/clientFormat';
 
 interface DeceasedRecordContract {
   id: string;
@@ -67,7 +68,8 @@ export default function DeceasedRecordsContent() {
     const parts = [r.last_name, r.first_name].filter(Boolean);
     if (parts.length === 0) return '—';
     let name = parts.join(', ');
-    if (r.middle_initial) name += ` ${r.middle_initial}.`;
+    const middle = formatMiddleName(r.middle_initial);
+    if (middle) name += ` ${middle}`;
     return name;
   };
 
@@ -103,7 +105,7 @@ export default function DeceasedRecordsContent() {
       r.date_of_birth || '',
       r.date_of_death || '',
       r.contract?.contract_number || '',
-      r.contract?.client?.full_name || '',
+      formatClientName(r.contract?.client) || '',
       r.contract?.plot ? `Lot #${r.contract.plot.plot_number} (${r.contract.plot.section})` : '',
     ]);
 
@@ -125,7 +127,7 @@ export default function DeceasedRecordsContent() {
       const matchesSearch =
         composeName(r).toLowerCase().includes(q) ||
         (r.contract?.contract_number || '').toLowerCase().includes(q) ||
-        (r.contract?.client?.full_name || '').toLowerCase().includes(q) ||
+        (formatClientName(r.contract?.client) || '').toLowerCase().includes(q) ||
         (r.contract?.plot?.plot_number || '').toLowerCase().includes(q);
 
       const matchesGender = genderFilter === 'all' || (r.gender || '').toLowerCase() === genderFilter;
@@ -264,7 +266,7 @@ export default function DeceasedRecordsContent() {
                     <td className="p-3 text-slate-500 whitespace-nowrap">{formatDate(r.date_of_birth)}</td>
                     <td className="p-3 text-slate-500 whitespace-nowrap">{formatDate(r.date_of_death)}</td>
                     <td className="p-3 text-emerald-700 font-bold whitespace-nowrap">{r.contract?.contract_number || '—'}</td>
-                    <td className="p-3 text-slate-600 whitespace-nowrap">{r.contract?.client?.full_name || '—'}</td>
+                    <td className="p-3 text-slate-600 whitespace-nowrap">{formatClientName(r.contract?.client) || '—'}</td>
                     <td className="p-3 whitespace-nowrap">
                       {r.contract?.plot ? (
                         <span className="px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-800 text-[10px] font-extrabold border border-emerald-100">
@@ -307,7 +309,7 @@ export default function DeceasedRecordsContent() {
 
                 <div className="flex items-center gap-2 text-[11px] text-slate-500 font-medium">
                   {r.contract?.contract_number && <span className="font-mono">Contract: {r.contract.contract_number}</span>}
-                  {r.contract?.client?.full_name && <span>• Client: {r.contract.client.full_name}</span>}
+                  {formatClientName(r.contract?.client) && <span>• Client: {formatClientName(r.contract?.client)}</span>}
                 </div>
 
                 <div className="grid grid-cols-2 gap-x-3 gap-y-1.5 text-[11px] text-slate-600">
@@ -418,7 +420,7 @@ export default function DeceasedRecordsContent() {
                     {selectedRecord.contract.client && (
                       <div>
                         <span className="text-slate-400 text-[10px] uppercase tracking-wider block">Client</span>
-                        <span className="font-bold text-slate-800 block mt-0.5">{selectedRecord.contract.client.full_name}</span>
+                        <span className="font-bold text-slate-800 block mt-0.5">{formatClientName(selectedRecord.contract.client)}</span>
                         {selectedRecord.contract.client.contact_number && (
                           <span className="text-slate-500 text-[10px] block mt-0.5">{selectedRecord.contract.client.contact_number}</span>
                         )}

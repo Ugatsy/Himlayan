@@ -2,8 +2,8 @@ import React from 'react';
 import { FileText, MapPin, Calendar, Tag } from 'lucide-react';
 import type { Contract } from '@/types';
 import type { ContractWorkspaceData } from '@/types/workspace-state';
+import { formatClientName } from '@/lib/clientFormat';
 import ContractStepper from '../ContractStepper';
-import NextActionBadge from '../NextActionBadge';
 
 interface ContractSummaryHeaderProps {
   contract: Contract;
@@ -15,7 +15,6 @@ export default function ContractSummaryHeader({
   workspace,
 }: ContractSummaryHeaderProps) {
   const stages = workspace?.stages;
-  const nextAction = workspace?.nextAction;
 
   const statusColors: Record<string, string> = {
     draft: 'bg-slate-100 text-slate-700',
@@ -49,7 +48,7 @@ export default function ContractSummaryHeader({
           <div className="flex items-center gap-3 mt-1.5 text-[11px] text-slate-600">
             <span className="flex items-center gap-1">
               <Tag className="w-3 h-3 text-slate-400" />
-              {contract.client?.full_name || 'No client'}
+              {formatClientName(contract.client) || 'No client'}
             </span>
             {contract.plot && (
               <span className="flex items-center gap-1">
@@ -65,9 +64,6 @@ export default function ContractSummaryHeader({
             )}
           </div>
         </div>
-        {nextAction && (
-          <NextActionBadge nextAction={nextAction} className="shrink-0" />
-        )}
       </div>
       {stages && (
         <ContractStepper

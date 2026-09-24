@@ -72,6 +72,7 @@ class ContractBackendHardeningTest extends TestCase
             'contract_number' => 'HMC-'.mt_rand(1000, 9999),
             'client_id' => $client->id,
             'plot_id' => $plot->id,
+            'contract_date' => now()->toDateString(),
             'contract_type' => 'new',
             'status' => $status,
             'total_amount' => 10000,
@@ -100,6 +101,9 @@ class ContractBackendHardeningTest extends TestCase
 
         $this->postJson("/api/contracts/{$c1->id}/renew", [
             'add_deceased' => false,
+            'payment_amount' => 10000,
+            'payment_date' => now()->toDateString(),
+            'receipt_number' => 'OR-RENEW-'.mt_rand(1000, 9999),
         ])
             ->assertOk()
             ->assertJsonPath('success', true);
@@ -129,6 +133,9 @@ class ContractBackendHardeningTest extends TestCase
             'deceased_first_name' => 'Ana',
             'deceased_last_name' => 'Santos',
             'deceased_date_of_death' => '2026-01-15',
+            'payment_amount' => 10000,
+            'payment_date' => now()->toDateString(),
+            'receipt_number' => 'OR-RENEW-'.mt_rand(1000, 9999),
         ])
             ->assertOk()
             ->assertJsonPath('success', true);
@@ -155,6 +162,9 @@ class ContractBackendHardeningTest extends TestCase
             'deceased_first_name' => 'Pedro',
             'deceased_last_name' => 'Luna',
             'deceased_date_of_death' => '2026-02-20',
+            'payment_amount' => 10000,
+            'payment_date' => now()->toDateString(),
+            'receipt_number' => 'OR-RENEW-'.mt_rand(1000, 9999),
         ])
             ->assertStatus(422)
             ->assertJsonPath('code', 'PLOT_FULL');
@@ -181,14 +191,18 @@ class ContractBackendHardeningTest extends TestCase
             'deceased_first_name' => 'Pedro',
             'deceased_last_name' => 'Luna',
             'deceased_date_of_death' => '2026-03-10',
+            'payment_amount' => 10000,
+            'payment_date' => now()->toDateString(),
+            'receipt_number' => 'OR-RENEW-'.mt_rand(1000, 9999),
         ])
             ->assertOk()
             ->assertJsonPath('success', true);
 
         $freshContract = $c1->fresh();
-        $this->assertSame('Pedro Luna', $freshContract->deceased_name_new);
         $this->assertSame('renewal', $freshContract->contract_type);
-        $this->assertSame('approved', $freshContract->status);
+        $this->assertSame(Contract::STATUS_PAID, $freshContract->status);
+        $this->assertNotNull($freshContract->workflow_reset_at);
+        $this->assertSame('Pedro Luna', $freshContract->deceasedRecord?->full_name ?? $freshContract->deceased_name_new);
     }
 
     public function test_draft_and_cancelled_contracts_do_not_consume_capacity(): void

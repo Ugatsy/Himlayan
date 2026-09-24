@@ -8,21 +8,9 @@ import PlotMinimap from './PlotMinimap';
 interface PlotSectionProps {
   contract: Contract;
   stageState: StageState;
-  isImported: boolean;
   onChangePlot: () => void;
   onEditPlot: () => void;
 }
-
-const statusColors: Record<string, string> = {
-  draft: 'bg-slate-100 text-slate-700',
-  for_plot_assignment: 'bg-amber-100 text-amber-700',
-  rental_computed: 'bg-sky-100 text-sky-700',
-  paid: 'bg-violet-100 text-violet-700',
-  pending_approval: 'bg-amber-100 text-amber-700',
-  approved: 'bg-emerald-100 text-emerald-700',
-  released: 'bg-emerald-100 text-emerald-700',
-  cancelled: 'bg-rose-100 text-rose-700',
-};
 
 function formatCurrency(amount: number): string {
   return '₱' + amount.toLocaleString('en-PH', { minimumFractionDigits: 0, maximumFractionDigits: 0 });
@@ -31,7 +19,6 @@ function formatCurrency(amount: number): string {
 export default function PlotSection({
   contract,
   stageState,
-  isImported,
   onChangePlot,
   onEditPlot,
 }: PlotSectionProps) {
@@ -91,11 +78,6 @@ export default function PlotSection({
               <span className="text-[13px] font-heading font-bold text-emerald-900 italic">
                 Lot {plot.plot_number}, Section {plot.section}
               </span>
-              {contract.status && (
-                <span className={`px-2 py-0.5 rounded-full text-[9px] font-bold uppercase tracking-wider ${statusColors[contract.status] || 'bg-slate-100 text-slate-600'}`}>
-                  {contract.status.replace(/_/g, ' ')}
-                </span>
-              )}
             </div>
             <div className="grid grid-cols-2 gap-x-6 gap-y-2.5">
               <div>
@@ -133,8 +115,14 @@ export default function PlotSection({
               <div>
                 <span className="text-[9px] uppercase tracking-wider font-bold text-slate-400">Rental Amount</span>
                 <p className="text-[11px] font-bold text-slate-900 mt-0.5">
-                  {formatCurrency(contract.total_amount)}
+                  {/* Imported rows can lack plot pricing — show unknown, not a false ₱0. */}
+                  {(contract.total_amount ?? 0) <= 0 && (contract.amount_paid ?? 0) > 0
+                    ? '—'
+                    : formatCurrency(contract.total_amount ?? 0)}
                 </p>
+                {(contract.total_amount ?? 0) <= 0 && (contract.amount_paid ?? 0) > 0 && (
+                  <p className="text-[9px] text-amber-600 mt-0.5">Not recorded</p>
+                )}
               </div>
             </div>
           </div>

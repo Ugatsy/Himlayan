@@ -19,6 +19,7 @@ import {
   X,
 } from 'lucide-react';
 import RccLayout from '@/Layouts/RccLayout';
+import { formatClientName } from '@/lib/clientFormat';
 
 interface ImportBatch {
   id: string;
@@ -261,14 +262,25 @@ export default function DocumentsPage() {
 
       contracts.forEach((c: Record<string, unknown>) => {
         const plot = (c.plot ?? {}) as Record<string, unknown>;
-        const client = (c.client ?? {}) as Record<string, unknown>;
 
-        const addr = str(client.address as string);
-        const addrParts = addr ? addr.split(',').map(s => s.trim()) : [];
-        const addressNo = addrParts[0] || '';
-        const addressStreet = addrParts[1] || '';
-        const addressBrgy = addrParts[2] || '';
-        const addressTown = addrParts[3] || '';
+        const clientRec = (c.client ?? null) as {
+          full_name?: string | null;
+          first_name?: string | null;
+          last_name?: string | null;
+          middle_name?: string | null;
+          address?: string | null;
+          address_no?: string | null;
+          street?: string | null;
+          barangay?: string | null;
+          municipality?: string | null;
+        } | null;
+
+        const legacyAddr = clientRec?.address?.trim() ?? '';
+        const addrParts = legacyAddr ? legacyAddr.split(',').map(s => s.trim()) : [];
+        const addressNo = clientRec?.address_no?.trim() || addrParts[0] || '';
+        const addressStreet = clientRec?.street?.trim() || addrParts[1] || '';
+        const addressBrgy = clientRec?.barangay?.trim() || addrParts[2] || '';
+        const addressTown = clientRec?.municipality?.trim() || addrParts[3] || '';
 
         aoa.push([
           str(c.deceased_name_old as string),
@@ -285,9 +297,9 @@ export default function DocumentsPage() {
           toDateStr(c.date_paid as string),
           str(c.or_number as string),
           Number(c.total_amount) || 0,
-          toYear((c.original_commencement_date || c.commencement_date) as string),
+          toYear(c.commencement_date as string),
           toYear(c.expiration_date as string),
-          str(client.full_name as string),
+          formatClientName(clientRec),
           addressNo,
           addressStreet,
           addressBrgy,

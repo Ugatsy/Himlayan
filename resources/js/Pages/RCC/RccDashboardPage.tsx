@@ -22,6 +22,7 @@ import { router, usePage } from '@inertiajs/react';
 import type { ReactNode } from 'react';
 import { ActivityLog, Contract, Inquiry, Burial } from '@/types';
 import { AuthUser } from '@/types/inertia';
+import { formatClientName } from '@/lib/clientFormat';
 import RccLayout from '@/Layouts/RccLayout';
 import NextActionBadge from '@/Components/Contracts/NextActionBadge';
 
@@ -325,14 +326,9 @@ export default function RccDashboardPage() {
                             <div className="min-w-0 flex-1">
                               <div className="flex items-center gap-2">
                                 <span className="font-mono text-[10px] font-bold text-emerald-700">{c.contract_number || c.id.slice(-8)}</span>
-                                <NextActionBadge
-                                  status={c.status}
-                                  plotAssigned={plotAssigned}
-                                  approvedByTreasurer={c.approved_by_treasurer_at}
-                                  approvedByMayor={c.approved_by_mayor_at}
-                                />
+                                <NextActionBadge nextAction={c.next_action ?? null} />
                               </div>
-                              <div className="text-xs font-bold text-slate-900 mt-1 truncate">{c.client?.full_name || 'N/A'}</div>
+                              <div className="text-xs font-bold text-slate-900 mt-1 truncate">{formatClientName(c.client) || 'N/A'}</div>
                               <div className="text-[10px] text-slate-500 font-medium">
                                 {plotAssigned ? `Lot #${c.plot?.plot_number}` : 'No plot'} · ₱{(c.total_amount || 0).toLocaleString()}
                               </div>
@@ -428,7 +424,7 @@ export default function RccDashboardPage() {
                     {inquiries.slice(0, 5).map((inq) => (
                       <div key={inq.id} className="p-3 rounded-xl border border-slate-100 hover:bg-slate-50 transition-colors flex items-center justify-between gap-3">
                         <div className="min-w-0">
-                          <span className="font-bold text-slate-900 text-xs">{inq.full_name || inq.client?.full_name}</span>
+                          <span className="font-bold text-slate-900 text-xs">{inq.full_name || formatClientName(inq.client)}</span>
                           <span className={`ml-2 inline-flex px-1.5 py-0.5 rounded-full text-[9px] font-bold uppercase ${inq.status === 'pending' ? 'bg-rose-50 text-rose-700 border border-rose-100' : 'bg-emerald-50 text-emerald-700 border border-emerald-100'}`}>
                             {inq.status}
                           </span>

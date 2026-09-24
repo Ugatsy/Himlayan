@@ -212,7 +212,7 @@ function imgDataUri(string $r):string{$p=public_path($r);if(!file_exists($p))ret
       per lot is for the duration of TEN (10) YEARS and renewable every ten (10) years.
     </li>
     <li>
-      The rental shall commence on <span class="fill">{{ ($contract->original_commencement_date ?? $contract->commencement_date) ? ($contract->original_commencement_date ?? $contract->commencement_date)->format('Y') : '________' }}</span> and due on <span class="fill">{{ $contract->expiration_date ? $contract->expiration_date->format('Y') : '________' }}</span>
+      The rental shall commence on <span class="fill">{{ $contract->commencement_date ? $contract->commencement_date->format('Y') : '________' }}</span> and due on <span class="fill">{{ $contract->expiration_date ? $contract->expiration_date->format('Y') : '________' }}</span>
       <table class="detail-table">
   @if(!empty($deceasedNewName) || !empty($deceasedOldName))
   {{-- Renewal with new deceased or renewal-only: show Old/New from deceased_records --}}

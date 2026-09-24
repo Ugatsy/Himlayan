@@ -28,7 +28,7 @@ class ContractController extends Controller
 {
     public function index(): JsonResponse
     {
-        $contracts = Contract::with(['client', 'plot', 'preparedBy', 'deceasedRecord'])
+        $contracts = Contract::with(['client', 'plot', 'preparedBy', 'deceasedRecord', 'inquiry'])
             ->orderByDesc('created_at')
             ->get()
             ->each(function (Contract $contract, int $idx) {
@@ -38,6 +38,13 @@ class ContractController extends Controller
         $contract->computeTermStatus();
                 }
             });
+
+        // Authoritative next action per contract for list badges —
+        // same rules as the workspace, no client-side status derivation.
+        $workspaceService = app(ContractWorkspaceService::class);
+        $contracts->each(function (Contract $contract) use ($workspaceService) {
+            $contract->next_action = $workspaceService->nextActionFor($contract);
+        });
 
         return response()->json(['success' => true, 'data' => $contracts]);
     }
@@ -219,7 +226,7 @@ class ContractController extends Controller
             'deceased_name_new' => ['nullable', 'string'],
             'deceased_first_name' => ['sometimes', 'nullable', 'string', 'max:255'],
             'deceased_last_name' => ['sometimes', 'nullable', 'string', 'max:255'],
-            'deceased_middle_initial' => ['sometimes', 'nullable', 'string', 'max:10'],
+            'deceased_middle_initial' => ['sometimes', 'nullable', 'string', 'max:100'],
             'deceased_gender' => ['sometimes', 'nullable', 'string', 'in:male,female'],
             'deceased_name_old' => ['nullable', 'string'],
             'died_on_new' => ['nullable', 'date'],
@@ -537,6 +544,15 @@ class ContractController extends Controller
             return response()->json([
                 'success' => false,
                 'error' => 'Contract must be paid before the printable contract can be generated.',
+            ], 422);
+        }
+
+        // Generate is a current-workflow action only. The original historical
+        // imported cycle must never enter Generate → Approval.
+        if ($contract->isHistoricalImportCycle()) {
+            return response()->json([
+                'success' => false,
+                'error' => 'Imported historical contracts do not require system generation. Renew the contract to start a new workflow cycle.',
             ], 422);
         }
 
@@ -1001,9 +1017,12 @@ TOOLBAR;
             ], 422);
         }
 
-        // Imported contracts are historically complete — skip the approval
-        // timestamp requirement since they have no system approval metadata.
-        if (! $contract->import_batch_id) {
+        // Original historical imported cycles skip the dual-approval requirement
+        // (legacy approvals are assumed complete). Current workflow cycles —
+        // including post-renewal imports — require both signatures.
+        if ($contract->isHistoricalImportCycle()) {
+            // historically complete — no system approval metadata required
+        } else {
             if (! $contract->approved_by_treasurer_at || ! $contract->approved_by_mayor_at) {
                 // Also allow finalization if re-approval timestamps exist
                 if (! ($contract->reapproved_by_treasurer_at && $contract->reapproved_by_mayor_at)) {
@@ -1075,7 +1094,7 @@ TOOLBAR;
         }
 
         if (! in_array($contract->status, [Contract::STATUS_APPROVED, Contract::STATUS_RELEASED], true)
-            && ! ($contract->import_batch_id !== null && $contract->plot_id !== null)) {
+            && ! ($contract->isHistoricalImportCycle() && $contract->plot_id !== null)) {
             return response()->json([
                 'success' => false,
                 'error' => 'Only approved or released contracts can be renewed.',
@@ -1084,15 +1103,10 @@ TOOLBAR;
 
         $validated = $request->validate([
             'add_deceased' => 'required|boolean',
-            // Client info (optional — prefilled from existing)
-            'full_name' => 'nullable|string|max:255',
-            'address' => 'nullable|string|max:500',
-            'contact_number' => 'nullable|string|max:50',
-            'email' => 'nullable|email|max:255',
             // New deceased fields (required when add_deceased = true)
             'deceased_first_name' => 'required_if:add_deceased,true|nullable|string|max:255',
             'deceased_last_name' => 'required_if:add_deceased,true|nullable|string|max:255',
-            'deceased_middle_initial' => 'nullable|string|max:10',
+            'deceased_middle_initial' => 'nullable|string|max:100',
             'deceased_gender' => 'nullable|string|max:20',
             'deceased_date_of_birth' => 'nullable|date',
             'deceased_date_of_death' => 'required_if:add_deceased,true|nullable|date',
@@ -1103,6 +1117,47 @@ TOOLBAR;
             'payment_method' => 'nullable|string|in:cash,check,bank_transfer,gcash,installment,other',
             'collected_by' => 'nullable|string|max:255',
             'notes' => 'nullable|string|max:500',
+            // Informants (optional — structured informant info for this renewal)
+            'informants' => 'nullable|array',
+            'informants.*.first_name' => 'required_with:informants|string|max:255',
+            'informants.*.last_name' => 'required_with:informants|string|max:255',
+            'informants.*.middle_initial' => 'nullable|string|max:100',
+            'informants.*.gender' => 'nullable|string|max:20',
+            'informants.*.contact_number' => 'nullable|string|max:50',
+            'informants.*.email' => 'nullable|email|max:255',
+            'informants.*.address_no' => 'nullable|string|max:50',
+            'informants.*.street' => 'nullable|string|max:255',
+            'informants.*.municipality' => 'nullable|string|max:255',
+            'informants.*.barangay' => 'nullable|string|max:255',
+            // Extra contact/email entries per informant (Inquirer-Form pattern:
+            // primary lives in contact_number/email, up to 2 extras each)
+            'informants.*.additional_contact_numbers' => 'nullable|array|max:2',
+            'informants.*.additional_contact_numbers.*' => 'string|max:50',
+            'informants.*.additional_emails' => 'nullable|array|max:2',
+            'informants.*.additional_emails.*' => 'nullable|email|max:255',
+            // Existing-client contact/email edits — persisted on the renewal
+            // payment JSON only; the original Client row is never overwritten.
+            'client_contact_numbers' => 'nullable|array|max:3',
+            'client_contact_numbers.*' => 'string|max:50',
+            'client_emails' => 'nullable|array|max:3',
+            'client_emails.*' => 'nullable|email|max:255',
+            // Existing client edits (structured form composed to free-text Client columns)
+            'full_name' => 'nullable|string|max:255',
+            'address' => 'nullable|string|max:500',
+            'contact_number' => 'nullable|string|max:50',
+            'email' => 'nullable|email|max:255',
+            // Structured client row (used to update linked inquiry when present)
+            'client' => 'nullable|array',
+            'client.last_name' => 'nullable|string|max:255',
+            'client.first_name' => 'nullable|string|max:255',
+            'client.middle_initial' => 'nullable|string|max:100',
+            'client.gender' => 'nullable|string|max:20',
+            'client.contact_number' => 'nullable|string|max:50',
+            'client.email' => 'nullable|email|max:255',
+            'client.address_no' => 'nullable|string|max:50',
+            'client.street' => 'nullable|string|max:255',
+            'client.municipality' => 'nullable|string|max:255',
+            'client.barangay' => 'nullable|string|max:255',
         ]);
 
         // Server-side capacity check: if adding a new deceased, the plot must have room.
@@ -1117,33 +1172,41 @@ TOOLBAR;
             }
         }
 
-        $contract = DB::transaction(function () use ($contract, $validated) {
-            // ── 1. Update client information ──
-            if ($contract->client && ($validated['full_name'] ?? null)) {
-                $clientData = [];
-                if (! empty($validated['full_name'])) {
-                    $clientData['full_name'] = $validated['full_name'];
-                }
-                if (array_key_exists('address', $validated)) {
-                    $clientData['address'] = $validated['address'];
-                }
-                if (array_key_exists('contact_number', $validated)) {
-                    $clientData['contact_number'] = $validated['contact_number'];
-                }
-                if (array_key_exists('email', $validated)) {
-                    $clientData['email'] = $validated['email'];
-                }
-                if ($clientData) {
-                    $contract->client->update($clientData);
+        $contract = DB::transaction(function () use ($contract, $validated, $request) {
+            // ── 0. Persist client edits from the renew form (composed free-text
+            //    + structured row mapped onto the linked inquiry when present) ──
+            $clientAttributes = array_intersect_key($validated, array_flip([
+                'full_name', 'address', 'contact_number', 'email',
+            ]));
+            if ($contract->client && $clientAttributes !== []) {
+                $contract->client->update($clientAttributes);
+            }
+            if ($contract->inquiry_id && ! empty($validated['client'])) {
+                $c = $validated['client'];
+                $inquiry = Inquiry::find($contract->inquiry_id);
+                if ($inquiry) {
+                    $inquiry->update(array_filter([
+                        'inquirer_last_name' => $c['last_name'] ?? null,
+                        'inquirer_first_name' => $c['first_name'] ?? null,
+                        'inquirer_middle_initial' => $c['middle_initial'] ?? null,
+                        'inquirer_gender' => $c['gender'] ?? null,
+                        'contact_number' => $c['contact_number'] ?? null,
+                        'email' => $c['email'] ?? null,
+                        'informant_address_no' => $c['address_no'] ?? null,
+                        'informant_address_street' => $c['street'] ?? null,
+                        'informant_address_town' => $c['municipality'] ?? null,
+                        'informant_address_brgy' => $c['barangay'] ?? null,
+                    ], static fn ($v) => $v !== null));
                 }
             }
 
-            // ── 2. Handle deceased records ──
+            // ── 1. Handle deceased records ──
             if (! empty($validated['add_deceased']) && ! empty($validated['deceased_last_name'])) {
                 $firstName = $validated['deceased_first_name'] ?? '';
                 $lastName = $validated['deceased_last_name'] ?? '';
-                $mi = $validated['deceased_middle_initial'] ?? '';
-                $fullName = $mi ? "{$firstName} {$mi}. {$lastName}" : "{$firstName} {$lastName}";
+                $rawMiddle = $validated['deceased_middle_initial'] ?? '';
+                $mi = \App\Support\NameFormat::middle($rawMiddle);
+                $fullName = $mi !== '' ? "{$firstName} {$mi} {$lastName}" : "{$firstName} {$lastName}";
 
                 // Compute sort_order: max existing + 1
                 $maxSort = $contract->deceasedRecords()->max('sort_order') ?? -1;
@@ -1153,7 +1216,7 @@ TOOLBAR;
                     'full_name' => $fullName,
                     'first_name' => $firstName,
                     'last_name' => $lastName,
-                    'middle_initial' => $mi ?: null,
+                    'middle_initial' => $rawMiddle ?: null,
                     'gender' => $validated['deceased_gender'] ?? null,
                     'date_of_birth' => $validated['deceased_date_of_birth'] ?? null,
                     'date_of_death' => $validated['deceased_date_of_death'] ?? null,
@@ -1166,6 +1229,13 @@ TOOLBAR;
             }
 
             // ── 3. Record renewal payment ──
+            $clientContacts = (isset($validated['client_contact_numbers']) || isset($validated['client_emails']))
+                ? array_filter([
+                    'contact_numbers' => $validated['client_contact_numbers'] ?? [],
+                    'emails' => $validated['client_emails'] ?? [],
+                ], static fn (array $v): bool => $v !== [])
+                : [];
+
             $payment = Payment::create([
                 'id' => 'pay-'.Str::uuid(),
                 'contract_id' => $contract->id,
@@ -1174,6 +1244,8 @@ TOOLBAR;
                 'payment_method' => $validated['payment_method'] ?? 'cash',
                 'receipt_number' => $validated['receipt_number'],
                 'collected_by' => $validated['collected_by'] ?? $request->user()?->id,
+                'informants' => $validated['informants'] ?? null,
+                'client_contacts' => $clientContacts !== [] ? $clientContacts : null,
                 'notes' => ($validated['notes'] ?? null)
                     ? 'Renewal: '.$validated['notes']
                     : 'Renewal payment',
@@ -1195,12 +1267,15 @@ TOOLBAR;
             $newExpiration = \Carbon\Carbon::parse($newCommencement)->addYears(10)->toDateString();
 
             // ── 6. Update contract for renewal cycle ──
+            // workflow_reset_at marks entry into a current-system workflow
+            // cycle. import_batch_id is intentionally left intact (provenance).
             $contract->update([
                 'contract_type' => 'renewal',
                 'commencement_date' => $newCommencement,
                 'expiration_date' => $newExpiration,
                 'contract_date' => $newCommencement,
                 'renewal_count' => $contract->renewal_count + 1,
+                'workflow_reset_at' => now(),
                 'or_number' => $validated['receipt_number'],
                 'date_paid' => $validated['payment_date'],
                 'collected_by' => $validated['collected_by'] ?? $request->user()?->id,
@@ -1310,10 +1385,10 @@ TOOLBAR;
     {
         $last = $data['deceased_last_name'] ?? '';
         $first = $data['deceased_first_name'] ?? '';
-        $mi = $data['deceased_middle_initial'] ?? '';
+        $mi = \App\Support\NameFormat::middle($data['deceased_middle_initial'] ?? null);
 
         if ($last && $first) {
-            return $mi ? "{$first} {$mi}. {$last}" : "{$first} {$last}";
+            return $mi !== '' ? "{$first} {$mi} {$last}" : "{$first} {$last}";
         }
 
         return $data['deceased_name_new'] ?? '';

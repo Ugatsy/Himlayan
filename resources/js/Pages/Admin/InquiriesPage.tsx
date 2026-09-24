@@ -849,7 +849,7 @@ export default function InquiriesPage() {
                 <div className="grid grid-cols-4 gap-2">
                   <input type="text" required value={inquirerLastName} onChange={(e) => setInquirerLastName(e.target.value)} placeholder="Last Name" className="bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 text-xs focus:outline-none" />
                   <input type="text" required value={inquirerFirstName} onChange={(e) => setInquirerFirstName(e.target.value)} placeholder="First Name" className="bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 text-xs focus:outline-none" />
-                  <input type="text" value={inquirerMiddleInitial} onChange={(e) => setInquirerMiddleInitial(e.target.value)} placeholder="M.I." maxLength={5} className="bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 text-xs focus:outline-none" />
+                  <input type="text" value={inquirerMiddleInitial} onChange={(e) => setInquirerMiddleInitial(e.target.value)} placeholder="Middle Name" maxLength={100} className="bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 text-xs focus:outline-none" />
                   <select value={inquirerGender} onChange={(e) => setInquirerGender(e.target.value)} className="bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 text-xs focus:outline-none cursor-pointer">
                     <option value="">Gender</option>
                     <option value="male">Male</option>
@@ -915,7 +915,7 @@ export default function InquiriesPage() {
                 <div className="grid grid-cols-4 gap-2">
                   <input type="text" value={deceasedLastName} onChange={(e) => setDeceasedLastName(e.target.value)} placeholder="Last Name" className="bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 text-xs focus:outline-none" />
                   <input type="text" value={deceasedFirstName} onChange={(e) => setDeceasedFirstName(e.target.value)} placeholder="First Name" className="bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 text-xs focus:outline-none" />
-                  <input type="text" value={deceasedMiddleInitial} onChange={(e) => setDeceasedMiddleInitial(e.target.value)} placeholder="M.I." maxLength={5} className="bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 text-xs focus:outline-none" />
+                  <input type="text" value={deceasedMiddleInitial} onChange={(e) => setDeceasedMiddleInitial(e.target.value)} placeholder="Middle Name" maxLength={100} className="bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 text-xs focus:outline-none" />
                   <select value={deceasedGender} onChange={(e) => setDeceasedGender(e.target.value)} className="bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 text-xs focus:outline-none cursor-pointer">
                     <option value="">Gender</option>
                     <option value="male">Male</option>
@@ -960,7 +960,7 @@ export default function InquiriesPage() {
                 <div className="grid grid-cols-4 gap-2">
                   <input type="text" value={editInquirerLastName} onChange={(e) => setEditInquirerLastName(e.target.value)} placeholder="Last Name" className="bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 text-xs focus:outline-none" />
                   <input type="text" value={editInquirerFirstName} onChange={(e) => setEditInquirerFirstName(e.target.value)} placeholder="First Name" className="bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 text-xs focus:outline-none" />
-                  <input type="text" value={editInquirerMiddleInitial} onChange={(e) => setEditInquirerMiddleInitial(e.target.value)} placeholder="M.I." maxLength={5} className="bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 text-xs focus:outline-none" />
+                  <input type="text" value={editInquirerMiddleInitial} onChange={(e) => setEditInquirerMiddleInitial(e.target.value)} placeholder="Middle Name" maxLength={100} className="bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 text-xs focus:outline-none" />
                   <select value={editInquirerGender} onChange={(e) => setEditInquirerGender(e.target.value)} className="bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 text-xs focus:outline-none cursor-pointer">
                     <option value="">Gender</option>
                     <option value="male">Male</option>
@@ -1042,7 +1042,7 @@ export default function InquiriesPage() {
                 <div className="grid grid-cols-4 gap-2">
                   <input type="text" value={editDeceasedLastName} onChange={(e) => setEditDeceasedLastName(e.target.value)} placeholder="Last Name" className="bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 text-xs focus:outline-none" />
                   <input type="text" value={editDeceasedFirstName} onChange={(e) => setEditDeceasedFirstName(e.target.value)} placeholder="First Name" className="bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 text-xs focus:outline-none" />
-                  <input type="text" value={editDeceasedMiddleInitial} onChange={(e) => setEditDeceasedMiddleInitial(e.target.value)} placeholder="M.I." maxLength={5} className="bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 text-xs focus:outline-none" />
+                  <input type="text" value={editDeceasedMiddleInitial} onChange={(e) => setEditDeceasedMiddleInitial(e.target.value)} placeholder="Middle Name" maxLength={100} className="bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 text-xs focus:outline-none" />
                   <select value={editDeceasedGender} onChange={(e) => setEditDeceasedGender(e.target.value)} className="bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 text-xs focus:outline-none cursor-pointer">
                     <option value="">Gender</option>
                     <option value="male">Male</option>

@@ -1,5 +1,6 @@
 ﻿import React from 'react';
 import type { Contract } from '@/types';
+import { formatClientName } from '@/lib/clientFormat';
 
 interface CemeteryLotRentalContractProps {
     contract: Contract;
@@ -34,15 +35,17 @@ const CemeteryLotRentalContract: React.FC<CemeteryLotRentalContractProps> = ({ c
     const lotCount = Math.min(5, Math.max(1, contract.lot_count || 1));
     const preparedBy = contract.preparedBy?.full_name ?? contract.prepared_by_name ?? '';
     const preparedByPosition = contract.preparedBy?.department || 'RCC';
-    const lessee = contract.client?.full_name || '';
+    const lessee = formatClientName(contract.client);
     const isRenewal = contract.contract_type === 'renewal';
     const isFamily = contract.lot_type === 'family';
 
     const address = contract.client?.address || '';
-    const addressParts = address.split(',').map((s: string) => s.trim());
-    const barangay = addressParts[0] || '';
-    const municipality = addressParts[1] || '';
-    const province = addressParts[2] || '';
+    const addressParts = address ? address.split(',').map((s: string) => s.trim()) : [];
+    const barangay = contract.client?.barangay || addressParts[0] || '';
+    const municipality = contract.client?.municipality || addressParts[1] || '';
+    const province = addressParts.length >= 3 && addressParts[addressParts.length - 1] !== municipality
+        ? addressParts[addressParts.length - 1]
+        : '';
 
     const perLotRate = isFamily && lotCount > 0 && contract.total_amount
         ? fmtAmount((contract.total_amount as number) / lotCount)
@@ -181,7 +184,7 @@ const CemeteryLotRentalContract: React.FC<CemeteryLotRentalContractProps> = ({ c
                         The rental of <span style={{ fontWeight: 'bold' }}>{isFamily ? perLotRate : 'P 2,000.00'}</span> per lot is for the duration of TEN (10) YEARS and renewable every ten (10) years.
                     </li>
                     <li style={{ marginBottom: '10px' }}>
-                        The rental shall commence on <span style={{ fontWeight: 'bold' }}>{fmtYear(contract.original_commencement_date || contract.commencement_date)}</span> and due on <span style={{ fontWeight: 'bold' }}>{fmtYear(contract.expiration_date)}</span>
+                        The rental shall commence on <span style={{ fontWeight: 'bold' }}>{fmtYear(contract.commencement_date)}</span> and due on <span style={{ fontWeight: 'bold' }}>{fmtYear(contract.expiration_date)}</span>
                         <table style={{ borderCollapse: 'collapse', margin: '6px 0 6px 22px', fontSize: '13px' }}>
                             <tbody>
                                 <tr>

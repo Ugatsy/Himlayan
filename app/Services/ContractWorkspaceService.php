@@ -12,6 +12,12 @@ use App\Models\Contract;
  * data — it does not fabricate state or reconstruct historical events.
  *
  * IMPORT IS DATA MIGRATION, NOT WORKFLOW REPLAY.
+ *
+ * import_batch_id is permanent import provenance (audit history).
+ * It does NOT mean the current workflow cycle is historical.
+ * Contract::isHistoricalImportCycle() is the single distinction:
+ * imported AND workflow_reset_at IS NULL → original historical cycle;
+ * otherwise → current-system workflow (normal or post-renewal).
  */
 class ContractWorkspaceService
 {
@@ -35,23 +41,84 @@ class ContractWorkspaceService
         ];
 
         $nextAction = $this->computeNextAction($contract, $stages);
+        $isHistoricalCycle = $contract->isHistoricalImportCycle();
+
+        // Financial model (single source of truth):
+        //   Total Due = total_amount + additional_fees_total
+        //   Amount Paid = sum of recorded payments (fall back to the denormalized
+        //   amount_paid column when no Payment rows exist — imported/legacy rows)
+        //   Balance = max(Total Due - Amount Paid, 0)
+        // Imported rows can have total_amount=0 while payments exist — the
+        // original price is unknown, not free. Never present unknown as ₱0.00.
+        $payments = $contract->payments;
+        $amountPaid = $payments->isNotEmpty()
+            ? (float) $payments->sum('amount')
+            : (float) $contract->amount_paid;
+        $totalAmount = (float) $contract->total_amount;
+        $feesTotal = (float) ($contract->additional_fees_total ?? 0);
+        $totalDue = $totalAmount + $feesTotal;
+        $totalDueKnown = $totalAmount > 0 || $amountPaid <= 0;
 
         return [
             'stages'        => $stages,
             'nextAction'    => $nextAction,
             'is_imported'   => $contract->import_batch_id !== null,
+            'is_historical_cycle' => $isHistoricalCycle,
             'import_source' => $contract->importBatch?->source_file,
             'imported_on'   => $contract->importBatch?->created_at?->toIso8601String(),
             'imported_by'   => $contract->importBatch?->user?->full_name,
             'has_payments'  => $contract->payments()->exists(),
             'has_deceased_record' => $contract->deceasedRecord !== null,
-            'balance'       => (float) $contract->balance_remaining,
-            'total_amount'  => (float) $contract->total_amount,
-            'amount_paid'   => (float) $contract->amount_paid,
+            'balance'       => $totalDueKnown ? max(0, $totalDue - $amountPaid) : (float) $contract->balance_remaining,
+            'total_amount'  => $totalAmount,
+            'amount_paid'   => $amountPaid,
+            'total_due'     => $totalDue,
+            'total_due_known' => $totalDueKnown,
+            'additional_fees_total' => $feesTotal,
+            // Current-cycle term only (renewal sets commencement = payment_date,
+            // expiration = payment_date + 10y; historical cycle keeps import dates).
+            'term_begin'    => $contract->commencement_date?->toDateString(),
+            'term_end'      => $contract->expiration_date?->toDateString(),
             'can_edit'      => $contract->status !== Contract::STATUS_CANCELLED,
-            'can_renew'     => in_array($contract->status, ['approved', 'released'])
-                || ($contract->import_batch_id !== null && $contract->plot_id !== null),
+            'can_renew'     => $this->canRenew($contract),
         ];
+    }
+
+    /**
+     * Lightweight next-action computation for list/badge views.
+     * Shares the same stage rules as build() — single source of truth.
+     */
+    public function nextActionFor(Contract $contract): ?array
+    {
+        $contract->loadMissing([
+            'client', 'plot', 'deceasedRecords', 'deceasedRecord', 'payments',
+            'importBatch.user',
+        ]);
+
+        $stages = [
+            'contract' => $this->contractStage($contract),
+            'plot'     => $this->plotStage($contract),
+            'payment'  => $this->paymentStage($contract),
+            'print'    => $this->printStage($contract),
+            'approval' => $this->approvalStage($contract),
+            'release'  => $this->releaseStage($contract),
+        ];
+
+        return $this->computeNextAction($contract, $stages);
+    }
+
+    /**
+     * Renewal eligibility:
+     * - current workflow cycle: approved or released
+     * - historical imported cycle: plot assigned (legacy record ready to renew)
+     */
+    private function canRenew(Contract $c): bool
+    {
+        if ($c->isHistoricalImportCycle()) {
+            return $c->plot_id !== null;
+        }
+
+        return in_array($c->status, [Contract::STATUS_APPROVED, Contract::STATUS_RELEASED], true);
     }
 
     /**
@@ -125,113 +192,80 @@ class ContractWorkspaceService
     }
 
     /**
-     * Print stage: whether the contract document was generated.
+     * Print/document stage: whether the current-cycle contract was generated.
      *
-     * Evidence: status is pending_approval or beyond (generate() was called).
-     * For imported records: historical if the record represents an
-     * existing legacy contract that was never generated through the system.
+     * Historical imported cycle (import provenance, never renewed):
+     * always historical — the legacy document already exists; the system
+     * must not enter Generate → Approval for it.
+     *
+     * Current workflow cycle (normal or post-renewal):
+     * complete once generate() has run (status pending_approval or beyond),
+     * otherwise not_started.
      */
     private function printStage(Contract $c): string
     {
-        // System-generated: status is at or beyond pending_approval,
-        // meaning generate() was called which transitions to pending_approval.
-        if (in_array($c->status, ['pending_approval', 'approved', 'released'])) {
-            // For imported released records with no system approvals,
-            // this is a historical contract — print metadata unavailable.
-            if ($c->import_batch_id !== null
-                && $c->status === 'released'
-                && $c->approved_by_treasurer_at === null
-                && $c->approved_by_mayor_at === null
-            ) {
-                return 'historical';
-            }
-
-            return 'complete';
+        if ($c->isHistoricalImportCycle()) {
+            return 'historical';
         }
 
-        // Imported contract at an earlier stage: if the imported source
-        // represents an existing legacy contract, print is historical.
-        // Any imported record with an import_batch_id has a legacy contract
-        // document — the system does not need to generate one.
-        if ($c->import_batch_id !== null) {
-            return 'historical';
+        if (in_array($c->status, ['pending_approval', 'approved', 'released'], true)) {
+            return 'complete';
         }
 
         return 'not_started';
     }
 
     /**
-     * Approval stage: Treasurer + Mayor dual-signature.
+     * Approval stage: Treasurer + Mayor dual-signature for the CURRENT cycle.
      *
-     * Uses actual approval timestamps as evidence.
-     * Historical when:
-     * - The contract is imported AND plot is assigned (legacy approval assumed complete), OR
-     * - The contract is released/approved with no system approval metadata AND the record is imported.
+     * Historical imported cycle with a plot: assumed historically approved
+     * (legacy record) — never "waiting" and never blocking renew.
+     *
+     * Current cycle: uses actual approval timestamps and pending_approval status.
      */
     private function approvalStage(Contract $c): string
     {
+        if ($c->isHistoricalImportCycle()) {
+            return $c->plot_id !== null ? 'historical' : 'waiting';
+        }
+
         $treasurerDone = $c->approved_by_treasurer_at !== null;
         $mayorDone = $c->approved_by_mayor_at !== null;
 
-        // Both approvals exist — complete
         if ($treasurerDone && $mayorDone) {
             return 'complete';
         }
 
-        // Pending approval status — needs action
         if ($c->status === 'pending_approval') {
             return 'needs_action';
         }
 
-        // Imported record with plot assigned — approval is historical (assumed
-        // completed before import). This covers imported contracts at any status
-        // (paid, for_plot_assignment, etc.) once the plot is in the system.
-        if ($c->import_batch_id !== null && $c->plot_id !== null) {
-            return 'historical';
-        }
-
-        // Approved or released with system approvals — complete
-        if (in_array($c->status, ['approved', 'released']) && ($treasurerDone || $mayorDone)) {
+        if (in_array($c->status, ['approved', 'released'], true) && ($treasurerDone || $mayorDone)) {
             return 'complete';
         }
 
-        // Approved/released via imported data but no system approval timestamps — historical
-        if ($c->import_batch_id !== null
-            && in_array($c->status, ['approved', 'released'])
-            && ! $treasurerDone
-            && ! $mayorDone
-        ) {
-            return 'historical';
+        // Approved/released without approval metadata on a current cycle
+        // (should not normally happen) — treat as complete to avoid a dead-end.
+        if (in_array($c->status, ['approved', 'released'], true)) {
+            return 'complete';
         }
 
-        // Waiting for print/generation to reach pending_approval
         return 'waiting';
     }
 
     /**
-     * Release stage: final contract release.
+     * Release stage for the CURRENT cycle.
      *
-     * Historical when an imported record is already released with no system
-     * release metadata. Otherwise, needs_action when status is approved.
+     * Historical imported cycle with a plot: assumed historically released —
+     * next action is Renew, not Finalize.
      */
     private function releaseStage(Contract $c): string
     {
+        if ($c->isHistoricalImportCycle()) {
+            return $c->plot_id !== null ? 'historical' : 'waiting';
+        }
+
         if ($c->status === 'released') {
-            // System release: has approval metadata or was finalized through the system
-            $hasSystemApproval = $c->approved_by_treasurer_at !== null
-                || $c->approved_by_mayor_at !== null;
-
-            if ($hasSystemApproval) {
-                return 'complete';
-            }
-
-            // Imported record with no system approvals — historical release
-            if ($c->import_batch_id !== null) {
-                return 'historical';
-            }
-
-            // Released through the system but approval metadata is missing
-            // (should not normally happen, but handle gracefully)
             return 'complete';
         }
 
@@ -249,7 +283,8 @@ class ContractWorkspaceService
      * 1. Missing contract/deceased data
      * 2. Missing plot
      * 3. Incomplete payment
-     * 4. Contract generation (normal contracts only)
+     * 4. Contract generation — current workflow cycle only
+     *    (blocked for the original historical imported cycle)
      * 5. Treasurer approval
      * 6. Mayor approval
      * 7. Release
@@ -274,7 +309,7 @@ class ContractWorkspaceService
                 'key'         => 'assign_plot',
                 'label'       => 'Assign Plot',
                 'description' => $c->legacy_plot_location
-                    ? "Legacy location: {$c->legacy_plot_location} \u2014 assign the correct cemetery plot."
+                    ? "Legacy location: {$c->legacy_plot_location} — assign the correct cemetery plot."
                     : 'Assign a cemetery plot to this contract.',
                 'icon'        => 'MapPin',
                 'color'       => 'amber',
@@ -292,11 +327,12 @@ class ContractWorkspaceService
             ];
         }
 
-        // Priority 4: Print/generation needed (normal contracts only)
-        // Imported contracts with historical print do NOT need generation.
+        // Priority 4: Generate for the current workflow cycle only.
+        // Historical imported cycles have print=historical and must never
+        // surface Generate; renewed imports have print=not_started and do.
         if ($stages['print'] === 'not_started'
             && $stages['payment'] === 'complete'
-            && $c->import_batch_id === null
+            && ! $c->isHistoricalImportCycle()
         ) {
             return [
                 'key'         => 'generate_contract',
@@ -340,8 +376,24 @@ class ContractWorkspaceService
             ];
         }
 
-        // Priority 7: Renewal (contract is fully released and eligible)
-        if ($c->status === 'released' && in_array($c->term_status, ['active', 'expired', 'expiring_soon'])) {
+        // Priority 7: Renewal
+        // - historical imported cycle with plot → renew (legacy complete)
+        // - current cycle fully released with an active/expiring/expired term → renew
+        if ($c->isHistoricalImportCycle()) {
+            if ($c->plot_id !== null) {
+                return [
+                    'key'         => 'renew',
+                    'label'       => 'Renew Contract',
+                    'description' => 'Start a new current-system renewal cycle.',
+                    'icon'        => 'RefreshCw',
+                    'color'       => 'slate',
+                ];
+            }
+
+            return null;
+        }
+
+        if ($c->status === 'released' && in_array($c->term_status, ['active', 'expired', 'expiring_soon'], true)) {
             return [
                 'key'         => 'renew',
                 'label'       => 'Renew Contract',

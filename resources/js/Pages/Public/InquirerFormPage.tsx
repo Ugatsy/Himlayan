@@ -16,6 +16,7 @@ import {
     AlertTriangle,
 } from 'lucide-react';
 import { Navbar } from '@/Components/Public/Navbar';
+import { formatMiddleName } from '@/lib/clientFormat';
 
 interface CemeteryOption {
     id: string;
@@ -297,7 +298,7 @@ export const InquirerFormPage: React.FC = () => {
                             Submission Received
                         </h2>
                         <p className="text-xs text-slate-600 max-w-md mx-auto leading-relaxed">
-                            Thank you, <span className="font-bold text-slate-900">{inquirerLastName && inquirerFirstName ? `${inquirerLastName}, ${inquirerFirstName}${inquirerMiddleInitial ? ` ${inquirerMiddleInitial}.` : ''}` : ''}</span>.
+                            Thank you, <span className="font-bold text-slate-900">{inquirerLastName && inquirerFirstName ? `${inquirerLastName}, ${inquirerFirstName}${formatMiddleName(inquirerMiddleInitial) ? ` ${formatMiddleName(inquirerMiddleInitial)}` : ''}` : ''}</span>.
                             Your inquirer reference ID is{' '}
                             <span className="font-mono font-bold text-emerald-700">
                                 {submittedInquiryId}
@@ -310,7 +311,7 @@ export const InquirerFormPage: React.FC = () => {
                                 <>
                                     {' '}
                                     regarding{' '}
-                                    <span className="font-bold text-slate-900">{deceasedLastName}, {deceasedFirstName}{deceasedMiddleInitial ? ` ${deceasedMiddleInitial}.` : ''}</span>
+                                    <span className="font-bold text-slate-900">{deceasedLastName}, {deceasedFirstName}{formatMiddleName(deceasedMiddleInitial) ? ` ${formatMiddleName(deceasedMiddleInitial)}` : ''}</span>
                                 </>
                             )}
                             . Our RCC Memorial Clerk will contact you via {contactNumbers[0]?.trim() || ''}.
@@ -368,8 +369,8 @@ export const InquirerFormPage: React.FC = () => {
                                     <input type="text" required value={inquirerFirstName} onChange={(e) => setInquirerFirstName(e.target.value)} placeholder="Juanita" className="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-xs text-slate-900 focus:outline-none focus:border-emerald-600" />
                                 </div>
                                 <div>
-                                    <label className="block text-[10px] font-semibold text-slate-600 mb-1">Middle Initial</label>
-                                    <input type="text" value={inquirerMiddleInitial} onChange={(e) => setInquirerMiddleInitial(e.target.value)} placeholder="C" maxLength={5} className="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-xs text-slate-900 focus:outline-none focus:border-emerald-600" />
+                                    <label className="block text-[10px] font-semibold text-slate-600 mb-1">Middle Name</label>
+                                    <input type="text" value={inquirerMiddleInitial} onChange={(e) => setInquirerMiddleInitial(e.target.value)} placeholder="Cruz" maxLength={100} className="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-xs text-slate-900 focus:outline-none focus:border-emerald-600" />
                                 </div>
                                 <div>
                                     <label className="block text-[10px] font-semibold text-slate-600 mb-1">Gender *</label>
@@ -496,8 +497,8 @@ export const InquirerFormPage: React.FC = () => {
                                     <input type="text" required value={deceasedFirstName} onChange={(e) => setDeceasedFirstName(e.target.value)} placeholder="Maria" className="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-xs text-slate-900 focus:outline-none focus:border-emerald-600" />
                                 </div>
                                 <div>
-                                    <label className="block text-[10px] font-semibold text-slate-600 mb-1">Middle Initial</label>
-                                    <input type="text" value={deceasedMiddleInitial} onChange={(e) => setDeceasedMiddleInitial(e.target.value)} placeholder="S" maxLength={5} className="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-xs text-slate-900 focus:outline-none focus:border-emerald-600" />
+                                    <label className="block text-[10px] font-semibold text-slate-600 mb-1">Middle Name</label>
+                                    <input type="text" value={deceasedMiddleInitial} onChange={(e) => setDeceasedMiddleInitial(e.target.value)} placeholder="Santos" maxLength={100} className="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-xs text-slate-900 focus:outline-none focus:border-emerald-600" />
                                 </div>
                                 <div>
                                     <label className="block text-[10px] font-semibold text-slate-600 mb-1">Gender *</label>

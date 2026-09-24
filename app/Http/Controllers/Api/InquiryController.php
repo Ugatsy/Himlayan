@@ -72,7 +72,7 @@ class InquiryController extends Controller
             'full_name' => ['nullable', 'string'],
             'inquirer_first_name' => ['required_with:inquirer_last_name', 'nullable', 'string'],
             'inquirer_last_name' => ['required_with:inquirer_first_name', 'nullable', 'string'],
-            'inquirer_middle_initial' => ['nullable', 'string'],
+            'inquirer_middle_initial' => ['nullable', 'string', 'max:100'],
             'inquirer_gender' => ['nullable', 'string', 'in:male,female'],
             'contact_number' => ['required', 'string'],
             'email' => ['nullable', 'email'],
@@ -81,7 +81,7 @@ class InquiryController extends Controller
             'deceased_name' => ['nullable', 'string'],
             'deceased_first_name' => ['required', 'string'],
             'deceased_last_name' => ['required', 'string'],
-            'deceased_middle_initial' => ['nullable', 'string'],
+            'deceased_middle_initial' => ['nullable', 'string', 'max:100'],
             'deceased_gender' => ['required', 'string', 'in:male,female'],
             'message' => ['nullable', 'string'],
             'informant_address_no' => ['nullable', 'string'],
@@ -198,7 +198,7 @@ class InquiryController extends Controller
             'full_name' => ['nullable', 'string', 'max:255'],
             'inquirer_first_name' => ['required', 'string', 'max:255'],
             'inquirer_last_name' => ['required', 'string', 'max:255'],
-            'inquirer_middle_initial' => ['nullable', 'string', 'max:10'],
+            'inquirer_middle_initial' => ['nullable', 'string', 'max:100'],
             'inquirer_gender' => ['required', 'string', 'in:male,female'],
             'contact_number' => ['required', 'string', 'regex:/^\d{11}$/'],
             'email' => ['nullable', 'email', 'max:255'],
@@ -208,7 +208,7 @@ class InquiryController extends Controller
             'lot_count' => ['nullable', 'integer', 'min:1', 'max:5'],
             'deceased_first_name' => ['required', 'string', 'max:255'],
             'deceased_last_name' => ['required', 'string', 'max:255'],
-            'deceased_middle_initial' => ['nullable', 'string', 'max:10'],
+            'deceased_middle_initial' => ['nullable', 'string', 'max:100'],
             'deceased_gender' => ['required', 'string', 'in:male,female'],
             'deceased_date_of_birth' => ['nullable', 'date'],
             'deceased_date_of_death' => ['nullable', 'date'],
@@ -318,7 +318,7 @@ class InquiryController extends Controller
             'full_name' => ['sometimes', 'nullable', 'string'],
             'inquirer_first_name' => ['sometimes', 'nullable', 'string'],
             'inquirer_last_name' => ['sometimes', 'nullable', 'string'],
-            'inquirer_middle_initial' => ['sometimes', 'nullable', 'string'],
+            'inquirer_middle_initial' => ['sometimes', 'nullable', 'string', 'max:100'],
             'inquirer_gender' => ['sometimes', 'nullable', 'string', 'in:male,female'],
             'contact_number' => ['sometimes', 'string'],
             'email' => ['sometimes', 'nullable', 'email'],
@@ -326,7 +326,7 @@ class InquiryController extends Controller
             'deceased_name' => ['sometimes', 'nullable', 'string'],
             'deceased_first_name' => ['sometimes', 'nullable', 'string'],
             'deceased_last_name' => ['sometimes', 'nullable', 'string'],
-            'deceased_middle_initial' => ['sometimes', 'nullable', 'string'],
+            'deceased_middle_initial' => ['sometimes', 'nullable', 'string', 'max:100'],
             'deceased_gender' => ['sometimes', 'nullable', 'string', 'in:male,female'],
             'deceased_date_of_birth' => ['sometimes', 'nullable', 'date'],
             'deceased_date_of_death' => ['sometimes', 'nullable', 'date'],
@@ -417,10 +417,10 @@ class InquiryController extends Controller
     {
         $last = $data['inquirer_last_name'] ?? '';
         $first = $data['inquirer_first_name'] ?? '';
-        $mi = $data['inquirer_middle_initial'] ?? '';
+        $mi = \App\Support\NameFormat::middle($data['inquirer_middle_initial'] ?? null);
 
         if ($last && $first) {
-            return $mi ? "{$last}, {$first} {$mi}." : "{$last}, {$first}";
+            return $mi !== '' ? "{$last}, {$first} {$mi}" : "{$last}, {$first}";
         }
 
         return $data['full_name'] ?? '';
@@ -430,10 +430,10 @@ class InquiryController extends Controller
     {
         $last = $data['deceased_last_name'] ?? '';
         $first = $data['deceased_first_name'] ?? '';
-        $mi = $data['deceased_middle_initial'] ?? '';
+        $mi = \App\Support\NameFormat::middle($data['deceased_middle_initial'] ?? null);
 
         if ($last && $first) {
-            return $mi ? "{$first} {$mi}. {$last}" : "{$first} {$last}";
+            return $mi !== '' ? "{$first} {$mi} {$last}" : "{$first} {$last}";
         }
 
         return $data['deceased_name'] ?? '';

@@ -11,9 +11,9 @@ import {
 } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { usePage, router } from '@inertiajs/react';
-import { Client, Contract, Inquiry, Payment, Plot } from '@/types';
+import { Contract, Inquiry } from '@/types';
+import { formatClientName } from '@/lib/clientFormat';
 import RccLayout from '@/Layouts/RccLayout';
-import PlotPickerModal from '@/Components/Admin/PlotPickerModal';
 import DeceasedRecordsContent from '@/Components/Admin/DeceasedRecordsContent';
 import ContractWorkspace from '@/Components/Contracts/ContractWorkspace';
 import CreateContractModal from '@/Components/Contracts/CreateContractModal';
@@ -38,17 +38,9 @@ const TERM_STATUS_CONFIG: Record<string, { label: string; className: string }> =
   renewed: { label: 'Renewed', className: 'bg-blue-50 text-blue-700 border border-blue-200' },
 };
 
-interface OrdinanceRateRow {
-  max_year: number | null;
-  annual: number;
-  decade?: number | null;
-  label?: string;
-}
-
 export default function ContractsPage() {
   const [contracts, setContracts] = useState<Contract[]>([]);
   const [inquiries, setInquiries] = useState<Inquiry[]>([]);
-  const [plots, setPlots] = useState<Plot[]>([]);
   const [loading, setLoading] = useState(true);
 
   const [activeTab, setActiveTab] = useState<'contracts' | 'deceased'>('contracts');
@@ -58,14 +50,6 @@ export default function ContractsPage() {
   // Workspace state
   const [openContractId, setOpenContractId] = useState<string | null>(null);
   const [showCreateModal, setShowCreateModal] = useState(false);
-
-  // Auxiliary data
-  const [cemeteryMaps, setCemeteryMaps] = useState<{ id: string; name: string; cemetery_id: string | null }[]>([]);
-  const [rccStaff, setRccStaff] = useState<{ id: string; name: string; title: string | null }[]>([]);
-  const [individualRates, setIndividualRates] = useState<OrdinanceRateRow[]>([]);
-  const [familyRates, setFamilyRates] = useState<OrdinanceRateRow[]>([]);
-  const [familyLotRate, setFamilyLotRate] = useState(80);
-  const [newLotFee, setNewLotFee] = useState(2000);
 
   const [toast, setToast] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
   const toastTimer = useRef<number | null>(null);
@@ -93,32 +77,9 @@ export default function ContractsPage() {
     }
   };
 
-  const fetchAuxiliary = async () => {
-    try {
-      const [plotsRes, mapsRes, staffRes, ordRes] = await Promise.all([
-        window.axios.get('/api/plots'),
-        window.axios.get('/api/inquirer/cemeteries'),
-        window.axios.get('/api/users/rcc-staff'),
-        window.axios.get('/api/ordinance'),
-      ]);
-      if (plotsRes.data?.success) setPlots(plotsRes.data.data);
-      if (mapsRes.data?.success && Array.isArray(mapsRes.data.data)) setCemeteryMaps(mapsRes.data.data);
-      if (staffRes.data?.success && Array.isArray(staffRes.data.data)) setRccStaff(staffRes.data.data);
-      if (ordRes.data?.success) {
-        if (ordRes.data.data?.family_lot_rate_per_sqm != null) setFamilyLotRate(Number(ordRes.data.data.family_lot_rate_per_sqm));
-        if (ordRes.data.data?.new_lot_fee != null) setNewLotFee(Number(ordRes.data.data.new_lot_fee));
-        if (Array.isArray(ordRes.data.data?.individual_rates)) setIndividualRates(ordRes.data.data.individual_rates);
-        if (Array.isArray(ordRes.data.data?.family_rates)) setFamilyRates(ordRes.data.data.family_rates);
-      }
-    } catch (err) {
-      console.error('Error fetching auxiliary data:', err);
-    }
-  };
-
   useEffect(() => {
     fetchContracts();
     fetchInquiries();
-    fetchAuxiliary();
     return () => { if (toastTimer.current) window.clearTimeout(toastTimer.current); };
   }, []);
 
@@ -170,7 +131,7 @@ export default function ContractsPage() {
       if (statusFilter !== 'all' && groupedStatus !== statusFilter) return;
       const matchesSearch =
         (c.contract_number || '').toLowerCase().includes(search.toLowerCase()) ||
-        (c.client?.full_name || '').toLowerCase().includes(search.toLowerCase()) ||
+        (formatClientName(c.client) || '').toLowerCase().includes(search.toLowerCase()) ||
         (c.client?.contact_number || '').includes(search) ||
         (c.plot?.plot_number || '').toLowerCase().includes(search.toLowerCase());
       if (matchesSearch) rows.push({ source: 'contract', data: c });
@@ -394,7 +355,7 @@ export default function ContractsPage() {
                         <span className="block text-[9px] font-mono text-slate-400 mt-0.5">{c.contract_number}</span>
                       </td>
                       <td className="p-4">
-                        <div className="font-bold text-slate-900 text-sm">{c.client?.full_name || 'N/A'}</div>
+                        <div className="font-bold text-slate-900 text-sm">{formatClientName(c.client) || 'N/A'}</div>
                         <span className="text-[10px] text-slate-400 font-medium">{c.client?.contact_number}</span>
                       </td>
                       <td className="p-4">
@@ -421,18 +382,13 @@ export default function ContractsPage() {
                           </span>
                         )}
                         <div className="text-[10px] text-slate-500 font-medium">
-                          {(c.original_commencement_date || c.commencement_date) ? new Date((c.original_commencement_date || c.commencement_date) as string).toLocaleDateString('en-PH', { month: 'short', year: 'numeric' }) : '—'}
+                          {c.commencement_date ? new Date(c.commencement_date as string).toLocaleDateString('en-PH', { month: 'short', year: 'numeric' }) : '—'}
                           {' → '}
                           {c.expiration_date ? new Date(c.expiration_date).toLocaleDateString('en-PH', { month: 'short', year: 'numeric' }) : '—'}
                         </div>
                       </td>
                       <td className="p-4">
-                        <NextActionBadge
-                          status={c.status}
-                          plotAssigned={plotAssigned}
-                          approvedByTreasurer={c.approved_by_treasurer_at}
-                          approvedByMayor={c.approved_by_mayor_at}
-                        />
+                        <NextActionBadge nextAction={c.next_action ?? null} />
                       </td>
                       <td className="p-4 text-right pr-6 whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
                         <button
@@ -470,7 +426,6 @@ export default function ContractsPage() {
                 );
               }
               const c = row.data;
-              const plotAssigned = Boolean(c.plot_id || c.plot);
               return (
                 <div key={`c-m-${c.id}`} className="p-4 space-y-2 cursor-pointer" onClick={() => setOpenContractId(c.id)}>
                   <div className="flex items-start justify-between gap-2">
@@ -479,9 +434,9 @@ export default function ContractsPage() {
                         {CONTRACT_STATUS_BADGE[c.status]?.label ?? c.status}
                       </span>
                       <span className="block text-[9px] font-mono text-slate-400 mt-0.5">{c.contract_number}</span>
-                      <div className="font-bold text-slate-900 text-sm mt-1">{c.client?.full_name || 'N/A'}</div>
+                      <div className="font-bold text-slate-900 text-sm mt-1">{formatClientName(c.client) || 'N/A'}</div>
                     </div>
-                    <NextActionBadge status={c.status} plotAssigned={plotAssigned} approvedByTreasurer={c.approved_by_treasurer_at} approvedByMayor={c.approved_by_mayor_at} />
+                    <NextActionBadge nextAction={c.next_action ?? null} />
                   </div>
                 </div>
               );
@@ -501,14 +456,6 @@ export default function ContractsPage() {
       {openContract && (
         <ContractWorkspace
           contract={openContract}
-          contracts={contracts}
-          plots={plots}
-          cemeteryMaps={cemeteryMaps}
-          rccStaff={rccStaff}
-          individualRates={individualRates}
-          familyRates={familyRates}
-          familyLotRate={familyLotRate}
-          newLotFee={newLotFee}
           onClose={() => setOpenContractId(null)}
           onContractUpdated={handleContractUpdated}
           onContractDeleted={handleContractDeleted}

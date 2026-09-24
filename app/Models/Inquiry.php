@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Support\NameFormat;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -91,7 +92,8 @@ class Inquiry extends Model
     public function getInquirerFullNameAttribute(): string
     {
         if ($this->inquirer_last_name && $this->inquirer_first_name) {
-            $mi = $this->inquirer_middle_initial ? ' '.$this->inquirer_middle_initial.'.' : '';
+            $mi = NameFormat::middle($this->inquirer_middle_initial);
+            $mi = $mi !== '' ? ' '.$mi : '';
             return "{$this->inquirer_last_name}, {$this->inquirer_first_name}{$mi}";
         }
 
@@ -101,7 +103,8 @@ class Inquiry extends Model
     public function getDeceasedFullNameAttribute(): string
     {
         if ($this->deceased_last_name && $this->deceased_first_name) {
-            $mi = $this->deceased_middle_initial ? ' '.$this->deceased_middle_initial.'.' : '';
+            $mi = NameFormat::middle($this->deceased_middle_initial);
+            $mi = $mi !== '' ? ' '.$mi : '';
             return "{$this->deceased_last_name}, {$this->deceased_first_name}{$mi}";
         }
 

@@ -1,19 +1,25 @@
 import React from 'react';
 import { RefreshCw, Calendar } from 'lucide-react';
 import type { Contract } from '@/types';
+import type { ContractWorkspaceData } from '@/types/workspace-state';
 import WorkspaceSectionCard from './WorkspaceSectionCard';
 
 interface RenewalSectionProps {
   contract: Contract;
+  workspace: ContractWorkspaceData | null;
   canRenew: boolean;
   onRenew: () => void;
 }
 
-export default function RenewalSection({ contract, canRenew, onRenew }: RenewalSectionProps) {
-  const formatDate = (date?: string) => {
+export default function RenewalSection({ contract, workspace, canRenew, onRenew }: RenewalSectionProps) {
+  const formatDate = (date?: string | null) => {
     if (!date) return '—';
     return new Date(date).toLocaleDateString('en-PH', { month: 'short', day: 'numeric', year: 'numeric' });
   };
+
+  // Current-cycle term only — commencement/expiration, never original_* mixed with new end.
+  const termBegin = workspace?.term_begin ?? contract.commencement_date ?? null;
+  const termEnd = workspace?.term_end ?? contract.expiration_date ?? null;
 
   return (
     <WorkspaceSectionCard
@@ -25,7 +31,7 @@ export default function RenewalSection({ contract, canRenew, onRenew }: RenewalS
           <div className="flex items-center gap-2 text-[11px] text-slate-600">
             <Calendar className="w-3.5 h-3.5 text-slate-400" />
             <span>
-              {formatDate(contract.original_commencement_date || contract.commencement_date)} → {formatDate(contract.expiration_date)}
+              {formatDate(termBegin)} → {formatDate(termEnd)}
             </span>
           </div>
           <button

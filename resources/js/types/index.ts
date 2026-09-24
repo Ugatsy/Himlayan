@@ -121,9 +121,16 @@ export interface User {
 export interface Client {
     id: string;
     full_name: string;
+    first_name?: string | null;
+    last_name?: string | null;
+    middle_name?: string | null;
     contact_number: string;
     email?: string;
     address?: string;
+    address_no?: string | null;
+    street?: string | null;
+    barangay?: string | null;
+    municipality?: string | null;
     id_number?: string;
     id_type?: string;
     createdAt: string;
@@ -316,6 +323,8 @@ export interface Contract {
     balance_remaining?: number;
     client_id: string;
     client?: Client;
+    inquiry_id?: string | null;
+    inquiry?: Inquiry | null;
     plot_id: string;
     plot?: Plot;
     space_number?: string;
@@ -371,6 +380,9 @@ export interface Contract {
     verifiedByUser?: User | null;
     import_batch_id?: string | null;
     importBatch?: ImportBatch | null;
+    workflow_reset_at?: string | null;
+    /** Authoritative server-computed next action for list badges. */
+    next_action?: import('./workspace-state').WorkspaceNextAction | null;
     installment_schedules?: InstallmentSchedule[];
     payments?: Payment[];
     burials?: Burial[];
@@ -499,6 +511,11 @@ export interface Payment {
     receipt_number?: string;
     collected_by?: string;
     notes?: string;
+    /** Structured informant rows captured at renewal time. */
+    informants?: Array<Record<string, unknown>> | null;
+    /** Existing-client contact/email snapshot for a renewal payment. */
+    client_contacts?: { contact_numbers?: string[]; emails?: string[] } | null;
+    import_batch_id?: string | null;
     createdAt: string;
     created_at?: string;
 }

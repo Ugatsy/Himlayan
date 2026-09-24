@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { BadgeCheck, Check, CheckCircle2, Clock, AlertTriangle } from 'lucide-react';
 import type { Contract } from '@/types';
 import type { StageState } from '@/types/workspace-state';
+import { getApiErrorMessage } from '@/lib/apiError';
 
 interface ApprovalActionsProps {
   contract: Contract;
@@ -24,8 +25,8 @@ export default function ApprovalActions({ contract, approvalState, importSource,
       } else {
         setError(res.data?.error || 'Failed to record treasurer verification.');
       }
-    } catch {
-      setError('Failed to record treasurer verification.');
+    } catch (err) {
+      setError(getApiErrorMessage(err, 'Failed to record treasurer verification.'));
     } finally {
       setLoading(null);
     }
@@ -41,8 +42,8 @@ export default function ApprovalActions({ contract, approvalState, importSource,
       } else {
         setError(res.data?.error || 'Failed to record mayor verification.');
       }
-    } catch {
-      setError('Failed to record mayor verification.');
+    } catch (err) {
+      setError(getApiErrorMessage(err, 'Failed to record mayor verification.'));
     } finally {
       setLoading(null);
     }

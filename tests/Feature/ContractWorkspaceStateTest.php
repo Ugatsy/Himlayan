@@ -167,11 +167,13 @@ class ContractWorkspaceStateTest extends TestCase
 
         $ws = $this->getWorkspace($contract->id);
 
+        $this->assertTrue($ws['is_historical_cycle']);
         $this->assertSame('complete', $ws['stages']['plot']);
         $this->assertSame('complete', $ws['stages']['payment']);
+        $this->assertSame('historical', $ws['stages']['print']);
         $this->assertSame('historical', $ws['stages']['approval']);
-        $this->assertSame('needs_action', $ws['stages']['release']);
-        $this->assertSame('finalize_release', $ws['nextAction']['key']);
+        $this->assertSame('historical', $ws['stages']['release']);
+        $this->assertSame('renew', $ws['nextAction']['key']);
         $this->assertTrue($ws['can_renew']);
     }
 
@@ -549,5 +551,104 @@ class ContractWorkspaceStateTest extends TestCase
         $this->assertSame('complete', $ws['stages']['plot']);
         $this->assertSame('needs_action', $ws['stages']['payment']);
         $this->assertSame('record_payment', $ws['nextAction']['key']);
+    }
+
+    // ── Imported payment/term display: unknown total vs actual ₱0 ──────
+
+    public function test_imported_zero_total_with_payments_marks_total_due_unknown(): void
+    {
+        $plot = $this->createPlot();
+        $contract = $this->createContract([
+            'import_batch_id' => 'imp-ws-zero-total',
+            'plot_id' => $plot->id,
+            'total_amount' => 0,
+            'amount_paid' => 0,
+            'balance_remaining' => 0,
+            'commencement_date' => '2026-06-05',
+            'expiration_date' => '2036-06-05',
+            'status' => Contract::STATUS_APPROVED,
+        ]);
+
+        // Two historical payments totaling ₱4,500 while total_amount stays 0
+        \App\Models\Payment::create([
+            'id' => 'pay-ws-hist-1',
+            'contract_id' => $contract->id,
+            'amount' => 2250,
+            'payment_date' => '2026-06-05',
+            'payment_method' => 'cash',
+            'receipt_number' => '6689434',
+            'import_batch_id' => 'imp-ws-zero-total',
+        ]);
+        \App\Models\Payment::create([
+            'id' => 'pay-ws-hist-2',
+            'contract_id' => $contract->id,
+            'amount' => 2250,
+            'payment_date' => '2026-09-22',
+            'payment_method' => 'cash',
+            'receipt_number' => 'OR-8239221212',
+        ]);
+        $contract->refreshPaymentTotals();
+        $contract->refresh();
+
+        $ws = $this->getWorkspace($contract->id);
+
+        // Total Due must NOT present unknown as ₱0.00
+        $this->assertFalse($ws['total_due_known'], 'total_amount=0 with payments must be unknown, not ₱0.00');
+        $this->assertSame(0.0, (float) $ws['total_due']);
+        $this->assertSame(4500.0, (float) $ws['amount_paid'], 'Amount Paid = sum of recorded payments');
+        // Historical term uses the imported dates
+        $this->assertSame('2026-06-05', $ws['term_begin']);
+        $this->assertSame('2036-06-05', $ws['term_end']);
+        $this->assertTrue($ws['is_historical_cycle']);
+    }
+
+    public function test_imported_known_total_computes_balance_from_payments(): void
+    {
+        $plot = $this->createPlot();
+        $contract = $this->createContract([
+            'import_batch_id' => 'imp-ws-known-total',
+            'plot_id' => $plot->id,
+            'total_amount' => 5000,
+            'amount_paid' => 0,
+            'balance_remaining' => 5000,
+            'commencement_date' => '2026-01-01',
+            'expiration_date' => '2036-01-01',
+            'status' => Contract::STATUS_APPROVED,
+        ]);
+
+        \App\Models\Payment::create([
+            'id' => 'pay-ws-known-1',
+            'contract_id' => $contract->id,
+            'amount' => 2000,
+            'payment_date' => '2026-01-15',
+            'payment_method' => 'cash',
+            'receipt_number' => 'OR-KNOWN-1',
+            'import_batch_id' => 'imp-ws-known-total',
+        ]);
+        $contract->refreshPaymentTotals();
+        $contract->refresh();
+
+        $ws = $this->getWorkspace($contract->id);
+
+        $this->assertTrue($ws['total_due_known']);
+        $this->assertSame(5000.0, (float) $ws['total_due']);
+        $this->assertSame(2000.0, (float) $ws['amount_paid']);
+        $this->assertSame(3000.0, (float) $ws['balance'], 'Balance = max(Total Due - Amount Paid, 0)');
+    }
+
+    public function test_normal_contract_zero_total_no_payments_is_known_zero(): void
+    {
+        $contract = $this->createContract([
+            'total_amount' => 0,
+            'amount_paid' => 0,
+            'balance_remaining' => 0,
+        ]);
+
+        $ws = $this->getWorkspace($contract->id);
+
+        // Genuine ₱0 with no payments is known (not "unavailable")
+        $this->assertTrue($ws['total_due_known']);
+        $this->assertSame(0.0, (float) $ws['total_due']);
+        $this->assertSame(0.0, (float) $ws['amount_paid']);
     }
 }

@@ -55,7 +55,8 @@ class DeceasedRecord extends Model
     public function getFullNameAttribute(): ?string
     {
         $first = $this->attributes['first_name'] ?? '';
-        $mi = $this->attributes['middle_initial'] ? ' '.$this->attributes['middle_initial'].'.' : '';
+        $mi = \App\Support\NameFormat::middle($this->attributes['middle_initial'] ?? null);
+        $mi = $mi !== '' ? ' '.$mi : '';
         $last = $this->attributes['last_name'] ?? '';
 
         if ($first || $last) {

@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { User, Phone, Calendar, Edit3, Save, X, ExternalLink } from 'lucide-react';
 import type { Contract } from '@/types';
 import type { StageState } from '@/types/workspace-state';
+import { formatClientAddress, formatClientName } from '@/lib/clientFormat';
 import WorkspaceSectionCard from './WorkspaceSectionCard';
 import WorkspaceField from './WorkspaceField';
 
@@ -89,9 +90,9 @@ export default function ContractSection({
             </div>
           ) : (
             <div className="space-y-1.5">
-              <WorkspaceField label="Full Name" value={contract.client?.full_name} icon={User} />
+              <WorkspaceField label="Full Name" value={formatClientName(contract.client) || undefined} icon={User} />
               <WorkspaceField label="Contact" value={contract.client?.contact_number} icon={Phone} />
-              <WorkspaceField label="Address" value={contract.client?.address} />
+              <WorkspaceField label="Address" value={formatClientAddress(contract.client) || undefined} />
             </div>
           )}
         </div>

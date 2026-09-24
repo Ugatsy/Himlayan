@@ -52,6 +52,7 @@ class Contract extends Model
         'status',
         'term_status',
         'renewal_count',
+        'workflow_reset_at',
         'prepared_by',
         'prepared_by_name',
         'prepared_by_title',
@@ -105,6 +106,7 @@ class Contract extends Model
             'approved_by_mayor_at' => 'datetime',
             'reapproved_by_treasurer_at' => 'datetime',
             'reapproved_by_mayor_at' => 'datetime',
+            'workflow_reset_at' => 'datetime',
             'assigned_at' => 'datetime',
             'verified_at' => 'datetime',
             'additional_fees_total' => 'float',
@@ -397,6 +399,28 @@ class Contract extends Model
     public function isReleased(): bool
     {
         return $this->status === self::STATUS_RELEASED;
+    }
+
+    /**
+     * True while the contract is still on its original imported historical
+     * cycle (import provenance with no system renewal/workflow reset yet).
+     *
+     * import_batch_id is permanent audit provenance — it must NOT force
+     * every future cycle to remain historical. workflow_reset_at is set by
+     * renew() and marks the start of a current-system workflow cycle.
+     */
+    public function isHistoricalImportCycle(): bool
+    {
+        return $this->import_batch_id !== null && $this->workflow_reset_at === null;
+    }
+
+    /**
+     * True once the contract is on a current-system workflow cycle
+     * (either never imported, or imported and subsequently renewed).
+     */
+    public function isCurrentWorkflowCycle(): bool
+    {
+        return ! $this->isHistoricalImportCycle();
     }
 
     /**

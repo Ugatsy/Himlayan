@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { router, usePage } from '@inertiajs/react';
 import { Navbar } from '@/Components/Public/Navbar';
 import { Send, CheckCircle2, Phone, User, ArrowLeft } from 'lucide-react';
+import { formatMiddleName } from '@/lib/clientFormat';
 
 export const InquiryPage: React.FC = () => {
     const { url } = usePage();
@@ -32,7 +33,7 @@ export const InquiryPage: React.FC = () => {
     const [submittedInquiryId, setSubmittedInquiryId] = useState<string | null>(null);
 
     const displayName = inquirerLastName && inquirerFirstName
-        ? `${inquirerLastName}, ${inquirerFirstName}${inquirerMiddleInitial ? ` ${inquirerMiddleInitial}.` : ''}`
+        ? `${inquirerLastName}, ${inquirerFirstName}${formatMiddleName(inquirerMiddleInitial) ? ` ${formatMiddleName(inquirerMiddleInitial)}` : ''}`
         : '';
 
     useEffect(() => {
@@ -221,13 +222,13 @@ export const InquiryPage: React.FC = () => {
                                     />
                                 </div>
                                 <div>
-                                    <label className="block text-[10px] font-semibold text-slate-600 mb-1">M.I.</label>
+                                    <label className="block text-[10px] font-semibold text-slate-600 mb-1">Middle Name</label>
                                     <input
                                         type="text"
                                         value={inquirerMiddleInitial}
                                         onChange={(e) => setInquirerMiddleInitial(e.target.value)}
-                                        placeholder="C"
-                                        maxLength={5}
+                                        placeholder="Cruz"
+                                        maxLength={100}
                                         className="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-xs text-slate-900 focus:outline-none focus:border-emerald-600"
                                     />
                                 </div>
@@ -309,13 +310,13 @@ export const InquiryPage: React.FC = () => {
                                     />
                                 </div>
                                 <div>
-                                    <label className="block text-[10px] font-semibold text-slate-600 mb-1">M.I.</label>
+                                    <label className="block text-[10px] font-semibold text-slate-600 mb-1">Middle Name</label>
                                     <input
                                         type="text"
                                         value={deceasedMiddleInitial}
                                         onChange={(e) => setDeceasedMiddleInitial(e.target.value)}
-                                        placeholder="S"
-                                        maxLength={5}
+                                        placeholder="Santos"
+                                        maxLength={100}
                                         className="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-xs text-slate-900 focus:outline-none focus:border-emerald-600"
                                     />
                                 </div>

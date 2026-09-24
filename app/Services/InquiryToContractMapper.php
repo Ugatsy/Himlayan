@@ -56,7 +56,8 @@ class InquiryToContractMapper
     private static function combineName(Inquiry $inquiry): ?string
     {
         $first = $inquiry->deceased_first_name ?? '';
-        $mi = $inquiry->deceased_middle_initial ? trim($inquiry->deceased_middle_initial, '.').'.' : '';
+        $mi = \App\Support\NameFormat::middle($inquiry->deceased_middle_initial);
+        $mi = $mi !== '' ? ' '.$mi : '';
         $last = $inquiry->deceased_last_name ?? '';
 
         if ($first || $last) {

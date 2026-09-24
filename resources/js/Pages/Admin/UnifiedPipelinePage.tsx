@@ -20,6 +20,7 @@ import {
 } from 'lucide-react';
 import AdminLayout from '@/Layouts/AdminLayout';
 import CemeteryLotRentalContract from '@/Components/Admin/CemeteryLotRentalContract';
+import { formatClientName } from '@/lib/clientFormat';
 import type { Contract, Inquiry, Plot, Client } from '@/types';
 
 // ────────────────────────────────────────────────────────────────
@@ -105,7 +106,7 @@ const mapContract = (ctr: Contract): PipelineItem => ({
   id: ctr.id,
   source: 'contract',
   status: resolveContractStatus(ctr),
-  personName: ctr.client?.full_name || 'N/A',
+  personName: formatClientName(ctr.client) || 'N/A',
   contactNumber: ctr.client?.contact_number || '',
   plotNumber: ctr.plot?.plot_number || '—',
   section: ctr.plot?.section || '—',

@@ -4,6 +4,7 @@ import { ArrowLeft, MapPin, Phone, Mail, X, Search, Landmark, Wallet, CalendarDa
 import type { Contract, Payment, Plot } from '@/types';
 import type { PlotStack } from '@/Components/Admin/MiniCemeteryMap';
 import { ContractFormSection } from '@/Components/Admin/ContractFormSection';
+import { formatClientAddress, formatClientName, formatMiddleName } from '@/lib/clientFormat';
 
 const MiniCemeteryMap = React.lazy(() => import('@/Components/Admin/MiniCemeteryMap'));
 
@@ -574,7 +575,7 @@ export default function ContractEditForm({
         location: editLocation || null,
         deceased_name_new:
           (editDeceasedFirstName || editDeceasedLastName)
-            ? [editDeceasedFirstName, editDeceasedMiddleInitial ? `${editDeceasedMiddleInitial}.` : '', editDeceasedLastName].filter(Boolean).join(' ')
+            ? [editDeceasedFirstName, formatMiddleName(editDeceasedMiddleInitial), editDeceasedLastName].filter(Boolean).join(' ')
             : editDeceasedNameNew || null,
         deceased_first_name: editDeceasedFirstName || null,
         deceased_last_name: editDeceasedLastName || null,
@@ -679,9 +680,9 @@ export default function ContractEditForm({
                   <div className="text-slate-600">
                     Lessee:{' '}
                     <span className="font-bold text-slate-900">
-                      {initialContract.client?.full_name || 'N/A'}
+                      {formatClientName(initialContract.client) || 'N/A'}
                     </span>
-                    {initialContract.client?.address ? ` — ${initialContract.client.address}` : ''}
+                    {formatClientAddress(initialContract.client) ? ` — ${formatClientAddress(initialContract.client)}` : ''}
                   </div>
                   {initialContract.client?.contact_number && (
                     <div className="text-slate-500 flex items-center gap-2">
@@ -756,12 +757,13 @@ export default function ContractEditForm({
                     />
                   </div>
                   <div>
-                    <label className="block text-[11px] font-bold text-slate-600 mb-1">Middle Initial</label>
+                    <label className="block text-[11px] font-bold text-slate-600 mb-1">Middle Name</label>
                     <input
                       type="text"
                       value={editDeceasedMiddleInitial}
                       onChange={(e) => setEditDeceasedMiddleInitial(e.target.value)}
-                      placeholder="M.I."
+                      placeholder="Santos"
+                      maxLength={100}
                       className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 focus:outline-none"
                     />
                   </div>
@@ -1271,7 +1273,7 @@ export default function ContractEditForm({
                 <SummaryRow
                   icon={<span className="text-slate-400">👤</span>}
                   label="Client"
-                  value={initialContract.client?.full_name || '—'}
+                  value={formatClientName(initialContract.client) || '—'}
                 />
                 <SummaryRow
                   icon={<MapPin className="h-3.5 w-3.5" />}

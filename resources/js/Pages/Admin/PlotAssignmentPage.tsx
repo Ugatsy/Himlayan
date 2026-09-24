@@ -13,6 +13,7 @@ import {
 import RccLayout from '@/Layouts/RccLayout';
 import PlotPickerModal from '@/Components/Admin/PlotPickerModal';
 import Modal from '@/Components/Modal';
+import { formatClientName } from '@/lib/clientFormat';
 import type { Plot, PlotAssignment } from '@/types';
 
 type TabKey = 'unassigned' | 'assigned' | 'verified';
@@ -397,7 +398,7 @@ export default function PlotAssignmentPage() {
                         {c.deceasedRecord?.full_name || c.deceased_name_new || '—'}
                       </td>
                       <td className="px-4 py-3 text-slate-700">
-                        {c.client?.full_name || '—'}
+                        {formatClientName(c.client) || '—'}
                       </td>
                       <td className="px-4 py-3">
                         {c.legacy_plot_location ? (

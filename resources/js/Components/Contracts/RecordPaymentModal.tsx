@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { X, CreditCard, CheckCircle2, AlertTriangle, DollarSign, Plus } from 'lucide-react';
 import type { Contract } from '@/types';
+import { formatClientName } from '@/lib/clientFormat';
 
 interface RecordPaymentModalProps {
   contract: Contract;
@@ -113,7 +114,7 @@ export default function RecordPaymentModal({ contract, onClose, onRecorded }: Re
               <div>
                 <span className="text-[9px] uppercase tracking-wider text-slate-400 font-bold block">Client</span>
                 <span className="text-sm font-heading font-bold text-slate-900">
-                  {contract.client?.full_name || '—'}
+                  {formatClientName(contract.client) || '—'}
                 </span>
               </div>
               <div className="text-right">

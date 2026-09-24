@@ -31,7 +31,7 @@ class StoreContractRequest extends FormRequest
             'deceased_name_new' => ['nullable', 'string'],
             'deceased_first_name' => ['nullable', 'string', 'max:255'],
             'deceased_last_name' => ['nullable', 'string', 'max:255'],
-            'deceased_middle_initial' => ['nullable', 'string', 'max:10'],
+            'deceased_middle_initial' => ['nullable', 'string', 'max:100'],
             'deceased_gender' => ['nullable', 'string', 'in:male,female'],
             'deceased_name_old' => ['nullable', 'string'],
             'died_on_new' => ['nullable', 'date'],

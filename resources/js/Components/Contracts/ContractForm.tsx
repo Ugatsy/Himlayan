@@ -3,6 +3,7 @@ import { router } from '@inertiajs/react';
 import { Phone, Mail, Search } from 'lucide-react';
 import type { Inquiry, Plot } from '@/types';
 import { ContractFormSection } from '@/Components/Admin/ContractFormSection';
+import { formatMiddleName } from '@/lib/clientFormat';
 
 interface OrdinanceRateRow {
   max_year: number | null;
@@ -217,14 +218,24 @@ export default function ContractForm({
     try {
       const primaryContact = clientContactNumbers[0]?.trim() ?? '';
       const primaryEmail = clientEmails[0]?.trim() ?? '';
-      const fullName = `${clientLastName}, ${clientFirstName}${clientMiddleInitial ? ` ${clientMiddleInitial}.` : ''}`;
+      const clientMiddleDisplay = formatMiddleName(clientMiddleInitial);
+      const fullName = clientMiddleDisplay
+        ? `${clientLastName}, ${clientFirstName} ${clientMiddleDisplay}`
+        : `${clientLastName}, ${clientFirstName}`;
       const address = [clientAddressNo, clientStreet, clientBarangay ? `Brgy. ${clientBarangay}` : '', clientTown].filter(Boolean).join(', ');
 
       const clientRes = await window.axios.post('/api/clients', {
         full_name: fullName,
+        first_name: clientFirstName.trim() || undefined,
+        last_name: clientLastName.trim() || undefined,
+        middle_name: clientMiddleInitial.trim() || undefined,
         contact_number: primaryContact,
         email: primaryEmail || undefined,
         address: address || undefined,
+        address_no: clientAddressNo.trim() || undefined,
+        street: clientStreet.trim() || undefined,
+        barangay: clientBarangay.trim() || undefined,
+        municipality: clientTown.trim() || undefined,
       });
       const newClientId = clientRes.data.data.id;
 
@@ -285,7 +296,7 @@ export default function ContractForm({
                   <div className="text-[11px]">
                     <span className="text-blue-500 font-bold">Selected Inquiry:</span>{' '}
                     <span className="font-bold text-blue-800">
-                      {inquiry.full_name || [inquiry.inquirer_first_name, inquiry.inquirer_middle_initial, inquiry.inquirer_last_name].filter(Boolean).join(' ')}
+                      {inquiry.full_name || [inquiry.inquirer_first_name, formatMiddleName(inquiry.inquirer_middle_initial), inquiry.inquirer_last_name].filter(Boolean).join(' ')}
                     </span>
                   </div>
                   <button
@@ -364,8 +375,8 @@ export default function ContractForm({
                 <input type="text" required value={clientFirstName} onChange={(e) => setClientFirstName(e.target.value)} placeholder="Juanita" className="w-full bg-white border border-slate-200 rounded-lg px-2.5 py-1.5 text-xs focus:outline-none" />
               </div>
               <div>
-                <label className="text-[10px] font-semibold text-slate-600 block mb-0.5">Middle Initial</label>
-                <input type="text" value={clientMiddleInitial} onChange={(e) => setClientMiddleInitial(e.target.value)} placeholder="C" maxLength={5} className="w-full bg-white border border-slate-200 rounded-lg px-2.5 py-1.5 text-xs focus:outline-none" />
+                <label className="text-[10px] font-semibold text-slate-600 block mb-0.5">Middle Name</label>
+                <input type="text" value={clientMiddleInitial} onChange={(e) => setClientMiddleInitial(e.target.value)} placeholder="Cruz" maxLength={100} className="w-full bg-white border border-slate-200 rounded-lg px-2.5 py-1.5 text-xs focus:outline-none" />
               </div>
               <div>
                 <label className="text-[10px] font-semibold text-slate-600 block mb-0.5">Gender *</label>
@@ -465,8 +476,8 @@ export default function ContractForm({
               <input type="text" required value={deceasedFirstName} onChange={(e) => setDeceasedFirstName(e.target.value)} placeholder="First name" className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 focus:outline-none" />
             </div>
             <div>
-              <label className="block text-[11px] font-bold text-slate-600 mb-1">Middle Initial</label>
-              <input type="text" value={deceasedMiddleInitial} onChange={(e) => setDeceasedMiddleInitial(e.target.value)} placeholder="M.I." className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 focus:outline-none" />
+              <label className="block text-[11px] font-bold text-slate-600 mb-1">Middle Name</label>
+              <input type="text" value={deceasedMiddleInitial} onChange={(e) => setDeceasedMiddleInitial(e.target.value)} placeholder="Santos" maxLength={100} className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 focus:outline-none" />
             </div>
             <div>
               <label className="block text-[11px] font-bold text-slate-600 mb-1">Gender</label>

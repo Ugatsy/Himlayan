@@ -9,6 +9,7 @@ import {
 } from 'lucide-react';
 import RccLayout from '@/Layouts/RccLayout';
 import PlotPickerModal from '@/Components/Admin/PlotPickerModal';
+import { formatClientName } from '@/lib/clientFormat';
 import type { Contract, Plot } from '@/types';
 
 interface AssignPlotContract {
@@ -188,7 +189,7 @@ export default function AssignPlotPage() {
                         {c.contract_number || '—'}
                       </td>
                       <td className="px-4 py-3 text-slate-700">
-                        {c.client?.full_name || '—'}
+                        {formatClientName(c.client) || '—'}
                       </td>
                       <td className="px-4 py-3 text-slate-700">
                         {c.deceasedRecord?.full_name || c.deceased_name_new || '—'}

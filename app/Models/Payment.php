@@ -22,6 +22,8 @@ class Payment extends Model
         'payment_method',
         'receipt_number',
         'collected_by',
+        'informants',
+        'client_contacts',
         'notes',
         'import_batch_id',
     ];
@@ -31,6 +33,8 @@ class Payment extends Model
         return [
             'amount' => 'float',
             'payment_date' => 'date',
+            'informants' => 'array',
+            'client_contacts' => 'array',
         ];
     }
 

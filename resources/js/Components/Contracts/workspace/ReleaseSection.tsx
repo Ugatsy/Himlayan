@@ -7,11 +7,10 @@ import WorkspaceSectionCard from './WorkspaceSectionCard';
 interface ReleaseSectionProps {
   contract: Contract;
   stageState: StageState;
-  isImported: boolean;
   onFinalize: () => void;
 }
 
-export default function ReleaseSection({ contract, stageState, isImported, onFinalize }: ReleaseSectionProps) {
+export default function ReleaseSection({ contract, stageState, onFinalize }: ReleaseSectionProps) {
   const renderContent = () => {
     if (stageState === 'needs_action' && contract.status === 'approved') {
       return (

@@ -7,11 +7,10 @@ import WorkspaceSectionCard from './WorkspaceSectionCard';
 interface DocumentSectionProps {
   contract: Contract;
   stageState: StageState;
-  isImported: boolean;
   onGenerate?: () => void;
 }
 
-export default function DocumentSection({ contract, stageState, isImported, onGenerate }: DocumentSectionProps) {
+export default function DocumentSection({ contract, stageState, onGenerate }: DocumentSectionProps) {
   const renderContent = () => {
     if (stageState === 'complete') {
       return (
@@ -71,7 +70,7 @@ export default function DocumentSection({ contract, stageState, isImported, onGe
       );
     }
 
-    if (stageState === 'not_started' && contract.status === 'paid' && !isImported) {
+    if (stageState === 'not_started' && contract.status === 'paid') {
       return (
         <div className="space-y-3">
           <div>
