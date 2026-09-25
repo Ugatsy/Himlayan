@@ -15,7 +15,12 @@ interface ImportBatch {
   user?: { id: string; name: string } | null;
 }
 
-export default function ImportBatchList() {
+interface ImportBatchListProps {
+  /** Hide the Import Contracts CTA when the parent already has an Import tab. */
+  showImportAction?: boolean;
+}
+
+export default function ImportBatchList({ showImportAction = true }: ImportBatchListProps) {
   const [batches, setBatches] = useState<ImportBatch[]>([]);
   const [loading, setLoading] = useState(true);
   const [page, setPage] = useState(1);
@@ -83,15 +88,17 @@ export default function ImportBatchList() {
   return (
     <div className="space-y-4">
       {/* Import Button */}
-      <div className="flex justify-end">
-        <button
-          onClick={() => setShowImportModal(true)}
-          className="bg-emerald-600 hover:bg-emerald-500 text-white font-bold px-4 py-2.5 rounded-xl text-xs flex items-center gap-2 transition-all cursor-pointer shadow-sm active:scale-95"
-        >
-          <Upload className="w-4 h-4" />
-          <span>Import Contracts</span>
-        </button>
-      </div>
+      {showImportAction && (
+        <div className="flex justify-end">
+          <button
+            onClick={() => setShowImportModal(true)}
+            className="bg-emerald-600 hover:bg-emerald-500 text-white font-bold px-4 py-2.5 rounded-xl text-xs flex items-center gap-2 transition-all cursor-pointer shadow-sm active:scale-95"
+          >
+            <Upload className="w-4 h-4" />
+            <span>Import Contracts</span>
+          </button>
+        </div>
+      )}
 
       {/* Batch List Table */}
       <div className="bg-white border border-slate-200/80 rounded-3xl shadow-xs overflow-hidden">

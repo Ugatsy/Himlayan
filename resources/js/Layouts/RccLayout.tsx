@@ -17,7 +17,6 @@ import {
     Eye,
     EyeOff,
     Briefcase,
-    ScrollText,
 } from 'lucide-react';
 
 import solanoLguSealImg from '@/assets/images/solano_lgu_seal_1784964597638.jpg';
@@ -213,7 +212,7 @@ export default function RccLayout({ children }: RccLayoutProps) {
     const navItems = [
         { name: 'Dashboard', path: '/rcc/dashboard', icon: LayoutDashboard, module: 'dashboard' },
         { name: 'Contracts', path: '/rcc/contracts', icon: FileText, module: 'contracts' },
-        { name: 'Records', path: '/rcc/records', icon: ScrollText, module: 'records' },
+        { name: 'Map', path: '/rcc/map', icon: MapPin, module: 'map' },
         { name: 'Reports', path: '/rcc/reports', icon: Briefcase, module: 'reports' },
         { name: 'Ordinance', path: '/rcc/ordinance', icon: Scale, module: 'ordinance' },
     ];
@@ -223,7 +222,10 @@ export default function RccLayout({ children }: RccLayoutProps) {
         const role = user?.role === 'engineer' ? 'engineer' : user?.role === 'rcc' ? 'rcc' : null;
         if (!role) return false;
         const roles = props.features?.roles?.[role];
-        return roles?.[item.module as keyof typeof roles]?.enabled ?? true;
+        if (!(roles?.[item.module as keyof typeof roles]?.enabled ?? true)) return false;
+        // Map route also has feature:map — hide nav when the public map flag is off
+        if (item.module === 'map' && !(props.features?.tools?.map?.enabled ?? true)) return false;
+        return true;
     };
 
     const filteredNavItems = navItems.filter((item) => moduleEnabled(item));

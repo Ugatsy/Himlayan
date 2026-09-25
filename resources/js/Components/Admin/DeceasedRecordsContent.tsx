@@ -14,6 +14,7 @@ import {
   FileText,
 } from 'lucide-react';
 import { formatClientName, formatMiddleName } from '@/lib/clientFormat';
+import { downloadCsv, downloadXlsx } from '@/lib/reportExport';
 
 interface DeceasedRecordContract {
   id: string;
@@ -96,31 +97,6 @@ export default function DeceasedRecordsContent() {
     fetchDeceasedRecords();
   }, []);
 
-  const handleExportToExcel = () => {
-    const headers = ['No.', 'Full Name', 'Gender', 'Date of Birth', 'Date of Death', 'Contract #', 'Client', 'Plot'];
-    const rows = filtered.map((r, i) => [
-      String(i + 1),
-      composeName(r),
-      capitalizeGender(r.gender),
-      r.date_of_birth || '',
-      r.date_of_death || '',
-      r.contract?.contract_number || '',
-      formatClientName(r.contract?.client) || '',
-      r.contract?.plot ? `Lot #${r.contract.plot.plot_number} (${r.contract.plot.section})` : '',
-    ]);
-
-    const csvContent = 'data:text/csv;charset=utf-8,'
-      + [headers.join(','), ...rows.map(e => e.map(val => `"${String(val).replace(/"/g, '""')}"`).join(','))].join('\n');
-
-    const encodedUri = encodeURI(csvContent);
-    const link = document.createElement('a');
-    link.setAttribute('href', encodedUri);
-    link.setAttribute('download', 'Deceased_Records_Export.csv');
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-  };
-
   const filtered = useMemo(() => {
     return deceasedRecords.filter((r) => {
       const q = search.toLowerCase();
@@ -135,6 +111,28 @@ export default function DeceasedRecordsContent() {
       return matchesSearch && matchesGender;
     });
   }, [deceasedRecords, search, genderFilter]);
+
+  const exportHeaders = ['No.', 'Full Name', 'Gender', 'Date of Birth', 'Date of Death', 'Contract #', 'Client', 'Plot'];
+  const exportRows = filtered.map((r, i) => [
+    i + 1,
+    composeName(r),
+    capitalizeGender(r.gender),
+    r.date_of_birth || '',
+    r.date_of_death || '',
+    r.contract?.contract_number || '',
+    formatClientName(r.contract?.client) || '',
+    r.contract?.plot ? `Lot #${r.contract.plot.plot_number} (${r.contract.plot.section})` : '',
+  ]);
+
+  const handleExportCsv = () => {
+    downloadCsv('Deceased_Records_Export.csv', exportHeaders, exportRows);
+  };
+
+  const handleExportXlsx = async () => {
+    await downloadXlsx('Deceased_Records_Export.xlsx', 'Deceased Records', [exportHeaders, ...exportRows], {
+      colWidths: exportHeaders.map(() => ({ wch: 16 })),
+    });
+  };
 
   const totalPages = Math.max(1, Math.ceil(filtered.length / pageSize));
   const currentPage = Math.min(page, totalPages);
@@ -212,12 +210,22 @@ export default function DeceasedRecordsContent() {
 
         <div className="flex items-center gap-2.5 flex-wrap shrink-0 justify-end">
           <button
-            onClick={handleExportToExcel}
+            onClick={handleExportCsv}
             className="border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-bold px-3.5 py-2 rounded-xl text-xs flex items-center gap-2 transition-all cursor-pointer shadow-sm active:scale-95"
-            title="Export to CSV"
+            title="Export filtered rows as CSV (.csv)"
           >
             <Download className="w-3.5 h-3.5 text-emerald-700" />
-            <span>Export to Excel</span>
+            <span>Export CSV</span>
+          </button>
+          <button
+            onClick={() => {
+              void handleExportXlsx();
+            }}
+            className="bg-slate-900 hover:bg-slate-800 text-white font-bold px-3.5 py-2 rounded-xl text-xs flex items-center gap-2 transition-all cursor-pointer shadow-sm active:scale-95"
+            title="Export filtered rows as Excel (.xlsx)"
+          >
+            <Download className="w-3.5 h-3.5" />
+            <span>Export Excel (.xlsx)</span>
           </button>
         </div>
       </div>

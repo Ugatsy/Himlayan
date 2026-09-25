@@ -3,7 +3,10 @@ import { usePage } from '@inertiajs/react';
 import { MapContainer, TileLayer, Marker, Popup, Polyline, Polygon, useMap, ZoomControl } from 'react-leaflet';
 import L from 'leaflet';
 import { Navbar } from '@/Components/Public/Navbar';
-import { Plot, PathStep, Burial, PlotConnection, ReferenceImage } from '@/types';
+import EmbedMapToolbar, { type MapBlockRow } from '@/Components/Map/EmbedMapToolbar';
+import CemeteriesNavigator from '@/Components/Map/CemeteriesNavigator';
+import PlotRecordsPanel from '@/Components/Map/PlotRecordsPanel';
+import { Plot, PathStep, Burial, PlotConnection, ReferenceImage, CemeteryMap } from '@/types';
 import { incrementMapUsageCount } from '@/utils/mapUsageTracker';
 import {
     DEFAULT_CEMETERY_ID,
@@ -11,6 +14,7 @@ import {
     FALLBACK_PLOT_LAT,
     FALLBACK_PLOT_LNG,
     DEFAULT_MAP_ZOOM,
+    FOCUS_ZOOM_LEVEL,
     pixelsPerMeter,
 } from '@/constants/geo';
 import {
@@ -28,16 +32,30 @@ import {
 } from 'lucide-react';
 
 // Custom Map FlyTo Controller
-const MapFlyToController = ({ center, zoom }: { center: [number, number] | null; zoom: number }) => {
+const MapFlyToController = ({
+    center,
+    zoom,
+    bounds,
+}: {
+    center: [number, number] | null;
+    zoom: number;
+    bounds?: [[number, number], [number, number]] | null;
+}) => {
     const map = useMap();
     useEffect(() => {
+        if (bounds) {
+            // Tight fit: frame exactly the given extent (border / block),
+            // zooming as far in as the map allows while keeping it all visible.
+            map.fitBounds(bounds, { padding: [16, 16], maxZoom: 24, animate: true, duration: 1.8 });
+            return;
+        }
         if (center) {
             map.flyTo(center, zoom, {
                 duration: 1.8,
                 easeLinearity: 0.25,
             });
         }
-    }, [center, zoom, map]);
+    }, [center, zoom, bounds, map]);
     return null;
 };
 
@@ -428,9 +446,63 @@ const formatDate = (dateStr: string | null | undefined): string | null => {
     }
 };
 
+type MapBounds = [[number, number], [number, number]];
+
+/** GeoJSON Polygon ring from a cemetery map record ([lng, lat] → [lat, lng]) or null. */
+const extractCemeteryRing = (cem: CemeteryMap): Array<[number, number]> | null => {
+    interface GeoFeature {
+        geometry?: { type?: string; coordinates?: unknown };
+    }
+    const data = cem.boundary_data as { features?: GeoFeature[] } | null | undefined;
+    const features = data?.features;
+    if (!Array.isArray(features)) return null;
+    const feature = features.find((f) => f?.geometry?.type === 'Polygon');
+    const coords = feature?.geometry?.coordinates;
+    if (!Array.isArray(coords) || !Array.isArray(coords[0])) return null;
+    const ring = coords[0] as Array<[number, number]>;
+    if (ring.length < 3) return null;
+    return ring.map(([lng, lat]) => [lat, lng]);
+};
+
+const boundsFromPoints = (pts: Array<[number, number]>): MapBounds => {
+    const lats = pts.map((p) => p[0]);
+    const lngs = pts.map((p) => p[1]);
+    return [
+        [Math.min(...lats), Math.min(...lngs)],
+        [Math.max(...lats), Math.max(...lngs)],
+    ];
+};
+
+/**
+ * Bounds framing a cemetery's border: border-node plots first,
+ * then the saved GeoJSON boundary polygon, else null.
+ */
+const computeCemeteryBounds = (
+    key: string,
+    plotList: Plot[],
+    cemList: CemeteryMap[],
+): MapBounds | null => {
+    const borderPts = plotList
+        .filter(
+            (p) =>
+                p.lot_type === 'border' &&
+                (p.cemetery_id || DEFAULT_CEMETERY_ID) === key &&
+                p.lat != null &&
+                p.lng != null,
+        )
+        .map((p) => [p.lat as number, p.lng as number] as [number, number]);
+    if (borderPts.length >= 2) return boundsFromPoints(borderPts);
+    const cem = cemList.find((c) => (c.cemetery_id || c.id) === key);
+    const ring = cem ? extractCemeteryRing(cem) : null;
+    if (ring && ring.length >= 3) return boundsFromPoints(ring);
+    return null;
+};
+
 export const MemorialMapPage: React.FC = () => {
     const { url, props } = usePage();
     const searchParams = useMemo(() => new URL(url, window.location.origin).searchParams, [url]);
+    /** Staff embed (/rcc/map): no public Navbar, fill layout content area. */
+    const isEmbedded = url.startsWith('/rcc');
 
     const mapVisibility = props.mapVisibility;
     const showPrices = mapVisibility?.prices?.enabled ?? true;
@@ -452,13 +524,23 @@ export const MemorialMapPage: React.FC = () => {
     // Map Pan / Zoom FlyTo
     const [flyToCenter, setFlyToCenter] = useState<[number, number] | null>(null);
     const [flyToZoom, setFlyToZoom] = useState<number>(19);
+    const [flyToBounds, setFlyToBounds] = useState<[[number, number], [number, number]] | null>(null);
 
-    // Search Loved One state
+    // Search Loved One state (public map only)
     const [mapSearchQuery, setMapSearchQuery] = useState('');
     const [selectedDeceasedName, setSelectedDeceasedName] = useState<string | null>(null);
     const [searchFeedback, setSearchFeedback] = useState<string | null>(null);
     const [isDropdownOpen, setIsDropdownOpen] = useState(false);
     const dropdownRef = useRef<HTMLDivElement>(null);
+
+    // RCC embed: plot search + cemetery/block navigation state
+    const [blocks, setBlocks] = useState<MapBlockRow[]>([]);
+    const [cemeteries, setCemeteries] = useState<CemeteryMap[]>([]);
+    const [selectedBlockId, setSelectedBlockId] = useState<string | null>(null);
+    const [selectedCemeteryKey, setSelectedCemeteryKey] = useState<string | null>(null);
+    const [plotSearchQuery, setPlotSearchQuery] = useState('');
+    /** One-shot guard: pin the embed view to the cemetery border on first load. */
+    const didInitialPinRef = useRef(false);
 
     // Resolve cemetery boundary: the group of plots sharing the target's cemetery_id (or all plots).
     const cemeteryPlots = useMemo(() => {
@@ -543,7 +625,7 @@ export const MemorialMapPage: React.FC = () => {
         return results.slice(0, 8);
     }, [mapSearchQuery, plots]);
 
-    const handleSelectSuggestion = (suggestion: {
+const handleSelectSuggestion = (suggestion: {
         name: string;
         plot: Plot;
         section: string;
@@ -561,6 +643,7 @@ export const MemorialMapPage: React.FC = () => {
         }
         const pLat = suggestion.plot.lat || FALLBACK_PLOT_LAT;
         const pLng = suggestion.plot.lng || FALLBACK_PLOT_LNG;
+        setFlyToBounds(null);
         setFlyToCenter([pLat, pLng]);
         setFlyToZoom(24);
 
@@ -573,6 +656,131 @@ export const MemorialMapPage: React.FC = () => {
     // Filter State
     const [filterType, setFilterType] = useState<string>('all');
     const [filterStatus, setFilterStatus] = useState<string>('all');
+
+    const selectedBlock = useMemo(
+        () => blocks.find((b) => b.id === selectedBlockId) ?? null,
+        [blocks, selectedBlockId],
+    );
+
+    /** Plots after optional block filter (RCC Blocks tab). */
+    const blockFilteredPlots = useMemo(() => {
+        if (!selectedBlockId || !selectedBlock) return plots;
+        const label = (selectedBlock.label || selectedBlock.section || '').trim().toLowerCase();
+        return plots.filter(
+            (p) =>
+                p.block_id === selectedBlockId ||
+                (label && (p.section || '').trim().toLowerCase() === label),
+        );
+    }, [plots, selectedBlockId, selectedBlock]);
+
+    /** Embed plot search: plot number, section/block label, deceased names, contract data. */
+    const plotSearchResults = useMemo(() => {
+        const q = plotSearchQuery.trim().toLowerCase();
+        if (!q) return [];
+        const blockLabels = new Map(blocks.map((b) => [b.id, (b.label || b.section || '').toLowerCase()]));
+        return plots
+            .filter((p) => {
+                if (p.lot_type === 'path' || p.lot_type === 'border' || p.lot_type === 'entrance') {
+                    return false;
+                }
+                const section = (p.section || '').toLowerCase();
+                const blockLabel = p.block_id ? (blockLabels.get(p.block_id) ?? '') : '';
+                if (
+                    p.plot_number.toLowerCase().includes(q) ||
+                    section.includes(q) ||
+                    (blockLabel && blockLabel.includes(q))
+                ) {
+                    return true;
+                }
+                return (p.occupying_contracts ?? []).some((c) => {
+                    const name = c.deceased?.full_name?.toLowerCase() ?? '';
+                    const contractNo = c.contract_number?.toLowerCase() ?? '';
+                    const status = c.status?.toLowerCase() ?? '';
+                    return name.includes(q) || contractNo.includes(q) || status.includes(q);
+                });
+            })
+            .slice(0, 8);
+    }, [plotSearchQuery, plots, blocks]);
+
+    /** Sync the cemetery/block navigation to a plot's hierarchy without moving the map. */
+    const syncNavToPlot = (plot: Plot) => {
+        const block = plot.block_id ? blocks.find((b) => b.id === plot.block_id) : undefined;
+        setSelectedCemeteryKey(block?.cemetery_id || plot.cemetery_id || DEFAULT_CEMETERY_ID);
+        setSelectedBlockId(plot.block_id ?? null);
+    };
+
+    const handleSelectPlotFromSearch = (plot: Plot) => {
+        syncNavToPlot(plot);
+        setSelectedPlot(plot);
+        setSelectedDeceasedName(null);
+        setIsSidebarCollapsed(false);
+        setFlyToBounds(null);
+        setFlyToCenter([plot.lat || FALLBACK_PLOT_LAT, plot.lng || FALLBACK_PLOT_LNG]);
+        setFlyToZoom(24);
+        setSearchFeedback(`📍 Opened Plot #${plot.plot_number} (Section ${plot.section}).`);
+        setTimeout(() => setSearchFeedback(null), 8000);
+    };
+
+    const handleOpenPlotOnMap = (plot: Plot) => {
+        syncNavToPlot(plot);
+        setSelectedPlot(plot);
+        setSelectedDeceasedName(null);
+        setIsSidebarCollapsed(false);
+    };
+
+    /** Fly to a cemetery border: border-plot bounds → GeoJSON ring → lat/lng/zoom. */
+    const handleSelectCemetery = (cemeteryKey: string | null) => {
+        setSelectedCemeteryKey(cemeteryKey);
+        setSelectedBlockId(null);
+        if (!cemeteryKey) {
+            setFlyToBounds(null);
+            return;
+        }
+
+        const bounds = computeCemeteryBounds(cemeteryKey, plots, cemeteries);
+        if (bounds) {
+            setFlyToBounds(bounds);
+            setFlyToCenter(null);
+            setSearchFeedback('🏛️ Focused cemetery border.');
+            setTimeout(() => setSearchFeedback(null), 6000);
+            return;
+        }
+
+        const cem = cemeteries.find((c) => (c.cemetery_id || c.id) === cemeteryKey);
+        if (cem?.lat != null && cem?.lng != null) {
+            setFlyToBounds(null);
+            setFlyToCenter([cem.lat, cem.lng]);
+            setFlyToZoom(cem.zoom ?? DEFAULT_MAP_ZOOM);
+            setSearchFeedback(`🏛️ Focused ${cem.name || 'cemetery'}.`);
+            setTimeout(() => setSearchFeedback(null), 6000);
+            return;
+        }
+
+        setFlyToBounds(null);
+        setSearchFeedback('No boundary coordinates available for this cemetery yet.');
+        setTimeout(() => setSearchFeedback(null), 6000);
+    };
+
+    const handleSelectBlock = (blockId: string | null) => {
+        setSelectedBlockId(blockId);
+        if (!blockId) return;
+        const block = blocks.find((b) => b.id === blockId);
+        if (!block) return;
+        // Keep the parent cemetery selected so the nested list stays in sync.
+        setSelectedCemeteryKey(block.cemetery_id || DEFAULT_CEMETERY_ID);
+        const verts = block.polygon_vertices;
+        if (verts && verts.length >= 3) {
+            // Fit exactly to the block polygon extent.
+            setFlyToBounds(boundsFromPoints(verts));
+            setFlyToCenter(null);
+        } else if (block.lat != null && block.lng != null) {
+            setFlyToBounds(null);
+            setFlyToCenter([block.lat, block.lng]);
+            setFlyToZoom(FOCUS_ZOOM_LEVEL);
+        }
+        setSearchFeedback(`📦 Focused block ${block.label || block.section || blockId}.`);
+        setTimeout(() => setSearchFeedback(null), 6000);
+    };
 
     // Derived state for selected burial record and sidebar visibility
     const selectedBurial = useMemo(() => {
@@ -780,28 +988,64 @@ export const MemorialMapPage: React.FC = () => {
     useEffect(() => {
         const fetchData = async () => {
             try {
-                const [plotsRes, burialsRes, connRes, refImgRes] = await Promise.all([
+                const [plotsRes, burialsRes, connRes, refImgRes, blocksRes, cemRes] = await Promise.all([
                     window.axios.get('/api/plots', { params: { limit: 10000 } }),
                     window.axios.get('/api/burials').catch(() => ({ data: { success: false, data: [] } })),
                     window.axios.get('/api/plot-connections').catch(() => ({ data: { success: false, data: [] } })),
                     window.axios.get('/api/reference-images').catch(() => ({ data: { success: false, data: [] } })),
+                    window.axios.get('/api/blocks').catch(() => ({ data: { success: false, data: [] } })),
+                    window.axios.get('/api/cemetery-map').catch(() => ({ data: { success: false, data: [] } })),
                 ]);
 
                 const loadedPlots: Plot[] = plotsRes.data?.success ? plotsRes.data.data : [];
                 const loadedBurials: Burial[] = burialsRes.data?.success ? burialsRes.data.data : [];
                 const loadedConnections: PlotConnection[] = connRes.data?.success ? connRes.data.data : [];
                 const loadedRefImages: ReferenceImage[] = refImgRes.data?.success ? refImgRes.data.data : [];
+                const loadedBlocks: MapBlockRow[] = blocksRes.data?.success ? blocksRes.data.data : [];
+                const loadedCemeteries: CemeteryMap[] = cemRes.data?.success ? cemRes.data.data : [];
 
                 setPlots(loadedPlots);
                 setBurials(loadedBurials);
                 setConnections(loadedConnections);
                 setReferenceImages(loadedRefImages);
+                setBlocks(loadedBlocks);
+                setCemeteries(loadedCemeteries);
 
-                // Check if query params specify search
+                // RCC embed: pin the initial view to the cemetery border
+                // (default cemetery first, else the first saved boundary).
+                if (isEmbedded && !didInitialPinRef.current) {
+                    didInitialPinRef.current = true;
+                    const target =
+                        loadedCemeteries.find((c) => (c.cemetery_id || c.id) === DEFAULT_CEMETERY_ID) ??
+                        loadedCemeteries[0];
+                    if (target) {
+                        const key = target.cemetery_id || target.id;
+                        setSelectedCemeteryKey(key);
+                        const bounds = computeCemeteryBounds(key, loadedPlots, loadedCemeteries);
+                        if (bounds) {
+                            setFlyToBounds(bounds);
+                            setFlyToCenter(null);
+                        } else if (target.lat != null && target.lng != null) {
+                            setFlyToCenter([target.lat, target.lng]);
+                            setFlyToZoom(target.zoom ?? DEFAULT_MAP_ZOOM);
+                        }
+                    } else {
+                        // No cemetery map records — frame every border node instead.
+                        const allBorders = loadedPlots
+                            .filter((p) => p.lot_type === 'border' && p.lat != null && p.lng != null)
+                            .map((p) => [p.lat as number, p.lng as number] as [number, number]);
+                        if (allBorders.length >= 2) {
+                            setFlyToBounds(boundsFromPoints(allBorders));
+                            setFlyToCenter(null);
+                        }
+                    }
+                }
+
+                // Check if query params specify search (public loved-one deep links)
                 const searchQueryParam =
                     searchParams.get('search') || searchParams.get('q') || searchParams.get('query');
 
-                if (searchQueryParam) {
+                if (searchQueryParam && !isEmbedded) {
                     setMapSearchQuery(searchQueryParam);
                     executeDeceasedSearch(searchQueryParam, loadedPlots);
                 }
@@ -828,7 +1072,9 @@ export const MemorialMapPage: React.FC = () => {
     ) => {
         if (!queryText || !queryText.trim()) return;
         const q = queryText.trim().toLowerCase();
-        await incrementMapUsageCount();
+        if (!isEmbedded) {
+            await incrementMapUsageCount();
+        }
 
         let matchedPlot: Plot | undefined = undefined;
         let deceasedInfo: string | null = null;
@@ -859,6 +1105,7 @@ export const MemorialMapPage: React.FC = () => {
             const pLng = matchedPlot.lng || FALLBACK_PLOT_LNG;
 
             // Pan & Zoom directly to the exact grave coordinates with high detail zoom
+            setFlyToBounds(null);
             setFlyToCenter([pLat, pLng]);
             setFlyToZoom(25);
 
@@ -896,13 +1143,43 @@ export const MemorialMapPage: React.FC = () => {
     const defaultCenter: [number, number] = DEFAULT_MAP_CENTER;
 
     return (
-        <div className="min-h-screen bg-slate-50 text-slate-900 font-body pt-20 flex flex-col h-screen overflow-hidden">
-            <Navbar />
+        <div
+            className={`bg-slate-50 text-slate-900 font-body flex flex-col overflow-hidden ${
+                isEmbedded ? 'h-full' : 'min-h-screen pt-20 h-screen'
+            }`}
+        >
+            {!isEmbedded && <Navbar />}
+
+            {isEmbedded && (
+                <div className="flex flex-col gap-2 px-4 py-2.5 border-b border-slate-200 bg-white shrink-0">
+                    <div className="flex items-center justify-between gap-3">
+                        <div>
+                            <span className="text-[10px] font-bold uppercase tracking-widest text-emerald-700">View only</span>
+                            <h1 className="text-sm font-heading italic font-bold text-slate-900">Memorial Map</h1>
+                        </div>
+                        <span className="text-[10px] font-semibold text-slate-400 hidden sm:inline">
+                            Browse plots, open records, jump by cemetery/block — right-click a plot for records
+                        </span>
+                    </div>
+                    <EmbedMapToolbar
+                        searchQuery={plotSearchQuery}
+                        onSearchQueryChange={setPlotSearchQuery}
+                        searchResults={plotSearchResults}
+                        onSelectPlot={handleSelectPlotFromSearch}
+                    />
+                    {searchFeedback && (
+                        <div className="text-[11px] font-medium text-emerald-900 bg-emerald-50 px-3 py-1.5 rounded-lg border border-emerald-200">
+                            {searchFeedback}
+                        </div>
+                    )}
+                </div>
+            )}
 
             <div className="flex-1 flex flex-col-reverse lg:flex-row relative overflow-hidden">
                 {/* Map Container (Main View Area) */}
                 <div className="flex-1 h-full relative">
-                    {/* Bottom Center Search Bar Overlay (Landing Page Pill Design) */}
+                    {/* Bottom Center Search Bar Overlay — public "Find a loved one" only */}
+                    {!isEmbedded && (
                     <div
                         className="absolute bottom-6 left-1/2 -translate-x-1/2 z-30 w-full max-w-xl px-4 pointer-events-auto"
                         ref={dropdownRef}
@@ -977,6 +1254,7 @@ export const MemorialMapPage: React.FC = () => {
                             </div>
                         )}
                     </div>
+                    )}
 
                     <MapContainer
                         center={defaultCenter}
@@ -988,7 +1266,7 @@ export const MemorialMapPage: React.FC = () => {
                     >
                         <ZoomControl position="bottomright" />
                         <ZoomListener onZoom={setZoomLevel} />
-                        <MapFlyToController center={flyToCenter} zoom={flyToZoom} />
+                        <MapFlyToController center={flyToCenter} zoom={flyToZoom} bounds={flyToBounds} />
 
                         <TileLayer
                             attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
@@ -1001,6 +1279,66 @@ export const MemorialMapPage: React.FC = () => {
                         {referenceImages.filter((img) => img.visible).map((img) => (
                             <RefImageOverlay key={img.id} image={img} />
                         ))}
+
+                        {/* Block polygons (RCC embed — cemetery + blocks views) */}
+                        {isEmbedded &&
+                            blocks
+                                .filter((b) => {
+                                    if (!b.polygon_vertices || b.polygon_vertices.length < 3) return false;
+                                    if (
+                                        selectedCemeteryKey &&
+                                        (b.cemetery_id || DEFAULT_CEMETERY_ID) !== selectedCemeteryKey
+                                    ) {
+                                        return false;
+                                    }
+                                    return true;
+                                })
+                                .map((b) => {
+                                    const isSel = b.id === selectedBlockId;
+                                    const emphasize = isSel || Boolean(selectedCemeteryKey);
+                                    return (
+                                        <Polygon
+                                            key={`block-${b.id}`}
+                                            positions={b.polygon_vertices as Array<[number, number]>}
+                                            pathOptions={{
+                                                color: b.color || '#f59e0b',
+                                                weight: isSel ? 3.5 : 2,
+                                                fillColor: b.color || '#f59e0b',
+                                                fillOpacity: isSel ? 0.22 : emphasize ? 0.12 : 0.05,
+                                                dashArray: isSel ? undefined : '6, 6',
+                                            }}
+                                            eventHandlers={{
+                                                click: () => handleSelectBlock(isSel ? null : b.id),
+                                            }}
+                                        />
+                                    );
+                                })}
+
+                        {/* Block labels (embed) */}
+                        {isEmbedded &&
+                            blocks
+                                .filter((b) => {
+                                    if (b.lat == null || b.lng == null) return false;
+                                    if (
+                                        selectedCemeteryKey &&
+                                        (b.cemetery_id || DEFAULT_CEMETERY_ID) !== selectedCemeteryKey
+                                    ) {
+                                        return false;
+                                    }
+                                    return true;
+                                })
+                                .map((b) => (
+                                    <Marker
+                                        key={`block-label-${b.id}`}
+                                        position={[b.lat as number, b.lng as number]}
+                                        icon={L.divIcon({
+                                            className: 'block-label-icon',
+                                            html: `<div style="transform: translate(-50%, -50%); background: rgba(15,23,42,0.85); color: #fff; font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 999px; border: 1px solid ${b.color || '#f59e0b'}; white-space: nowrap; pointer-events: none;">${b.label || b.section || 'Block'}</div>`,
+                                            iconSize: [0, 0],
+                                        })}
+                                        interactive={false}
+                                    />
+                                ))}
 
                         {/* Master Perimeter Polygon Overlay (grouped by cemetery_id to avoid crossover lines) */}
                         {(() => {
@@ -1020,15 +1358,17 @@ export const MemorialMapPage: React.FC = () => {
                                     const coords = sorted.map(
                                         (p) => [p.lat || FALLBACK_PLOT_LAT, p.lng || FALLBACK_PLOT_LNG] as [number, number],
                                     );
+                                    const isSelectedBorder =
+                                        isEmbedded && selectedCemeteryKey === cid;
                                     return (
                                         <Polygon
                                             key={`border-poly-${cid}`}
                                             positions={coords}
                                             pathOptions={{
-                                                color: '#0d9488',
-                                                weight: 3,
-                                                fillColor: '#14b8a6',
-                                                fillOpacity: 0.12,
+                                                color: isSelectedBorder ? '#047857' : '#0d9488',
+                                                weight: isSelectedBorder ? 5 : 3,
+                                                fillColor: isSelectedBorder ? '#10b981' : '#14b8a6',
+                                                fillOpacity: isSelectedBorder ? 0.2 : 0.12,
                                                 dashArray: '6, 6',
                                             }}
                                         />
@@ -1138,12 +1478,13 @@ export const MemorialMapPage: React.FC = () => {
                             ))}
 
                         {/* Plot Markers (keep all cemetery assets visible; the searched plot is highlighted separately) */}
-                        {plots
+                        {(isEmbedded && selectedBlockId ? blockFilteredPlots : plots)
                             .filter((plot) => {
                                 // Entrances render as gate markers below; path & border nodes
                                 // are drawn as lines only (no node dots) on the public map.
                                 if (plot.lot_type === 'entrance') return false;
                                 if (plot.lot_type === 'path' || plot.lot_type === 'border') return false;
+                                if (plot.lot_type === 'block') return false;
                                 if (filterType !== 'all' && plot.lot_type !== filterType) return false;
                                 if (filterStatus !== 'all' && plot.computed_status !== filterStatus) return false;
                                 return true;
@@ -1157,7 +1498,18 @@ export const MemorialMapPage: React.FC = () => {
                                         key={plot.id}
                                         position={[pLat, pLng]}
                                         icon={createPlotIcon(plot, zoomLevel, showAvailable, showOccupied)}
-                                        interactive={false}
+                                        interactive={isEmbedded}
+                                        eventHandlers={
+                                            isEmbedded
+                                                ? {
+                                                      click: () => handleOpenPlotOnMap(plot),
+                                                      contextmenu: (e: L.LeafletMouseEvent) => {
+                                                          L.DomEvent.stopPropagation(e.originalEvent);
+                                                          handleOpenPlotOnMap(plot);
+                                                      },
+                                                  }
+                                                : undefined
+                                        }
                                     />
                                 );
                             })}
@@ -1276,6 +1628,7 @@ export const MemorialMapPage: React.FC = () => {
                                                 <div className="pt-1">
                                                     <button
                                                         onClick={() => {
+                                                            setFlyToBounds(null);
                                                             setFlyToCenter([
                                                                 selectedPlot.lat || FALLBACK_PLOT_LAT,
                                                                 selectedPlot.lng || FALLBACK_PLOT_LNG,
@@ -1310,6 +1663,18 @@ export const MemorialMapPage: React.FC = () => {
                         onClick={(e) => e.stopPropagation()}
                         className="absolute top-4 left-4 sm:top-6 sm:left-6 z-30 flex flex-col items-start gap-3 pointer-events-auto"
                     >
+                        {isEmbedded && (
+                            <CemeteriesNavigator
+                                cemeteries={cemeteries}
+                                plots={plots}
+                                blocks={blocks}
+                                selectedCemeteryKey={selectedCemeteryKey}
+                                selectedBlockId={selectedBlockId}
+                                onSelectCemetery={handleSelectCemetery}
+                                onSelectBlock={handleSelectBlock}
+                            />
+                        )}
+
                         <div className="bg-white/95 backdrop-blur-md border border-slate-200/90 rounded-2xl shadow-xl w-56 sm:w-60 overflow-hidden text-slate-900 transition-all">
                             {/* Header */}
                             <div
@@ -1411,6 +1776,17 @@ export const MemorialMapPage: React.FC = () => {
                                         </div>
                                         <div className="w-5 h-5 rounded-full border-2 border-emerald-700 bg-emerald-500 shadow-2xs" />
                                     </div>
+
+                                    {/* Block (RCC embed) */}
+                                    {isEmbedded && blocks.length > 0 && (
+                                        <div className="px-4 py-2.5 flex items-center justify-between">
+                                            <div className="flex items-center gap-2">
+                                                <span className="text-slate-900 font-bold">•</span>
+                                                <span className="text-slate-800 font-medium">Block</span>
+                                            </div>
+                                            <div className="w-5 h-4 border-2 border-dashed border-amber-500 bg-amber-200/40 rounded-[2px] shadow-2xs" />
+                                        </div>
+                                    )}
                                 </div>
                             )}
                         </div>
@@ -1438,10 +1814,12 @@ export const MemorialMapPage: React.FC = () => {
                             <div className="flex items-start justify-between">
                                 <div>
                                     <span className="text-[10px] font-bold uppercase tracking-widest text-emerald-800 bg-emerald-100/80 px-2 py-0.5 rounded border border-emerald-300">
-                                        OFFLINE MEMORIAL PASS
+                                        {isEmbedded ? 'PLOT RECORDS' : 'OFFLINE MEMORIAL PASS'}
                                     </span>
                                     <h2 className="text-xl font-heading italic font-bold text-slate-900 mt-1">
-                                        Pathfinding Navigator
+                                        {isEmbedded
+                                            ? `Plot #${selectedPlot?.plot_number ?? ''}`
+                                            : 'Pathfinding Navigator'}
                                     </h2>
                                 </div>
                                 <div className="flex items-center gap-1">
@@ -1545,7 +1923,13 @@ export const MemorialMapPage: React.FC = () => {
                                 </div>
                             </div>
 
-                            {/* QR Code Card */}
+                            {/* Plot records (RCC embed): contracts, deceased, burials inside this plot */}
+                            {isEmbedded && selectedPlot && (
+                                <PlotRecordsPanel plot={selectedPlot} burials={burials} />
+                            )}
+
+                            {/* QR Code Card — public visitors only */}
+                            {!isEmbedded && (
                             <div className="bg-slate-50 border border-slate-200/90 rounded-2xl p-4 flex flex-col items-center text-center space-y-3">
                                 <div className="bg-white p-3 rounded-xl border border-slate-200 shadow-sm">
                                     <img
@@ -1578,6 +1962,7 @@ export const MemorialMapPage: React.FC = () => {
                                     <span>Download Offline Map</span>
                                 </button>
                             </div>
+                            )}
 
                             {/* Starting Landmark / Gate */}
                             {(() => {

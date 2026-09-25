@@ -113,7 +113,7 @@ docs/
 - **Public tools** (`feature.{key}`, default ON): `map`, `lots`, `plans`, `columbarium`, `reserve`, `inquiry`, `inquirer_form`, `gallery`, `stay_updated`.
 - **Map visibility** (`map.show_{key}`, default ON): `prices`, `deceased_names`, `dates`, `burial_schedule`, `available`, `reserved`, `occupied`.
 - **Engineer tools** (`tool.engineer.{key}`, default ON): `standard`, `apartment`, `ground`, `block`, `entrance`, `point`, `border`, `select`, `pan`.
-- **Admin modules** (`role.{role}.{module}`, default ON): `dashboard`, `records`, `inquiries`, `contracts`, `payments`, `burials`, `reports`, `map_editor`, `plots`, `pathways`, `audit`, `ordinance`. Matrix roles: `rcc` (`super_admin` is implicit-all).
+- **Admin modules** (`role.{role}.{module}`, default ON): `dashboard`, `records`, `inquiries`, `contracts`, `payments`, `burials`, `reports`, `map` (RCC view-only map), `map_editor`, `plots`, `pathways`, `audit`, `ordinance`. Matrix roles: `rcc` (`super_admin` is implicit-all).
 - Values cached under `features.config` for 1 hour; cleared by `FeatureService::forget()` / `setFlag()`.
 - Full config resolved by `FeatureService::all()` → `{ tools, map_visibility, roles, engineer_tools, admin_modules }`, shared to every page via Inertia.
 
@@ -456,7 +456,7 @@ All under `/api`, `web` middleware (session + CSRF). Public reads are unauthenti
 - `feature.{map|lots|plans|columbarium|reserve|inquiry|inquirer_form|gallery|stay_updated}`
 - `map.show_{prices|deceased_names|dates|burial_schedule|available|reserved|occupied}`
 - `tool.engineer.{standard|apartment|ground|block|entrance|point|border|select|pan}`
-- `role.rcc.{dashboard|records|inquiries|contracts|payments|burials|reports|map_editor|plots|pathways|audit|ordinance}`
+- `role.rcc.{dashboard|records|inquiries|contracts|payments|burials|reports|map|map_editor|plots|pathways|audit|ordinance}`
 
 **Counters:**
 - `map_usage_count`

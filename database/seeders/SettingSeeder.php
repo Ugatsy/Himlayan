@@ -36,6 +36,7 @@ class SettingSeeder extends Seeder
             'role.rcc.contracts' => '1',
             'role.rcc.dashboard' => '1',
             'role.rcc.inquiries' => '1',
+            'role.rcc.map' => '1',
             'role.rcc.map_editor' => '1',
             'role.rcc.ordinance' => '1',
             'role.rcc.pathways' => '1',

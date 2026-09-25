@@ -50,6 +50,7 @@ class FeatureService
         'payments'            => ['label' => 'Payments'],
         'burials'             => ['label' => 'Burial Scheduling'],
         'reports'             => ['label' => 'Reports'],
+        'map'                 => ['label' => 'Map (View)'],
         'map_editor'          => ['label' => 'Map Editor'],
         'plots'               => ['label' => 'Plots Inventory'],
         'pathways'            => ['label' => 'Pathways Graph'],

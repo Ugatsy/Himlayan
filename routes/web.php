@@ -132,8 +132,9 @@ Route::prefix('rcc')->middleware(['auth', 'verified', 'role:rcc'])->group(functi
         ->name('rcc.dashboard');
 
     // --- RCC operational tabs ---
-    Route::get('/records', fn () => Inertia::render('Admin/DeceasedRecordsPage'))
-        ->middleware('feature_for_role:records')->name('rcc.records');
+    // Legacy Records/Documents destinations → single Reports Center.
+    Route::get('/records', fn () => redirect()->route('rcc.reports', ['tab' => 'reports', 'report' => 'deceased']))
+        ->middleware('feature_for_role:reports')->name('rcc.records');
     Route::get('/contracts', fn () => Inertia::render('Admin/ContractsPage'))
         ->middleware('feature_for_role:contracts')->name('rcc.contracts');
     Route::get('/contracts/create', [\App\Http\Controllers\ContractCreateController::class, 'index'])
@@ -142,14 +143,17 @@ Route::prefix('rcc')->middleware(['auth', 'verified', 'role:rcc'])->group(functi
         ->middleware('feature_for_role:contracts')->name('rcc.contracts.edit');
     Route::get('/assign-plot', fn () => Inertia::render('Admin/PlotAssignmentPage'))
         ->middleware('feature_for_role:contracts')->name('rcc.assign-plot');
-    Route::get('/documents', fn () => Inertia::render('Admin/DocumentsPage'))
-        ->middleware('feature_for_role:contracts')->name('rcc.documents');
+    Route::get('/documents', fn () => redirect()->route('rcc.reports', ['tab' => 'reports', 'report' => 'contracts']))
+        ->middleware('feature_for_role:reports')->name('rcc.documents');
     Route::get('/payments', fn () => Inertia::render('Admin/PaymentsPage'))
         ->middleware('feature_for_role:payments')->name('rcc.payments');
     Route::get('/burials', fn () => Inertia::render('Admin/BurialSchedulingPage'))
         ->middleware('feature_for_role:burials')->name('rcc.burials');
     Route::get('/reports', fn () => Inertia::render('Admin/ReportsPage'))
         ->middleware('feature_for_role:reports')->name('rcc.reports');
+    // View-only memorial map for RCC (no map editor mutations).
+    Route::get('/map', fn () => Inertia::render('Admin/RccMapPage'))
+        ->middleware(['feature:map', 'feature_for_role:map'])->name('rcc.map');
     Route::get('/ordinance', fn () => Inertia::render('Admin/OrdinancePage'))
         ->middleware('feature_for_role:ordinance')->name('rcc.ordinance');
     Route::get('/inquiries', fn () => Inertia::render('Admin/InquiriesPage'))

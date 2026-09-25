@@ -8,6 +8,7 @@ export type AdminModuleKey =
   | 'payments'
   | 'burials'
   | 'reports'
+  | 'map'
   | 'map_editor'
   | 'plots'
   | 'pathways'
@@ -647,9 +648,15 @@ export interface PlotAssignment {
 
 export interface CemeteryMap {
     id: string;
+    cemetery_id?: string | null;
     name: string;
     description?: string;
     boundary_data: any;
+    image?: string | null;
+    lat?: number | null;
+    lng?: number | null;
+    location?: string | null;
+    zoom?: number | null;
     created_by?: string;
     createdAt: string;
     created_at?: string;
