@@ -19,9 +19,22 @@ class ProfileController extends Controller
      */
     public function edit(Request $request): Response
     {
+        $user = $request->user();
+
+        $googleLinked = $user->socialAccounts()
+            ->where('provider', 'google')
+            ->exists();
+
         return Inertia::render('Profile/Edit', [
             'mustVerifyEmail' => $request->user() instanceof MustVerifyEmail,
             'status' => session('status'),
+            'hasPassword' => $user->hasPassword(),
+            'googleLinked' => $googleLinked,
+            // Linking requires a Google email matching the account email,
+            // so the account email is the linked Google email.
+            'googleEmail' => $googleLinked ? $user->email : null,
+            'authMethod' => $user->auth_method,
+            'lastPasswordChange' => $user->password_changed_at?->toIso8601String(),
         ]);
     }
 

@@ -114,4 +114,19 @@ return [
 
     'password_timeout' => env('AUTH_PASSWORD_TIMEOUT', 10800),
 
+    /*
+    |--------------------------------------------------------------------------
+    | Legacy SSO Cutoff Date
+    |--------------------------------------------------------------------------
+    |
+    | Users created after this date that have a Google social_accounts link
+    | and no authorized_by_user_id are flagged is_legacy_sso = true by the
+    | auth-method backfill migration. Heuristic for accounts that arrived via
+    | the old open Google auto-provisioning flow - flagged for admin review
+    | only, never auto-suspended.
+    |
+    */
+
+    'legacy_sso_cutoff_date' => env('LEGACY_SSO_CUTOFF_DATE', '2026-09-20'),
+
 ];

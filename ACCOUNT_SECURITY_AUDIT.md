@@ -4,6 +4,15 @@ _Generated: 25 September 2026_
 _System: himlayan-cemetery-management_
 _Auditor: OpenCode AI_
 
+> **⚠️ Status update — 26 September 2026.** This report is retained as the
+> original audit record, but **Paths 1 and 2 below no longer exist**: public
+> `/register` and Google SSO auto-provisioning were removed in the invite-only
+> auth hardening, and several other findings are fixed. Do not act on the
+> "OPEN"/"CRITICAL" labels below without checking the
+> [Resolution Status](#-resolution-status-updated-26-september-2026) table first.
+> Post-remediation posture: **8.5/10** (score tracked in `DEPLOYMENT_READINESS.md`).
+> Operational security reference: [`SECURITY.md`](SECURITY.md).
+
 ## 🎯 Executive Summary
 
 Accounts in this system are created through **four live paths**: a public `/register`
@@ -204,6 +213,35 @@ no generic `admin` or `staff` role despite older docs mentioning them.
 | 15 | **Session hardening gaps** — `SESSION_SECURE_COOKIE` never set, `SESSION_ENCRYPT=false` | **LOW** | Cookie can travel over plain HTTP on a misconfigured host | Session hijack over unencrypted transport |
 | 16 | **Unauthenticated PII endpoints** — `/api/deceased-records`, `/api/burials`, `/api/plots*` are public (`routes/web.php:184-190`) | **LOW / by design** | Scrape deceased-records and burial data without any account | Privacy exposure of names/dates — evaluate against the Data Privacy Act; not account creation, but it lowers the value of having accounts at all |
 | 17 | Google-only accounts cannot set a password via profile (`ProfileController.php:46` requires `current_password`) | **INFO** | Availability quirk, not a vulnerability | User lockout from password flows unless an admin resets it |
+
+## ✅ Resolution Status (updated 26 September 2026)
+
+Status of every finding after the invite-only auth hardening (Steps 1–10). "Verified"
+means the cited code was re-read on 26 September 2026.
+
+| # | Severity | Status | Evidence / notes |
+|---|----------|--------|------------------|
+| 1 | CRITICAL | ✅ **RESOLVED** | Google sign-in is authentication only: `GoogleAuthController::resolveExistingUser()` (`app/Http/Controllers/Auth/GoogleAuthController.php:345-416`) never creates a user; unknown emails are rejected with `SSO_REJECTED_UNAUTHORIZED` (`:368-375`). Covered by `tests/Feature/Auth/GoogleAuthenticationTest.php` (`test_google_callback_rejects_unknown_email_creates_no_user`). |
+| 2 | CRITICAL | ✅ **RESOLVED** | `/register` removed — see the note at `routes/auth.php:15-17`; no `Register.tsx` exists; `tests/Feature/Auth/RegistrationTest.php` updated to assert the routes are gone. |
+| 3 | HIGH | ⚠️ **OPEN** | `User` still does not implement `MustVerifyEmail` (`app/Models/User.php:5` is commented out) — the `verified` middleware passes unconditionally. Not enforced at login. |
+| 4 | HIGH | ✅ **RESOLVED** | `UserController::store()` hardcodes `'password' => null` (`:69`) and `update()` rejects any password payload ("Password changes must be done by the user in their profile.", `:129-133`). `UserSeeder` self-gates to an empty database and requires an explicit password (`database/seeders/UserSeeder.php:17-23, resolvePassword()`); in production the entrypoint demands `SEED_USER_PASSWORD` (`deploy/entrypoint.sh:63,113-116`). Passwords are only written via invite redemption, profile change, or forgot-password reset. |
+| 5 | HIGH | ✅ **RESOLVED** | `deploy/entrypoint.sh:109-111` runs `php artisan migrate --force` with an explicit "NEVER `migrate:fresh` here" comment; seeding is empty-DB-only (`:113-116`). *(The original report's claim that the file still wipes the DB is now false.)* |
+| 6 | HIGH | ✅ **RESOLVED (by model change)** | No `@himlayan.gov.ph` domain allowlist was added, but the exploit — arbitrary external domains provisioning accounts — is dead: accounts exist only when a super admin creates them (`POST /api/users`, `role:super_admin`, `routes/web.php:253`). An external address can appear only if an admin adds it. |
+| 7 | HIGH | ✅ **RESOLVED** | Full invite workflow: admin pre-authorizes (`USER_PRE_AUTHORIZED`) → emailed `/invite/{token}` (24 h, 1 h for super admins; single use; hard lock after 5 failed attempts — `UserInviteController::MAX_ATTEMPTS`, `:25`) → user sets their own password (`PASSWORD_SET_FROM_INVITE`). |
+| 8 | MEDIUM | ⚠️ **PARTIAL** | `bootstrap/app.php` no longer hardcodes `trustProxies('*')`. Proxy trust is config-driven: `TRUSTED_PROXIES` env → `config/app.php:69` → `AppServiceProvider::configureTrustedProxies()` (`:45-56`). Render deliberately sets `TRUSTED_PROXIES="*"`. Spoofable-IP lockouts return only if someone sets the value carelessly on a non-proxy host. |
+| 9 | MEDIUM | ⚠️ **OPEN** | No MFA at login. The email confirmation PIN (`UserPasswordController`, 6-digit / 10-min, all users) guards password *changes* only — see `SECURITY.md` §4. |
+| 10 | MEDIUM | ✅ **RESOLVED** | Auth events are logged: `LOGIN_SUCCESS`/`LOGIN_FAILED` (`LoginRequest.php:55,73,99,129`), `LOGOUT` (`AuthenticatedSessionController.php:59`), `GOOGLE_LOGIN_SUCCESS`, `GOOGLE_LOGIN_REJECTED`, `SSO_REJECTED_UNAUTHORIZED`, `GOOGLE_LOGIN_INACTIVE_USER`, `GOOGLE_ACCOUNT_LINKED/UNLINKED` (`GoogleAuthController.php`), plus `USER_PRE_AUTHORIZED`, `PASSWORD_*`, `ACCOUNT_SECURED`, `ACCOUNT_SUSPENDED/DELETED/…`. |
+| 11 | MEDIUM | ✅ **RESOLVED** | The unthrottled `/register` endpoint no longer exists, and every Google route carries `throttle:google-auth` (10/min/IP); login 5/min/email+IP; password-reset 5/min/email+IP (`app/Providers/AppServiceProvider.php:66-87`, `routes/auth.php`, `routes/web.php:392-396`). |
+| 12 | MEDIUM | ⚠️ **PARTIAL** | `ProfileController::update` clears `email_verified_at` when the email changes (`:67-68`), but because finding #3 (no `MustVerifyEmail`) is open, re-verification is never *enforced*. |
+| 13 | MEDIUM | ⚠️ **OPEN** | No IP allowlist / geo restriction on `/admin/*`. |
+| 14 | LOW | ✅ **RESOLVED** | The 500-row cap is gone: `ActivityLog::MAX_RECORDS` no longer exists; entries are "kept permanently — security evidence must never be silently pruned" (`app/Models/ActivityLog.php` docblock on `record()`). |
+| 15 | LOW | ⚠️ **PARTIAL** | `SESSION_SECURE_COOKIE` is now **documented** in `.env.example` (commented example + HTTPS note) but not enabled by default — production must set `SESSION_SECURE_COOKIE=true` (see `docs/DEPLOY_CHECKLIST.md`). |
+| 16 | LOW / by design | ⚠️ **OPEN (by design)** | Public map/lot/burial reads remain unauthenticated — a product decision, flagged for Data Privacy Act review. |
+| 17 | INFO | ✅ **RESOLVED** | Google-only users can set a password from `/profile → Sign-In Methods → Set a password` (no current-password required when none exists): `resources/js/Pages/Profile/Partials/UpdatePasswordForm.tsx` (`hasPassword` prop), `SignInMethods.tsx`. |
+
+**Summary:** 10 of 17 resolved, 3 partial, 4 open (of which #16 is by design).
+Remaining material gaps: **#3 (email verification not enforced)**, **#9 (no login MFA)**,
+**#13 (no admin IP allowlist)**.
 
 ## 🔒 Recommended Hardening Options
 

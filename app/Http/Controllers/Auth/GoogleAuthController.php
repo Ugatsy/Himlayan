@@ -29,6 +29,8 @@ class GoogleAuthController extends Controller
 
     private const NOT_AUTHORIZED_MESSAGE = 'Not Authorized — Your Google account is not authorized to access the Himlayan Cemetery Management System. Please contact the system administrator.';
 
+    private const UNAUTHORIZED_MESSAGE = "Your email isn't authorized to use this system. Please contact an administrator to be added.";
+
     private const SUSPENDED_MESSAGE = 'Your account has been suspended. Please talk to the administrator.';
 
     /**
@@ -180,6 +182,161 @@ class GoogleAuthController extends Controller
     }
 
     /**
+     * Start the Google account-linking flow from the profile page. A session
+     * intent flag ties the callback to this browser session so it cannot be
+     * invoked out-of-band; this is a link, not a login — the session stays.
+     */
+    public function redirectToGoogleForLink(Request $request): RedirectResponse
+    {
+        if (! $this->isConfigured()) {
+            return redirect()->route('profile.edit')->withErrors([
+                'google_link' => "Google sign-in isn't configured. Contact an administrator.",
+            ]);
+        }
+
+        $request->session()->put('google_intent', 'link');
+
+        return Socialite::driver(self::PROVIDER)
+            ->with(['prompt' => 'select_account'])
+            ->redirect();
+    }
+
+    /**
+     * Attach the Google identity to the currently authenticated user after
+     * verifying the session intent. The Google email must match the signed-in
+     * user's email, and the Google identity must not belong to anyone else.
+     */
+    public function handleGoogleLinkCallback(Request $request): RedirectResponse
+    {
+        if ($request->session()->get('google_intent') !== 'link') {
+            abort(403, 'Invalid link intent');
+        }
+
+        $request->session()->forget('google_intent');
+
+        try {
+            $googleUser = Socialite::driver(self::PROVIDER)->user();
+        } catch (\Throwable $e) {
+            // Covers InvalidStateException (stale/aborted OAuth state) and any
+            // provider failure — never let a link attempt 500 the profile.
+            report($e);
+
+            return redirect()->route('profile.edit')->withErrors([
+                'google_link' => 'Google link failed. Please try again.',
+            ]);
+        }
+
+        $authUser = Auth::user();
+
+        $googleEmail = Str::lower(trim((string) $googleUser->getEmail()));
+        $profileEmail = Str::lower(trim((string) $authUser->email));
+
+        if ($googleEmail !== $profileEmail) {
+            return redirect()->route('profile.edit')->withErrors([
+                'google_link' => "This Google account uses a different email. Use an account matching {$authUser->email}.",
+            ]);
+        }
+
+        $linked = $authUser->socialAccounts()
+            ->where('provider', self::PROVIDER)
+            ->first();
+
+        if ($linked !== null) {
+            return redirect()->route('profile.edit')
+                ->with('status', 'Google is already linked to your account.');
+        }
+
+        $claimed = SocialAccount::query()
+            ->where('provider', self::PROVIDER)
+            ->where('provider_id', trim((string) $googleUser->getId()))
+            ->first();
+
+        if ($claimed !== null && $claimed->user === null) {
+            // Orphaned identity row (owner was deleted) — free the slot and
+            // let this user claim it.
+            $claimed->delete();
+
+            ActivityLog::record(
+                'GOOGLE_LINK_ORPHAN_CLEANED',
+                'Auth',
+                'Removed orphaned Google identity row during link (provider_id: '.trim((string) $googleUser->getId()).')',
+                $request,
+                'low'
+            );
+
+            $claimed = null;
+        }
+
+        if ($claimed !== null) {
+            return redirect()->route('profile.edit')->withErrors([
+                'google_link' => 'This Google account is already linked to another user.',
+            ]);
+        }
+
+        $authUser->socialAccounts()->create([
+            'provider' => self::PROVIDER,
+            'provider_id' => trim((string) $googleUser->getId()),
+            'google_self_linked' => true,
+        ]);
+
+        $authUser->forceFill(['auth_method' => 'both']);
+
+        if ($authUser->email_verified_at === null) {
+            $authUser->email_verified_at = now();
+        }
+
+        $authUser->save();
+
+        ActivityLog::record(
+            'GOOGLE_ACCOUNT_LINKED',
+            'Auth',
+            "Google account linked for {$authUser->email}",
+            $request,
+            'medium'
+        );
+
+        return redirect()->route('profile.edit')->with('status', 'Google account linked.');
+    }
+
+    /**
+     * Detach the Google identity. Only allowed when the user has a password
+     * of their own — otherwise the account would become un-loginable.
+     */
+    public function unlinkGoogle(Request $request): RedirectResponse
+    {
+        $authUser = Auth::user();
+
+        if (! $authUser->hasPassword()) {
+            return redirect()->route('profile.edit')->withErrors([
+                'google_link' => "You can't unlink Google because you don't have a password set. Set a password first.",
+            ]);
+        }
+
+        $linked = $authUser->socialAccounts()
+            ->where('provider', self::PROVIDER)
+            ->first();
+
+        if ($linked === null) {
+            return redirect()->route('profile.edit')
+                ->with('status', 'Google is not linked.');
+        }
+
+        $linked->delete();
+
+        $authUser->forceFill(['auth_method' => 'password'])->save();
+
+        ActivityLog::record(
+            'GOOGLE_ACCOUNT_UNLINKED',
+            'Auth',
+            "Google account unlinked for {$authUser->email}",
+            $request,
+            'medium'
+        );
+
+        return redirect()->route('profile.edit')->with('status', 'Google account unlinked.');
+    }
+
+    /**
      * Find the existing local user for this Google identity or verified
      * email. Never creates a user, a social-account row, or a session.
      *
@@ -207,14 +364,14 @@ class GoogleAuthController extends Controller
         $user = User::query()->whereRaw('LOWER(email) = ?', [$email])->first();
 
         if ($user === null) {
-            // Unknown Google account: no users row, no social_accounts row,
-            // no session — just an audited rejection.
+            // REMOVED: Auto-provisioning disabled for security. Any user must
+            // be pre-authorized by an admin first. See ACCOUNT_SECURITY_AUDIT.md.
             return $this->reject(
-                'GOOGLE_LOGIN_UNKNOWN_USER',
-                self::NOT_AUTHORIZED_MESSAGE,
+                'SSO_REJECTED_UNAUTHORIZED',
+                self::UNAUTHORIZED_MESSAGE,
                 'no_matching_user',
                 $email,
-                'high'
+                'medium'
             );
         }
 
@@ -239,6 +396,7 @@ class GoogleAuthController extends Controller
                 $user->socialAccounts()->create([
                     'provider' => self::PROVIDER,
                     'provider_id' => $googleId,
+                    'google_self_linked' => false,
                 ]);
             } catch (UniqueConstraintViolationException) {
                 // Concurrent first-sign-in: someone else claimed the slot.
@@ -249,6 +407,10 @@ class GoogleAuthController extends Controller
                     $email,
                     'high'
                 );
+            }
+
+            if ($user->auth_method === 'password') {
+                $user->forceFill(['auth_method' => 'both'])->save();
             }
         }
 

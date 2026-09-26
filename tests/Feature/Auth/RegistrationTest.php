@@ -61,7 +61,7 @@ class RegistrationTest extends TestCase
         $this->assertDatabaseCount('users', 1);
     }
 
-    public function test_super_admin_creates_user_with_required_password_and_audits_it(): void
+    public function test_super_admin_pre_authorizes_google_user_without_password(): void
     {
         $admin = User::factory()->create(['role' => 'super_admin']);
 
@@ -70,37 +70,170 @@ class RegistrationTest extends TestCase
                 'full_name' => 'Provisioned Staff',
                 'email' => 'provisioned@example.com',
                 'role' => 'rcc',
-                'password' => 'Str0ngPass!',
+                'auth_method' => 'google',
             ])
-            ->assertOk()
+            ->assertCreated()
             ->assertJsonPath('success', true)
-            ->assertJsonPath('data.has_password', true)
-            ->assertJsonPath('data.google_linked', false);
+            ->assertJsonPath('data.has_password', false)
+            ->assertJsonPath('data.google_linked', false)
+            ->assertJsonPath('data.must_set_password', false)
+            ->assertJsonPath('data.invite_sent', false);
 
         $this->assertDatabaseHas('users', [
             'email' => 'provisioned@example.com',
             'role' => 'rcc',
+            'password' => null,
+            'must_set_password' => false,
+            'authorized_by_user_id' => $admin->id,
         ]);
 
+        self::assertNotNull(User::where('email', 'provisioned@example.com')->first()->authorized_at);
+
         $this->assertDatabaseHas('activity_logs', [
-            'action' => 'ACCOUNT_CREATED',
+            'action' => 'USER_PRE_AUTHORIZED',
             'user_email' => $admin->email,
         ]);
     }
 
-    public function test_super_admin_cannot_create_user_without_password(): void
+    public function test_super_admin_pre_authorizes_password_user_and_sends_invite(): void
+    {
+        \Illuminate\Support\Facades\Mail::fake();
+        $admin = User::factory()->create(['role' => 'super_admin']);
+
+        $this->actingAs($admin)
+            ->postJson('/api/users', [
+                'full_name' => 'Invite Staff',
+                'email' => 'invite.staff@example.com',
+                'role' => 'engineer',
+                'auth_method' => 'password',
+            ])
+            ->assertCreated()
+            ->assertJsonPath('data.has_password', false)
+            ->assertJsonPath('data.must_set_password', true)
+            ->assertJsonPath('data.invite_sent', true);
+
+        $this->assertDatabaseHas('users', [
+            'email' => 'invite.staff@example.com',
+            'password' => null,
+            'must_set_password' => true,
+            'authorized_by_user_id' => $admin->id,
+        ]);
+
+        $this->assertDatabaseCount('user_invites', 1);
+
+        $this->assertDatabaseHas('activity_logs', [
+            'action' => 'USER_INVITE_SENT',
+            'user_email' => $admin->email,
+        ]);
+    }
+
+    public function test_super_admin_create_requires_auth_method(): void
     {
         $admin = User::factory()->create(['role' => 'super_admin']);
 
         $this->actingAs($admin)
             ->postJson('/api/users', [
-                'full_name' => 'No Password',
-                'email' => 'nopass@example.com',
+                'full_name' => 'No Auth Method',
+                'email' => 'noauthmethod@example.com',
                 'role' => 'rcc',
             ])
-            ->assertJsonValidationErrors(['password']);
+            ->assertJsonValidationErrors(['auth_method']);
 
-        $this->assertDatabaseMissing('users', ['email' => 'nopass@example.com']);
+        $this->assertDatabaseMissing('users', ['email' => 'noauthmethod@example.com']);
+    }
+
+    public function test_update_persists_title_department_and_phone(): void
+    {
+        $admin = User::factory()->create(['role' => 'super_admin']);
+        $staff = User::factory()->create([
+            'role' => 'rcc',
+            'email' => 'profile.fields@example.com',
+            'title' => 'Recorder',
+            'department' => 'RCC',
+            'phone' => '09171234567',
+        ]);
+
+        $this->actingAs($admin)
+            ->putJson('/api/users/'.$staff->id, [
+                'name' => $staff->name,
+                'email' => $staff->email,
+                'role' => $staff->role,
+                'title' => 'Senior Recorder',
+                'department' => 'Records',
+                'phone' => '09987654321',
+            ])
+            ->assertOk()
+            ->assertJsonPath('data.title', 'Senior Recorder')
+            ->assertJsonPath('data.department', 'Records')
+            ->assertJsonPath('data.phone', '09987654321');
+
+        // Omitting the fields on a later update must not wipe them.
+        $this->actingAs($admin)
+            ->putJson('/api/users/'.$staff->id, [
+                'name' => 'Renamed Staff',
+                'email' => $staff->email,
+                'role' => $staff->role,
+            ])
+            ->assertOk();
+
+        $this->assertDatabaseHas('users', [
+            'id' => $staff->id,
+            'title' => 'Senior Recorder',
+            'department' => 'Records',
+            'phone' => '09987654321',
+        ]);
+    }
+
+    public function test_update_rejects_password_field(): void
+    {
+        $admin = User::factory()->create(['role' => 'super_admin']);
+        $staff = User::factory()->create([
+            'role' => 'rcc',
+            'email' => 'profile.change@example.com',
+            'password' => 'OriginalPass1!',
+        ]);
+
+        $this->actingAs($admin)
+            ->putJson('/api/users/'.$staff->id, [
+                'name' => $staff->name,
+                'email' => $staff->email,
+                'role' => $staff->role,
+                'password' => 'HijackedPass1!',
+            ])
+            ->assertStatus(422)
+            ->assertJsonPath('error', 'Password changes must be done by the user in their profile.');
+
+        self::assertTrue(\Illuminate\Support\Facades\Hash::check('OriginalPass1!', $staff->fresh()->password));
+    }
+
+    public function test_update_email_change_resets_verification_and_password_flag(): void
+    {
+        $admin = User::factory()->create(['role' => 'super_admin']);
+        $staff = User::factory()->create([
+            'role' => 'rcc',
+            'email' => 'old.address@example.com',
+        ]);
+        $staff->forceFill(['email_verified_at' => now(), 'must_set_password' => false])->save();
+
+        $this->actingAs($admin)
+            ->putJson('/api/users/'.$staff->id, [
+                'name' => $staff->name,
+                'email' => 'new.address@example.com',
+                'role' => $staff->role,
+            ])
+            ->assertOk();
+
+        $this->assertDatabaseHas('users', [
+            'id' => $staff->id,
+            'email' => 'new.address@example.com',
+            'must_set_password' => true,
+            'email_verified_at' => null,
+        ]);
+
+        $this->assertDatabaseHas('activity_logs', [
+            'action' => 'USER_EMAIL_CHANGED',
+            'risk_level' => 'high',
+        ]);
     }
 
     public function test_user_list_hides_oauth_internals_and_exposes_flags(): void

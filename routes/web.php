@@ -25,9 +25,12 @@ use App\Http\Controllers\Api\PlotController;
 use App\Http\Controllers\Api\ProfileController as ApiProfileController;
 use App\Http\Controllers\Api\ReferenceImageController;
 use App\Http\Controllers\Api\ReserveController;
+use App\Http\Controllers\Api\SecureAccountController;
 use App\Http\Controllers\Api\SettingsController;
 use App\Http\Controllers\Api\UserController;
 use App\Http\Controllers\Api\UserNotificationController;
+use App\Http\Controllers\Api\UserPasswordController;
+use App\Http\Controllers\Auth\GoogleAuthController;
 use App\Http\Controllers\ProfileController;
 use Illuminate\Support\Facades\Route;
 use Inertia\Inertia;
@@ -168,9 +171,30 @@ Route::get('/engineer/workspace', fn () => Inertia::render('Engineer/EngineerWor
     ->middleware(['auth', 'verified', 'role:engineer,silent'])
     ->name('engineer.workspace');
 
-Route::get('/invite/{token}', fn (string $token) => Inertia::render('Engineer/InviteAcceptPage', [
+// GET /invite/{token} is owned by a single route here: a collab token
+// redirects to the new /engineer prefix, anything else falls through to
+// the password-invite flow. (Two GET routes cannot share one URI — the
+// later registration silently replaces the earlier one.)
+Route::get('/invite/{token}', function (string $token) {
+    if (\App\Models\CemeteryCollaborator::where('token', $token)->exists()) {
+        return redirect("/engineer/invite/{$token}", 301);
+    }
+
+    return app(\App\Http\Controllers\Auth\UserInviteController::class)
+        ->show(request(), $token);
+})->where('token', '[^/]+')->name('invite.show');
+
+// Collaboration invite acceptance lives under /engineer so the account
+// invite flow can own /invite/{token} (see routes/auth.php).
+Route::get('/engineer/invite/{token}', fn (string $token) => Inertia::render('Engineer/InviteAcceptPage', [
     'inviteToken' => $token,
 ]))->name('invite.accept');
+
+// Signed link from the password-changed notification — must work for
+// guests (no auth middleware); the signature is the authorization.
+Route::get('/secure-account/{user}', [SecureAccountController::class, 'secure'])
+    ->middleware('signed')
+    ->name('secure-account');
 
 /*
 |--------------------------------------------------------------------------
@@ -232,6 +256,8 @@ Route::prefix('api')->middleware('web')->group(function () {
         Route::delete('users/{user}', [UserController::class, 'destroy'])->middleware('role:super_admin');
     Route::post('users/{user}/suspend', [UserController::class, 'suspend'])->middleware('role:super_admin')->where('user', '[^/]+');
     Route::post('users/{user}/reactivate', [UserController::class, 'reactivate'])->middleware('role:super_admin')->where('user', '[^/]+');
+    Route::post('users/{user}/send-invite', [UserController::class, 'sendInvite'])->middleware('role:super_admin')->where('user', '[^/]+');
+    Route::delete('users/{user}/invites', [UserController::class, 'revokeInvites'])->middleware('role:super_admin')->where('user', '[^/]+');
 
         Route::get('settings', [SettingsController::class, 'index'])->middleware('role:super_admin');
         Route::put('settings', [SettingsController::class, 'update'])->middleware('role:super_admin');
@@ -360,6 +386,29 @@ Route::middleware('auth')->group(function () {
     Route::get('/profile', [ProfileController::class, 'edit'])->name('profile.edit');
     Route::patch('/profile', [ProfileController::class, 'update'])->name('profile.update');
     Route::delete('/profile', [ProfileController::class, 'destroy'])->name('profile.destroy');
+
+    // Google account linking (profile settings) — auth, NOT guest.
+    Route::get('/auth/google/link', [GoogleAuthController::class, 'redirectToGoogleForLink'])
+        ->middleware('throttle:google-auth')->name('google.link');
+    Route::get('/auth/google/link/callback', [GoogleAuthController::class, 'handleGoogleLinkCallback'])
+        ->middleware('throttle:google-auth')->name('google.link.callback');
+    Route::delete('/auth/google/unlink', [GoogleAuthController::class, 'unlinkGoogle'])
+        ->middleware('throttle:google-auth')->name('google.unlink');
+
+    // Authenticated password change — all users confirm via an emailed 6-digit PIN.
+    // Named user-password.* because Breeze already owns password.update and
+    // password.confirm (see routes/auth.php).
+    Route::patch('/profile/password', [UserPasswordController::class, 'update'])
+        ->middleware('throttle:password-change')
+        ->name('user-password.update');
+    Route::post('/profile/password/confirm', [UserPasswordController::class, 'confirm'])
+        ->middleware('throttle:password-change-confirm')
+        ->name('user-password.confirm');
+
+    // Manual "Secure my account" action (signed-in variant of the emailed link).
+    Route::post('/profile/secure', [SecureAccountController::class, 'secure'])
+        ->middleware('auth')
+        ->name('profile.secure');
 });
 
 require __DIR__.'/auth.php';

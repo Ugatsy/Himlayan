@@ -72,7 +72,7 @@ class InviteController extends Controller
         return response()->json([
             'success' => true,
             'data' => $this->serialize($collaborator->fresh()),
-            'link' => url('/invite/'.$collaborator->token),
+            'link' => url('/engineer/invite/'.$collaborator->token),
         ]);
     }
 

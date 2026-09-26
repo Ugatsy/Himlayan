@@ -82,9 +82,29 @@ docs/
 
 ### 2.3 Authentication
 
-- Default guard: `web`, driver `session`, provider `users` (Eloquent `User`).
+- Default guard: `web`, driver `session`, provider `users` (Eloquent `User`); sessions live in the **`sessions` table** (DB driver), which is what makes bulk revocation a single `DELETE`.
+- **There is no public registration.** Accounts are created only by a super admin at `/admin/users` (`POST /api/users`, `role:super_admin`) with an `auth_method` of `google`, `password`, or `both`. The API never accepts a password (`UserController::store` hardcodes `password => null`; `update()` rejects password payloads) — passwords are always chosen by the user afterwards. Full model: [`../SECURITY.md`](../SECURITY.md).
 - Login → session regenerate → Engineers redirect to `/engineer`, everyone else to `/admin/dashboard`. Logout invalidates session + regenerates token.
-- Breeze scaffolding: register, login, forgot/reset password, email verification (signed + throttled), confirm-password, password update.
+- Two sign-in methods: **email + password** (`POST /login`, `login` limiter 5/min per email|IP plus a 5-failure lockout) and **Sign in with Google** (Socialite — authentication only: the Google email must match a pre-created, `email_verified` Google identity, otherwise the login is refused and audited as `SSO_REJECTED_UNAUTHORIZED`; no account is ever created).
+- Password write paths: invite redemption (`/invite/{token}` — 24 h expiry, 1 h for super admins, single use, locks after 5 failed attempts), forgot/reset (throttled 5/min per email|IP), profile change (all users confirm with a **6-digit confirmation PIN** emailed to them — showing requester IP + device, 10-min expiry, max 10 attempts/10 min per user — then other sessions are logged out; first-time password sets skip the PIN), and Breeze `PUT /password`. Every change stamps `password_changed_at`.
+- Breeze scaffolding: login, forgot/reset password, email-verification routes (signed + throttled), confirm-password, password update. **`/register` was removed** (no route, no page), and **`User` does not implement `MustVerifyEmail`** — email verification routes exist but are not enforced at login.
+- Auth events are written to the activity log (`LOGIN_SUCCESS/LOGIN_FAILED`, `LOGOUT`, `GOOGLE_LOGIN_*`, `SSO_REJECTED_UNAUTHORIZED`, `PASSWORD_*`, `ACCOUNT_SECURED`, `ACCOUNT_SUSPENDED/DELETED`, …) and displayed at `/admin/audit`.
+
+```
+  Super admin (/admin/users, role:super_admin)
+        │  creates user  auth_method = google | password | both   (no password accepted)
+        ▼
+  ┌─────────────┐   invite email (password/both)   ┌──────────────────┐
+  │ users table │ ───────────────────────────────▶ │ /invite/{token}  │ → set own password
+  └──────┬──────┘   24h (1h super admin), 1 use,  └──────────────────┘
+         │           locks after 5 attempts
+         ├── google ──▶ Sign in with Google ── matching pre-created row? ── yes ──▶ session
+         │                          │                    no
+         │                          └──────────────────▶ REJECT + SSO_REJECTED_UNAUTHORIZED
+         │                                               (no account is ever created)
+         ├── password ─▶ email + password on /login (5/min + lockout) ──▶ session
+         └── both ─────▶ either path; Google can also be linked later from /profile
+```
 
 ---
 
@@ -238,7 +258,7 @@ Shared shell `Layouts/AdminLayout.tsx`: off-canvas sidebar (role/module-filtered
 - Toggles for: public tools, admin modules, map visibility (with color swatches), role modules (RCC), engineer tools. `FeatureController::update` whitelists known flags.
 
 ### 5.16 Auth Pages (`Pages/Auth/`)
-Standard Breeze-style: Login (split-screen, show/hide password, **dev convenience: password prefilled `Admin@123`**), Register, ForgotPassword, ResetPassword, VerifyEmail, ConfirmPassword. Routes in `routes/auth.php`.
+Breeze-style pages that exist today: **Login** (split-screen, show/hide password, **Sign in with Google** button shown only when `GOOGLE_CLIENT_ID` is set; `login` rate limiter), ForgotPassword, ResetPassword, VerifyEmail, ConfirmPassword — plus the invite pages **SetPasswordFromInvite** (`/invite/{token}`) and **InviteInvalid** (used/expired/locked tokens). **There is no Register page** — `/register` was removed (see §2.3); accounts are created by a super admin (§5.11). The signed **Secure Account** email link is handled server-side by `SecureAccountController` (no page — it revokes sessions and redirects to `/login`). Routes in `routes/auth.php` + `routes/web.php`.
 
 ---
 
@@ -284,9 +304,9 @@ Routes: `GET /engineer` and `GET /engineer/workspace?cemeteryId=<id>` — both `
 - Undo/Redo, notification bell (poll + mark read), **Download Cemetery Status dropdown** (per-cemetery GeoJSON export via `onDownloadCemetery`), avatar stack with online co-editors, invite popover, profile dropdown (avatar upload, edit name/email — client-side only, change password — client-side only), Save Placed Assets, Logout.
 - **Invites/Collaborators:** `GET /api/invites?cemetery_id=`, `POST /api/invites` (link or email+role), `DELETE /api/invites/{id}`, **presence heartbeat `POST /api/invites/presence` every 45s**. Roles `editor`/`viewer`; statuses `pending|accepted|revoked`; online/offline dots. Invite TTL 7 days, online window 90s.
 
-### 6.4 Invite Accept (`/invite/{token}`, `Engineer/InviteAcceptPage.tsx`)
+### 6.4 Invite Accept (`/engineer/invite/{token}`, `Engineer/InviteAcceptPage.tsx`)
 - **API:** `GET /api/invites/{token}/preview`, `POST /api/invites/{token}/accept`.
-- Preview card (cemetery, inviter, role) → accept → redirect to `/engineer/workspace?cemeteryId=<id>`. Anonymous visitors get Login / Create Account buttons.
+- Preview card (cemetery, inviter, role) → accept → redirect to `/engineer/workspace?cemeteryId=<id>`. Anonymous visitors get a single **"Log In to Accept"** button (→ `/login`) with the note "Accounts are created by the system administrator" — there is no create-account path (§2.3).
 
 ---
 

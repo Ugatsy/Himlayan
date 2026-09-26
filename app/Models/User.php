@@ -50,8 +50,10 @@ class User extends Authenticatable
         return [
             'email_verified_at' => 'datetime',
             'password' => 'hashed',
+            'last_login_at' => 'datetime',
             'is_active' => 'boolean',
             'must_set_password' => 'boolean',
+            'password_changed_at' => 'datetime',
             'is_legacy_sso' => 'boolean',
             'authorized_at' => 'datetime',
         ];

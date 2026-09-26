@@ -2,104 +2,181 @@ import InputError from '@/Components/InputError';
 import InputLabel from '@/Components/InputLabel';
 import PrimaryButton from '@/Components/PrimaryButton';
 import TextInput from '@/Components/TextInput';
+import { firstErrorMessage, jsonRequest } from '@/lib/jsonRequest';
 import { Transition } from '@headlessui/react';
-import { useForm } from '@inertiajs/react';
 import { FormEventHandler, useRef, useState } from 'react';
 import { Eye, EyeOff } from 'lucide-react';
+import PasswordPinModal from './PasswordPinModal';
 
-export default function UpdatePasswordForm({ className = '' }: { className?: string }) {
-    const passwordInput = useRef<HTMLInputElement>(null);
-    const currentPasswordInput = useRef<HTMLInputElement>(null);
+interface UpdatePasswordFormProps {
+    className?: string;
+    hasPassword: boolean;
+}
+
+export default function UpdatePasswordForm({
+    className = '',
+    hasPassword,
+}: UpdatePasswordFormProps) {
+    const passwordInput = useRef<{ focus: () => void }>(null);
+    const currentPasswordInput = useRef<{ focus: () => void }>(null);
     const [showCurrentPassword, setShowCurrentPassword] = useState(false);
+    const [errors, setErrors] = useState<Record<string, unknown>>({});
+    const [processing, setProcessing] = useState(false);
+    const [saved, setSaved] = useState<string | null>(null);
+    const [pinOpen, setPinOpen] = useState(false);
 
-    const {
-        data,
-        setData,
-        errors,
-        put,
-        reset,
-        processing,
-        recentlySuccessful,
-    } = useForm({
+    const [data, setData] = useState({
         current_password: '',
         password: '',
         password_confirmation: '',
     });
 
-    const updatePassword: FormEventHandler = (e) => {
+    const setField = (key: keyof typeof data, value: string) =>
+        setData((prev) => ({ ...prev, [key]: value }));
+
+    const reset = () =>
+        setData({ current_password: '', password: '', password_confirmation: '' });
+
+    const updatePassword: FormEventHandler = async (e) => {
         e.preventDefault();
 
-        put(route('password.update'), {
-            preserveScroll: true,
-            onSuccess: () => reset(),
-            onError: (errors) => {
-                if (errors.password) {
-                    reset('password', 'password_confirmation');
+        setErrors({});
+        setSaved(null);
+        setProcessing(true);
+
+        try {
+            const res = await jsonRequest(
+                route('user-password.update'),
+                'PATCH',
+                {
+                    current_password: data.current_password,
+                    password: data.password,
+                    password_confirmation: data.password_confirmation,
+                },
+            );
+
+            if (res.status === 422) {
+                const bag = res.body.errors as
+                    | Record<string, unknown>
+                    | undefined;
+                setErrors(bag ?? {});
+                if (firstErrorMessage(bag, 'password')) {
+                    reset();
                     passwordInput.current?.focus();
                 }
-
-                if (errors.current_password) {
-                    reset('current_password');
+                if (firstErrorMessage(bag, 'current_password')) {
+                    setField('current_password', '');
                     currentPasswordInput.current?.focus();
                 }
-            },
-        });
+                return;
+            }
+
+            if (res.status === 202 && res.body.requires_confirmation === true) {
+                setPinOpen(true);
+                return;
+            }
+
+            if (res.status === 429) {
+                setErrors({
+                    password:
+                        'Too many attempts — please wait a few minutes before trying again.',
+                });
+                return;
+            }
+
+            if (!res.ok) {
+                setErrors({
+                    password:
+                        typeof res.body.message === 'string'
+                            ? res.body.message
+                            : 'Something went wrong.',
+                });
+                return;
+            }
+
+            reset();
+            setSaved(
+                typeof res.body.message === 'string'
+                    ? res.body.message
+                    : 'Password changed.',
+            );
+        } catch {
+            setErrors({ password: 'Something went wrong.' });
+        } finally {
+            setProcessing(false);
+        }
     };
 
     return (
-        <section className={className}>
+        <section id="update-password" className={className}>
             <header>
                 <h2 className="text-lg font-medium text-gray-900">
-                    Update Password
+                    {hasPassword ? 'Update Password' : 'Set a Password'}
                 </h2>
 
                 <p className="mt-1 text-sm text-gray-600">
-                    Ensure your account is using a long, random password to stay
-                    secure.
+                    {hasPassword
+                        ? 'Changes require a 6-digit confirmation PIN sent to your email (check spam if missing). Password changes sign out your other sessions.'
+                        : 'Choose a long, random password. Password changes sign out your other sessions.'}
                 </p>
             </header>
 
             <form onSubmit={updatePassword} className="mt-6 space-y-6">
-                <div>
-                    <InputLabel
-                        htmlFor="current_password"
-                        value="Current Password"
-                    />
-
-                    <div className="relative mt-1">
-                        <TextInput
-                            id="current_password"
-                            ref={currentPasswordInput}
-                            value={data.current_password}
-                            onChange={(e) =>
-                                setData('current_password', e.target.value)
-                            }
-                            type={showCurrentPassword ? 'text' : 'password'}
-                            className="block w-full pr-10"
-                            placeholder="Current Password"
-                            autoComplete="current-password"
+                {hasPassword && (
+                    <div>
+                        <InputLabel
+                            htmlFor="current_password"
+                            value="Current Password"
                         />
 
-                        <button
-                            type="button"
-                            onClick={() => setShowCurrentPassword((v) => !v)}
-                            className="absolute inset-y-0 right-0 flex items-center pr-3 text-gray-400 hover:text-gray-600 cursor-pointer"
-                            title={showCurrentPassword ? 'Hide password' : 'Show password'}
-                            aria-label={showCurrentPassword ? 'Hide password' : 'Show password'}
-                        >
-                            {showCurrentPassword ? (
-                                <EyeOff className="w-4 h-4" />
-                            ) : (
-                                <Eye className="w-4 h-4" />
-                            )}
-                        </button>
-                    </div>
+                        <div className="relative mt-1">
+                            <TextInput
+                                id="current_password"
+                                ref={currentPasswordInput}
+                                value={data.current_password}
+                                onChange={(e) =>
+                                    setField('current_password', e.target.value)
+                                }
+                                type={showCurrentPassword ? 'text' : 'password'}
+                                className="block w-full pr-10"
+                                placeholder="Current Password"
+                                autoComplete="current-password"
+                            />
 
-                    <InputError
-                        message={errors.current_password}
-                        className="mt-2"
-                    />
-                </div>
+                            <button
+                                type="button"
+                                onClick={() =>
+                                    setShowCurrentPassword((v) => !v)
+                                }
+                                className="absolute inset-y-0 right-0 flex items-center pr-3 text-gray-400 hover:text-gray-600 cursor-pointer"
+                                title={
+                                    showCurrentPassword
+                                        ? 'Hide password'
+                                        : 'Show password'
+                                }
+                                aria-label={
+                                    showCurrentPassword
+                                        ? 'Hide password'
+                                        : 'Show password'
+                                }
+                            >
+                                {showCurrentPassword ? (
+                                    <EyeOff className="w-4 h-4" />
+                                ) : (
+                                    <Eye className="w-4 h-4" />
+                                )}
+                            </button>
+                        </div>
+
+                        <InputError
+                            message={
+                                firstErrorMessage(errors, 'current_password') ??
+                                undefined
+                            }
+                            className="mt-2"
+                        />
+                    </div>
+                )}
 
                 <div>
                     <InputLabel htmlFor="password" value="New Password" />
@@ -108,13 +185,16 @@ export default function UpdatePasswordForm({ className = '' }: { className?: str
                         id="password"
                         ref={passwordInput}
                         value={data.password}
-                        onChange={(e) => setData('password', e.target.value)}
+                        onChange={(e) => setField('password', e.target.value)}
                         type="password"
                         className="mt-1 block w-full"
                         autoComplete="new-password"
                     />
 
-                    <InputError message={errors.password} className="mt-2" />
+                    <InputError
+                        message={firstErrorMessage(errors, 'password')}
+                        className="mt-2"
+                    />
                 </div>
 
                 <div>
@@ -127,7 +207,7 @@ export default function UpdatePasswordForm({ className = '' }: { className?: str
                         id="password_confirmation"
                         value={data.password_confirmation}
                         onChange={(e) =>
-                            setData('password_confirmation', e.target.value)
+                            setField('password_confirmation', e.target.value)
                         }
                         type="password"
                         className="mt-1 block w-full"
@@ -135,25 +215,40 @@ export default function UpdatePasswordForm({ className = '' }: { className?: str
                     />
 
                     <InputError
-                        message={errors.password_confirmation}
+                        message={firstErrorMessage(
+                            errors,
+                            'password_confirmation',
+                        )}
                         className="mt-2"
                     />
                 </div>
 
                 <div className="flex items-center gap-4">
-                    <PrimaryButton disabled={processing}>Save</PrimaryButton>
+                    <PrimaryButton disabled={processing}>
+                        {hasPassword ? 'Save' : 'Set password'}
+                    </PrimaryButton>
 
                     <Transition
-                        show={recentlySuccessful}
+                        show={saved !== null}
                         enter="transition ease-in-out"
                         enterFrom="opacity-0"
                         leave="transition ease-in-out"
                         leaveTo="opacity-0"
                     >
-                        <p className="text-sm text-gray-600">Saved.</p>
+                        <p className="text-sm text-gray-600">{saved}</p>
                     </Transition>
                 </div>
             </form>
+
+            <PasswordPinModal
+                open={pinOpen}
+                onClose={() => setPinOpen(false)}
+                onSuccess={() => {
+                    setPinOpen(false);
+                    reset();
+                    setSaved('Password changed.');
+                }}
+            />
         </section>
     );
 }

@@ -188,7 +188,7 @@ export const Navbar: React.FC<NavbarProps> = ({
       setCollaborators(rows);
       if (!inviteLink) {
         const firstEditor = rows.find((r) => r.status === 'pending' && r.email === null);
-        if (firstEditor) setInviteLink(`${window.location.origin}/invite/${firstEditor.token}`);
+        if (firstEditor) setInviteLink(`${window.location.origin}/engineer/invite/${firstEditor.token}`);
       }
     } catch {
       // Ignore fetch errors; collaborators list stays as-is.

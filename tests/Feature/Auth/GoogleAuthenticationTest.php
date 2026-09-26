@@ -120,7 +120,7 @@ class GoogleAuthenticationTest extends TestCase
         $this->assertAuthenticatedAs($user);
     }
 
-    public function test_unknown_google_user_is_rejected_and_never_provisioned(): void
+    public function test_google_callback_rejects_unknown_email_creates_no_user(): void
     {
         Socialite::fake('google', $this->googleProfile([
             'sub' => 'google-uid-new',
@@ -133,8 +133,8 @@ class GoogleAuthenticationTest extends TestCase
 
         $response->assertRedirect(route('login'));
         $response->assertSessionHasErrors('email');
-        self::assertStringContainsString(
-            'Not Authorized',
+        self::assertSame(
+            "Your email isn't authorized to use this system. Please contact an administrator to be added.",
             session('errors')->getBag('default')->first('email')
         );
         $this->assertGuest();
@@ -143,13 +143,64 @@ class GoogleAuthenticationTest extends TestCase
         $this->assertDatabaseCount('users', 0);
         $this->assertDatabaseCount('social_accounts', 0);
         $this->assertDatabaseHas('activity_logs', [
-            'action' => 'GOOGLE_LOGIN_UNKNOWN_USER',
-            'risk_level' => 'high',
+            'action' => 'SSO_REJECTED_UNAUTHORIZED',
+            'risk_level' => 'medium',
         ]);
         self::assertStringContainsString(
             'fresh.google@example.com',
-            ActivityLog::where('action', 'GOOGLE_LOGIN_UNKNOWN_USER')->value('description')
+            ActivityLog::where('action', 'SSO_REJECTED_UNAUTHORIZED')->value('description')
         );
+    }
+
+    public function test_google_callback_links_existing_user_by_email(): void
+    {
+        $user = User::factory()->create([
+            'email' => 'link.by.email@example.com',
+            'auth_method' => 'password',
+        ]);
+
+        Socialite::fake('google', $this->googleProfile([
+            'sub' => 'google-uid-link-by-email',
+            'email' => 'link.by.email@example.com',
+        ]));
+
+        $this->get('/auth/google/callback')
+            ->assertRedirect(route('rcc.dashboard', absolute: false));
+
+        $this->assertAuthenticatedAs($user);
+
+        $this->assertDatabaseHas('social_accounts', [
+            'user_id' => $user->id,
+            'provider' => 'google',
+            'provider_id' => 'google-uid-link-by-email',
+            'google_self_linked' => false,
+        ]);
+
+        $fresh = $user->fresh();
+        self::assertSame('both', $fresh->auth_method);
+        self::assertNotNull($fresh->last_login_at);
+        self::assertNotNull($fresh->email_verified_at);
+    }
+
+    public function test_google_callback_existing_link_logs_in(): void
+    {
+        $user = User::factory()->create(['email' => 'returning.link@example.com']);
+        $user->socialAccounts()->create([
+            'provider' => 'google',
+            'provider_id' => 'google-uid-returning',
+        ]);
+
+        Socialite::fake('google', $this->googleProfile([
+            'sub' => 'google-uid-returning',
+            'email' => 'returning.link@example.com',
+        ]));
+
+        $this->get('/auth/google/callback')
+            ->assertRedirect(route('rcc.dashboard', absolute: false));
+
+        $this->assertAuthenticatedAs($user);
+        self::assertSame(1, SocialAccount::count());
+        self::assertNotNull($user->fresh()->last_login_at);
     }
 
     public function test_unverified_google_email_is_rejected(): void

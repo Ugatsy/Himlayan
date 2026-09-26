@@ -70,4 +70,36 @@ class PasswordResetTest extends TestCase
             return true;
         });
     }
+
+    public function test_successful_reset_clears_must_set_password(): void
+    {
+        Notification::fake();
+
+        $user = User::factory()->create([
+            'password' => null,
+            'must_set_password' => true,
+        ]);
+
+        $this->post('/forgot-password', ['email' => $user->email]);
+
+        Notification::assertSentTo($user, ResetPassword::class, function ($notification) use ($user) {
+            $response = $this->post('/reset-password', [
+                'token' => $notification->token,
+                'email' => $user->email,
+                'password' => 'FreshPass123!',
+                'password_confirmation' => 'FreshPass123!',
+            ]);
+
+            $response
+                ->assertSessionHasNoErrors()
+                ->assertRedirect(route('login'));
+
+            return true;
+        });
+
+        $fresh = $user->fresh();
+        self::assertFalse($fresh->must_set_password);
+        self::assertNotNull($fresh->password);
+        self::assertNotNull($fresh->password_changed_at);
+    }
 }

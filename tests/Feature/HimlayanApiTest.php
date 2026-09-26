@@ -327,11 +327,11 @@ class HimlayanApiTest extends TestCase
                 'name' => 'Address Forced Staff',
                 'email' => 'forced-address@himlayan.gov.ph',
                 'role' => 'engineer',
-                'password' => 'Admin@123',
+                'auth_method' => 'google',
                 'address' => 'Some Random Street, Manila',
             ]);
 
-        $response->assertOk()
+        $response->assertCreated()
             ->assertJsonPath('success', true)
             ->assertJsonPath('data.address', 'Solano, Nueva Vizcaya, Cagayan Valley, 3709, Philippines');
 

@@ -1,9 +1,12 @@
-import React, { useEffect, useState } from 'react';
-import { Users, Plus, ShieldCheck, X, Eye, Pencil, Trash2, UserCheck, Ban } from 'lucide-react';
+import React, { useEffect, useRef, useState } from 'react';
+import { Users, Plus, ShieldCheck, X, Eye, Pencil, Trash2, UserCheck, Ban, Mail, Undo2, CheckCircle2, AlertTriangle, XCircle } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { User, UserRole } from '@/types';
 import AdminLayout from '@/Layouts/AdminLayout';
 import type { ReactNode } from 'react';
+
+type AuthMethod = 'google' | 'password' | 'both';
+type ToastState = { type: 'success' | 'warning' | 'error'; message: string };
 
 export default function UsersPage() {
   const [users, setUsers] = useState<User[]>([]);
@@ -23,7 +26,7 @@ export default function UsersPage() {
   const [address, setAddress] = useState('');
   const [role, setRole] = useState<UserRole>('engineer');
   const [department, setDepartment] = useState('Himlayan Admin');
-  const [password, setPassword] = useState('');
+  const [authMethod, setAuthMethod] = useState<AuthMethod>('password');
   const [submitting, setSubmitting] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -31,6 +34,22 @@ export default function UsersPage() {
   const [deleteConfirmWord, setDeleteConfirmWord] = useState('');
   const [showEditConfirm, setShowEditConfirm] = useState(false);
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
+
+  // Toast feedback (create / invite actions)
+  const [toast, setToast] = useState<ToastState | null>(null);
+  const toastTimer = useRef<number | null>(null);
+
+  const showToast = (type: ToastState['type'], message: string) => {
+    setToast({ type, message });
+    if (toastTimer.current) window.clearTimeout(toastTimer.current);
+    toastTimer.current = window.setTimeout(() => setToast(null), 4000);
+  };
+
+  useEffect(() => {
+    return () => {
+      if (toastTimer.current) window.clearTimeout(toastTimer.current);
+    };
+  }, []);
 
   useEffect(() => {
     const fetchUsers = async () => {
@@ -72,6 +91,43 @@ export default function UsersPage() {
   };
 
 
+  /** Resend a password-setup invite (only meaningful for passwordless accounts). */
+  const resendInvite = async (target: User) => {
+    try {
+      const res = await window.axios.post(`/api/users/${target.id}/send-invite`);
+      if (res.data?.success) {
+        setUsers((prev) => prev.map((u) => (u.id === target.id ? { ...u, has_pending_invite: true } : u)));
+        if (res.data.invite_sent === true) {
+          showToast('success', `Invite sent to ${target.email}.`);
+        } else {
+          showToast('warning', `Invite email failed for ${target.email} — copy the link manually.`);
+        }
+      } else {
+        showToast('error', res.data?.error || 'Failed to send invite.');
+      }
+    } catch (err: any) {
+      console.error('Error sending invite:', err?.response?.data || err);
+      showToast('error', err?.response?.data?.error || 'Failed to send invite.');
+    }
+  };
+
+  /** Invalidate every unused invite for a user (links stop working immediately). */
+  const revokeInvites = async (target: User) => {
+    try {
+      const res = await window.axios.delete(`/api/users/${target.id}/invites`);
+      if (res.data?.success) {
+        setUsers((prev) => prev.map((u) => (u.id === target.id ? { ...u, has_pending_invite: false } : u)));
+        showToast('success', `Revoked ${res.data.revoked_count} invite(s) for ${target.email}.`);
+      } else {
+        showToast('error', res.data?.error || 'Failed to revoke invites.');
+      }
+    } catch (err: any) {
+      console.error('Error revoking invites:', err?.response?.data || err);
+      showToast('error', err?.response?.data?.error || 'Failed to revoke invites.');
+    }
+  };
+
+
   const loadDefaultAddress = async () => {
     try {
       const res = await window.axios.get('/api/settings');
@@ -89,10 +145,6 @@ export default function UsersPage() {
       setErrorMsg('All fields are required.');
       return;
     }
-    if (!password || password.length < 8) {
-      setErrorMsg('Password is required and must be at least 8 characters.');
-      return;
-    }
     if (phone.length !== 11) {
       setErrorMsg('Phone number must be exactly 11 digits (numbers only).');
       return;
@@ -108,11 +160,19 @@ export default function UsersPage() {
         department: department,
         phone: phone,
         address: address,
-        password: password,
+        auth_method: authMethod,
       });
       if (res.data?.success) {
-        setUsers((prev) => [res.data.data, ...prev]);
+        const created: User & { invite_sent?: boolean } = res.data.data;
+        setUsers((prev) => [created, ...prev]);
         setShowAddModal(false);
+        if (created.auth_method === 'google') {
+          showToast('success', 'User created. They can sign in with Google.');
+        } else if (created.invite_sent === true) {
+          showToast('success', `Invite sent to ${email}.`);
+        } else {
+          showToast('warning', "User created, but invite failed. Use 'Resend invite' from the user list.");
+        }
       } else {
         setErrorMsg(res.data?.error || 'Failed to create user account');
       }
@@ -139,7 +199,6 @@ export default function UsersPage() {
     setAddress(u.address || '');
     setRole(u.role);
     setDepartment(u.department || 'Himlayan Admin');
-    setPassword('');
     loadDefaultAddress();
     setEditConfirmWord('');
     setShowEditConfirm(false);
@@ -182,7 +241,6 @@ export default function UsersPage() {
         department: department,
         phone: phone,
         address: address,
-        ...(password ? { password } : {}),
       });
       if (res.data?.success) {
         setUsers((prev) => prev.map((u) => (u.id === editingId ? res.data.data : u)));
@@ -244,6 +302,42 @@ export default function UsersPage() {
     }
   };
 
+  const authLabel = (u: User) => {
+    switch (u.auth_method) {
+      case 'google':
+        return 'Google';
+      case 'both':
+        return 'Both';
+      case 'password':
+        return 'Password';
+      default:
+        // Legacy rows without auth_method: derive from what actually exists.
+        return u.google_linked ? (u.has_password ? 'Both' : 'Google') : 'Password';
+    }
+  };
+
+  const authBadgeColor = (u: User) => {
+    switch (authLabel(u)) {
+      case 'Google':
+        return 'bg-blue-50 text-blue-700 border-blue-200';
+      case 'Both':
+        return 'bg-purple-50 text-purple-700 border-purple-200';
+      default:
+        return 'bg-slate-100 text-slate-600 border-slate-200';
+    }
+  };
+
+  /** Suspended wins; then accounts that have not completed first sign-in. */
+  const statusBadge = (u: User) => {
+    if (u.is_active === false) {
+      return { label: 'Suspended', className: 'bg-rose-100 text-rose-700 border-rose-200' };
+    }
+    if (!u.email_verified_at) {
+      return { label: 'Pending first login', className: 'bg-amber-100 text-amber-700 border-amber-200' };
+    }
+    return { label: 'Active', className: 'bg-emerald-100 text-emerald-700 border-emerald-200' };
+  };
+
   const formatDateShort = (value?: string | null) => {
     if (!value) return '—';
     const date = new Date(value);
@@ -281,7 +375,7 @@ export default function UsersPage() {
             setTitle('');
             setPhone('');
             setAddress('');
-            setPassword('');
+            setAuthMethod('password');
             setRole('engineer');
             setDepartment('Himlayan Admin');
             loadDefaultDepartment();
@@ -311,7 +405,7 @@ export default function UsersPage() {
                   <th className="p-4">Role</th>
                   <th className="p-4">Institution</th>
                   <th className="p-4">Status</th>
-                  <th className="p-4">Sign-in</th>
+                  <th className="p-4">Auth</th>
                   <th className="p-4">Created</th>
                   <th className="p-4">Last login</th>
                   <th className="p-4 text-right">Actions</th>
@@ -334,37 +428,61 @@ export default function UsersPage() {
                       <td className="p-4 text-slate-500">{u.department || 'Himlayan Admin'}</td>
                       <td className="p-4">
                         <span
-                          className={`px-2 py-1 rounded-full text-[9px] font-bold uppercase border ${
-                            u.is_active === false
-                              ? 'bg-rose-100 text-rose-700 border-rose-200'
-                              : 'bg-emerald-100 text-emerald-700 border-emerald-200'
-                          }`}
+                          className={`px-2 py-1 rounded-full text-[9px] font-bold uppercase border ${statusBadge(u).className}`}
                         >
-                          {u.is_active === false ? 'Suspended' : 'Active'}
+                          {statusBadge(u).label}
                         </span>
                       </td>
                       <td className="p-4">
-                        <span
-                          className={`px-2 py-1 rounded-full text-[9px] font-bold uppercase border ${
-                            u.google_linked
-                              ? 'bg-blue-50 text-blue-700 border-blue-200'
-                              : 'bg-slate-100 text-slate-600 border-slate-200'
-                          }`}
-                          title={
-                            u.google_linked && u.has_password
-                              ? 'Google linked + password'
-                              : u.google_linked
-                                ? 'Google linked (no password)'
-                                : 'Password only'
-                          }
-                        >
-                          {u.google_linked ? (u.has_password ? 'Google + Pw' : 'Google') : 'Password'}
-                        </span>
+                        <div className="flex items-center gap-1.5">
+                          <span
+                            className={`px-2 py-1 rounded-full text-[9px] font-bold uppercase border ${authBadgeColor(u)}`}
+                            title={
+                              u.google_linked && u.has_password
+                                ? 'Google linked + password'
+                                : u.google_linked
+                                  ? 'Google linked (no password)'
+                                  : u.has_password
+                                    ? 'Password set'
+                                    : 'No password set yet'
+                            }
+                          >
+                            {authLabel(u)}
+                          </span>
+                          {u.has_pending_invite && (
+                            <span
+                              className="px-2 py-1 rounded-full text-[9px] font-bold uppercase border bg-amber-50 text-amber-700 border-amber-200"
+                              title="An unused invite link is still valid"
+                            >
+                              Invite pending
+                            </span>
+                          )}
+                        </div>
                       </td>
                       <td className="p-4 text-slate-500">{formatDateShort(u.created_at)}</td>
                       <td className="p-4 text-slate-500">{u.last_login_at ? formatDateTimeShort(u.last_login_at) : 'Never'}</td>
                       <td className="p-4">
                         <div className="flex items-center justify-end gap-2">
+                          {u.auth_method !== 'google' && !u.has_password && (
+                            <button
+                              onClick={() => resendInvite(u)}
+                              title="Resend invite"
+                              className="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[10px] font-bold border border-emerald-200 text-emerald-700 bg-emerald-50 hover:bg-emerald-100 transition-colors cursor-pointer"
+                            >
+                              <Mail className="w-3 h-3" />
+                              Resend invite
+                            </button>
+                          )}
+                          {u.has_pending_invite && (
+                            <button
+                              onClick={() => revokeInvites(u)}
+                              title="Revoke invites"
+                              className="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[10px] font-bold border border-amber-200 text-amber-700 bg-amber-50 hover:bg-amber-100 transition-colors cursor-pointer"
+                            >
+                              <Undo2 className="w-3 h-3" />
+                              Revoke invites
+                            </button>
+                          )}
                           <button
                             onClick={() => openView(u)}
                             title="View"
@@ -506,18 +624,55 @@ export default function UsersPage() {
                   />
                 </div>
 
-                {/* Password */}
+                {/* Authentication Method */}
                 <div className="space-y-1.5">
-                  <label className="block font-bold text-slate-700">Password *</label>
-                  <input
-                    type="password"
-                    required
-                    minLength={8}
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
-                    placeholder="Min. 8 characters"
-                    className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-slate-900 placeholder:text-slate-400 focus:outline-hidden focus:ring-2 focus:ring-emerald-700/25 focus:border-emerald-700 transition-all font-medium text-xs"
-                  />
+                  <label className="block font-bold text-slate-700">Authentication Method *</label>
+                  <div className="space-y-1.5">
+                    {(
+                      [
+                        {
+                          value: 'google' as const,
+                          title: 'Google only',
+                          desc: 'User signs in with Google — their Google email must match this address.',
+                        },
+                        {
+                          value: 'password' as const,
+                          title: 'Password (invite link)',
+                          desc: 'User gets an invite email to set their password.',
+                        },
+                        {
+                          value: 'both' as const,
+                          title: 'Both (Google + password invite)',
+                          desc: 'User can sign in with Google or set a password from the invite.',
+                        },
+                      ]
+                    ).map((option) => (
+                      <label
+                        key={option.value}
+                        className={`flex items-start gap-2.5 px-3 py-2.5 rounded-xl border cursor-pointer transition-all ${
+                          authMethod === option.value
+                            ? 'border-emerald-700 bg-emerald-50/60 ring-2 ring-emerald-700/20'
+                            : 'border-slate-200 bg-slate-50 hover:border-slate-300'
+                        }`}
+                      >
+                        <input
+                          type="radio"
+                          name="auth_method"
+                          value={option.value}
+                          checked={authMethod === option.value}
+                          onChange={() => setAuthMethod(option.value)}
+                          className="mt-0.5 accent-emerald-700"
+                        />
+                        <span className="min-w-0">
+                          <span className="block font-bold text-slate-800">{option.title}</span>
+                          <span className="block text-[11px] text-slate-500 font-normal">{option.desc}</span>
+                        </span>
+                      </label>
+                    ))}
+                  </div>
+                  <p className="text-[11px] text-slate-400">
+                    The user will set their own password. You only authorize their email.
+                  </p>
                 </div>
 
                 {/* Location Address */}
@@ -794,15 +949,8 @@ export default function UsersPage() {
                   </div>
                 </div>
 
-                <div className="space-y-1.5">
-                  <label className="block font-bold text-slate-700">New Password (optional)</label>
-                  <input
-                    type="password"
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
-                    placeholder="Leave blank to keep current password"
-                    className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-slate-900 placeholder:text-slate-400 focus:outline-hidden focus:ring-2 focus:ring-emerald-700/25 focus:border-emerald-700 transition-all font-medium text-xs"
-                  />
+                <div className="bg-slate-50 border border-slate-200 text-[11px] text-slate-500 px-3.5 py-2.5 rounded-xl">
+                  Passwords are managed by the user in their profile.
                 </div>
 
                 <div className="flex items-center gap-3 pt-3 border-t border-slate-100">
@@ -1019,6 +1167,31 @@ export default function UsersPage() {
           </div>
         )}
       </AnimatePresence>
+
+      {/* Toast */}
+      {toast && (
+        <div
+          className={`fixed top-4 right-4 z-[100] px-4 py-3 rounded-xl shadow-lg text-xs font-bold text-white flex items-center gap-2 transition-all ${
+            toast.type === 'success'
+              ? 'bg-emerald-600'
+              : toast.type === 'warning'
+                ? 'bg-amber-500'
+                : 'bg-rose-600'
+          }`}
+        >
+          {toast.type === 'success' ? (
+            <CheckCircle2 className="w-4 h-4 shrink-0" />
+          ) : toast.type === 'warning' ? (
+            <AlertTriangle className="w-4 h-4 shrink-0" />
+          ) : (
+            <XCircle className="w-4 h-4 shrink-0" />
+          )}
+          <span>{toast.message}</span>
+          <button onClick={() => setToast(null)} className="ml-1 opacity-70 hover:opacity-100 cursor-pointer">
+            <X className="w-3.5 h-3.5" />
+          </button>
+        </div>
+      )}
     </div>
   );
 }

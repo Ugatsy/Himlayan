@@ -3,15 +3,19 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
+use App\Mail\UserInviteMail;
 use App\Models\ActivityLog;
 use App\Models\Setting;
 use App\Models\SocialAccount;
 use App\Models\User;
+use App\Models\UserInvite;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Str;
 
 class UserController extends Controller
 {
@@ -19,7 +23,7 @@ class UserController extends Controller
     {
         return response()->json([
             'success' => true,
-            'data' => $this->present(User::with('socialAccounts')->orderBy('created_at')->get()),
+            'data' => $this->present(User::with(['socialAccounts', 'invites'])->orderBy('created_at')->get()),
         ]);
     }
 
@@ -40,8 +44,8 @@ class UserController extends Controller
 
     /**
      * Admin-created accounts are the authoritative provisioning path:
-     * name, email, role, status, and password are all explicitly provided —
-     * never defaulted to a known credential.
+     * name, email, role, and auth_method are explicitly provided — no
+     * credential is ever defaulted, the invite flow (Step 5) sets it later.
      */
     public function store(Request $request): JsonResponse
     {
@@ -51,27 +55,56 @@ class UserController extends Controller
             'full_name' => ['required_without:name', 'string'],
             'title' => ['nullable', 'string'],
             'role' => ['required', 'string', 'in:super_admin,rcc,engineer'],
-            'password' => ['required', 'string', 'min:8'],
+            'auth_method' => ['required', 'in:google,password,both'],
             'department' => ['nullable', 'string'],
             'phone' => ['nullable', 'string'],
-            'is_active' => ['nullable', 'boolean'],
         ]);
+
+        $authMethod = $data['auth_method'];
 
         $user = User::create([
             'name' => $data['full_name'] ?? $data['name'],
             'title' => $data['title'] ?? null,
             'email' => $data['email'],
-            'password' => $data['password'],
+            'password' => null,
             'role' => $data['role'],
             'department' => $data['department'] ?? null,
             'phone' => $data['phone'] ?? null,
             'address' => Setting::get('address', ''),
-            'is_active' => $data['is_active'] ?? true,
+            'is_active' => true,
+            'auth_method' => $authMethod,
+            'must_set_password' => $authMethod !== 'google',
+            'authorized_by_user_id' => $request->user()?->id,
+            'authorized_at' => now(),
         ]);
 
-        ActivityLog::record('ACCOUNT_CREATED', 'Users', "Super Admin created user {$user->email} ({$user->role})", $request);
+        $user->email_verified_at = null;
+        $user->save();
 
-        return response()->json(['success' => true, 'data' => $this->presentOne($user)]);
+        ActivityLog::record(
+            'USER_PRE_AUTHORIZED',
+            'Users',
+            "Super Admin pre-authorized {$user->email} ({$user->role}, auth: {$authMethod})",
+            $request
+        );
+
+        $inviteSent = false;
+
+        if (in_array($authMethod, ['password', 'both'], true)) {
+            try {
+                $result = $this->issueInvite($user, $request);
+                $inviteSent = $result['mailed'];
+            } catch (\Throwable $e) {
+                report($e);
+                ActivityLog::record('USER_INVITE_SEND_FAILED', 'Users', "Invite send failed for {$user->email}", $request, 'high');
+                $inviteSent = false;
+            }
+        }
+
+        $payload = $this->presentOne($user);
+        $payload['invite_sent'] = $inviteSent;
+
+        return response()->json(['success' => true, 'data' => $payload], 201);
     }
 
     public function show(Request $request, string $id): JsonResponse
@@ -93,19 +126,25 @@ class UserController extends Controller
             return response()->json(['success' => false, 'error' => 'User not found'], 404);
         }
 
+        if (array_key_exists('password', $request->all())) {
+            return response()->json([
+                'success' => false,
+                'error' => 'Password changes must be done by the user in their profile.',
+            ], 422);
+        }
+
         $data = $request->validate([
             'email' => ['required', 'string', 'lowercase', 'email', 'max:255', 'unique:users,email,'.$id],
             'name' => ['required_without:full_name', 'string'],
             'full_name' => ['required_without:name', 'string'],
             'title' => ['nullable', 'string'],
             'role' => ['required', 'string', 'in:super_admin,rcc,engineer'],
-            'password' => ['nullable', 'string', 'min:8'],
             'department' => ['nullable', 'string'],
             'phone' => ['nullable', 'string'],
-            'is_active' => ['nullable', 'boolean'],
         ]);
 
-        $wasActive = $user->is_active;
+        $originalEmail = $user->email;
+        $emailChanged = $originalEmail !== $data['email'];
 
         $user->name = $data['full_name'] ?? $data['name'];
         $user->title = $data['title'] ?? $user->title;
@@ -115,20 +154,23 @@ class UserController extends Controller
         $user->phone = $data['phone'] ?? $user->phone;
         $user->address = Setting::get('address', '');
 
-        if (isset($data['is_active'])) {
-            $user->is_active = $data['is_active'];
-        }
-
-        if (! empty($data['password'])) {
-            $user->password = Hash::make($data['password']);
+        if ($emailChanged) {
+            $user->email_verified_at = null;
+            $user->must_set_password = true;
         }
 
         $user->save();
 
-        if ($user->is_active !== $wasActive) {
-            $this->recordStatusChange($user, $request);
-        } else {
-            ActivityLog::record('ACCOUNT_UPDATED', 'Users', "Super Admin updated user {$user->email} ({$user->role})", $request);
+        ActivityLog::record('ACCOUNT_UPDATED', 'Users', "Super Admin updated user {$user->email} ({$user->role})", $request);
+
+        if ($emailChanged) {
+            ActivityLog::record(
+                'USER_EMAIL_CHANGED',
+                'Users',
+                "Super Admin changed user email from {$originalEmail} to {$user->email}",
+                $request,
+                'high'
+            );
         }
 
         return response()->json(['success' => true, 'data' => $this->presentOne($user->load('socialAccounts'))]);
@@ -205,17 +247,108 @@ class UserController extends Controller
         return response()->json(['success' => true, 'data' => $this->presentOne($user)]);
     }
 
-    private function recordStatusChange(User $user, Request $request): void
+    /**
+     * Email a password-setup invite to a pre-authorized (passwordless)
+     * account. Any previous unused invite is invalidated first.
+     */
+    public function sendInvite(Request $request, string $id): JsonResponse
     {
-        if ($user->is_active) {
-            ActivityLog::record('ACCOUNT_REACTIVATED', 'Users', "Super Admin reactivated account {$user->email} ({$user->role})", $request);
+        $user = User::find($id);
 
-            return;
+        if (! $user) {
+            return response()->json(['success' => false, 'error' => 'User not found'], 404);
         }
 
-        $this->revokeSessions($user);
+        if ($user->hasPassword()) {
+            return response()->json(['success' => false, 'error' => 'User already has a password'], 409);
+        }
 
-        ActivityLog::record('ACCOUNT_SUSPENDED', 'Users', "Super Admin suspended account {$user->email} ({$user->role})", $request, 'high');
+        $result = $this->issueInvite($user, $request);
+
+        return response()->json([
+            'success' => true,
+            'invite_sent' => $result['mailed'],
+            'invite_url' => $result['invite_url'],
+            'expires_at' => $result['expires_at'],
+            'message' => $result['mailed']
+                ? 'Invite sent'
+                : 'Invite email failed to send — copy the link manually',
+        ]);
+    }
+
+    /**
+     * Invalidate every unused invite for a user (invite links stop working
+     * immediately; already-redeemed invites are untouched).
+     */
+    public function revokeInvites(Request $request, string $id): JsonResponse
+    {
+        $user = User::find($id);
+
+        if (! $user) {
+            return response()->json(['success' => false, 'error' => 'User not found'], 404);
+        }
+
+        $revoked = $user->invites()->whereNull('used_at')->update(['used_at' => now()]);
+
+        ActivityLog::record(
+            'USER_INVITE_REVOKED',
+            'Users',
+            "Super Admin revoked {$revoked} unused invite(s) for {$user->email}",
+            $request,
+            'medium'
+        );
+
+        return response()->json(['success' => true, 'revoked_count' => $revoked]);
+    }
+
+    /**
+     * Create a fresh invite for the user (any prior unused invite is
+     * invalidated first) and email the link. A mail failure never throws:
+     * it is audited and the caller still gets the URL for manual delivery.
+     *
+     * @return array{invite: UserInvite, invite_url: string, expires_at: \Illuminate\Support\Carbon, mailed: bool}
+     */
+    private function issueInvite(User $user, Request $request): array
+    {
+        $user->invites()->whereNull('used_at')->update(['used_at' => now()]);
+
+        $token = Str::random(64);
+
+        $invite = UserInvite::create([
+            'id' => 'uin-'.Str::ulid(),
+            'user_id' => $user->id,
+            'token' => $token,
+            'expires_at' => now()->addHours($user->isSuperAdmin() ? 1 : 24),
+            'created_by_user_id' => Auth::id(),
+        ]);
+
+        $inviteUrl = route('invite.show', ['token' => $token], absolute: true);
+
+        $mailed = false;
+
+        try {
+            Mail::to($user->email)->send(new UserInviteMail($user, $inviteUrl, $invite->expires_at));
+            $mailed = true;
+
+            ActivityLog::record('USER_INVITE_SENT', 'Users', "Invite sent to {$user->email}", $request, 'medium');
+        } catch (\Throwable $e) {
+            report($e);
+
+            ActivityLog::record(
+                'USER_INVITE_MAIL_FAILED',
+                'Users',
+                "Invite email failed for {$user->email}: {$e->getMessage()}",
+                $request,
+                'high'
+            );
+        }
+
+        return [
+            'invite' => $invite,
+            'invite_url' => $inviteUrl,
+            'expires_at' => $invite->expires_at,
+            'mailed' => $mailed,
+        ];
     }
 
     /**
@@ -252,6 +385,11 @@ class UserController extends Controller
             $payload['google_linked'] = $user->socialAccounts
                 ->contains(fn (SocialAccount $account) => $account->provider === 'google');
             $payload['has_password'] = filled($user->password);
+            $payload['has_pending_invite'] = $user->invites->contains(
+                fn (UserInvite $invite) => $invite->used_at === null
+                    && $invite->expires_at !== null
+                    && $invite->expires_at->isFuture()
+            );
 
             return $payload;
         })->values();

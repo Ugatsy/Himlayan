@@ -113,10 +113,18 @@ export interface User {
     department?: string;
     phone?: string;
     address?: string;
+    /** How the account authenticates (backend: required on create). */
+    auth_method?: 'google' | 'password' | 'both';
+    /** True until the user completes their first password setup/verification. */
+    must_set_password?: boolean;
+    /** Null until the user verifies their email (invite redemption or Google sign-in). */
+    email_verified_at?: string | null;
     /** True when a Google identity is linked to this account. */
     google_linked?: boolean;
     /** True when a local password exists (false for Google-only accounts). */
     has_password?: boolean;
+    /** True while an unused, unexpired password invite exists for this account. */
+    has_pending_invite?: boolean;
     last_login_at?: string | null;
     createdAt?: string;
     updatedAt?: string;

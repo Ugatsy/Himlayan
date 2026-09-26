@@ -86,5 +86,22 @@ class AppServiceProvider extends ServiceProvider
                 Limit::perMinute(20)->by($request->ip()),
             ];
         });
+
+        // PIN-confirmed password changes: 5 requests / 10 min per user
+        // (a request that fails validation still consumes a slot — the
+        // limiter runs before the controller).
+        RateLimiter::for('password-change', function (Request $request) {
+            return Limit::perMinutes(10, 5)->by(
+                'password-change|'.($request->user()?->id ?? $request->ip())
+            );
+        });
+
+        // PIN confirmation attempts: 10 / 10 min per user — a 6-digit PIN
+        // has 1M combinations, so 10 tries per window is brute-force safe.
+        RateLimiter::for('password-change-confirm', function (Request $request) {
+            return Limit::perMinutes(10, 10)->by(
+                'password-change-confirm|'.($request->user()?->id ?? $request->ip())
+            );
+        });
     }
 }

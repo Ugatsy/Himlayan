@@ -17,8 +17,9 @@ export interface AuthUser {
 
 interface SharedHimlayanPageProps {
     flash?: {
-        success?: string;
+        status?: string;
         error?: string;
+        success?: string;
     };
     auth: {
         user: AuthUser | null;
