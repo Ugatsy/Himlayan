@@ -37,10 +37,8 @@ class PaymentController extends Controller
             return response()->json(['success' => false, 'error' => 'Contract not found'], 404);
         }
 
-        // Auto-advance status if data conditions are met (e.g. draft → rental_computed).
-        $contract->autoAdvanceStatus();
-        $contract->refresh();
-
+        // No auto-advance here: a draft must be rejected (422 below) until
+        // the workspace advances it to rental_computed.
         $payableStatuses = [
             Contract::STATUS_RENTAL_COMPUTED,
             Contract::STATUS_PAID,
@@ -65,7 +63,14 @@ class PaymentController extends Controller
             'notes' => $data['notes'] ?? null,
         ]);
 
-        $payment->contract?->refreshPaymentTotals();
+        $contract->refreshPaymentTotals();
+
+        // Balance-aware settlement: mark paid only once the balance is
+        // fully cleared (fees included). Partial payments keep the rental
+        // status.
+        if (round((float) $contract->balance_remaining, 2) <= 0 && $contract->canTransitionTo(Contract::STATUS_PAID)) {
+            $contract->markPaid();
+        }
 
         $this->allocateToInstallmentSchedules($payment);
 

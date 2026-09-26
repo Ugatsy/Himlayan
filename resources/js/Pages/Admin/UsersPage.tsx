@@ -89,6 +89,10 @@ export default function UsersPage() {
       setErrorMsg('All fields are required.');
       return;
     }
+    if (!password || password.length < 8) {
+      setErrorMsg('Password is required and must be at least 8 characters.');
+      return;
+    }
     if (phone.length !== 11) {
       setErrorMsg('Phone number must be exactly 11 digits (numbers only).');
       return;
@@ -240,6 +244,28 @@ export default function UsersPage() {
     }
   };
 
+  const formatDateShort = (value?: string | null) => {
+    if (!value) return '—';
+    const date = new Date(value);
+    return Number.isNaN(date.getTime())
+      ? '—'
+      : date.toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric' });
+  };
+
+  const formatDateTimeShort = (value?: string | null) => {
+    if (!value) return '—';
+    const date = new Date(value);
+    return Number.isNaN(date.getTime())
+      ? '—'
+      : date.toLocaleString('en-US', {
+          year: 'numeric',
+          month: 'short',
+          day: 'numeric',
+          hour: '2-digit',
+          minute: '2-digit',
+        });
+  };
+
   return (
     <div className="space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
@@ -284,6 +310,10 @@ export default function UsersPage() {
                   <th className="p-4">Location Address</th>
                   <th className="p-4">Role</th>
                   <th className="p-4">Institution</th>
+                  <th className="p-4">Status</th>
+                  <th className="p-4">Sign-in</th>
+                  <th className="p-4">Created</th>
+                  <th className="p-4">Last login</th>
                   <th className="p-4 text-right">Actions</th>
                 </tr>
               </thead>
@@ -300,13 +330,39 @@ export default function UsersPage() {
                         <span className={`px-2.5 py-1 rounded-full text-[10px] font-bold uppercase border ${roleBadgeColor(u.role)}`}>
                           {u.role.replace('_', ' ')}
                         </span>
-                        {u.is_active === false && (
-                          <span className="ml-1.5 inline-flex items-center px-2 py-1 rounded-full text-[9px] font-bold uppercase bg-rose-100 text-rose-700 border border-rose-200 align-middle">
-                            Suspended
-                          </span>
-                        )}
                       </td>
                       <td className="p-4 text-slate-500">{u.department || 'Himlayan Admin'}</td>
+                      <td className="p-4">
+                        <span
+                          className={`px-2 py-1 rounded-full text-[9px] font-bold uppercase border ${
+                            u.is_active === false
+                              ? 'bg-rose-100 text-rose-700 border-rose-200'
+                              : 'bg-emerald-100 text-emerald-700 border-emerald-200'
+                          }`}
+                        >
+                          {u.is_active === false ? 'Suspended' : 'Active'}
+                        </span>
+                      </td>
+                      <td className="p-4">
+                        <span
+                          className={`px-2 py-1 rounded-full text-[9px] font-bold uppercase border ${
+                            u.google_linked
+                              ? 'bg-blue-50 text-blue-700 border-blue-200'
+                              : 'bg-slate-100 text-slate-600 border-slate-200'
+                          }`}
+                          title={
+                            u.google_linked && u.has_password
+                              ? 'Google linked + password'
+                              : u.google_linked
+                                ? 'Google linked (no password)'
+                                : 'Password only'
+                          }
+                        >
+                          {u.google_linked ? (u.has_password ? 'Google + Pw' : 'Google') : 'Password'}
+                        </span>
+                      </td>
+                      <td className="p-4 text-slate-500">{formatDateShort(u.created_at)}</td>
+                      <td className="p-4 text-slate-500">{u.last_login_at ? formatDateTimeShort(u.last_login_at) : 'Never'}</td>
                       <td className="p-4">
                         <div className="flex items-center justify-end gap-2">
                           <button
@@ -452,12 +508,14 @@ export default function UsersPage() {
 
                 {/* Password */}
                 <div className="space-y-1.5">
-                  <label className="block font-bold text-slate-700">Temporary Password</label>
+                  <label className="block font-bold text-slate-700">Password *</label>
                   <input
                     type="password"
+                    required
+                    minLength={8}
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
-                    placeholder="Min. 8 characters (default: Admin@123)"
+                    placeholder="Min. 8 characters"
                     className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-slate-900 placeholder:text-slate-400 focus:outline-hidden focus:ring-2 focus:ring-emerald-700/25 focus:border-emerald-700 transition-all font-medium text-xs"
                   />
                 </div>

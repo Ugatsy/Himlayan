@@ -38,9 +38,9 @@ class ContractPlotAssignmentTest extends TestCase
     private function createClient(): Client
     {
         return Client::create([
-            'id' => 'cli-test-1',
+            'id' => 'cli-test-'.Str::random(8),
             'full_name' => 'Juan Dela Cruz',
-            'contact_number' => '09170000001',
+            'contact_number' => '0917'.random_int(1000000, 9999999),
         ]);
     }
 
@@ -55,6 +55,7 @@ class ContractPlotAssignmentTest extends TestCase
             'lat' => 16.5,
             'lng' => 121.17,
             'status' => 'available',
+            'capacity' => 2,
             'ordinance_price' => 2000,
         ], $overrides));
     }
@@ -73,7 +74,9 @@ class ContractPlotAssignmentTest extends TestCase
 
         $this->assertSame('draft', $res['status']);
         $this->assertSame($plot->id, $res['plot_id']);
-        $this->assertSame('occupied', $plot->refresh()->status);
+        // Drafts hold their slot without flipping the derived plot status.
+        $this->assertSame('available', $plot->refresh()->status);
+        $this->assertSame(1, $plot->heldContracts()->count());
     }
 
     public function test_store_rejects_full_plot(): void
@@ -120,7 +123,9 @@ class ContractPlotAssignmentTest extends TestCase
             'contract_type' => 'new',
         ])->assertOk()->json('data');
 
-        $this->assertSame('occupied', $old->refresh()->status);
+        // The draft holds the slot on the old plot without flipping its
+        // derived status away from available.
+        $this->assertSame('available', $old->refresh()->status);
 
         $updated = $this->putJson("/api/contracts/{$contract['id']}", [
             'plot_id' => $replacement->id,

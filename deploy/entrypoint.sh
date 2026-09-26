@@ -29,6 +29,7 @@ SESSION_LIFETIME="${SESSION_LIFETIME:-120}"
 SESSION_ENCRYPT="${SESSION_ENCRYPT:-false}"
 SESSION_PATH="${SESSION_PATH:-/}"
 SESSION_DOMAIN="${SESSION_DOMAIN:-null}"
+SESSION_SECURE_COOKIE="${SESSION_SECURE_COOKIE:-}"
 BROADCAST_CONNECTION="${BROADCAST_CONNECTION:-log}"
 FILESYSTEM_DISK="${FILESYSTEM_DISK:-local}"
 QUEUE_CONNECTION="${QUEUE_CONNECTION:-database}"
@@ -46,11 +47,26 @@ MAIL_FROM_ADDRESS="${MAIL_FROM_ADDRESS:-hello@example.com}"
 MAIL_FROM_NAME="${MAIL_FROM_NAME:-\${APP_NAME}}"
 SANCTUM_STATEFUL_DOMAINS="${SANCTUM_STATEFUL_DOMAINS:-localhost}"
 GEMINI_API_KEY="${GEMINI_API_KEY:-}"
+GOOGLE_CLIENT_ID="${GOOGLE_CLIENT_ID:-}"
+GOOGLE_CLIENT_SECRET="${GOOGLE_CLIENT_SECRET:-}"
+GOOGLE_REDIRECT_URI="${GOOGLE_REDIRECT_URI:-\${APP_URL}/auth/google/callback}"
+TRUSTED_PROXIES="${TRUSTED_PROXIES:-}"
+SEED_USER_PASSWORD="${SEED_USER_PASSWORD:-}"
 VITE_APP_NAME="${APP_NAME:-Laravel}"
 EOF
     chown www-data:www-data /var/www/html/.env
     echo "[entrypoint] .env generated."
 fi
+
+# Backfill keys introduced after an older .env was generated so previously
+# deployed instances pick them up (container env still wins when set).
+for KEY in GOOGLE_CLIENT_ID GOOGLE_CLIENT_SECRET GOOGLE_REDIRECT_URI TRUSTED_PROXIES SEED_USER_PASSWORD; do
+    if ! grep -q "^${KEY}=" /var/www/html/.env; then
+        VAL=$(printenv "$KEY" 2>/dev/null || true)
+        echo "${KEY}=${VAL}" >> /var/www/html/.env
+        echo "[entrypoint] Added missing ${KEY} to .env."
+    fi
+done
 
 echo "[entrypoint] Generating APP_KEY if missing..."
 if [ -z "$APP_KEY" ] || [ "$APP_KEY" = "base64:" ]; then
@@ -90,10 +106,13 @@ if [ "$DB_CONNECTION" = "sqlite" ]; then
     echo "[entrypoint] SQLite DB ready at $DB_FILE"
 fi
 
-echo "[entrypoint] Running fresh migration..."
-php /var/www/html/artisan migrate:fresh --force --no-interaction
+# NEVER `migrate:fresh` here — it would wipe production data on every deploy.
+echo "[entrypoint] Running migrations..."
+php /var/www/html/artisan migrate --force --no-interaction
 
-echo "[entrypoint] Seeding UserSeeder..."
+# UserSeeder self-gates: it only creates users when the users table is empty,
+# and in production it requires SEED_USER_PASSWORD (no default passwords).
+echo "[entrypoint] Seeding users (only if the database is empty)..."
 php /var/www/html/artisan db:seed --class=UserSeeder --force --no-interaction
 
 echo "[entrypoint] Creating storage link..."

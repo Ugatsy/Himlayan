@@ -81,16 +81,16 @@ class ContractController extends Controller
         // Re-validate availability server-side: the picker staged this plot
         // client-side, so it may have been reserved by someone else in the
         // meantime. Reject with PLOT_UNAVAILABLE so the RCC can reselect —
-        // the status flip itself happens only after the contract is created.
+        // the draft created below holds the slot itself once saved.
         if (! empty($data['plot_id'])) {
             $stagedPlot = Plot::find($data['plot_id']);
 
-            if (! $stagedPlot || $stagedPlot->remaining_capacity <= 0) {
+            if (! $stagedPlot || $stagedPlot->free_slots <= 0) {
                 return response()->json([
                     'success' => false,
                     'code' => 'PLOT_UNAVAILABLE',
                     'error' => $stagedPlot
-                        ? "Lot #{$stagedPlot->plot_number} is no longer available ({$stagedPlot->remaining_capacity} slots remaining). Please select another plot."
+                        ? "Lot #{$stagedPlot->plot_number} is no longer available ({$stagedPlot->free_slots} slots remaining). Please select another plot."
                         : 'The selected plot no longer exists. Please select another plot.',
                 ], 422);
             }
@@ -136,8 +136,6 @@ class ContractController extends Controller
             ]);
 
             $contract->computeTermStatus();
-            $contract->autoAdvanceStatus();
-            $contract->refresh();
 
             if (($data['payment_type'] ?? 'cash') === 'installment') {
                 $installments = $data['installments'] ?? 12;
@@ -243,6 +241,7 @@ class ContractController extends Controller
             'prepared_by_title' => ['nullable', 'string', 'max:255'],
             'or_number' => ['nullable', 'string'],
             'date_paid' => ['nullable', 'date'],
+            'amount_paid' => ['nullable', 'numeric', 'min:0'],
             'collected_by' => ['nullable', 'string'],
         ]);
 
@@ -270,17 +269,17 @@ class ContractController extends Controller
             $contract->balance_remaining = max(0, (float) $contract->total_amount + (float) $contract->additional_fees_total - (float) $contract->amount_paid);
         }
 
-        // Plot reassignment: the replacement lot must still have remaining
-        // capacity (race-condition guard).
+        // Plot reassignment: the replacement lot must still have free
+        // capacity (race-condition guard, drafts included).
         if (! empty($data['plot_id']) && $data['plot_id'] !== $previousPlotId) {
             $replacement = Plot::find($data['plot_id']);
 
-            if (! $replacement || $replacement->remaining_capacity <= 0) {
+            if (! $replacement || $replacement->free_slots <= 0) {
                 return response()->json([
                     'success' => false,
                     'code' => 'PLOT_UNAVAILABLE',
                     'error' => $replacement
-                        ? "Lot #{$replacement->plot_number} is no longer available ({$replacement->remaining_capacity} slots remaining). Please select another plot."
+                        ? "Lot #{$replacement->plot_number} is no longer available ({$replacement->free_slots} slots remaining). Please select another plot."
                         : 'The selected plot no longer exists. Please select another plot.',
                 ], 422);
             }

@@ -209,13 +209,16 @@ class Contract extends Model
      * ensure the database status always matches the workspace UI.
      *
      * Called from refreshPaymentTotals(), data-mutation controllers
-     * (PaymentController, ContractController, AssignPlotController), and
-     * read-only endpoints (workspace GET, ContractEditController).
+     * (ContractController, AssignPlotController), and read-only endpoints
+     * (workspace GET, ContractEditController).
      *
      * Status flow:
      *   for_plot_assignment → draft          (plot stage complete)
      *   draft → rental_computed              (contract + plot stages complete)
-     *   rental_computed → paid               (contract + plot + payment stages complete)
+     *
+     * rental_computed → paid is intentionally NOT auto-applied here: only an
+     * explicit payment that settles the balance marks the contract paid
+     * (PaymentController).
      */
     public function autoAdvanceStatus(): void
     {
@@ -223,7 +226,6 @@ class Contract extends Model
 
         $contractComplete = $this->isContractStageComplete();
         $plotComplete = $this->isPlotStageComplete();
-        $paymentComplete = $this->isPaymentStageComplete();
 
         // Phase 1: for_plot_assignment → draft (plot stage complete)
         if ($this->status === self::STATUS_FOR_PLOT_ASSIGNMENT && $plotComplete) {
@@ -239,15 +241,6 @@ class Contract extends Model
                 $this->markRentalComputed();
                 $this->refresh();
             }
-        }
-
-        // Phase 3: rental_computed → paid (contract + plot + payment stages complete)
-        if ($this->status === self::STATUS_RENTAL_COMPUTED
-            && $contractComplete && $plotComplete && $paymentComplete
-            && $this->canTransitionTo(self::STATUS_PAID)
-        ) {
-            $this->markPaid();
-            $this->refresh();
         }
     }
 
@@ -281,27 +274,12 @@ class Contract extends Model
     }
 
     /**
-     * Payment stage: uses persisted payment totals.
-     *
-     * Mirrors ContractWorkspaceService::paymentStage().
-     * Complete if ANY of: OR Number, Paid Amount, or Date Paid has data.
-     */
-    private function isPaymentStageComplete(): bool
-    {
-        $hasOr = trim($this->or_number ?? '') !== '';
-        $hasPaid = (float) $this->amount_paid > 0;
-        $hasDatePaid = $this->date_paid !== null;
-
-        return $hasOr || $hasPaid || $hasDatePaid;
-    }
-
-    /**
      * Add an additional fee (penalty, surcharge, adjustment) to this contract.
      *
-     * Updates the fees total and refreshes payment totals. The contract
-     * status is NOT reverted — workspace stage rules (autoAdvanceStatus)
-     * determine the correct status from actual data. Outstanding balances
-     * from fees are reflected in balance_remaining for the workspace UI.
+     * Updates the fees total and refreshes payment totals. If the contract
+     * was settled (paid / approved / released), the new balance reverts it
+     * to rental_computed so the RCC can collect the outstanding amount;
+     * approval timestamps are preserved.
      */
     public function addFee(string $feeType, float $amount, ?string $description, ?string $addedBy): ContractAdditionalFee
     {
@@ -318,6 +296,13 @@ class Contract extends Model
         $this->save();
 
         $this->refreshPaymentTotals();
+
+        if (in_array($this->status, [self::STATUS_PAID, self::STATUS_APPROVED, self::STATUS_RELEASED], true)
+            && $this->balance_remaining > 0
+            && $this->canTransitionTo(self::STATUS_RENTAL_COMPUTED)
+        ) {
+            $this->markRentalComputed();
+        }
 
         return $fee;
     }

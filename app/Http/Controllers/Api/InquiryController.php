@@ -5,9 +5,13 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use App\Models\ActivityLog;
 use App\Models\CemeteryMap;
+use App\Models\Client;
+use App\Models\Contract;
+use App\Models\DeceasedRecord;
 use App\Models\Plot;
 use App\Models\Inquiry;
 use App\Models\User;
+use App\Services\InquiryToContractMapper;
 use App\Services\RentalComputationService;
 use App\Services\UserNotifier;
 use Illuminate\Http\JsonResponse;
@@ -357,6 +361,80 @@ class InquiryController extends Controller
         ActivityLog::record('UPDATE_INQUIRY', 'Inquiries', "Updated inquiry {$inquiry->id} status to {$inquiry->status}", $request);
 
         return response()->json(['success' => true, 'data' => $inquiry->refresh()]);
+    }
+
+    /**
+     * Convert an inquiry into a draft contract (the "Deed" action in the
+     * admin pipeline). Idempotent: an already-converted inquiry returns its
+     * existing contract, which also removes it from the queue.
+     */
+    public function createContract(Request $request, string $id): JsonResponse
+    {
+        $inquiry = Inquiry::with('client')->find($id);
+
+        if (! $inquiry) {
+            return response()->json(['success' => false, 'error' => 'Inquiry not found'], 404);
+        }
+
+        if ($inquiry->contract()->exists()) {
+            return response()->json(['success' => true, 'data' => $inquiry->contract]);
+        }
+
+        $plot = $inquiry->plot_id ? Plot::find($inquiry->plot_id) : null;
+
+        if ($plot && $plot->free_slots <= 0) {
+            return response()->json([
+                'success' => false,
+                'code' => 'PLOT_UNAVAILABLE',
+                'error' => "Lot #{$plot->plot_number} is no longer available ({$plot->free_slots} slots remaining).",
+            ], 422);
+        }
+
+        $client = $inquiry->client;
+        if (! $client) {
+            $address = trim(implode(', ', array_filter([
+                $inquiry->informant_address_no,
+                $inquiry->informant_address_street,
+                $inquiry->informant_address_brgy,
+                $inquiry->informant_address_town,
+            ])));
+
+            $client = Client::create([
+                'id' => 'cli-'.Str::uuid(),
+                'full_name' => $inquiry->inquirer_full_name ?? $inquiry->full_name ?? 'Unknown Client',
+                'contact_number' => $inquiry->contact_number,
+                'email' => $inquiry->email,
+                'address' => $address !== '' ? $address : null,
+                'id_number' => 'PENDING',
+                'id_type' => 'Others',
+            ]);
+
+            $inquiry->client_id = $client->id;
+            $inquiry->save();
+        }
+
+        $fields = InquiryToContractMapper::toContractFields($inquiry, $plot);
+        $fields['id'] = 'ctr-'.Str::uuid();
+        $fields['contract_number'] = 'HMC-2026-'.random_int(1000, 9999);
+        $fields['client_id'] = $client->id;
+        $fields['contract_date'] = now()->toDateString();
+        $fields['amount_paid'] = 0;
+        $fields['balance_remaining'] = $fields['total_amount'] ?? 0;
+
+        $contract = Contract::create($fields);
+
+        if ($deceasedData = InquiryToContractMapper::toDeceasedRecord($inquiry, $contract->id)) {
+            DeceasedRecord::create($deceasedData);
+        }
+
+        ActivityLog::record(
+            'CREATE_CONTRACT',
+            'Inquiries',
+            "Converted inquiry {$inquiry->id} into draft contract {$contract->contract_number}",
+            $request
+        );
+
+        return response()->json(['success' => true, 'data' => $contract]);
     }
 
     public function destroy(Request $request, string $id): JsonResponse

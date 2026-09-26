@@ -50,7 +50,7 @@ class BorderNodeController extends Controller
             $data = $request->validate([
                 'cemetery_id' => ['nullable', 'string'],
                 'section' => ['nullable', 'string'],
-                'border_type' => ['nullable', 'string', 'in:cemetery_boundary,section_border'],
+                'border_type' => ['nullable', 'string', 'in:cemetery_boundary,block_border,section_border'],
                 'label' => ['nullable', 'string'],
                 'sequence' => ['nullable', 'integer', 'min:0'],
                 'lat' => ['required', 'numeric'],
@@ -108,7 +108,7 @@ class BorderNodeController extends Controller
             $data = $request->validate([
                 'cemetery_id' => ['sometimes', 'nullable', 'string'],
                 'section' => ['sometimes', 'nullable', 'string'],
-                'border_type' => ['sometimes', 'string', 'in:cemetery_boundary,section_border'],
+                'border_type' => ['sometimes', 'string', 'in:cemetery_boundary,block_border,section_border'],
                 'label' => ['sometimes', 'nullable', 'string'],
                 'sequence' => ['sometimes', 'integer', 'min:0'],
                 'lat' => ['sometimes', 'numeric'],

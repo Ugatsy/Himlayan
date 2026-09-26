@@ -223,7 +223,7 @@ Shared shell `Layouts/AdminLayout.tsx`: off-canvas sidebar (role/module-filtered
 
 ### 5.12 Audit (`/admin/audit`, `Admin/AuditPage.tsx`)
 - **API:** `GET /api/audit`.
-- Filterable activity-log table (pageSize 10) + client-side login-stats panel (counts `USER_LOGIN` vs `FAILED_LOGIN`, admin logins detected via email containing `admin@`).
+- Filterable activity-log table (pageSize 10) + client-side login-stats panel (counts `LOGIN_SUCCESS`/`GOOGLE_LOGIN_SUCCESS` vs `LOGIN_FAILED`/`GOOGLE_LOGIN_REJECTED`, admin logins detected via email containing `admin@`).
 
 ### 5.13 Settings (`/admin/settings`, `Admin/SettingsPage.tsx`) — `role:super_admin`
 - **API:** `GET/PUT /api/settings`, `GET /api/settings/geocode`.

@@ -21,13 +21,13 @@ class AdminPagesSmokeTest extends TestCase
         $user = User::where('role', 'super_admin')->first()
             ?? User::factory()->create(['role' => 'super_admin']);
 
-        // His five tabs.
+        // His five tabs (super-only /admin routes).
         foreach (['admin/dashboard', 'admin/audit', 'admin/users', 'admin/control-panel', 'admin/settings'] as $uri) {
             $this->actingAs($user)->get('/'.$uri)->assertOk();
         }
 
-        // RCC-only tabs are denied to him (risk-logged).
-        foreach (['admin/contracts', 'admin/records', 'admin/payments'] as $uri) {
+        // RCC-only tabs (the /rcc area) are denied to him (risk-logged).
+        foreach (['rcc/contracts', 'rcc/records', 'rcc/payments'] as $uri) {
             $this->actingAs($user)->get('/'.$uri)->assertForbidden();
         }
     }
@@ -37,18 +37,27 @@ class AdminPagesSmokeTest extends TestCase
         $staff = User::where('role', 'rcc')->first()
             ?? User::factory()->create(['role' => 'rcc']);
 
-        // Her seven tabs.
+        // Her seven tabs (the /rcc nav).
         foreach ([
-            'admin/dashboard', 'admin/contracts',
-            'admin/records', 'admin/payments', 'admin/burials',
-            'admin/ordinance', 'admin/reports',
+            'rcc/dashboard', 'rcc/contracts',
+            'rcc/payments', 'rcc/burials',
+            'rcc/ordinance', 'rcc/reports',
         ] as $uri) {
             $this->actingAs($staff)->get('/'.$uri)->assertOk();
         }
 
-        // Super-admin tabs + retired map tools are denied.
-        foreach (['admin/audit', 'admin/users', 'admin/control-panel', 'admin/settings', 'admin/map-editor', 'admin/plots', 'admin/pathways'] as $uri) {
+        // /rcc/records is a legacy alias that redirects into the Reports
+        // Center — follow it to assert the final page.
+        $this->actingAs($staff)->followingRedirects()->get('/rcc/records')->assertOk();
+
+        // Super-admin tabs are denied.
+        foreach (['admin/audit', 'admin/users', 'admin/control-panel', 'admin/settings'] as $uri) {
             $this->actingAs($staff)->get('/'.$uri)->assertForbidden();
+        }
+
+        // Retired map tools no longer have routes (404, not 403).
+        foreach (['admin/map-editor', 'admin/plots', 'admin/pathways'] as $uri) {
+            $this->actingAs($staff)->get('/'.$uri)->assertNotFound();
         }
     }
 

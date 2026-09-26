@@ -194,7 +194,7 @@ class HimlayanApiTest extends TestCase
     public function test_authenticated_contract_flow(): void
     {
         $client = \App\Models\Client::factory()->create();
-        $plot = Plot::factory()->create();
+        $plot = Plot::factory()->create(['capacity' => 1]);
         $user = $this->rccUser();
 
         $this->actingAs($user)
@@ -208,7 +208,10 @@ class HimlayanApiTest extends TestCase
             ->assertOk()
             ->assertJsonPath('data.status', 'draft');
 
-        $this->assertDatabaseHas('plots', ['id' => $plot->id, 'status' => 'occupied']);
+        // The draft holds the single slot (free_slots = 0) without flipping
+        // the derived plot status away from available.
+        $this->assertDatabaseHas('plots', ['id' => $plot->id, 'status' => 'available']);
+        $this->assertSame(0, $plot->refresh()->free_slots);
 
         $this->actingAs($user)
             ->getJson('/api/contracts')
@@ -216,9 +219,9 @@ class HimlayanApiTest extends TestCase
             ->assertJsonCount(1, 'data');
     }
 
-    public function test_inquiry_approval_reserves_plot(): void
+    public function test_inquiry_approval_holds_plot_until_contract_is_created(): void
     {
-        $plot = Plot::factory()->create();
+        $plot = Plot::factory()->create(['capacity' => 1]);
         $user = $this->rccUser();
 
         $client = \App\Models\Client::factory()->create();
@@ -237,8 +240,20 @@ class HimlayanApiTest extends TestCase
             ->assertOk()
             ->assertJsonPath('data.status', 'approved');
 
+        // Approval alone does not occupy the plot — occupancy is
+        // contract-driven.
         $plot->refresh();
-        $this->assertSame('occupied', $plot->status);
+        $this->assertSame('available', $plot->status);
+
+        // Converting the inquiry creates the draft that holds the slot.
+        $this->actingAs($user)
+            ->postJson("/api/inquiries/{$inquiry->id}/create-contract")
+            ->assertOk()
+            ->assertJsonPath('success', true);
+
+        $plot->refresh();
+        $this->assertSame('available', $plot->status);
+        $this->assertSame(0, $plot->free_slots);
     }
 
     public function test_plot_mutation_requires_auth(): void

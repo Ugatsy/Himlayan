@@ -56,6 +56,20 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Trusted Proxies
+    |--------------------------------------------------------------------------
+    |
+    | Comma-separated IP addresses/CIDR ranges, or "*" for "trust all", of
+    | reverse proxies whose X-Forwarded-* headers may be trusted (e.g.
+    | "*" on Render where only Render's proxy reaches the app). Leave
+    | empty for direct deployments so client IPs cannot be spoofed.
+    |
+    */
+
+    'trusted_proxies' => env('TRUSTED_PROXIES'),
+
+    /*
+    |--------------------------------------------------------------------------
     | Application Timezone
     |--------------------------------------------------------------------------
     |

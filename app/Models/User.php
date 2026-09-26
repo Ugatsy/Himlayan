@@ -8,10 +8,14 @@ use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Hidden;
 use Illuminate\Database\Eloquent\Concerns\HasUlids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 
-#[Fillable(['name', 'title', 'email', 'password', 'role', 'is_active', 'department', 'phone', 'address', 'avatar'])]
+// is_legacy_sso is intentionally NOT fillable — admin tooling only sets it
+// via forceFill() so request payloads can never flag/clear legacy accounts.
+#[Fillable(['name', 'title', 'email', 'password', 'role', 'is_active', 'department', 'phone', 'address', 'avatar', 'auth_method', 'must_set_password', 'authorized_by_user_id', 'authorized_at'])]
 #[Hidden(['password', 'remember_token'])]
 class User extends Authenticatable
 {
@@ -25,7 +29,9 @@ class User extends Authenticatable
     protected $appends = ['full_name'];
 
     public const ROLE_SUPER_ADMIN = 'super_admin';
+
     public const ROLE_RCC = 'rcc';
+
     public const ROLE_ENGINEER = 'engineer';
 
     public const ROLES = [
@@ -45,6 +51,9 @@ class User extends Authenticatable
             'email_verified_at' => 'datetime',
             'password' => 'hashed',
             'is_active' => 'boolean',
+            'must_set_password' => 'boolean',
+            'is_legacy_sso' => 'boolean',
+            'authorized_at' => 'datetime',
         ];
     }
 
@@ -72,8 +81,41 @@ class User extends Authenticatable
         return $this->role === self::ROLE_ENGINEER;
     }
 
-    public function activityLogs(): \Illuminate\Database\Eloquent\Relations\HasMany
+    /**
+     * True when the account has a local password (pre-authorized and set).
+     * A bcrypt hash is never an empty string, so null is the only falsy
+     * case — hence !is_null() instead of !empty().
+     */
+    public function hasPassword(): bool
+    {
+        return ! is_null($this->password);
+    }
+
+    /**
+     * True when a Google OAuth identity is linked to this account.
+     */
+    public function hasGoogleLinked(): bool
+    {
+        return $this->socialAccounts()->where('provider', 'google')->exists();
+    }
+
+    public function activityLogs(): HasMany
     {
         return $this->hasMany(ActivityLog::class, 'user_id');
+    }
+
+    public function socialAccounts(): HasMany
+    {
+        return $this->hasMany(SocialAccount::class, 'user_id');
+    }
+
+    public function invites(): HasMany
+    {
+        return $this->hasMany(UserInvite::class, 'user_id');
+    }
+
+    public function pendingPasswordChange(): HasOne
+    {
+        return $this->hasOne(PendingPasswordChange::class, 'user_id');
     }
 }

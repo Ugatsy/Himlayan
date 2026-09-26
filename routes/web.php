@@ -180,14 +180,16 @@ Route::get('/invite/{token}', fn (string $token) => Inertia::render('Engineer/In
 | editors, pathfinding, statistics, and the public/data pages.
 */
 Route::prefix('api')->middleware('web')->group(function () {
-    // Public data endpoints
+    // Public data endpoints (PII-bearing deceased-record lookups require
+    // auth — see the explicit `auth` middleware below and the group further
+    // down for /deceased-records).
     Route::get('plots', [PlotController::class, 'index']);
     Route::get('plots/next-available', [PlotController::class, 'nextAvailable']);
-    Route::get('plots/deceased-records', [PlotController::class, 'deceasedRecords']);
+    // Registered before plots/{plot} so the literal segment wins; auth-checked
+    // inline because route matching is first-match-wins.
+    Route::get('plots/deceased-records', [PlotController::class, 'deceasedRecords'])->middleware('auth');
     Route::get('plots/{plot}', [PlotController::class, 'show'])->where('plot', '[^/]+');
     Route::get('burials', [BurialController::class, 'index']);
-    Route::get('deceased-records', [\App\Http\Controllers\Api\DeceasedRecordController::class, 'index']);
-    Route::get('deceased-records/{record}', [\App\Http\Controllers\Api\DeceasedRecordController::class, 'show'])->where('record', '[^/]+');
     Route::get('pathfinding/nodes', [PathfindingController::class, 'nodes'])->middleware('feature:map');
     Route::get('pathfinding/edges', [PathfindingController::class, 'edges'])->middleware('feature:map');
     Route::get('pathfinding/find-path', [PathfindingController::class, 'findPath'])->middleware('feature:map');
@@ -217,6 +219,10 @@ Route::prefix('api')->middleware('web')->group(function () {
         Route::get('dashboard', [DashboardController::class, 'show'])->middleware('feature_for_role:dashboard');
         Route::get('audit', [AuditController::class, 'index'])->middleware('feature_for_role:audit');
         Route::get('cemetery-sections', [CemeterySectionController::class, 'index'])->middleware('feature_for_role:records');
+
+        // PII-bearing deceased records — authenticated only.
+        Route::get('deceased-records', [\App\Http\Controllers\Api\DeceasedRecordController::class, 'index']);
+        Route::get('deceased-records/{record}', [\App\Http\Controllers\Api\DeceasedRecordController::class, 'show'])->where('record', '[^/]+');
 
         Route::get('users', [UserController::class, 'index'])->middleware('role:super_admin');
         Route::get('users/rcc-staff', [UserController::class, 'rccStaff'])->middleware('role:rcc,super_admin');
@@ -300,6 +306,7 @@ Route::prefix('api')->middleware('web')->group(function () {
         Route::put('inquiries/{inquiry}', [InquiryController::class, 'update'])->middleware('feature_for_role:inquiries')->where('inquiry', '[^/]+');
         Route::patch('inquiries/{inquiry}', [InquiryController::class, 'update'])->middleware('feature_for_role:inquiries')->where('inquiry', '[^/]+');
         Route::delete('inquiries/{inquiry}', [InquiryController::class, 'destroy'])->middleware('feature_for_role:inquiries')->where('inquiry', '[^/]+');
+        Route::post('inquiries/{inquiry}/create-contract', [InquiryController::class, 'createContract'])->middleware('feature_for_role:inquiries')->where('inquiry', '[^/]+');
         Route::get('inquiries/by-plot/{plot}', [InquiryController::class, 'byPlot'])->middleware('feature_for_role:contracts')->where('plot', '[^/]+');
 
         // Map editor mutations

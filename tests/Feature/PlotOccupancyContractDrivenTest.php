@@ -6,6 +6,8 @@ use App\Models\Client;
 use App\Models\Contract;
 use App\Models\DeceasedRecord;
 use App\Models\Plot;
+use App\Models\User;
+use App\Services\FeatureService;
 use Database\Seeders\DatabaseSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Str;
@@ -61,6 +63,27 @@ class PlotOccupancyContractDrivenTest extends TestCase
         ], $overrides));
 
         return $contract;
+    }
+
+    private function actingAsRcc(): User
+    {
+        $this->seed(DatabaseSeeder::class);
+        FeatureService::forget();
+
+        $user = User::query()->firstOrCreate(
+            ['email' => 'rcc-occ@himlayan.gov.ph'],
+            [
+                'id' => 'test-rcc-occ',
+                'name' => 'Test RCC Occupancy',
+                'password' => 'Admin@123',
+                'role' => 'rcc',
+                'is_active' => true,
+            ],
+        );
+
+        $this->actingAs($user);
+
+        return $user;
     }
 
     // ── Core occupancy lifecycle ───────────────────────────────────────
@@ -215,6 +238,8 @@ class PlotOccupancyContractDrivenTest extends TestCase
 
     public function test_contract_store_rejects_full_plot(): void
     {
+        $this->actingAsRcc();
+
         $plot = $this->createPlot(['capacity' => 1]);
         $this->createContract($plot, ['status' => 'approved']);
 
@@ -230,6 +255,8 @@ class PlotOccupancyContractDrivenTest extends TestCase
 
     public function test_contract_update_rejects_full_replacement_plot(): void
     {
+        $this->actingAsRcc();
+
         $plot1 = $this->createPlot(['plot_number' => 'SRC-1', 'capacity' => 1]);
         $plot2 = $this->createPlot(['plot_number' => 'DST-1', 'capacity' => 1]);
 
@@ -285,7 +312,9 @@ class PlotOccupancyContractDrivenTest extends TestCase
 
         $oldPlot->refresh();
         $newPlot->refresh();
-        $this->assertSame('occupied', $oldPlot->status);
+        // At full capacity (1 of 1) the derived status is "full", not
+        // "occupied".
+        $this->assertSame('full', $oldPlot->status);
         $this->assertSame('available', $newPlot->status);
 
         // Reassign to new plot
@@ -294,7 +323,7 @@ class PlotOccupancyContractDrivenTest extends TestCase
         $oldPlot->refresh();
         $newPlot->refresh();
         $this->assertSame('available', $oldPlot->status);
-        $this->assertSame('occupied', $newPlot->status);
+        $this->assertSame('full', $newPlot->status);
     }
 
     public function test_deleting_contract_frees_plot(): void
@@ -303,7 +332,7 @@ class PlotOccupancyContractDrivenTest extends TestCase
         $contract = $this->createContract($plot, ['status' => 'approved']);
 
         $plot->refresh();
-        $this->assertSame('occupied', $plot->status);
+        $this->assertSame('full', $plot->status);
 
         $contract->delete();
 

@@ -13,6 +13,7 @@ Cemetery management platform for Himlayan Memorial Park, Solano, Nueva Vizcaya. 
 - **Engineer Workspace** — GIS map editor: drag-and-drop plot placement, border polygon editing, entrance/path/boundary tools, undo/redo
 - **A\* Pathfinding** — turn-by-turn navigation across the cemetery path network
 - **Burial Permits** — procedure workflow with PDF export (barryvdh/laravel-dompdf)
+- **Google SSO** — optional "Sign in with Google" (laravel/socialite) linked to the same `users` table by email; email+password login stays as the fallback
 - **Gemini AI** — visitor concierge chat + image analysis for documents/headstones
 - **Automations** — scheduled reminders for burials and installment payments
 
@@ -60,8 +61,26 @@ composer run dev   # server + queue + logs + Vite concurrently
 | `APP_URL` | Application base URL |
 | `DB_CONNECTION` / `DB_HOST` / `DB_DATABASE` / `DB_USERNAME` / `DB_PASSWORD` | Database |
 | `GEMINI_API_KEY` | Google Gemini API key for AI concierge |
+| `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` | Google OAuth credentials for SSO (leave empty to hide the button) |
+| `GOOGLE_REDIRECT_URI` | Absolute OAuth callback URL, e.g. `https://yourdomain.tld/auth/google/callback` |
 | `SANCTUM_STATEFUL_DOMAINS` | Domains for SPA-session auth |
 | `MAIL_*` | Outbound mail for notifications/reminders |
+
+### Google SSO (optional)
+
+"Sign in with Google" is an **additional** auth method — password login, RBAC, email verification, and account suspension behave exactly the same for both.
+
+1. In [Google Cloud Console](https://console.cloud.google.com/apis/credentials) create an **OAuth 2.0 Client ID** (Web application) with authoriser domain matching your `APP_URL`.
+2. Add the exact redirect URI `https://yourdomain.tld/auth/google/callback` (must equal `GOOGLE_REDIRECT_URI`).
+3. Set `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_REDIRECT_URI` in `.env`, then `php artisan config:cache`.
+4. Run `php artisan migrate` — creates `social_accounts` and makes `users.password` nullable.
+
+Behaviour:
+
+- An existing user who signs in with Google is **linked by email** (one `social_accounts` row), never duplicated — the password keeps working.
+- Google-only users are created with **no password**, auto-verified when Google reports `email_verified`, and get the default `rcc` role.
+- Sign-in is refused when the Google email is already linked to a *different* Google account, when the OAuth state is stale/invalid, when consent is cancelled, or when the account is suspended.
+- With `GOOGLE_CLIENT_ID` empty the button is hidden and nothing else changes.
 
 ## Default Accounts
 
@@ -74,6 +93,7 @@ Seeded by `DatabaseSeeder`. Default password follows the demo policy; change in 
 ## Key Routes
 
 - Public: `/`, `/lots`, `/map`, `/inquiry`, `/plans`, `/columbarium`, `/reserve`
+- Auth: `/login` (+ password flows) and Google SSO `/auth/google` → `/auth/google/callback`
 - Admin: `/admin/dashboard` (+ many others), gated by role
 - Engineer: `/engineer/workspace`
 

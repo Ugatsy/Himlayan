@@ -27,7 +27,8 @@ class AuthenticationTest extends TestCase
         ]);
 
         $this->assertAuthenticated();
-        $response->assertRedirect(route('dashboard', absolute: false));
+        // The factory uses the DB default role (rcc) — role-based redirect.
+        $response->assertRedirect(route('rcc.dashboard', absolute: false));
     }
 
     public function test_users_can_not_authenticate_with_invalid_password(): void
@@ -50,5 +51,46 @@ class AuthenticationTest extends TestCase
 
         $this->assertGuest();
         $response->assertRedirect('/');
+    }
+
+    public function test_login_success_failure_and_logout_are_audited(): void
+    {
+        $user = User::factory()->create(['email' => 'audit.subject@example.com']);
+
+        $this->post('/login', [
+            'email' => $user->email,
+            'password' => 'wrong-password',
+        ]);
+        $this->assertGuest();
+        $this->assertDatabaseHas('activity_logs', ['action' => 'LOGIN_FAILED']);
+
+        $this->post('/login', [
+            'email' => $user->email,
+            'password' => 'password',
+        ]);
+        $this->assertDatabaseHas('activity_logs', [
+            'action' => 'LOGIN_SUCCESS',
+            'user_email' => 'audit.subject@example.com',
+        ]);
+
+        $this->post('/logout');
+        $this->assertDatabaseHas('activity_logs', [
+            'action' => 'LOGOUT',
+            'user_email' => 'audit.subject@example.com',
+        ]);
+    }
+
+    public function test_login_audit_never_records_passwords(): void
+    {
+        $user = User::factory()->create(['email' => 'secret.check@example.com']);
+
+        $this->post('/login', [
+            'email' => $user->email,
+            'password' => 'wrong-password-value',
+        ]);
+
+        $descriptions = \App\Models\ActivityLog::pluck('description')->implode(' ');
+        self::assertStringNotContainsString('wrong-password-value', $descriptions);
+        self::assertStringContainsString('secret.check@example.com', $descriptions);
     }
 }

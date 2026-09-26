@@ -57,6 +57,27 @@ class ReserveController extends Controller
             'message' => ['nullable', 'string'],
         ]);
 
+        $plotId = $data['type'] === 'lot' ? $data['plot_id'] : null;
+        $nicheId = $data['type'] === 'columbary' ? $data['columbary_niche_id'] : null;
+        $planId = $data['type'] === 'plan' ? $data['pre_need_plan_id'] : null;
+
+        // Server-side availability guard: the public picker may be stale.
+        // A draft created below holds its slot (free_slots counts drafts).
+        // Runs before any writes so a rejected booking leaves no traces.
+        if ($plotId) {
+            $plot = Plot::find($plotId);
+
+            if (! $plot || $plot->free_slots <= 0) {
+                return response()->json([
+                    'success' => false,
+                    'code' => 'PLOT_UNAVAILABLE',
+                    'error' => $plot
+                        ? "Lot #{$plot->plot_number} is no longer available ({$plot->free_slots} slots remaining)."
+                        : 'The selected lot no longer exists.',
+                ], 422);
+            }
+        }
+
         $client = Client::firstOrCreate(
             ['contact_number' => $data['contact_number']],
             [
@@ -68,13 +89,9 @@ class ReserveController extends Controller
             ]
         );
 
-        $plotId = $data['type'] === 'lot' ? $data['plot_id'] : null;
-        $nicheId = $data['type'] === 'columbary' ? $data['columbary_niche_id'] : null;
-        $planId = $data['type'] === 'plan' ? $data['pre_need_plan_id'] : null;
-
         $price = 0;
         if ($plotId) {
-            $price = Plot::find($plotId)?->price ?? 0;
+            $price = $plot->price ?? 0;
         } elseif ($nicheId) {
             $price = ColumbaryNiche::find($nicheId)?->price ?? 0;
         } elseif ($planId) {

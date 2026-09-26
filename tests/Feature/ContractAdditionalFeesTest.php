@@ -223,6 +223,10 @@ class ContractAdditionalFeesTest extends TestCase
         $contract->refresh();
         $this->assertSame(Contract::STATUS_PAID, $contract->status);
 
+        // Re-approval runs on the current workflow cycle (as after a
+        // renewal) — imported historical cycles are barred from generate.
+        $contract->update(['workflow_reset_at' => now()]);
+
         // Simulate re-approval: generate then approve
         $this->actingAs($user)
             ->postJson("/api/contracts/{$contract->id}/generate")

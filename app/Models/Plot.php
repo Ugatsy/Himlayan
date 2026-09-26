@@ -188,11 +188,36 @@ class Plot extends Model
     }
 
     /**
-     * Remaining capacity before the plot is full.
+     * Remaining capacity before the plot is full (derived occupancy only —
+     * drafts do not count).
      */
     public function getRemainingCapacityAttribute(): int
     {
         return max(0, (int) $this->capacity - $this->occupant_count);
+    }
+
+    /**
+     * Contracts that hold a slot against the plot: active occupants plus
+     * drafts. A draft reserves its slot server-side from creation until
+     * cancellation so a second booking is rejected even before the
+     * contract advances.
+     */
+    public function heldContracts(): HasMany
+    {
+        return $this->contracts()
+            ->whereNotIn('status', [
+                Contract::STATUS_CANCELLED,
+                Contract::STATUS_FOR_PLOT_ASSIGNMENT,
+            ]);
+    }
+
+    /**
+     * Slots still bookable — accounts for held (incl. draft) contracts,
+     * unlike remaining_capacity which mirrors the derived plot status.
+     */
+    public function getFreeSlotsAttribute(): int
+    {
+        return max(0, (int) $this->capacity - $this->heldContracts()->count());
     }
 
     /**

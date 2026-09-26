@@ -264,15 +264,15 @@ class GisMarkerSplitTest extends TestCase
 
         $plot = Plot::find('plot-x-1');
         $this->assertSame('A-1', $plot->plot_number);
-        $this->assertSame(25, $plot->rotation);
+        $this->assertSame(25.0, $plot->rotation);
 
         $border = BorderNode::find('bn-1');
-        $this->assertSame(15, $border->rotation);
-        $this->assertSame(60, $border->width);
+        $this->assertSame(15.0, $border->rotation);
+        $this->assertSame(60.0, $border->width);
 
         $node = PathNode::find('pn-1');
-        $this->assertSame(45, $node->rotation);
-        $this->assertSame(24, $node->width);
+        $this->assertSame(45.0, $node->rotation);
+        $this->assertSame(24.0, $node->width);
         $this->assertSame('#f59e0b', $node->color);
 
         // Connections were replaced wholesale — the bogus temp edge is gone.
@@ -335,9 +335,10 @@ class GisMarkerSplitTest extends TestCase
         $this->actingAs($this->superAdmin())
             ->putJson('/api/path-nodes/'.$id, ['rotation' => 45])
             ->assertOk()
+            // JSON round-trips 45.0 as 45 — the DB value is asserted below.
             ->assertJsonPath('data.rotation', 45);
 
-        $this->assertSame(45, PathNode::find($id)->rotation);
+        $this->assertSame(45.0, PathNode::find($id)->rotation);
     }
 
     public function test_rotation_and_size_autosave_for_all_marker_types(): void
@@ -358,9 +359,9 @@ class GisMarkerSplitTest extends TestCase
             ->assertOk();
 
         $plot = Plot::find('plot-as-1');
-        $this->assertSame(48, $plot->width);
-        $this->assertSame(32, $plot->height);
-        $this->assertSame(90, $plot->rotation);
+        $this->assertSame(48.0, $plot->width);
+        $this->assertSame(32.0, $plot->height);
+        $this->assertSame(90.0, $plot->rotation);
 
         // --- block (border node) ---
         $this->actingAs($admin)
@@ -384,9 +385,9 @@ class GisMarkerSplitTest extends TestCase
             ->assertOk();
 
         $block->refresh();
-        $this->assertSame(72, $block->width);
-        $this->assertSame(50, $block->height);
-        $this->assertSame(28, $block->rotation);
+        $this->assertSame(72.0, $block->width);
+        $this->assertSame(50.0, $block->height);
+        $this->assertSame(28.0, $block->rotation);
         $this->assertSame('#ef4444', $block->color);
 
         // --- path node ---
@@ -407,9 +408,9 @@ class GisMarkerSplitTest extends TestCase
             ->assertOk();
 
         $node = PathNode::find($nodeId);
-        $this->assertSame(135, $node->rotation);
-        $this->assertSame(36, $node->width);
-        $this->assertSame(28, $node->height);
+        $this->assertSame(135.0, $node->rotation);
+        $this->assertSame(36.0, $node->width);
+        $this->assertSame(28.0, $node->height);
         $this->assertSame('#8b5cf6', $node->color);
     }
 
@@ -468,7 +469,9 @@ class GisMarkerSplitTest extends TestCase
 
     public function test_ordinance_price_endpoint_individual_fixed_family_per_sqm(): void
     {
-        // The ordinances table is seeded by migration with the §8.2.2 schedule.
+        // The ordinances table is populated by OrdinanceSeeder with the
+        // §8.2.2 schedule (GisMarkerSplitTest seeds nothing globally).
+        $this->seed(\Database\Seeders\OrdinanceSeeder::class);
         $active = Ordinance::query()->where('is_active', true)->firstOrFail();
         $this->assertNull($active->end_year);
         $this->assertSame(80.0, (float) $active->family_rate_per_sqm);
@@ -698,7 +701,7 @@ class GisMarkerSplitTest extends TestCase
             'email_verified_at' => now(),
         ]);
 
-        foreach (['/admin/dashboard', '/admin/records', '/admin/contracts', '/admin/audit'] as $path) {
+        foreach (['/admin/dashboard', '/admin/users', '/admin/settings', '/admin/control-panel', '/admin/audit'] as $path) {
             $res = $this->actingAs($engineer)->get($path);
             $this->assertSame(
                 403,
@@ -718,7 +721,7 @@ class GisMarkerSplitTest extends TestCase
             $this->assertStringStartsWith('GET /admin/', (string) $log->attempted_url);
         });
 
-        // RCC's given admin tabs stay accessible to her.
+        // RCC's own tabs (under /rcc) stay accessible to her.
         $rcc = User::create([
             'name' => 'Rccy',
             'email' => 'rcc-rbac@test.local',
@@ -726,8 +729,8 @@ class GisMarkerSplitTest extends TestCase
             'role' => 'rcc',
             'email_verified_at' => now(),
         ]);
-        $this->actingAs($rcc)->get('/admin/dashboard')->assertOk();
-        $this->actingAs($rcc)->get('/admin/records')->assertOk();
+        $this->actingAs($rcc)->get('/rcc/dashboard')->assertOk();
+        $this->actingAs($rcc)->followingRedirects()->get('/rcc/records')->assertOk();
 
         $admin = $this->superAdmin();
         $this->actingAs($admin)->get('/admin/dashboard')->assertOk();
@@ -768,14 +771,15 @@ class GisMarkerSplitTest extends TestCase
             ->get('/engineer/workspace')
             ->assertStatus(403);
 
-        // RCC's own admin tabs remain fully accessible — no risk entries.
-        $this->actingAs($rcc)->get('/admin/dashboard')->assertOk();
-        $this->actingAs($rcc)->get('/admin/records')->assertOk();
+        // RCC's own tabs (under /rcc) remain fully accessible — no risk
+        // entries.
+        $this->actingAs($rcc)->get('/rcc/dashboard')->assertOk();
+        $this->actingAs($rcc)->get('/rcc/reports')->assertOk();
         $this->assertSame(
             0,
             ActivityLog::where('action', 'ACCESS_DENIED')
                 ->where('user_email', 'rcc-probe@test.local')
-                ->where('attempted_url', 'like', 'GET /admin%')
+                ->where('attempted_url', 'like', 'GET /rcc%')
                 ->count()
         );
     }
@@ -827,7 +831,7 @@ class GisMarkerSplitTest extends TestCase
         $this->post('/login', [
             'email' => 'suspend-me@test.local',
             'password' => 'password',
-        ])->assertRedirect(route('dashboard', absolute: false));
+        ])->assertRedirect(route('rcc.dashboard', absolute: false));
     }
 
     public function test_deceased_records_lookup_aggregates_known_names(): void

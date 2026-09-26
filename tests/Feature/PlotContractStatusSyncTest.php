@@ -144,7 +144,7 @@ class PlotContractStatusSyncTest extends TestCase
 
     public function test_plot_accepts_available_and_occupied_status(): void
     {
-        $plot1 = $this->createPlot(['status' => 'available']);
+        $plot1 = $this->createPlot(['status' => 'available', 'capacity' => 2]);
         $this->assertSame('available', $plot1->status);
 
         // A plot with an active contract gets occupied via the observer.

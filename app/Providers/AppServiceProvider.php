@@ -6,6 +6,10 @@ use App\Models\Contract;
 use App\Models\Plot;
 use App\Observers\ContractObserver;
 use App\Observers\PlotObserver;
+use Illuminate\Cache\RateLimiting\Limit;
+use Illuminate\Http\Middleware\TrustProxies;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\Vite;
 use Illuminate\Support\ServiceProvider;
 
@@ -28,5 +32,59 @@ class AppServiceProvider extends ServiceProvider
 
         Plot::observe(PlotObserver::class);
         Contract::observe(ContractObserver::class);
+
+        $this->configureTrustedProxies();
+        $this->configureRateLimiting();
+    }
+
+    /**
+     * Trust forwarded headers only when explicitly configured: spoofed
+     * X-Forwarded-For must not be able to fake client IPs for rate limiting
+     * or the audit trail. Render sets TRUSTED_PROXIES="*" (only Render's
+     * proxy reaches the container); leave unset for direct deployments.
+     * Reads config (not env()) so it also works with a cached config.
+     */
+    private function configureTrustedProxies(): void
+    {
+        $proxies = config('app.trusted_proxies');
+
+        if (! filled($proxies)) {
+            return;
+        }
+
+        TrustProxies::at($proxies);
+        TrustProxies::withHeaders(
+            Request::HEADER_X_FORWARDED_FOR | Request::HEADER_X_FORWARDED_PROTO,
+        );
+    }
+
+    /**
+     * Named throttles for credential-entry endpoints. Keyed on email+IP (or
+     * IP alone where no identifier is available) so a single attacker cannot
+     * grind password or OAuth endpoints unbounded.
+     */
+    private function configureRateLimiting(): void
+    {
+        RateLimiter::for('login', function (Request $request) {
+            $email = strtolower((string) $request->input('email'));
+
+            return [
+                Limit::perMinute(5)->by($email.'|'.$request->ip()),
+                Limit::perMinute(20)->by($request->ip()),
+            ];
+        });
+
+        RateLimiter::for('google-auth', function (Request $request) {
+            return Limit::perMinute(10)->by($request->ip());
+        });
+
+        RateLimiter::for('password-reset', function (Request $request) {
+            $email = strtolower((string) $request->input('email'));
+
+            return [
+                Limit::perMinute(5)->by($email.'|'.$request->ip()),
+                Limit::perMinute(20)->by($request->ip()),
+            ];
+        });
     }
 }

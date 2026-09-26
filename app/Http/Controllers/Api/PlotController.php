@@ -91,9 +91,15 @@ class PlotController extends Controller
             ->orderBy('plot_number')
             ->paginate($limit, ['*'], 'page', $page);
 
+        $items = $paginator->items();
+
+        if ($request->user() === null) {
+            $items = array_map(fn (Plot $plot) => $this->presentPublic($plot), $items);
+        }
+
         return response()->json([
             'success' => true,
-            'data' => $paginator->items(),
+            'data' => $items,
             'pagination' => [
                 'page' => $paginator->currentPage(),
                 'limit' => $paginator->perPage(),
@@ -103,7 +109,7 @@ class PlotController extends Controller
         ]);
     }
 
-    public function show(string $idOrPlotNumber): JsonResponse
+    public function show(Request $request, string $idOrPlotNumber): JsonResponse
     {
         $plot = Plot::with('occupyingContractsWithDeceased')
             ->where('id', $idOrPlotNumber)
@@ -114,7 +120,26 @@ class PlotController extends Controller
             return response()->json(['success' => false, 'error' => 'Plot not found'], 404);
         }
 
-        return response()->json(['success' => true, 'data' => $plot]);
+        $payload = $request->user() === null ? $this->presentPublic($plot) : $plot;
+
+        return response()->json(['success' => true, 'data' => $payload]);
+    }
+
+    /**
+     * Public (guest) plot payload: drops the raw contract relation — buyer
+     * and contract PII — while the appended, sanitized `occupying_contracts`
+     * accessor is still computed from that eager-loaded relation (so the
+     * public map does not fall into per-plot N+1 queries).
+     *
+     * @return array<string, mixed>
+     */
+    private function presentPublic(Plot $plot): array
+    {
+        $payload = $plot->toArray();
+
+        unset($payload['occupying_contracts_with_deceased']);
+
+        return $payload;
     }
 
     /**

@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests\Auth;
 
+use App\Models\ActivityLog;
 use Illuminate\Auth\Events\Lockout;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
@@ -42,8 +43,22 @@ class LoginRequest extends FormRequest
     {
         $this->ensureIsNotRateLimited();
 
+        $attemptedEmail = Str::lower(trim((string) $this->string('email')));
+
+        // Stored emails are lowercase (enforced at every write path) — match
+        // case-insensitively so typed casing never fails a valid credential.
+        $this->merge(['email' => $attemptedEmail]);
+
         if (! Auth::attempt($this->only('email', 'password'), $this->boolean('remember'))) {
             RateLimiter::hit($this->throttleKey());
+
+            ActivityLog::record(
+                'LOGIN_FAILED',
+                'Auth',
+                "Failed password login for {$attemptedEmail} — reason: invalid credentials",
+                $this,
+                'medium'
+            );
 
             throw ValidationException::withMessages([
                 'email' => trans('auth.failed'),
@@ -55,6 +70,14 @@ class LoginRequest extends FormRequest
         // Suspended accounts may not sign in at all.
         // Only an explicit false suspends; legacy NULL rows stay active.
         if ($user && $user->is_active === false) {
+            ActivityLog::record(
+                'LOGIN_FAILED',
+                'Auth',
+                "Rejected password login for {$user->email} — reason: account suspended",
+                $this,
+                'high'
+            );
+
             Auth::guard('web')->logout();
 
             throw ValidationException::withMessages([
@@ -63,6 +86,23 @@ class LoginRequest extends FormRequest
         }
 
         RateLimiter::clear($this->throttleKey());
+
+        if ($user) {
+            try {
+                $user->forceFill(['last_login_at' => now()])->save();
+            } catch (\Throwable $e) {
+                // Telemetry only — a failed timestamp write must never fail
+                // an otherwise successful login (schema drift, etc.).
+                report($e);
+            }
+
+            ActivityLog::record(
+                'LOGIN_SUCCESS',
+                'Auth',
+                "Password login succeeded for {$user->email}",
+                $this
+            );
+        }
     }
 
     /**
@@ -80,6 +120,21 @@ class LoginRequest extends FormRequest
 
         $seconds = RateLimiter::availableIn($this->throttleKey());
 
+        // Audit the lockout once per window (not on every blocked request)
+        // so a flood of throttled attempts cannot drown the audit trail.
+        $lockoutLogKey = 'login-lockout-logged:'.$this->throttleKey();
+        if (! RateLimiter::tooManyAttempts($lockoutLogKey, 1)) {
+            RateLimiter::hit($lockoutLogKey, max(60, $seconds));
+
+            ActivityLog::record(
+                'LOGIN_FAILED',
+                'Auth',
+                'Rejected password login — reason: too many attempts ('.ceil($seconds / 60).' minute(s) lockout)',
+                $this,
+                'high'
+            );
+        }
+
         throw ValidationException::withMessages([
             'email' => trans('auth.throttle', [
                 'seconds' => $seconds,
@@ -93,6 +148,6 @@ class LoginRequest extends FormRequest
      */
     public function throttleKey(): string
     {
-        return Str::transliterate(Str::lower($this->string('email')).'|'.$this->ip());
+        return Str::transliterate(Str::lower(trim((string) $this->string('email'))).'|'.$this->ip());
     }
 }

@@ -22,11 +22,9 @@ return Application::configure(basePath: dirname(__DIR__))
             $middleware->preventRequestForgery(except: ['*']);
         }
 
-        $middleware->trustProxies(
-            at: '*',
-            headers: Request::HEADER_X_FORWARDED_FOR
-                | Request::HEADER_X_FORWARDED_PROTO,
-        );
+        // Proxy trust is applied in AppServiceProvider::boot() from
+        // config('app.trusted_proxies') — the config repository is not
+        // loaded yet when this middleware closure runs.
 
         $middleware->alias([
             'role' => \App\Http\Middleware\EnsureUserRole::class,

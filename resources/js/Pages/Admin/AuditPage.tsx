@@ -13,6 +13,14 @@ import type { ReactNode } from 'react';
 import { ActivityLog } from '@/types';
 import AdminLayout from '@/Layouts/AdminLayout';
 
+const LOGIN_ACTIONS = new Set(['LOGIN_SUCCESS', 'GOOGLE_LOGIN_SUCCESS']);
+const FAILED_LOGIN_ACTIONS = new Set([
+    'LOGIN_FAILED',
+    'GOOGLE_LOGIN_REJECTED',
+    'GOOGLE_LOGIN_UNKNOWN_USER',
+    'GOOGLE_LOGIN_INACTIVE_USER',
+]);
+
 export default function AuditPage() {
     const [logs, setLogs] = useState<ActivityLog[]>([]);
     const [loading, setLoading] = useState(true);
@@ -43,9 +51,9 @@ export default function AuditPage() {
     // Compute Login Stats
     const stats = useMemo(() => {
         const totalLogs = logs.length;
-        const logins = logs.filter((l) => l.action === 'USER_LOGIN');
+        const logins = logs.filter((l) => LOGIN_ACTIONS.has(l.action));
         const adminLogins = logins.filter((l) => l.user_email?.includes('admin@')).length;
-        const failedLogins = logs.filter((l) => l.action === 'FAILED_LOGIN').length;
+        const failedLogins = logs.filter((l) => FAILED_LOGIN_ACTIONS.has(l.action)).length;
         const deniedAttempts = logs.filter((l) => l.action === 'ACCESS_DENIED').length;
 
         return {
@@ -66,10 +74,16 @@ export default function AuditPage() {
             }
 
             // Action filter
-            if (actionFilter === 'LOGIN' && l.action !== 'USER_LOGIN') return false;
-            if (actionFilter === 'FAILED' && l.action !== 'FAILED_LOGIN') return false;
+            if (actionFilter === 'LOGIN' && !LOGIN_ACTIONS.has(l.action)) return false;
+            if (actionFilter === 'FAILED' && !FAILED_LOGIN_ACTIONS.has(l.action)) return false;
             if (actionFilter === 'RISK' && l.action !== 'ACCESS_DENIED') return false;
-            if (actionFilter === 'SYSTEM' && (l.action === 'USER_LOGIN' || l.action === 'ACCESS_DENIED')) return false;
+            if (
+                actionFilter === 'SYSTEM' &&
+                (LOGIN_ACTIONS.has(l.action) ||
+                    FAILED_LOGIN_ACTIONS.has(l.action) ||
+                    l.action === 'ACCESS_DENIED')
+            )
+                return false;
 
             // Search query
             if (search.trim()) {
@@ -107,17 +121,17 @@ export default function AuditPage() {
     };
 
     const getActionBadge = (action: string) => {
-        if (action === 'USER_LOGIN') {
+        if (LOGIN_ACTIONS.has(action)) {
             return (
                 <span className="inline-flex items-center gap-1 bg-emerald-100 text-emerald-900 border border-emerald-300 px-2 py-0.5 rounded text-[10px] font-bold">
-                    <LogIn className="w-3 h-3 text-emerald-700" /> USER LOGIN
+                    <LogIn className="w-3 h-3 text-emerald-700" /> {action.replace(/_/g, ' ')}
                 </span>
             );
         }
-        if (action === 'FAILED_LOGIN') {
+        if (FAILED_LOGIN_ACTIONS.has(action)) {
             return (
                 <span className="inline-flex items-center gap-1 bg-rose-100 text-rose-900 border border-rose-300 px-2 py-0.5 rounded text-[10px] font-bold">
-                    <AlertTriangle className="w-3 h-3 text-rose-600" /> FAILED LOGIN
+                    <AlertTriangle className="w-3 h-3 text-rose-600" /> {action.replace(/_/g, ' ')}
                 </span>
             );
         }

@@ -35,6 +35,8 @@ services:
         value: /var/lib/laravel/data/database.sqlite
       - key: SESSION_DRIVER
         value: database
+      - key: SESSION_SECURE_COOKIE
+        value: "true"
       - key: CACHE_STORE
         value: database
       - key: QUEUE_CONNECTION
@@ -43,6 +45,21 @@ services:
         value: ""
       - key: SANCTUM_STATEFUL_DOMAINS
         value: himlayan-cemetery-management.onrender.com
+      - key: TRUSTED_PROXIES
+        # Only Render's proxy reaches this container; required so audit logs
+        # and login rate limits see real client IPs.
+        value: "*"
+      - key: GOOGLE_CLIENT_ID
+        value: ""
+      - key: GOOGLE_CLIENT_SECRET
+        value: ""
+      - key: GOOGLE_REDIRECT_URI
+        value: https://himlayan-cemetery-management.onrender.com/auth/google/callback
+      - key: SEED_USER_PASSWORD
+        # Required to create the initial admin users on an EMPTY database
+        # (UserSeeder skips in production when this is unset). Set a strong
+        # password in the Render dashboard, not in this file.
+        value: ""
       - key: LOG_CHANNEL
         value: stderr
     disk:

@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Link, router, usePage } from '@inertiajs/react';
 import { motion } from 'motion/react';
-import { UserPlus, CheckCircle2, Sparkles, MapPin, LogIn, UserRoundPlus, ShieldCheck } from 'lucide-react';
+import { UserPlus, CheckCircle2, Sparkles, MapPin, LogIn, ShieldCheck } from 'lucide-react';
 import type { AuthUser } from '@/types/inertia';
 import solanoLguSealImg from '@/assets/images/solano_lgu_seal_1784964597638.jpg';
 import himlayanLogoOfficialImg from '@/assets/images/himlayan_ng_bayan_logo_2026.png';
@@ -189,8 +189,9 @@ export default function InviteAcceptPage({ inviteToken }: { inviteToken: string 
                                 ) : (
                                     <div className="mt-5 space-y-3">
                                         <p className="text-xs text-slate-600 text-center leading-relaxed">
-                                            Sign in or create an account to join{' '}
+                                            Sign in with your authorized account to join{' '}
                                             <strong className="text-slate-900">{cemeteryName}</strong> as a co-editor.
+                                            Accounts are created by the system administrator.
                                         </p>
                                         <button
                                             onClick={() => router.visit('/login', { preserveState: false })}
@@ -198,13 +199,6 @@ export default function InviteAcceptPage({ inviteToken }: { inviteToken: string 
                                         >
                                             <LogIn className="w-4 h-4" />
                                             Log In to Accept
-                                        </button>
-                                        <button
-                                            onClick={() => router.visit('/register', { preserveState: false })}
-                                            className="w-full py-3 bg-white hover:bg-slate-50 text-slate-800 border border-slate-300 rounded-xl font-bold text-xs flex items-center justify-center gap-2 transition-all cursor-pointer active:scale-95"
-                                        >
-                                            <UserRoundPlus className="w-4 h-4" />
-                                            Create an Account
                                         </button>
                                     </div>
                                 )}

@@ -26,10 +26,12 @@ class ActivityLog extends Model
         'attempted_url',
     ];
 
-    public const MAX_RECORDS = 500;
-
     /**
-     * Persist an activity log entry, trimming old records beyond the cap.
+     * Persist an activity log entry.
+     *
+     * Records are kept permanently — security evidence must never be
+     * silently pruned by volume. Consumers should filter/paginate instead
+     * (see AuditController).
      *
      * @param  string|null  $riskLevel  e.g. 'high' for blocked access attempts.
      */
@@ -55,17 +57,5 @@ class ActivityLog extends Model
                 ? substr($request->method().' '.$request->getRequestUri(), 0, 255)
                 : null,
         ]);
-
-        if (static::count() > self::MAX_RECORDS) {
-            $excessIds = static::orderByDesc('created_at')
-                ->skip(self::MAX_RECORDS)
-                ->take(1000)
-                ->pluck('id')
-                ->all();
-
-            if ($excessIds !== []) {
-                static::whereIn('id', $excessIds)->delete();
-            }
-        }
     }
 }

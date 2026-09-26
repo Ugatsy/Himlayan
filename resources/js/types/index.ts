@@ -113,6 +113,11 @@ export interface User {
     department?: string;
     phone?: string;
     address?: string;
+    /** True when a Google identity is linked to this account. */
+    google_linked?: boolean;
+    /** True when a local password exists (false for Google-only accounts). */
+    has_password?: boolean;
+    last_login_at?: string | null;
     createdAt?: string;
     updatedAt?: string;
     created_at?: string;

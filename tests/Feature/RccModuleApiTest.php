@@ -277,8 +277,9 @@ class RccModuleApiTest extends TestCase
             'status' => 'draft',
         ]);
 
-        // Lot reservation marks the plot occupied.
-        $plot = Plot::factory()->create();
+        // Lot reservation creates a draft that holds the slot without
+        // flipping the derived plot status.
+        $plot = Plot::factory()->create(['capacity' => 1]);
 
         $this->postJson('/api/reserve', [
             'type' => 'lot',
@@ -288,7 +289,19 @@ class RccModuleApiTest extends TestCase
         ])
             ->assertOk();
 
-        $this->assertDatabaseHas('plots', ['id' => $plot->id, 'status' => 'occupied']);
+        $this->assertDatabaseHas('plots', ['id' => $plot->id, 'status' => 'available']);
+        $this->assertDatabaseHas('contracts', ['plot_id' => $plot->id, 'status' => 'draft']);
+        $this->assertSame(0, $plot->refresh()->free_slots);
+
+        // The held slot rejects a second public reservation.
+        $this->postJson('/api/reserve', [
+            'type' => 'lot',
+            'full_name' => 'Cara Diaz',
+            'contact_number' => '+63 999 555 6790',
+            'plot_id' => $plot->id,
+        ])
+            ->assertStatus(422)
+            ->assertJsonPath('code', 'PLOT_UNAVAILABLE');
 
         // Public plans / columbarium data endpoints are open.
         $this->getJson('/api/reserve/plans')->assertOk();

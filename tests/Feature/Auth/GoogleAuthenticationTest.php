@@ -1,0 +1,304 @@
+<?php
+
+namespace Tests\Feature\Auth;
+
+use App\Models\ActivityLog;
+use App\Models\SocialAccount;
+use App\Models\User;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Inertia\Testing\AssertableInertia as Assert;
+use Laravel\Socialite\Facades\Socialite;
+use Laravel\Socialite\Two\InvalidStateException;
+use Laravel\Socialite\Two\User as SocialiteUser;
+use Tests\TestCase;
+
+class GoogleAuthenticationTest extends TestCase
+{
+    use RefreshDatabase;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        config([
+            'services.google.client_id' => 'test-client-id',
+            'services.google.client_secret' => 'test-client-secret',
+            'services.google.redirect' => 'http://localhost/auth/google/callback',
+        ]);
+    }
+
+    public function test_login_screen_exposes_the_google_sign_in_flag(): void
+    {
+        $response = $this->get('/login');
+
+        $response->assertOk();
+        $response->assertInertia(
+            fn (Assert $page) => $page->component('Auth/Login')->where('googleAuthEnabled', true)
+        );
+    }
+
+    public function test_google_redirect_sends_the_user_to_google_with_a_state(): void
+    {
+        $response = $this->get('/auth/google');
+
+        $location = (string) $response->headers->get('Location');
+
+        $response->assertRedirect();
+        self::assertStringStartsWith('https://accounts.google.com/', $location);
+        self::assertStringContainsString('client_id=test-client-id', $location);
+        self::assertStringContainsString('response_type=code', $location);
+        $response->assertSessionHas('state');
+    }
+
+    public function test_google_redirect_fails_gracefully_when_oauth_is_not_configured(): void
+    {
+        config([
+            'services.google.client_id' => null,
+            'services.google.client_secret' => null,
+        ]);
+
+        $response = $this->get('/auth/google');
+
+        $response->assertRedirect(route('login'));
+        $response->assertSessionHasErrors('email');
+        $this->assertGuest();
+    }
+
+    public function test_cancelled_authorization_redirects_to_login_with_an_error(): void
+    {
+        $response = $this->get('/auth/google/callback?error=access_denied&error_description=User+denied+access');
+
+        $response->assertRedirect(route('login'));
+        $response->assertSessionHasErrors(['email' => 'Google sign-in was cancelled.']);
+        $this->assertGuest();
+        $this->assertDatabaseCount('users', 0);
+    }
+
+    public function test_invalid_oauth_state_is_rejected(): void
+    {
+        Socialite::fake('google', function (): SocialiteUser {
+            throw new InvalidStateException('Invalid state.');
+        });
+
+        $response = $this->get('/auth/google/callback?state=stale&code=abc');
+
+        $response->assertRedirect(route('login'));
+        $response->assertSessionHasErrors('email');
+        $this->assertGuest();
+        $this->assertDatabaseCount('users', 0);
+    }
+
+    public function test_existing_password_user_is_linked_and_can_still_use_password_login(): void
+    {
+        $user = User::factory()->create(['email' => 'linked@example.com']);
+
+        Socialite::fake('google', $this->googleProfile([
+            'sub' => 'google-uid-123',
+            'email' => 'linked@example.com',
+        ]));
+
+        $response = $this->get('/auth/google/callback');
+
+        $response->assertRedirect(route('rcc.dashboard', absolute: false));
+        $this->assertAuthenticatedAs($user);
+
+        $this->assertDatabaseHas('social_accounts', [
+            'user_id' => $user->id,
+            'provider' => 'google',
+            'provider_id' => 'google-uid-123',
+        ]);
+        self::assertSame(1, SocialAccount::count());
+        self::assertNotNull($user->fresh()->password);
+
+        $this->post('/logout');
+
+        $this->post('/login', [
+            'email' => 'linked@example.com',
+            'password' => 'password',
+        ])->assertRedirect(route('rcc.dashboard', absolute: false));
+
+        $this->assertAuthenticatedAs($user);
+    }
+
+    public function test_unknown_google_user_is_rejected_and_never_provisioned(): void
+    {
+        Socialite::fake('google', $this->googleProfile([
+            'sub' => 'google-uid-new',
+            'email' => 'fresh.google@example.com',
+            'name' => 'Fresh Google',
+            'email_verified' => true,
+        ]));
+
+        $response = $this->get('/auth/google/callback');
+
+        $response->assertRedirect(route('login'));
+        $response->assertSessionHasErrors('email');
+        self::assertStringContainsString(
+            'Not Authorized',
+            session('errors')->getBag('default')->first('email')
+        );
+        $this->assertGuest();
+
+        // No account, no identity link, no session — only an audit record.
+        $this->assertDatabaseCount('users', 0);
+        $this->assertDatabaseCount('social_accounts', 0);
+        $this->assertDatabaseHas('activity_logs', [
+            'action' => 'GOOGLE_LOGIN_UNKNOWN_USER',
+            'risk_level' => 'high',
+        ]);
+        self::assertStringContainsString(
+            'fresh.google@example.com',
+            ActivityLog::where('action', 'GOOGLE_LOGIN_UNKNOWN_USER')->value('description')
+        );
+    }
+
+    public function test_unverified_google_email_is_rejected(): void
+    {
+        Socialite::fake('google', $this->googleProfile([
+            'sub' => 'google-uid-unverified',
+            'email' => 'unverified@example.com',
+            'email_verified' => false,
+        ]));
+
+        $this->get('/auth/google/callback')
+            ->assertRedirect(route('login'))
+            ->assertSessionHasErrors('email');
+
+        $this->assertGuest();
+        $this->assertDatabaseCount('users', 0);
+        $this->assertDatabaseHas('activity_logs', [
+            'action' => 'GOOGLE_LOGIN_REJECTED',
+            'risk_level' => null,
+        ]);
+    }
+
+    public function test_google_sign_in_matches_existing_users_case_insensitively_and_audits_success(): void
+    {
+        $user = User::factory()->create(['email' => 'case.match@example.com']);
+
+        Socialite::fake('google', $this->googleProfile([
+            'sub' => 'google-uid-case',
+            'email' => 'CASE.Match@example.com',
+        ]));
+
+        $this->get('/auth/google/callback')
+            ->assertRedirect(route('rcc.dashboard', absolute: false));
+
+        $this->assertAuthenticatedAs($user);
+        self::assertNotNull($user->fresh()->last_login_at);
+        $this->assertDatabaseHas('activity_logs', [
+            'action' => 'GOOGLE_LOGIN_SUCCESS',
+            'user_email' => 'case.match@example.com',
+        ]);
+    }
+
+    public function test_verified_google_email_marks_an_existing_unverified_user_verified(): void
+    {
+        $user = User::factory()->unverified()->create(['email' => 'needs.verify@example.com']);
+
+        Socialite::fake('google', $this->googleProfile([
+            'sub' => 'google-uid-verify',
+            'email' => 'needs.verify@example.com',
+        ]));
+
+        $this->get('/auth/google/callback')
+            ->assertRedirect(route('rcc.dashboard', absolute: false));
+
+        self::assertNotNull($user->fresh()->email_verified_at);
+        $this->assertAuthenticatedAs($user);
+    }
+
+    public function test_already_linked_google_account_signs_in_without_duplicate_rows(): void
+    {
+        $user = User::factory()->create(['email' => 'returning@example.com']);
+        $user->socialAccounts()->create([
+            'provider' => 'google',
+            'provider_id' => 'google-uid-123',
+        ]);
+
+        Socialite::fake('google', $this->googleProfile([
+            'sub' => 'google-uid-123',
+            'email' => 'returning@example.com',
+        ]));
+
+        $this->get('/auth/google/callback')
+            ->assertRedirect(route('rcc.dashboard', absolute: false));
+
+        $this->assertAuthenticatedAs($user);
+        self::assertSame(1, SocialAccount::count());
+    }
+
+    public function test_email_already_linked_to_a_different_google_account_is_rejected(): void
+    {
+        $user = User::factory()->create(['email' => 'conflict@example.com']);
+        $user->socialAccounts()->create([
+            'provider' => 'google',
+            'provider_id' => 'google-uid-other',
+        ]);
+
+        Socialite::fake('google', $this->googleProfile([
+            'sub' => 'google-uid-new',
+            'email' => 'conflict@example.com',
+        ]));
+
+        $response = $this->get('/auth/google/callback');
+
+        $response->assertRedirect(route('login'));
+        $response->assertSessionHasErrors('email');
+        $this->assertGuest();
+        self::assertSame(1, SocialAccount::count());
+        self::assertSame('google-uid-other', $user->socialAccounts()->first()->provider_id);
+    }
+
+    public function test_suspended_user_cannot_sign_in_via_google(): void
+    {
+        User::factory()->create([
+            'email' => 'suspended@example.com',
+            'is_active' => false,
+        ]);
+
+        Socialite::fake('google', $this->googleProfile([
+            'sub' => 'google-uid-suspended',
+            'email' => 'suspended@example.com',
+        ]));
+
+        $response = $this->get('/auth/google/callback');
+
+        $response->assertRedirect('/login');
+        $response->assertSessionHasErrors([
+            'email' => 'Your account has been suspended. Please talk to the administrator.',
+        ]);
+        $this->assertGuest();
+        $this->assertDatabaseHas('activity_logs', [
+            'action' => 'GOOGLE_LOGIN_INACTIVE_USER',
+            'risk_level' => 'high',
+        ]);
+    }
+
+    /**
+     * Build a Socialite user the way Google's provider would map it.
+     *
+     * @param  array<string, mixed>  $overrides
+     */
+    private function googleProfile(array $overrides = []): SocialiteUser
+    {
+        $raw = array_merge([
+            'sub' => 'google-uid-123',
+            'name' => 'Google User',
+            'email' => 'google.user@example.com',
+            'email_verified' => true,
+            'picture' => 'https://example.com/avatar.png',
+        ], $overrides);
+
+        $user = new SocialiteUser;
+        $user->setRaw($raw);
+        $user->map([
+            'id' => $raw['sub'],
+            'name' => $raw['name'],
+            'email' => $raw['email'],
+            'avatar' => $raw['picture'],
+        ]);
+
+        return $user;
+    }
+}
