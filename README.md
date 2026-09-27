@@ -183,6 +183,7 @@ Summary checklist:
 | **"Your email isn't authorized to use this system."** on Google sign-in | No user row exists for that Google email — the system never auto-creates accounts | Admin adds the user first at `/admin/users` (auth method **Google**), then retry |
 | **User can't sign in with Google** (button missing or rejects) | `GOOGLE_CLIENT_ID`/`GOOGLE_CLIENT_SECRET` empty, or redirect URI mismatch, or suspended account | Check `.env` + `php artisan config:cache`; verify the redirect URI in Google Console matches `GOOGLE_REDIRECT_URI` exactly; check `/admin/audit` for `GOOGLE_LOGIN_REJECTED` reasons |
 | **Invite email didn't arrive** | `MAIL_*` still on the `log` mailer, wrong SMTP credentials, or address typo | Check `MAIL_*` config and the mail log; in `/admin/users` use **Resend Invite** (revokes the old token and issues a fresh 24 h link) |
+| **Forgot-password email never arrives** | `MAIL_MAILER` is set to `log` (local dev default) or SMTP misconfigured | Run `php artisan mail:test your@email.com`; if mailer is `log` the email is in `storage/logs/laravel.log` — set `MAIL_MAILER=smtp` in `.env` and `php artisan config:clear` |
 | **"PIN didn't arrive"** on a password change | Mail not delivering, or the 10-minute PIN expired | Check the spam folder first; retry the password change — a new PIN is issued and the old pending change is discarded |
 | **Invite page says invalid/expired/locked** | Token used, older than its expiry (24 h / 1 h), or 5 failed attempts | Admin: **Revoke Invites** then **Resend Invite** for that user |
 

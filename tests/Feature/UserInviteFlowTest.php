@@ -42,6 +42,12 @@ class UserInviteFlowTest extends TestCase
                 && str_contains($mail->inviteUrl, $invite->token);
         });
 
+        $this->assertDatabaseHas('email_logs', [
+            'email_type' => 'USER_INVITE',
+            'recipient' => $user->email,
+            'status' => 'sent',
+        ]);
+
         $this->assertDatabaseHas('activity_logs', [
             'action' => 'USER_INVITE_SENT',
             'risk_level' => 'medium',
@@ -245,6 +251,13 @@ class UserInviteFlowTest extends TestCase
         $invite = UserInvite::sole();
 
         self::assertStringContainsString($invite->token, $response->json('invite_url'));
+
+        $this->assertDatabaseHas('email_logs', [
+            'email_type' => 'USER_INVITE',
+            'recipient' => $user->email,
+            'status' => 'failed',
+            'error_message' => 'SMTP down',
+        ]);
 
         $this->assertDatabaseHas('activity_logs', [
             'action' => 'USER_INVITE_MAIL_FAILED',

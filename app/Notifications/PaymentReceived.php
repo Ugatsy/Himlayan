@@ -13,6 +13,11 @@ class PaymentReceived extends Notification implements ShouldQueue
 {
     use Queueable;
 
+    public int $tries = 3;
+
+    /** @var array<int, int> */
+    public array $backoff = [30, 120];
+
     public function __construct(public Payment $payment) {}
 
     public function via(object $notifiable): array

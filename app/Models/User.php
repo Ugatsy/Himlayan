@@ -4,6 +4,7 @@ namespace App\Models;
 
 // use Illuminate\Contracts\Auth\MustVerifyEmail;
 use Database\Factories\UserFactory;
+use DateTimeInterface;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Hidden;
 use Illuminate\Database\Eloquent\Concerns\HasUlids;
@@ -12,6 +13,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
+use Illuminate\Support\Carbon;
 
 // is_legacy_sso is intentionally NOT fillable — admin tooling only sets it
 // via forceFill() so request payloads can never flag/clear legacy accounts.
@@ -57,6 +59,18 @@ class User extends Authenticatable
             'is_legacy_sso' => 'boolean',
             'authorized_at' => 'datetime',
         ];
+    }
+
+    /**
+     * Serialize dates in the application timezone (Asia/Manila) instead of
+     * Carbon's default UTC "Z" rendering — mirrors App\Models\Model, which
+     * this model cannot extend because it already extends Authenticatable.
+     */
+    protected function serializeDate(DateTimeInterface $date): string
+    {
+        return Carbon::instance($date)
+            ->setTimezone(config('app.timezone'))
+            ->format('Y-m-d\TH:i:s.uP');
     }
 
     /**

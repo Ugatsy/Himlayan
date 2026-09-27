@@ -76,6 +76,11 @@ If a user has forgotten their password, the admin's tools are **Resend Invite**
 **Revoke Invites** (`UserController.php:292`), or the user's own
 `/forgot-password` flow.
 
+> **Email delivery is critical** — with `MAIL_MAILER=log` (the local default)
+> the reset link is written to `storage/logs/laravel.log` and never delivered.
+> Production must use a real transactional provider (Resend, Mailgun, Postmark,
+> or SMTP). Test at any time with `php artisan mail:test you@example.com`.
+
 ## 4. Why password changes require an email PIN (all users)
 
 Any active password **change** — for every user, not just super admins — is a

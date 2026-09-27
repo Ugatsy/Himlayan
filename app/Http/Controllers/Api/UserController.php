@@ -5,10 +5,12 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use App\Mail\UserInviteMail;
 use App\Models\ActivityLog;
+use App\Models\EmailLog;
 use App\Models\Setting;
 use App\Models\SocialAccount;
 use App\Models\User;
 use App\Models\UserInvite;
+use App\Services\EmailDelivery;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
@@ -324,20 +326,23 @@ class UserController extends Controller
 
         $inviteUrl = route('invite.show', ['token' => $token], absolute: true);
 
-        $mailed = false;
+        $log = EmailDelivery::send(
+            EmailLog::TYPE_USER_INVITE,
+            $user->email,
+            "You've been invited to Himlayan Cemetery Management",
+            fn () => Mail::to($user->email)->send(new UserInviteMail($user, $inviteUrl, $invite->expires_at)),
+            $user,
+        );
 
-        try {
-            Mail::to($user->email)->send(new UserInviteMail($user, $inviteUrl, $invite->expires_at));
-            $mailed = true;
+        $mailed = $log->status === EmailLog::STATUS_SENT;
 
+        if ($mailed) {
             ActivityLog::record('USER_INVITE_SENT', 'Users', "Invite sent to {$user->email}", $request, 'medium');
-        } catch (\Throwable $e) {
-            report($e);
-
+        } else {
             ActivityLog::record(
                 'USER_INVITE_MAIL_FAILED',
                 'Users',
-                "Invite email failed for {$user->email}: {$e->getMessage()}",
+                "Invite email failed for {$user->email}: [{$log->error_code}] {$log->error_message}",
                 $request,
                 'high'
             );

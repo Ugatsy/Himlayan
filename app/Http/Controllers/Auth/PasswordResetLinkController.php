@@ -3,6 +3,8 @@
 namespace App\Http\Controllers\Auth;
 
 use App\Http\Controllers\Controller;
+use App\Models\ActivityLog;
+use App\Models\EmailLog;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Password;
@@ -25,6 +27,11 @@ class PasswordResetLinkController extends Controller
     /**
      * Handle an incoming password reset link request.
      *
+     * A transport failure (SMTP down, bad credentials, timeout) must never
+     * surface as a raw 500: report it, audit it (email_logs is written by the
+     * NotificationFailed listener), and return one safe generic message that
+     * leaks neither the exception nor whether the address exists.
+     *
      * @throws ValidationException
      */
     public function store(Request $request): RedirectResponse
@@ -33,12 +40,26 @@ class PasswordResetLinkController extends Controller
             'email' => 'required|email',
         ]);
 
-        // We will send the password reset link to this user. Once we have attempted
-        // to send the link, we will examine the response then see the message we
-        // need to show to the user. Finally, we'll send out a proper response.
-        $status = Password::sendResetLink(
-            $request->only('email')
-        );
+        try {
+            $status = Password::sendResetLink(
+                $request->only('email')
+            );
+        } catch (\Throwable $e) {
+            report($e);
+
+            ActivityLog::record(
+                'PASSWORD_RESET_MAIL_FAILED',
+                'Auth',
+                'Reset email failed for '.EmailLog::maskAddress((string) $request->input('email'))
+                    .' ['.EmailLog::classify($e).']',
+                $request,
+                'high'
+            );
+
+            throw ValidationException::withMessages([
+                'email' => "We couldn't send the password reset email right now. Please try again later.",
+            ]);
+        }
 
         if ($status == Password::RESET_LINK_SENT) {
             return back()->with('status', __($status));

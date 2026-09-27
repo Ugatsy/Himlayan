@@ -22,6 +22,8 @@ Print it, tick each box, keep it with the change record._
        password-change confirmation PINs, password-change notifications, and the
       scheduled reminders all depend on outbound mail. With `MAIL_MAILER=log`
       they are silently written to the log instead of delivered.
+      Test with: `php artisan mail:test your@email.com` — must arrive in inbox
+      (not just log).
 - [ ] 4. **Add the production redirect URI to Google Cloud Console** —
       `https://yourdomain.tld/auth/google/callback` on the OAuth 2.0 Web client.
       It must match `GOOGLE_REDIRECT_URI` **exactly** or Google returns

@@ -6,7 +6,10 @@ use App\Http\Controllers\Controller;
 use App\Mail\PasswordChangePinMail;
 use App\Mail\PasswordChangedNotification;
 use App\Models\ActivityLog;
+use App\Models\EmailLog;
 use App\Models\PendingPasswordChange;
+use App\Models\User;
+use App\Services\EmailDelivery;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -57,13 +60,33 @@ class UserPasswordController extends Controller
                 'expires_at' => now()->addMinutes(10),
             ]);
 
-            try {
-                Mail::to($user->email)->send(
+            $log = EmailDelivery::send(
+                EmailLog::TYPE_PASSWORD_CHANGE_PIN,
+                $user->email,
+                'Your password change PIN',
+                fn () => Mail::to($user->email)->send(
                     new PasswordChangePinMail($user, $pin, (string) $request->ip(), (string) $request->userAgent())
+                ),
+                $user,
+            );
+
+            if ($log->hasFailed()) {
+                // The PIN never left the building — discard the pending change
+                // and tell the truth instead of "check your email".
+                PendingPasswordChange::where('user_id', $user->id)->delete();
+
+                ActivityLog::record(
+                    'PASSWORD_CHANGE_MAIL_FAILED',
+                    'Auth',
+                    'PIN email failed for '.EmailLog::maskAddress($user->email)." [{$log->error_code}]",
+                    $request,
+                    'high'
                 );
-            } catch (\Throwable $e) {
-                // The pending row survives so the user can retry; never 500.
-                report($e);
+
+                return response()->json([
+                    'code' => 'EMAIL_DELIVERY_FAILED',
+                    'message' => "We couldn't send the verification code. Please try again later.",
+                ], 502);
             }
 
             ActivityLog::record(
@@ -86,11 +109,7 @@ class UserPasswordController extends Controller
         $user->auth_method = $user->hasGoogleLinked() ? 'both' : 'password';
         $user->save();
 
-        try {
-            Mail::to($user->email)->send(new PasswordChangedNotification($user, $request));
-        } catch (\Throwable $e) {
-            report($e);
-        }
+        $this->sendPasswordChangedNotification($user, $request);
 
         ActivityLog::record(
             'PASSWORD_CHANGED',
@@ -101,6 +120,32 @@ class UserPasswordController extends Controller
         );
 
         return response()->json(['message' => 'Password set.']);
+    }
+
+    /**
+     * Security notification after a successful password change. Failures are
+     * audited but never undo the change — the password is already rotated and
+     * other sessions are already revoked.
+     */
+    private function sendPasswordChangedNotification(User $user, Request $request): void
+    {
+        $log = EmailDelivery::send(
+            EmailLog::TYPE_PASSWORD_CHANGED,
+            $user->email,
+            'Your password was changed',
+            fn () => Mail::to($user->email)->send(new PasswordChangedNotification($user, $request)),
+            $user,
+        );
+
+        if ($log->hasFailed()) {
+            ActivityLog::record(
+                'PASSWORD_CHANGED_NOTIFICATION_FAILED',
+                'Auth',
+                'Password-changed notice failed for '.EmailLog::maskAddress($user->email)." [{$log->error_code}]",
+                $request,
+                'medium'
+            );
+        }
     }
 
     /**
@@ -151,11 +196,7 @@ class UserPasswordController extends Controller
             ->where('id', '!=', $request->session()->getId())
             ->delete();
 
-        try {
-            Mail::to($user->email)->send(new PasswordChangedNotification($user, $request));
-        } catch (\Throwable $e) {
-            report($e);
-        }
+        $this->sendPasswordChangedNotification($user, $request);
 
         ActivityLog::record(
             'PASSWORD_CHANGED_CONFIRMED',

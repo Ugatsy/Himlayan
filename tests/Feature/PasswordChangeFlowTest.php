@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Mail\PasswordChangePinMail;
 use App\Mail\PasswordChangedNotification;
+use App\Models\EmailLog;
 use App\Models\PendingPasswordChange;
 use App\Models\SocialAccount;
 use App\Models\User;
@@ -388,17 +389,24 @@ class PasswordChangeFlowTest extends TestCase
             'password_confirmation' => 'AdminNew123!',
         ]);
 
-        $response->assertStatus(202)->assertJson([
-            'requires_confirmation' => true,
-            'message' => 'Check your email for a 6-digit PIN to confirm.',
+        $response->assertStatus(502)->assertJson([
+            'code' => 'EMAIL_DELIVERY_FAILED',
+            'message' => "We couldn't send the verification code. Please try again later.",
         ]);
 
         self::assertTrue(Hash::check('password', $admin->fresh()->password));
 
-        $this->assertDatabaseCount('pending_password_changes', 1);
+        $this->assertDatabaseCount('pending_password_changes', 0);
         $this->assertDatabaseHas('activity_logs', [
-            'action' => 'PASSWORD_CHANGE_PENDING',
-            'risk_level' => 'medium',
+            'action' => 'PASSWORD_CHANGE_MAIL_FAILED',
+            'risk_level' => 'high',
+        ]);
+        $this->assertDatabaseMissing('activity_logs', ['action' => 'PASSWORD_CHANGE_PENDING']);
+        $this->assertDatabaseHas('email_logs', [
+            'email_type' => EmailLog::TYPE_PASSWORD_CHANGE_PIN,
+            'status' => EmailLog::STATUS_FAILED,
+            'error_code' => 'mail_transport_error',
+            'error_message' => 'SMTP down',
         ]);
     }
 
@@ -418,15 +426,21 @@ class PasswordChangeFlowTest extends TestCase
 
         Mail::shouldReceive('to')->andThrow(new \RuntimeException('SMTP down'));
 
-        // PIN-request mail failure (regular user): change stays pending, no 500.
+        // PIN-request mail failure (regular user): no silent success — a
+        // friendly 502, pending change discarded, failure audited.
         $this->actingAs($user)->patchJson('/profile/password', [
             'current_password' => 'password',
             'password' => 'NewSecret123!',
             'password_confirmation' => 'NewSecret123!',
-        ])->assertStatus(202)->assertJson(['requires_confirmation' => true]);
+        ])->assertStatus(502)->assertJson([
+            'code' => 'EMAIL_DELIVERY_FAILED',
+            'message' => "We couldn't send the verification code. Please try again later.",
+        ]);
 
         self::assertTrue(Hash::check('password', $user->fresh()->password));
-        $this->assertDatabaseHas('activity_logs', ['action' => 'PASSWORD_CHANGE_PENDING']);
+        $this->assertDatabaseCount('pending_password_changes', 1);
+        $this->assertDatabaseHas('activity_logs', ['action' => 'PASSWORD_CHANGE_MAIL_FAILED']);
+        $this->assertDatabaseMissing('activity_logs', ['action' => 'PASSWORD_CHANGE_PENDING']);
 
         // Confirmation mail failure (super admin): change still applies, no 500.
         $this->actingAs($admin)->postJson('/profile/password/confirm', [
@@ -435,6 +449,14 @@ class PasswordChangeFlowTest extends TestCase
 
         self::assertTrue(Hash::check('Confirmed123!', $admin->fresh()->password));
         $this->assertDatabaseHas('activity_logs', ['action' => 'PASSWORD_CHANGED_CONFIRMED']);
+        $this->assertDatabaseHas('activity_logs', [
+            'action' => 'PASSWORD_CHANGED_NOTIFICATION_FAILED',
+            'risk_level' => 'medium',
+        ]);
+        $this->assertDatabaseHas('email_logs', [
+            'email_type' => EmailLog::TYPE_PASSWORD_CHANGED,
+            'status' => EmailLog::STATUS_FAILED,
+        ]);
     }
 
     /**

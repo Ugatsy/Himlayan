@@ -2,16 +2,23 @@
 
 namespace App\Providers;
 
+use App\Models\ActivityLog;
 use App\Models\Contract;
+use App\Models\EmailLog;
 use App\Models\Plot;
 use App\Observers\ContractObserver;
 use App\Observers\PlotObserver;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Middleware\TrustProxies;
 use Illuminate\Http\Request;
+use Illuminate\Notifications\Events\NotificationFailed;
+use Illuminate\Notifications\Events\NotificationSent;
+use Illuminate\Queue\Events\JobFailed;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\Vite;
 use Illuminate\Support\ServiceProvider;
+use Illuminate\Support\Str;
 
 class AppServiceProvider extends ServiceProvider
 {
@@ -35,6 +42,101 @@ class AppServiceProvider extends ServiceProvider
 
         $this->configureTrustedProxies();
         $this->configureRateLimiting();
+        $this->configureEmailObservability();
+    }
+
+    /**
+     * Central email delivery observability.
+     *
+     * Every notification that actually travels the 'mail' channel — the
+     * synchronous password-reset notification and the queued business
+     * notifications alike — leaves an email_logs row (sent or failed with a
+     * safe error category). Permanently failed queued email jobs are also
+     * escalated to activity_logs so a dead queue worker or dead SMTP
+     * transport can never fail silently. Mailable sends are logged by
+     * EmailDelivery at their call sites.
+     */
+    private function configureEmailObservability(): void
+    {
+        Event::listen(NotificationSent::class, function (NotificationSent $event): void {
+            try {
+                if ($event->channel !== 'mail') {
+                    return;
+                }
+
+                $recipient = (string) ($event->notifiable->email ?? '');
+
+                if ($recipient === '') {
+                    return;
+                }
+
+                EmailLog::sent(
+                    EmailLog::typeForNotification($event->notification),
+                    $recipient,
+                    EmailLog::subjectFor($event->notification, $event->notifiable),
+                    EmailLog::relatedForNotification($event->notification),
+                );
+            } catch (\Throwable $e) {
+                report($e);
+            }
+        });
+
+        Event::listen(NotificationFailed::class, function (NotificationFailed $event): void {
+            try {
+                if ($event->channel !== 'mail') {
+                    return;
+                }
+
+                $recipient = (string) ($event->notifiable->email ?? '');
+
+                if ($recipient === '') {
+                    return;
+                }
+
+                EmailLog::failed(
+                    EmailLog::typeForNotification($event->notification),
+                    $recipient,
+                    EmailLog::subjectFor($event->notification, $event->notifiable),
+                    EmailLog::relatedForNotification($event->notification),
+                    $event->data['exception'] ?? null,
+                );
+            } catch (\Throwable $e) {
+                report($e);
+            }
+        });
+
+        // A queued email notification that exhausted its retries is a
+        // permanent failure — surface it in the audit trail (email_logs
+        // already has the per-attempt rows). Never throw: this listener
+        // runs inside Job::fail()'s finally, where an exception would
+        // abort failed_jobs logging and the other JobFailed listeners.
+        Event::listen(JobFailed::class, function (JobFailed $event): void {
+            try {
+                $command = (string) ($event->job->payload()['data']['command'] ?? '');
+
+                // A queued *mail* delivery: the serialized SendQueuedNotifications
+                // command whose channels array is exactly the mail channel.
+                if (! str_contains($command, 'SendQueuedNotifications') || ! str_contains($command, 's:4:"mail"')) {
+                    return;
+                }
+
+                $exception = $event->exception;
+
+                ActivityLog::record(
+                    'QUEUED_EMAIL_FAILED',
+                    'Mail',
+                    Str::limit(
+                        'Queued email job permanently failed ('.$event->job->uuid().'): '
+                        .$exception::class.': '.EmailLog::scrub($exception->getMessage()),
+                        250,
+                    ),
+                    null,
+                    'medium',
+                );
+            } catch (\Throwable $e) {
+                report($e);
+            }
+        });
     }
 
     /**
