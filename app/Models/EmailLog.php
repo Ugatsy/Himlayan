@@ -6,6 +6,7 @@ use App\Notifications\BurialScheduled;
 use App\Notifications\ContractApproved;
 use App\Notifications\ContractReleased;
 use App\Notifications\InstallmentReminder;
+use App\Notifications\LeaseRenewalReminder;
 use App\Notifications\PaymentReceived;
 use Illuminate\Auth\Notifications\ResetPassword;
 use Illuminate\Database\Eloquent\Builder;
@@ -48,6 +49,8 @@ class EmailLog extends Model
     public const TYPE_BURIAL_SCHEDULED = 'BURIAL_SCHEDULED';
 
     public const TYPE_INSTALLMENT_REMINDER = 'INSTALLMENT_REMINDER';
+
+    public const TYPE_LEASE_RENEWAL = 'LEASE_RENEWAL';
 
     public const TYPE_MAIL_TEST = 'MAIL_TEST';
 
@@ -200,6 +203,7 @@ class EmailLog extends Model
             $notification instanceof ContractReleased => self::TYPE_CONTRACT_RELEASED,
             $notification instanceof BurialScheduled => self::TYPE_BURIAL_SCHEDULED,
             $notification instanceof InstallmentReminder => self::TYPE_INSTALLMENT_REMINDER,
+            $notification instanceof LeaseRenewalReminder => self::TYPE_LEASE_RENEWAL,
             default => 'OTHER',
         };
     }
@@ -215,6 +219,7 @@ class EmailLog extends Model
             $notification instanceof ContractReleased => $notification->contract,
             $notification instanceof BurialScheduled => $notification->burial,
             $notification instanceof InstallmentReminder => $notification->installment,
+            $notification instanceof LeaseRenewalReminder => $notification->plot,
             default => null,
         };
     }

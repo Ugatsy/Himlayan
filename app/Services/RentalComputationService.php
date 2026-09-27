@@ -54,14 +54,17 @@ class RentalComputationService
     }
 
     /**
-     * All ordinance schedule rows from the database, ordered oldest first.
+     * All ordinance schedule rows from the database, ordered oldest first —
+     * closed periods chronologically, the open-ended ACTIVE period last, so
+     * `end(rates)` is always the ordinance currently in force (this is what
+     * the forward-renewal fee and the back-rent bracket walk rely on).
      *
      * @return array<int, array{ordinance: Ordinance, max_year: int|null}>
      */
     private static function ordinanceSchedule(): array
     {
         return Ordinance::query()
-            ->orderByRaw('end_year IS NOT NULL, end_year ASC')
+            ->orderByRaw('end_year IS NULL, end_year ASC')
             ->get()
             ->map(fn (Ordinance $o) => ['ordinance' => $o, 'max_year' => $o->end_year])
             ->all();
@@ -283,7 +286,11 @@ class RentalComputationService
     {
         $isFamily = $lotType === 'family';
         $rates = self::ratesFor($lotType);
-        $currentRates = end($rates);
+
+        // The renewal price is based on the ACTIVE ordinance (the open-ended
+        // period) — pick it explicitly rather than trusting the schedule
+        // order, with the latest closed period as a defensive fallback.
+        $currentRates = collect($rates)->firstWhere('max_year', null) ?? end($rates);
 
         if ($isFamily) {
             $annual = round(($area ?? 1) * $currentRates['annual'], 2);

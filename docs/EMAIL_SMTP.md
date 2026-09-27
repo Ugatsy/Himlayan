@@ -21,6 +21,11 @@
 >   account is sender-only, the recipient is always the submitted address
 >   (0 rows ever to the sender), and the flow is synchronous (no worker).
 > - Full suite: `artisan test` → **360/360**.
+>
+> **Related plan:** [`docs/RENEWAL_EMAIL_PLAN.md`](RENEWAL_EMAIL_PLAN.md) —
+> current state + design for emailing clients about **renewal contracts**
+> (lease renewal & contract-term expiration); SMTP is already verified there,
+> the reminder commands just need wiring to this stack.
 
 ---
 
@@ -81,7 +86,7 @@ model `app/Models/EmailLog.php`.
 |---|---|
 | `id` | `eml-` + ULID (`$keyType = 'string'`, `$incrementing = false`) |
 | `recipient` | destination address (as given) |
-| `email_type` | `PASSWORD_RESET`, `PASSWORD_CHANGE_PIN`, `PASSWORD_CHANGED`, `USER_INVITE`, `PAYMENT_RECEIVED`, `CONTRACT_APPROVED`, `CONTRACT_RELEASED`, `BURIAL_SCHEDULED`, `INSTALLMENT_REMINDER`, `MAIL_TEST` (`EmailLog::TYPE_*`) |
+| `email_type` | `PASSWORD_RESET`, `PASSWORD_CHANGE_PIN`, `PASSWORD_CHANGED`, `USER_INVITE`, `PAYMENT_RECEIVED`, `CONTRACT_APPROVED`, `CONTRACT_RELEASED`, `BURIAL_SCHEDULED`, `INSTALLMENT_REMINDER`, `LEASE_RENEWAL`, `MAIL_TEST` (`EmailLog::TYPE_*`) |
 | `subject` | best-effort subject (`EmailLog::subjectFor()` never throws) |
 | `status` | `sent` \| `failed` (plus `sending`/`queued` reserved) |
 | `error_code` | safe category from `EmailLog::classify()`: `smtp_auth_failed`, `invalid_recipient`, `smtp_connection_failed`, `smtp_timeout`, `mail_transport_error` |
