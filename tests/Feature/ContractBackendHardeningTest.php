@@ -72,7 +72,7 @@ class ContractBackendHardeningTest extends TestCase
             'contract_number' => 'HMC-'.mt_rand(1000, 9999),
             'client_id' => $client->id,
             'plot_id' => $plot->id,
-            'contract_date' => now()->toDateString(),
+            'contract_date' => now()->subYears(10)->toDateString(),
             'contract_type' => 'new',
             'status' => $status,
             'total_amount' => 10000,

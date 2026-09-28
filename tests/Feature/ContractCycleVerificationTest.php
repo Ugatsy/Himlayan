@@ -80,7 +80,7 @@ class ContractCycleVerificationTest extends TestCase
             'contract_number' => 'HMC-CYC-'.random_int(1000, 9999),
             'client_id' => $this->createClient()->id,
             'plot_id' => null,
-            'contract_date' => now()->toDateString(),
+            'contract_date' => now()->subYears(10)->toDateString(),
             'contract_type' => 'new',
             'total_amount' => 15000,
             'payment_type' => 'cash',
@@ -284,6 +284,11 @@ class ContractCycleVerificationTest extends TestCase
         $this->assertSame(Contract::STATUS_RELEASED, $afterRelease->status);
         $this->assertSame($originalImportBatch, $afterRelease->import_batch_id, 'import after release');
         $this->assertNotNull($afterRelease->workflow_reset_at);
+
+        // 10-year gate: renew() reset contract_date to the payment date;
+        // refresh first so the dirty-check sees renew()'s DB writes, then
+        // backdate so the second renewal cycle is due.
+        $contract->refresh()->update(['contract_date' => now()->subYears(10)->toDateString()]);
 
         $data = $this->ws($contract->id);
         $this->assertSame('complete', $data['stages']['release']);

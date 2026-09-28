@@ -397,6 +397,14 @@ export interface Contract {
     workflow_reset_at?: string | null;
     /** Authoritative server-computed next action for list badges. */
     next_action?: import('./workspace-state').WorkspaceNextAction | null;
+    /** Latest renewal reminder recorded for this contract's plot, if any. */
+    renewal_email?: {
+        type: 'renewal' | 'renewal_expires_today' | 'renewal_overdue';
+        status: 'sent' | 'failed';
+        sent_at: string;
+        /** false = reminder recorded but the client has no email on file. */
+        email_on_file: boolean;
+    } | null;
     installment_schedules?: InstallmentSchedule[];
     payments?: Payment[];
     burials?: Burial[];

@@ -68,7 +68,7 @@ class ContractWorkspaceStateTest extends TestCase
             'contract_number' => 'HMC-WS-'.random_int(1000, 9999),
             'client_id' => $client->id,
             'plot_id' => null,
-            'contract_date' => now()->toDateString(),
+            'contract_date' => now()->subYears(10)->toDateString(),
             'contract_type' => 'new',
             'total_amount' => 15000,
             'payment_type' => 'cash',

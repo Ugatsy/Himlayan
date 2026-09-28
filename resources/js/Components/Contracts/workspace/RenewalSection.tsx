@@ -22,6 +22,12 @@ export default function RenewalSection({ contract, workspace, canRenew, onRenew 
   const termEnd = workspace?.term_end ?? contract.expiration_date ?? null;
   const renewalCount = contract.renewal_count ?? 0;
 
+  // 10-year gate: renewal locked until contract_date + 10 years.
+  const availableAt = workspace?.renewal_available_at ?? null;
+  const lockedByDate = !canRenew
+    && availableAt !== null
+    && new Date(`${availableAt}T00:00:00`).getTime() > Date.now();
+
   return (
     <WorkspaceSectionCard
       title="Renewal"
@@ -51,7 +57,9 @@ export default function RenewalSection({ contract, workspace, canRenew, onRenew 
           </button>
         )}
         {!canRenew && (
-          <p className="text-[11px] text-slate-500">Not currently available</p>
+          <p className="text-[11px] text-slate-500">
+            {lockedByDate ? `Renewal available on ${formatDate(availableAt)}` : 'Not currently available'}
+          </p>
         )}
       </div>
     </WorkspaceSectionCard>

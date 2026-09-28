@@ -81,6 +81,8 @@ class ContractWorkspaceService
             'term_end'      => $contract->expiration_date?->toDateString(),
             'can_edit'      => $contract->status !== Contract::STATUS_CANCELLED,
             'can_renew'     => $this->canRenew($contract),
+            // Earliest renewal date (contract_date + 10y); null = no anchor (legacy).
+            'renewal_available_at' => $contract->renewalAvailableAt()?->toDateString(),
         ];
     }
 
@@ -111,9 +113,16 @@ class ContractWorkspaceService
      * Renewal eligibility:
      * - current workflow cycle: approved or released
      * - historical imported cycle: plot assigned (legacy record ready to renew)
+     * - in both cases: 10 years must have passed since the contract date
+     *   (Contract::isRenewalUnlocked; gate re-applies after each renewal
+     *   because renew() resets contract_date).
      */
     private function canRenew(Contract $c): bool
     {
+        if (! $c->isRenewalUnlocked()) {
+            return false;
+        }
+
         if ($c->isHistoricalImportCycle()) {
             return $c->plot_id !== null;
         }
@@ -380,7 +389,7 @@ class ContractWorkspaceService
         // - historical imported cycle with plot → renew (legacy complete)
         // - current cycle fully released with an active/expiring/expired term → renew
         if ($c->isHistoricalImportCycle()) {
-            if ($c->plot_id !== null) {
+            if ($c->plot_id !== null && $c->isRenewalUnlocked()) {
                 return [
                     'key'         => 'renew',
                     'label'       => 'Renew Contract',
@@ -393,7 +402,9 @@ class ContractWorkspaceService
             return null;
         }
 
-        if ($c->status === 'released' && in_array($c->term_status, ['active', 'expired', 'expiring_soon'], true)) {
+        if ($c->status === 'released'
+            && in_array($c->term_status, ['active', 'expired', 'expiring_soon'], true)
+            && $c->isRenewalUnlocked()) {
             return [
                 'key'         => 'renew',
                 'label'       => 'Renew Contract',

@@ -1,7 +1,10 @@
 import React, { Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import {
   FileText,
+  Mail,
+  MailCheck,
   Plus,
+  RefreshCw,
   Search,
   Trash2,
   AlertTriangle,
@@ -38,12 +41,61 @@ const TERM_STATUS_CONFIG: Record<string, { label: string; className: string }> =
   renewed: { label: 'Renewed', className: 'bg-blue-50 text-blue-700 border border-blue-200' },
 };
 
+const RENEWAL_EMAIL_STAGE_LABEL: Record<string, string> = {
+  renewal: '30-day',
+  renewal_expires_today: 'Expiration day',
+  renewal_overdue: 'Overdue',
+};
+
+/** Renewal-tab only: tells the RCC whether the reminder email actually went out. */
+function RenewalEmailChip({ contract }: { contract: Contract }) {
+  const notice = contract.renewal_email;
+  const base = 'inline-flex items-center gap-1 px-2 py-0.5 rounded text-[9px] font-extrabold uppercase tracking-wider border';
+
+  if (!notice) {
+    return (
+      <span className={`${base} bg-slate-50 text-slate-400 border-slate-200`}>
+        <Mail className="w-2.5 h-2.5" />
+        No email sent yet
+      </span>
+    );
+  }
+
+  const sentAt = new Date(notice.sent_at).toLocaleDateString('en-PH', { month: 'short', day: 'numeric' });
+  const stage = RENEWAL_EMAIL_STAGE_LABEL[notice.type] ?? notice.type;
+
+  if (notice.status === 'failed') {
+    return (
+      <span className={`${base} bg-rose-50 text-rose-700 border-rose-200`} title={`Last ${stage} reminder on ${sentAt} failed to send.`}>
+        <Mail className="w-2.5 h-2.5" />
+        Email failed · {stage} · {sentAt}
+      </span>
+    );
+  }
+
+  if (!notice.email_on_file) {
+    return (
+      <span className={`${base} bg-amber-50 text-amber-700 border-amber-200`} title={`Reminder recorded on ${sentAt}, but the client has no email address on file — nothing was delivered.`}>
+        <Mail className="w-2.5 h-2.5" />
+        No email on file · {stage} · {sentAt}
+      </span>
+    );
+  }
+
+  return (
+    <span className={`${base} bg-teal-50 text-teal-700 border-teal-200`} title={`The ${stage} reminder was emailed on ${sentAt}.`}>
+      <MailCheck className="w-2.5 h-2.5" />
+      Email sent · {stage} · {sentAt}
+    </span>
+  );
+}
+
 export default function ContractsPage() {
   const [contracts, setContracts] = useState<Contract[]>([]);
   const [inquiries, setInquiries] = useState<Inquiry[]>([]);
   const [loading, setLoading] = useState(true);
 
-  const [activeTab, setActiveTab] = useState<'contracts' | 'deceased'>('contracts');
+  const [activeTab, setActiveTab] = useState<'contracts' | 'deceased' | 'renewal'>('contracts');
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<string>('all');
 
@@ -106,7 +158,8 @@ export default function ContractsPage() {
 
   const filtered = useMemo<UnifiedRow[]>(() => {
     const rows: UnifiedRow[] = [];
-    if (statusFilter === 'all' || statusFilter === 'inquiry') {
+    const wantsInquiries = activeTab === 'contracts' && (statusFilter === 'all' || statusFilter === 'inquiry');
+    if (wantsInquiries) {
       inquiries.forEach((inq) => {
         const personName = inq.full_name || [inq.inquirer_last_name, inq.inquirer_first_name].filter(Boolean).join(', ') || 'N/A';
         const matchesSearch =
@@ -117,18 +170,25 @@ export default function ContractsPage() {
       });
     }
     contracts.forEach((c) => {
-      if (statusFilter === 'inquiry') return;
-      const groupedStatus =
-        c.status === 'cancelled' ? 'cancelled'
-        : c.status === 'for_plot_assignment' ? 'plot'
-        : c.status === 'draft' && !c.plot_id ? 'plot'
-        : c.status === 'draft' ? 'contract'
-        : c.status === 'permit_issued' || c.status === 'rental_computed' ? 'payment'
-        : c.status === 'paid' ? 'print'
-        : c.status === 'pending_approval' ? 'approval'
-        : c.status === 'approved' || c.status === 'released' ? 'release'
-        : 'contract';
-      if (statusFilter !== 'all' && groupedStatus !== statusFilter) return;
+      if (activeTab === 'renewal') {
+        // Renewals module tab: term expiring soon or already expired.
+        const needsRenewal = c.status !== 'cancelled'
+          && (c.term_status === 'expiring_soon' || c.term_status === 'expired');
+        if (!needsRenewal) return;
+      } else {
+        if (statusFilter === 'inquiry') return;
+        const groupedStatus =
+          c.status === 'cancelled' ? 'cancelled'
+          : c.status === 'for_plot_assignment' ? 'plot'
+          : c.status === 'draft' && !c.plot_id ? 'plot'
+          : c.status === 'draft' ? 'contract'
+          : c.status === 'permit_issued' || c.status === 'rental_computed' ? 'payment'
+          : c.status === 'paid' ? 'print'
+          : c.status === 'pending_approval' ? 'approval'
+          : c.status === 'approved' || c.status === 'released' ? 'release'
+          : 'contract';
+        if (statusFilter !== 'all' && groupedStatus !== statusFilter) return;
+      }
       const matchesSearch =
         (c.contract_number || '').toLowerCase().includes(search.toLowerCase()) ||
         (formatClientName(c.client) || '').toLowerCase().includes(search.toLowerCase()) ||
@@ -137,7 +197,7 @@ export default function ContractsPage() {
       if (matchesSearch) rows.push({ source: 'contract', data: c });
     });
     return rows;
-  }, [contracts, inquiries, search, statusFilter]);
+  }, [contracts, inquiries, search, statusFilter, activeTab]);
 
   const statusCounts = useMemo(() => {
     const c = { all: contracts.length + inquiries.length, inquiry: 0, contract: 0, plot: 0, payment: 0, print: 0, approval: 0, release: 0, cancelled: 0 };
@@ -183,6 +243,7 @@ export default function ContractsPage() {
         <div className="flex gap-2">
           {([
             { key: 'contracts' as const, label: 'Contracts', icon: FileText },
+            { key: 'renewal' as const, label: 'Renewals', icon: RefreshCw },
             { key: 'deceased' as const, label: 'Deceased Records', icon: ScrollText },
           ]).map(({ key, label, icon: Icon }) => {
             const isActive = activeTab === key;
@@ -212,9 +273,9 @@ export default function ContractsPage() {
         </button>
       </div>
 
-      {activeTab === 'contracts' && (
+      {(activeTab === 'contracts' || activeTab === 'renewal') && (
       <>
-      {/* Search + Status filter tabs */}
+      {/* Search */}
       <div className="bg-white border border-slate-200/80 rounded-3xl p-5 shadow-xs flex flex-col lg:flex-row items-center justify-between gap-4">
         <div className="relative flex-1 md:w-64">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
@@ -226,8 +287,14 @@ export default function ContractsPage() {
             className="w-full pl-9 pr-4 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs focus:outline-none focus:border-emerald-600"
           />
         </div>
+        {activeTab === 'renewal' && (
+          <p className="text-xs text-slate-500 font-semibold">
+            Contracts whose term expires soon or has already expired.
+          </p>
+        )}
       </div>
 
+      {activeTab === 'contracts' && (
       <div className="flex gap-2 flex-wrap">
         {(['all', 'inquiry', 'contract', 'plot', 'payment', 'print', 'approval', 'release', 'cancelled'] as const).map((key) => {
           const cfg = STATUS_TAB_CONFIG[key];
@@ -248,6 +315,7 @@ export default function ContractsPage() {
           );
         })}
       </div>
+      )}
 
       {/* Main Table */}
       <div className="bg-white border border-slate-200/80 rounded-3xl shadow-xs overflow-hidden">
@@ -259,7 +327,11 @@ export default function ContractsPage() {
         ) : filtered.length === 0 ? (
           <div className="p-16 text-center text-slate-400 text-xs space-y-2">
             <FileText className="w-10 h-10 text-slate-200 mx-auto" />
-            <p className="font-bold text-slate-500">No contracts match the active criteria.</p>
+            <p className="font-bold text-slate-500">
+              {activeTab === 'renewal'
+                ? 'No contracts need renewal right now.'
+                : 'No contracts match the active criteria.'}
+            </p>
           </div>
         ) : (
           <>
@@ -386,6 +458,7 @@ export default function ContractsPage() {
                           {' → '}
                           {c.expiration_date ? new Date(c.expiration_date).toLocaleDateString('en-PH', { month: 'short', year: 'numeric' }) : '—'}
                         </div>
+                        {activeTab === 'renewal' && <RenewalEmailChip contract={c} />}
                       </td>
                       <td className="p-4">
                         <NextActionBadge nextAction={c.next_action ?? null} />
@@ -435,6 +508,7 @@ export default function ContractsPage() {
                       </span>
                       <span className="block text-[9px] font-mono text-slate-400 mt-0.5">{c.contract_number}</span>
                       <div className="font-bold text-slate-900 text-sm mt-1">{formatClientName(c.client) || 'N/A'}</div>
+                      {activeTab === 'renewal' && <div className="mt-1"><RenewalEmailChip contract={c} /></div>}
                     </div>
                     <NextActionBadge nextAction={c.next_action ?? null} />
                   </div>

@@ -310,7 +310,7 @@ The workspace has a single **"Next Action"** card at the top. It shows the ONE t
 | 5a | Needs Treasurer approval | "Treasurer Approval" | Calls approve-treasurer API |
 | 5b | Needs Mayor approval | "Mayor Approval" | Calls approve-mayor API |
 | 6 | Approved, ready to release | "Finalize & Release" | Calls finalize API |
-| 7 | Released, can renew | "Renew Contract" | Opens renewal modal |
+| 7 | Released + 10-year gate passed | "Renew Contract" | Opens renewal modal (before `contract_date` + 10y the action is hidden and the Renewal card shows the available date) |
 | — | Nothing to do | (hidden) | Contract is complete |
 
 **How it works:**
@@ -470,7 +470,7 @@ released
 | **Add Fee** | Additional Fees | `handleAddFee()` | `POST /api/contracts/{id}/fees` | Adds penalty/surcharge |
 | **Delete Fee** | Additional Fees | `handleDeleteFee(id)` | `DELETE /api/contracts/{id}/fees/{id}` | Removes fee, recalculates |
 | **Delete Contract** | Footer | `handleDelete()` | `DELETE /api/contracts/{id}` | Soft-deletes contract |
-| **Renew** | Next Action Card | Opens Renew modal | `POST /api/contracts/{id}/renew` | Extends term 10 years |
+| **Renew** | Next Action Card | Opens Renew modal | `POST /api/contracts/{id}/renew` | Extends term 10 years; only after `contract_date` + 10 years (else 422) |
 | **Edit** | Under Client Info | `router.get(/rcc/contracts/{id}/edit)` | — | Navigates to edit page |
 
 ---

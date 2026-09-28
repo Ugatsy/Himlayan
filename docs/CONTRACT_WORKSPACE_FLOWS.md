@@ -82,7 +82,8 @@
   "total_amount": number,
   "amount_paid": number,
   "can_edit": bool,             // status !== cancelled
-  "can_renew": bool             // approved|released  OR  (imported && plot assigned)
+  "can_renew": bool,            // (approved|released OR (imported && plot assigned)) AND contract_date + 10y <= today
+  "renewal_available_at": string | null  // contract_date + 10 years (10-year renewal gate)
 }
 ```
 
@@ -326,10 +327,16 @@ After that, the workspace progression is **identical to Flow B** (assign plot �
 
 ### 6.1 Where renewal can be triggered
 
-1. **Next Action banner** — `nextAction.key === 'renew'` (server rule: status `released` AND `term_status ∈ active|expired|expiring_soon`).
+1. **Next Action banner** — `nextAction.key === 'renew'` (server rule: status `released` AND `term_status ∈ active|expired|expiring_soon` AND 10-year gate passed).
 2. **RenewalSection card** button — gated by `workspace.can_renew` =
-   `status ∈ {approved, released}` **OR** (`is_imported` AND plot assigned).
+   `status ∈ {approved, released}` **OR** (`is_imported` AND plot assigned),
+   **AND `contract_date + 10 years <= today`** (`Contract::isRenewalUnlocked`).
    (So imported contracts can renew from `approved` before finalizing release too.)
+3. **10-year gate**: renewal is blocked before `contract_date + 10y` everywhere —
+   `can_renew`/`nextAction` report it via `renewal_available_at`, the RenewalSection
+   shows "Renewal available on {date}", and `POST /renew` returns 422. `renew()`
+   resets `contract_date` to the payment date, so the gate re-applies 10 years
+   after every renewal cycle.
 
 ### 6.2 Renewal modal — data gathered (all client state in `ContractWorkspace.tsx`)
 
@@ -585,7 +592,7 @@ All under session/Sanctum auth + `feature_for_role:contracts` (payments: `featur
 | `POST /api/contracts/{id}/approve-treasurer` | sets treasurer timestamp | only from `pending_approval`; once (or re-approval) |
 | `POST /api/contracts/{id}/approve-mayor` | sets mayor timestamp → `markApproved` | treasurer first; only from `pending_approval` |
 | `POST /api/contracts/{id}/finalize` | approved → released + Burial row | both timestamps unless imported |
-| `POST /api/contracts/{id}/renew` | **Flow D** — new 10-yr cycle in place | approved/released or imported+plot; capacity if adding deceased |
+| `POST /api/contracts/{id}/renew` | **Flow D** — new 10-yr cycle in place | approved/released or imported+plot; **contract_date + 10y <= today**; capacity if adding deceased |
 | `GET /api/contracts/{id}/print` \| `/preview` | PDF / HTML of MTO.F.004 | — |
 | `POST /api/import/contracts` | Bulk legacy import | — |
 | `GET /api/import-batches[/{id}]`, `DELETE /api/import-batches/{id}` | Batch audit/rollback | — |

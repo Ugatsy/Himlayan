@@ -45,4 +45,6 @@ export interface ContractWorkspaceData {
   term_end: string | null;
   can_edit: boolean;
   can_renew: boolean;
+  /** Earliest renewal date (contract_date + 10 years); null = no anchor (legacy row). */
+  renewal_available_at: string | null;
 }

@@ -408,6 +408,32 @@ class Contract extends Model
     }
 
     /**
+     * Minimum age of a contract (in years) before it may be renewed.
+     */
+    public const RENEWAL_YEARS = 10;
+
+    /**
+     * The earliest date this contract may be renewed: 10 years after the
+     * contract date. renew() resets contract_date to the renewal payment
+     * date, so the gate naturally re-applies 10 years after each cycle.
+     */
+    public function renewalAvailableAt(): ?Carbon
+    {
+        return $this->contract_date?->copy()->addYears(self::RENEWAL_YEARS);
+    }
+
+    /**
+     * Renewal gate: only allowed once 10 years have passed since the
+     * contract was made. Rows without a contract_date (legacy) are not blocked.
+     */
+    public function isRenewalUnlocked(): bool
+    {
+        $availableAt = $this->renewalAvailableAt();
+
+        return $availableAt === null || ! $availableAt->isFuture();
+    }
+
+    /**
      * Compute and persist the term_status based on commencement/expiration dates.
      *
      * Returns one of:

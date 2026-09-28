@@ -12,6 +12,7 @@ use App\Models\DeceasedRecord;
 use App\Models\Inquiry;
 use App\Models\Payment;
 use App\Models\Plot;
+use App\Models\SentClientNotification;
 use App\Models\User;
 use App\Notifications\ContractApproved;
 use App\Notifications\ContractReleased;
@@ -42,8 +43,28 @@ class ContractController extends Controller
         // Authoritative next action per contract for list badges —
         // same rules as the workspace, no client-side status derivation.
         $workspaceService = app(ContractWorkspaceService::class);
-        $contracts->each(function (Contract $contract) use ($workspaceService) {
+
+        // Latest renewal reminder per plot — the Renewals tab tells the RCC
+        // whether a client email actually went out (mail leg first, so a
+        // portal row exists only after a successful send for emailed clients).
+        $renewalNotices = SentClientNotification::query()
+            ->where('reference_type', 'plot')
+            ->whereIn('reference_id', $contracts->pluck('plot_id')->filter()->unique())
+            ->whereIn('type', ['renewal', 'renewal_expires_today', 'renewal_overdue'])
+            ->orderByDesc('created_at')
+            ->get()
+            ->groupBy('reference_id');
+
+        $contracts->each(function (Contract $contract) use ($workspaceService, $renewalNotices) {
             $contract->next_action = $workspaceService->nextActionFor($contract);
+
+            $notice = $contract->plot_id ? $renewalNotices->get($contract->plot_id)?->first() : null;
+            $contract->renewal_email = $notice === null ? null : [
+                'type' => $notice->type,
+                'status' => $notice->status,
+                'sent_at' => $notice->created_at->toIso8601String(),
+                'email_on_file' => filled($contract->client?->email),
+            ];
         });
 
         return response()->json(['success' => true, 'data' => $contracts]);
@@ -1097,6 +1118,14 @@ TOOLBAR;
             return response()->json([
                 'success' => false,
                 'error' => 'Only approved or released contracts can be renewed.',
+            ], 422);
+        }
+
+        if (! $contract->isRenewalUnlocked()) {
+            return response()->json([
+                'success' => false,
+                'error' => 'Renewal is only allowed after 10 years from the contract date. Available on '
+                    .$contract->renewalAvailableAt()?->toDateString().'.',
             ], 422);
         }
 
