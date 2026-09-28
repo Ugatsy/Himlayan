@@ -23,7 +23,11 @@ class QueuedEmailNotificationTest extends TestCase
         // One job per channel (SentClientNotificationChannel + mail).
         $this->assertDatabaseCount('jobs', 2);
 
-        $mailJob = DB::table('jobs')->where('payload', 'like', '%s:4:\"mail\"%')->first();
+        // PHP-side match: MySQL's LIKE treats backslash as an escape (so the
+        // JSON-escaped payload pattern differs from SQLite) — filter in PHP
+        // to stay driver-agnostic.
+        $mailJob = collect(DB::table('jobs')->get())
+            ->first(fn ($job) => str_contains($job->payload, 's:4:\"mail\"'));
         self::assertNotNull($mailJob);
 
         $payload = json_decode($mailJob->payload, true);
@@ -40,7 +44,7 @@ class QueuedEmailNotificationTest extends TestCase
 
         Notification::send($contract->client, new ContractApproved($contract, 'treasurer'));
 
-        DB::table('jobs')->where('payload', 'not like', '%s:4:\"mail\"%')->delete();
+        $this->deleteAllJobsExceptMail();
 
         $this->artisan('queue:work', ['--once' => true])->assertExitCode(0);
 
@@ -63,7 +67,7 @@ class QueuedEmailNotificationTest extends TestCase
 
         // Force permanent failure on the next attempt so the test does not
         // have to wait out the real 30s/120s backoff between retries.
-        DB::table('jobs')->where('payload', 'not like', '%s:4:\"mail\"%')->delete();
+        $this->deleteAllJobsExceptMail();
 
         $job = DB::table('jobs')->first();
         $payload = json_decode($job->payload, true);
@@ -89,6 +93,17 @@ class QueuedEmailNotificationTest extends TestCase
             'recipient' => 'queued@himlayan.test',
             'status' => EmailLog::STATUS_FAILED,
         ]);
+    }
+
+    /**
+     * Keeps only the mail-channel job. LIKE is avoided on purpose: MySQL
+     * interprets backslash escapes inside LIKE patterns, SQLite does not.
+     */
+    private function deleteAllJobsExceptMail(): void
+    {
+        collect(DB::table('jobs')->get())
+            ->reject(fn ($job) => str_contains($job->payload, 's:4:\"mail\"'))
+            ->each(fn ($job) => DB::table('jobs')->where('id', $job->id)->delete());
     }
 
     private function contractWithDeadSmtp(): Contract

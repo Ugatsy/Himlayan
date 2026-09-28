@@ -434,7 +434,9 @@ class ContractWorkspaceStateTest extends TestCase
     {
         $plot = $this->createPlot([
             'lot_kind' => 'individual',
-            'lot_type' => 'individual',
+            // plots.lot_type enum is single|family|apartment ("individual" is
+            // contract-only and fails MySQL's strict enum check).
+            'lot_type' => 'single',
             'actual_width_m' => 3,
             'actual_length_m' => 4,
             'ordinance_price' => 5000,

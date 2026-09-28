@@ -287,6 +287,8 @@ Route::prefix('api')->middleware('web')->group(function () {
         Route::post('contracts/{contract}/release', [ContractController::class, 'release'])->middleware('feature_for_role:contracts')->where('contract', '[^/]+');
         Route::post('contracts/{contract}/finalize', [ContractController::class, 'finalize'])->middleware('feature_for_role:contracts')->where('contract', '[^/]+');
         Route::post('contracts/{contract}/renew', [ContractController::class, 'renew'])->middleware('feature_for_role:contracts')->where('contract', '[^/]+');
+Route::get('contracts/{contract}/renewal-preview', [ContractController::class, 'renewalPreview'])->middleware('feature_for_role:contracts')->where('contract', '[^/]+');
+Route::post('contracts/{contract}/renewal-reminder', [ContractController::class, 'sendRenewalReminder'])->middleware('feature_for_role:contracts')->where('contract', '[^/]+');
         Route::post('contracts/{contract}/fees', [ContractController::class, 'storeFee'])->middleware('feature_for_role:contracts')->where('contract', '[^/]+');
         Route::get('contracts/{contract}/fees', [ContractController::class, 'indexFees'])->middleware('feature_for_role:contracts')->where('contract', '[^/]+');
         Route::delete('contracts/{contract}/fees/{fee}', [ContractController::class, 'destroyFee'])->middleware('feature_for_role:contracts')->where('contract', '[^/]+')->where('fee', '[^/]+');

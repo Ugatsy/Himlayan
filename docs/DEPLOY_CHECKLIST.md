@@ -2,6 +2,8 @@
 
 _Runbook for deploying himlayan-cemetery-management to production.
 Related: [`../README.md`](../README.md) (Deploying to Production summary),
+[`HOSTINGER_DEPLOY.md`](HOSTINGER_DEPLOY.md) (Hostinger shared-hosting setup +
+CI deploy pipeline),
 [`../DEPLOYMENT_READINESS.md`](../DEPLOYMENT_READINESS.md) (host analysis),
 [`../SECURITY.md`](../SECURITY.md) (auth/security model).
 Print it, tick each box, keep it with the change record._
@@ -38,12 +40,26 @@ Print it, tick each box, keep it with the change record._
       `storage/logs/laravel.log` (`[auth-method-backfill] …`).
       **Never run `migrate:fresh` against production** (the Docker entrypoint
       deliberately runs `migrate --force` only — `deploy/entrypoint.sh:109-111`).
+- [ ] 5b. **Seed feature flags — required, exactly once after the first
+      migrate**: `php artisan db:seed --class=SettingSeeder --force`. Without
+      these `settings` rows every `feature:` / `tool:` / `role:` gated route
+      answers **404** (the middleware aborts when the flag is missing), so
+      whole sections of the app appear broken until this runs. The seeder is
+      idempotent but resets each flag to its default (`1`) — don't re-run it
+      after toggling flags in the admin UI. (Never seed `DatabaseSeeder`
+      demo data in production.)
 - [ ] 6. **Run the legacy-user audit**: `php artisan auth:audit-legacy-users` —
       review every flagged row **manually**. Do **not** pass `--suspend` until
       each account has been verified (the flag is a heuristic; false positives
       have occurred). The command is read-only without `--suspend`.
-- [ ] 7. **Verify an admin can log in** — Google sign-in and/or email+password,
-      depending on each account's auth method (`/admin/users` shows it).
+- [ ] 7. **Create the first admin, then verify login** — on an empty
+      database run `php artisan admin:create` (one `super_admin` from
+      interactive prompts or `--email`/`--name`/`--password` /
+      `ADMIN_EMAIL`+`ADMIN_PASSWORD`; `UserSeeder` is **not** for production —
+      it also creates the demo `jameson@`/`jose@example.com` rows). Create
+      everyone else from `/admin/users` via invites. Then verify sign-in works
+      (Google and/or email+password, depending on each account's auth method —
+      `/admin/users` shows it).
 
 ## Smoke-test the auth flows
 
@@ -59,9 +75,23 @@ Print it, tick each box, keep it with the change record._
 
 ## Keep it alive
 
-- [ ] 12. **Cron**: `php artisan schedule:run` every minute (reminders), and a
-       queue worker (`php artisan queue:work --stop-when-empty`) for
-       `ShouldQueue` notifications.
+- [ ] 12. **Cron — two entries, every minute** (hPanel → Advanced → Cron
+       Jobs). Use **absolute paths**: get the PHP binary with `which php` over
+       SSH (the panel's default `php` may be the wrong version), and set the
+       project path to the directory that contains `artisan`:
+
+       ```cron
+       * * * * * /home/USER/bin/php /home/USER/PROJECT/artisan schedule:run
+       * * * * * /home/USER/bin/php /home/USER/PROJECT/artisan queue:work --stop-when-empty --max-time=50
+       ```
+
+       - `schedule:run` runs the four entries in `routes/console.php:5-8`
+         (burial 08:00, installment 08:00, renewal 08:30, contract-term 09:00).
+       - `queue:work --stop-when-empty --max-time=50` drains the
+         `QUEUE_CONNECTION=database` jobs (the `ShouldQueue` mail
+         notifications) and exits before the next minute — shared hosting has
+         no persistent workers, so a stuck job must never run forever
+         (`--max-time=50` bounds it).
 - [ ] 13. **HTTPS enabled** + `SESSION_SECURE_COOKIE=true`; re-run
        `php artisan config:cache && php artisan route:cache && php artisan view:cache`
        after **any** `.env` change.

@@ -1,8 +1,6 @@
-import React, { Suspense, useEffect, useMemo, useRef, useState } from 'react';
+import React, { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   FileText,
-  Mail,
-  MailCheck,
   Plus,
   RefreshCw,
   Search,
@@ -20,6 +18,8 @@ import RccLayout from '@/Layouts/RccLayout';
 import DeceasedRecordsContent from '@/Components/Admin/DeceasedRecordsContent';
 import ContractWorkspace from '@/Components/Contracts/ContractWorkspace';
 import CreateContractModal from '@/Components/Contracts/CreateContractModal';
+import RenewalsTable from '@/Components/Contracts/RenewalsTable';
+import RenewalPanel from '@/Components/Contracts/RenewalPanel';
 import NextActionBadge from '@/Components/Contracts/NextActionBadge';
 
 const CONTRACT_STATUS_BADGE: Record<string, { label: string; className: string }> = {
@@ -41,54 +41,37 @@ const TERM_STATUS_CONFIG: Record<string, { label: string; className: string }> =
   renewed: { label: 'Renewed', className: 'bg-blue-50 text-blue-700 border border-blue-200' },
 };
 
-const RENEWAL_EMAIL_STAGE_LABEL: Record<string, string> = {
-  renewal: '30-day',
-  renewal_expires_today: 'Expiration day',
-  renewal_overdue: 'Overdue',
+type RenewalFilterKey = 'all' | 'expiring' | 'expired' | 'ready' | 'locked' | 'unreminded' | 'noemail';
+
+const RENEWAL_FILTER_CONFIG: { key: RenewalFilterKey; label: string; color: string; bg: string; border: string }[] = [
+  { key: 'all', label: 'All', color: 'text-slate-700', bg: 'bg-slate-100', border: 'border-slate-300' },
+  { key: 'expiring', label: 'Expiring Soon', color: 'text-amber-700', bg: 'bg-amber-50', border: 'border-amber-200' },
+  { key: 'expired', label: 'Expired', color: 'text-rose-700', bg: 'bg-rose-50', border: 'border-rose-200' },
+  { key: 'ready', label: 'Ready to Renew', color: 'text-emerald-700', bg: 'bg-emerald-50', border: 'border-emerald-200' },
+  { key: 'locked', label: 'Locked', color: 'text-blue-700', bg: 'bg-blue-50', border: 'border-blue-200' },
+  { key: 'unreminded', label: 'Not Yet Reminded', color: 'text-sky-700', bg: 'bg-sky-50', border: 'border-sky-200' },
+  { key: 'noemail', label: 'No Email on File', color: 'text-violet-700', bg: 'bg-violet-50', border: 'border-violet-200' },
+];
+
+/** Renewals module membership: non-cancelled, term expiring soon or already expired. */
+const needsRenewal = (c: Contract): boolean =>
+  c.status !== 'cancelled' && (c.term_status === 'expiring_soon' || c.term_status === 'expired');
+
+/** Chip filter — reads server-computed fields only (can_renew, gate date, reminder, client email). */
+const matchesRenewalFilter = (c: Contract, key: RenewalFilterKey): boolean => {
+  switch (key) {
+    case 'expiring': return c.term_status === 'expiring_soon';
+    case 'expired': return c.term_status === 'expired';
+    case 'ready': return Boolean(c.can_renew);
+    case 'locked': {
+      const gate = c.renewal_available_at;
+      return gate !== null && gate !== undefined && gate > new Date().toISOString().slice(0, 10);
+    }
+    case 'unreminded': return !c.renewal_email;
+    case 'noemail': return !c.client?.email;
+    default: return true;
+  }
 };
-
-/** Renewal-tab only: tells the RCC whether the reminder email actually went out. */
-function RenewalEmailChip({ contract }: { contract: Contract }) {
-  const notice = contract.renewal_email;
-  const base = 'inline-flex items-center gap-1 px-2 py-0.5 rounded text-[9px] font-extrabold uppercase tracking-wider border';
-
-  if (!notice) {
-    return (
-      <span className={`${base} bg-slate-50 text-slate-400 border-slate-200`}>
-        <Mail className="w-2.5 h-2.5" />
-        No email sent yet
-      </span>
-    );
-  }
-
-  const sentAt = new Date(notice.sent_at).toLocaleDateString('en-PH', { month: 'short', day: 'numeric' });
-  const stage = RENEWAL_EMAIL_STAGE_LABEL[notice.type] ?? notice.type;
-
-  if (notice.status === 'failed') {
-    return (
-      <span className={`${base} bg-rose-50 text-rose-700 border-rose-200`} title={`Last ${stage} reminder on ${sentAt} failed to send.`}>
-        <Mail className="w-2.5 h-2.5" />
-        Email failed · {stage} · {sentAt}
-      </span>
-    );
-  }
-
-  if (!notice.email_on_file) {
-    return (
-      <span className={`${base} bg-amber-50 text-amber-700 border-amber-200`} title={`Reminder recorded on ${sentAt}, but the client has no email address on file — nothing was delivered.`}>
-        <Mail className="w-2.5 h-2.5" />
-        No email on file · {stage} · {sentAt}
-      </span>
-    );
-  }
-
-  return (
-    <span className={`${base} bg-teal-50 text-teal-700 border-teal-200`} title={`The ${stage} reminder was emailed on ${sentAt}.`}>
-      <MailCheck className="w-2.5 h-2.5" />
-      Email sent · {stage} · {sentAt}
-    </span>
-  );
-}
 
 export default function ContractsPage() {
   const [contracts, setContracts] = useState<Contract[]>([]);
@@ -98,15 +81,24 @@ export default function ContractsPage() {
   const [activeTab, setActiveTab] = useState<'contracts' | 'deceased' | 'renewal'>('contracts');
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<string>('all');
+  const [renewalFilter, setRenewalFilter] = useState<RenewalFilterKey>('all');
 
   // Workspace state
   const [openContractId, setOpenContractId] = useState<string | null>(null);
+  const [openRenewalId, setOpenRenewalId] = useState<string | null>(null);
   const [showCreateModal, setShowCreateModal] = useState(false);
 
   const [toast, setToast] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
   const toastTimer = useRef<number | null>(null);
 
+  const showToast = useCallback((type: 'success' | 'error', message: string) => {
+    setToast({ type, message });
+    if (toastTimer.current) window.clearTimeout(toastTimer.current);
+    toastTimer.current = window.setTimeout(() => setToast(null), 3500);
+  }, []);
+
   const openContract = openContractId ? contracts.find((c) => c.id === openContractId) ?? null : null;
+  const openRenewal = openRenewalId ? contracts.find((c) => c.id === openRenewalId) ?? null : null;
 
   const fetchContracts = async () => {
     setLoading(true);
@@ -171,10 +163,10 @@ export default function ContractsPage() {
     }
     contracts.forEach((c) => {
       if (activeTab === 'renewal') {
-        // Renewals module tab: term expiring soon or already expired.
-        const needsRenewal = c.status !== 'cancelled'
-          && (c.term_status === 'expiring_soon' || c.term_status === 'expired');
-        if (!needsRenewal) return;
+        // Renewals module tab: term expiring soon or already expired,
+        // narrowed further by the renewal chip filter.
+        if (!needsRenewal(c)) return;
+        if (!matchesRenewalFilter(c, renewalFilter)) return;
       } else {
         if (statusFilter === 'inquiry') return;
         const groupedStatus =
@@ -197,7 +189,17 @@ export default function ContractsPage() {
       if (matchesSearch) rows.push({ source: 'contract', data: c });
     });
     return rows;
-  }, [contracts, inquiries, search, statusFilter, activeTab]);
+  }, [contracts, inquiries, search, statusFilter, renewalFilter, activeTab]);
+
+  // Renewals table rows: renewal tab is contract-only (inquiries never renew).
+  const renewalContracts = useMemo<Contract[]>(() => {
+    if (activeTab !== 'renewal') return [];
+    const rows: Contract[] = [];
+    filtered.forEach((r) => {
+      if (r.source === 'contract') rows.push(r.data);
+    });
+    return rows;
+  }, [filtered, activeTab]);
 
   const statusCounts = useMemo(() => {
     const c = { all: contracts.length + inquiries.length, inquiry: 0, contract: 0, plot: 0, payment: 0, print: 0, approval: 0, release: 0, cancelled: 0 };
@@ -215,6 +217,22 @@ export default function ContractsPage() {
     });
     return c;
   }, [contracts, inquiries]);
+
+  // Renewal chip counts over the full renewals set (search-independent,
+  // matching how the contracts status tabs count).
+  const renewalCounts = useMemo(() => {
+    const counts: Record<RenewalFilterKey, number> = {
+      all: 0, expiring: 0, expired: 0, ready: 0, locked: 0, unreminded: 0, noemail: 0,
+    };
+    contracts.forEach((c) => {
+      if (!needsRenewal(c)) return;
+      counts.all++;
+      RENEWAL_FILTER_CONFIG.forEach(({ key }) => {
+        if (key !== 'all' && matchesRenewalFilter(c, key)) counts[key]++;
+      });
+    });
+    return counts;
+  }, [contracts]);
 
   const STATUS_TAB_CONFIG: Record<string, { label: string; color: string; bg: string; border: string }> = {
     all: { label: 'All', color: 'text-slate-700', bg: 'bg-slate-100', border: 'border-slate-300' },
@@ -294,6 +312,29 @@ export default function ContractsPage() {
         )}
       </div>
 
+      {/* Renewals chip filters */}
+      {activeTab === 'renewal' && (
+      <div className="flex gap-2 flex-wrap">
+        {RENEWAL_FILTER_CONFIG.map(({ key, label, color, bg, border }) => {
+          const isActive = renewalFilter === key;
+          return (
+            <button
+              key={key}
+              onClick={() => setRenewalFilter(key)}
+              className={`px-4 py-2 rounded-xl text-xs font-bold border transition-all cursor-pointer ${
+                isActive
+                  ? `${bg} ${color} ${border} shadow-sm`
+                  : 'bg-white border-slate-200 text-slate-500 hover:border-slate-300'
+              }`}
+            >
+              {label}
+              <span className="ml-1.5 text-[10px] opacity-70">({renewalCounts[key]})</span>
+            </button>
+          );
+        })}
+      </div>
+      )}
+
       {activeTab === 'contracts' && (
       <div className="flex gap-2 flex-wrap">
         {(['all', 'inquiry', 'contract', 'plot', 'payment', 'print', 'approval', 'release', 'cancelled'] as const).map((key) => {
@@ -317,7 +358,8 @@ export default function ContractsPage() {
       </div>
       )}
 
-      {/* Main Table */}
+      {/* Main Table — Contracts module tab */}
+      {activeTab === 'contracts' && (
       <div className="bg-white border border-slate-200/80 rounded-3xl shadow-xs overflow-hidden">
         {loading ? (
           <div className="p-16 text-center text-slate-500 text-xs">
@@ -327,11 +369,7 @@ export default function ContractsPage() {
         ) : filtered.length === 0 ? (
           <div className="p-16 text-center text-slate-400 text-xs space-y-2">
             <FileText className="w-10 h-10 text-slate-200 mx-auto" />
-            <p className="font-bold text-slate-500">
-              {activeTab === 'renewal'
-                ? 'No contracts need renewal right now.'
-                : 'No contracts match the active criteria.'}
-            </p>
+            <p className="font-bold text-slate-500">No contracts match the active criteria.</p>
           </div>
         ) : (
           <>
@@ -458,7 +496,6 @@ export default function ContractsPage() {
                           {' → '}
                           {c.expiration_date ? new Date(c.expiration_date).toLocaleDateString('en-PH', { month: 'short', year: 'numeric' }) : '—'}
                         </div>
-                        {activeTab === 'renewal' && <RenewalEmailChip contract={c} />}
                       </td>
                       <td className="p-4">
                         <NextActionBadge nextAction={c.next_action ?? null} />
@@ -508,7 +545,6 @@ export default function ContractsPage() {
                       </span>
                       <span className="block text-[9px] font-mono text-slate-400 mt-0.5">{c.contract_number}</span>
                       <div className="font-bold text-slate-900 text-sm mt-1">{formatClientName(c.client) || 'N/A'}</div>
-                      {activeTab === 'renewal' && <div className="mt-1"><RenewalEmailChip contract={c} /></div>}
                     </div>
                     <NextActionBadge nextAction={c.next_action ?? null} />
                   </div>
@@ -519,6 +555,22 @@ export default function ContractsPage() {
           </>
         )}
       </div>
+      )}
+
+      {/* Renewals module tab — renewal-specific table + panel */}
+      {activeTab === 'renewal' && (
+        <RenewalsTable
+          contracts={renewalContracts}
+          loading={loading}
+          emptyMessage={
+            renewalFilter !== 'all' || search.trim() !== ''
+              ? 'No renewals match the active filter or search.'
+              : undefined
+          }
+          onOpen={(c) => setOpenRenewalId(c.id)}
+          onOpenContract={(c) => setOpenContractId(c.id)}
+        />
+      )}
       </>
       )}
 
@@ -533,6 +585,20 @@ export default function ContractsPage() {
           onClose={() => setOpenContractId(null)}
           onContractUpdated={handleContractUpdated}
           onContractDeleted={handleContractDeleted}
+        />
+      )}
+
+      {/* Renewal panel (slide-in drawer for the Renewals tab) */}
+      {openRenewal && (
+        <RenewalPanel
+          contract={openRenewal}
+          onClose={() => setOpenRenewalId(null)}
+          onOpenFullContract={(c) => {
+            setOpenRenewalId(null);
+            setOpenContractId(c.id);
+          }}
+          onListRefresh={() => { void fetchContracts(); }}
+          onToast={showToast}
         />
       )}
 

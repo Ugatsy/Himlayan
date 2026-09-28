@@ -437,10 +437,11 @@ class ContractRenewalLifecycleTest extends TestCase
             ->assertJsonPath('success', true);
 
         $payment = Payment::query()->where('contract_id', $contract->id)->firstOrFail();
-        $this->assertSame(
-            ['contact_numbers' => ['09171234567', '09189998888'], 'emails' => ['a@example.com', 'b@example.com']],
-            $payment->client_contacts,
-        );
+        // Assert per key: MySQL JSON columns normalize object-key order, so
+        // whole-array identity would depend on the database driver.
+        $clientContacts = $payment->client_contacts;
+        $this->assertSame(['09171234567', '09189998888'], $clientContacts['contact_numbers'] ?? null);
+        $this->assertSame(['a@example.com', 'b@example.com'], $clientContacts['emails'] ?? null);
 
         $client = $contract->client()->first();
         $this->assertSame($originalContact, $client->contact_number, 'original client contact must not change');

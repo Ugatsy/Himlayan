@@ -1,5 +1,6 @@
 import type { Contract, Inquiry } from '@/types';
 import { formatMiddleName } from '@/lib/clientFormat';
+import { parseDateOnly } from '@/lib/dateFormat';
 import { emptyInformant } from './RenewInformantFields';
 import type { InformantRow } from './RenewInformantFields';
 
@@ -189,5 +190,7 @@ export function clientEditPayload(
 
 export const yearOf = (value: string): string => {
   if (!value) return '—';
-  return new Date(`${value}T00:00:00`).toLocaleDateString('en-PH', { year: 'numeric' });
+  const parsed = parseDateOnly(value);
+  if (!parsed) return '—';
+  return parsed.toLocaleDateString('en-PH', { year: 'numeric' });
 };

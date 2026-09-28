@@ -117,7 +117,7 @@ class ContractWorkspaceService
      *   (Contract::isRenewalUnlocked; gate re-applies after each renewal
      *   because renew() resets contract_date).
      */
-    private function canRenew(Contract $c): bool
+    public function canRenew(Contract $c): bool
     {
         if (! $c->isRenewalUnlocked()) {
             return false;

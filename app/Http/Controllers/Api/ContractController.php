@@ -9,6 +9,7 @@ use App\Models\BurialPermit;
 use App\Models\Contract;
 use App\Models\ContractAdditionalFee;
 use App\Models\DeceasedRecord;
+use App\Models\EmailLog;
 use App\Models\Inquiry;
 use App\Models\Payment;
 use App\Models\Plot;
@@ -16,8 +17,11 @@ use App\Models\SentClientNotification;
 use App\Models\User;
 use App\Notifications\ContractApproved;
 use App\Notifications\ContractReleased;
+use App\Notifications\LeaseRenewalReminder;
 use App\Services\InquiryToContractMapper;
 use App\Services\ContractWorkspaceService;
+use App\Services\RenewalReminderService;
+use App\Services\RentalComputationService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -55,8 +59,17 @@ class ContractController extends Controller
             ->get()
             ->groupBy('reference_id');
 
-        $contracts->each(function (Contract $contract) use ($workspaceService, $renewalNotices) {
+        $feeCache = [];
+
+        $contracts->each(function (Contract $contract) use ($workspaceService, $renewalNotices, &$feeCache) {
             $contract->next_action = $workspaceService->nextActionFor($contract);
+
+            // Renewal-tab payload (server-computed — the UI never derives the
+            // gate or eligibility): 10-year availability date, eligibility,
+            // and the forward-renewal fee (memoized per lot-type/area combo).
+            $contract->renewal_available_at = $contract->renewalAvailableAt()?->toDateString();
+            $contract->can_renew = $workspaceService->canRenew($contract);
+            $contract->renewal_fee = $this->renewalFeeAmount($contract, $feeCache);
 
             $notice = $contract->plot_id ? $renewalNotices->get($contract->plot_id)?->first() : null;
             $contract->renewal_email = $notice === null ? null : [
@@ -87,6 +100,189 @@ class ContractController extends Controller
         $workspace = $service->build($contract);
 
         return response()->json(['success' => true, 'data' => $workspace]);
+    }
+
+    /**
+     * Renewal panel payload: eligibility, 10-year gate, fee breakdown, term
+     * countdown, and the full reminder history for the plot — every field the
+     * RenewalPanel needs, with no client-side status derivation.
+     */
+    public function renewalPreview(Contract $contract): JsonResponse
+    {
+        $contract->loadMissing(['client', 'plot']);
+
+        $reminders = $contract->plot_id
+            ? SentClientNotification::query()
+                ->with('client')
+                ->where('reference_type', 'plot')
+                ->where('reference_id', $contract->plot_id)
+                ->whereIn('type', ['renewal', 'renewal_expires_today', 'renewal_overdue'])
+                ->orderByDesc('created_at')
+                ->get()
+                ->map(fn (SentClientNotification $n) => [
+                    'type' => $n->type,
+                    'status' => $n->status,
+                    'sent_at' => $n->created_at->toIso8601String(),
+                    'email_on_file' => filled($n->client?->email),
+                ])
+                ->values()
+            : collect();
+
+        $days = $contract->expiration_date === null
+            ? null
+            : (int) now()->startOfDay()->diffInDays($contract->expiration_date->startOfDay(), false);
+
+        return response()->json([
+            'success' => true,
+            'data' => [
+                'can_renew' => app(ContractWorkspaceService::class)->canRenew($contract),
+                'renewal_available_at' => $contract->renewalAvailableAt()?->toDateString(),
+                'fee' => $this->renewalFeeQuote($contract),
+                'term' => [
+                    'begin' => $contract->commencement_date?->toDateString(),
+                    'end' => $contract->expiration_date?->toDateString(),
+                    'days' => $days,
+                ],
+                'reminders' => $reminders,
+                'email_on_file' => filled($contract->client?->email),
+            ],
+        ]);
+    }
+
+    /**
+     * Manual "Send Reminder" from the RenewalPanel — same
+     * RenewalReminderService rules as the scheduled command (stage derived
+     * from lease_expires_at, 14-day cooldown, real send through the
+     * notification stack). Missing email / cooldown / transport failure are
+     * explicit 422s whose messages the UI shows verbatim — the endpoint
+     * never pretends an email went out.
+     */
+    public function sendRenewalReminder(Contract $contract): JsonResponse
+    {
+        $contract->loadMissing(['client', 'plot']);
+
+        $plot = $contract->plot;
+        if ($plot === null || $plot->lease_expires_at === null) {
+            return response()->json([
+                'success' => false,
+                'code' => 'NO_LEASE_DATE',
+                'error' => 'This plot has no lease expiration date on file, so no reminder stage can be determined.',
+            ], 422);
+        }
+
+        $client = $contract->client;
+        if ($client === null || ! filled($client->email)) {
+            return response()->json([
+                'success' => false,
+                'code' => 'NO_EMAIL',
+                'error' => 'No email address on file for '.($client?->full_name ?? 'this client').' — add one before sending a reminder.',
+            ], 422);
+        }
+
+        $reminders = app(RenewalReminderService::class);
+        $status = $reminders->statusForManualSend($plot);
+        $latest = $reminders->latestRelevantReminder($plot, $status);
+
+        if ($reminders->cooldownActive($latest)) {
+            // cooldownActive() implies a latest row, so both dates are set.
+            $sentAt = $latest->created_at;
+
+            return response()->json([
+                'success' => false,
+                'code' => 'REMINDER_COOLDOWN',
+                'last_sent_at' => $sentAt->toIso8601String(),
+                'error' => 'A reminder was already sent on '.$sentAt->format('M j, Y')
+                    .' — the next can be sent on '.$sentAt->copy()->addDays(RenewalReminderService::DEFAULT_COOLDOWN_DAYS)->format('M j, Y').'.',
+            ], 422);
+        }
+
+        try {
+            $reminders->send($plot, $status, $client);
+        } catch (\Throwable $e) {
+            ActivityLog::record(
+                'RENEWAL_REMINDER_MAIL_FAILED',
+                'Renewals',
+                Str::limit(
+                    'Manual renewal reminder failed for plot #'.$plot->plot_number
+                        .' ['.EmailLog::classify($e).']: '.EmailLog::scrub($e->getMessage()),
+                    250,
+                ),
+                null,
+                'high',
+            );
+            report($e);
+
+            return response()->json([
+                'success' => false,
+                'code' => 'MAIL_FAILED',
+                'error' => 'The reminder email failed to send. Check the mail configuration and try again.',
+            ], 422);
+        }
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Renewal reminder sent to '.$client->email.'.',
+            'data' => [
+                'type' => LeaseRenewalReminder::clientTypeForStatus($status),
+                'status' => 'sent',
+                'sent_at' => now()->toIso8601String(),
+                'email_on_file' => true,
+            ],
+        ]);
+    }
+
+    /**
+     * Forward-renewal fee for a contract's plot (active ordinance, 10-year
+     * term), memoized per lot-type/area combination — every individual lot
+     * resolves to the same ordinance row. Lot rules mirror the reminder
+     * command: family → capacity as the area, individual → fixed annual rate.
+     *
+     * @param  array<string, float>  $feeCache
+     */
+    private function renewalFeeAmount(Contract $contract, array &$feeCache): ?float
+    {
+        $plot = $contract->plot;
+        if ($plot === null) {
+            return null;
+        }
+
+        $lotType = $plot->lot_type === 'family' ? 'family' : 'individual';
+        $area = $lotType === 'family' ? (float) $plot->capacity : null;
+        $key = $lotType.'|'.($area ?? '');
+
+        if (! array_key_exists($key, $feeCache)) {
+            $feeCache[$key] = (new RentalComputationService())->computeForwardRenewal($lotType, $area)['fee'];
+        }
+
+        return $feeCache[$key];
+    }
+
+    /**
+     * Full fee quote for the renewal panel: amount + breakdown + the
+     * ordinance name in force (the same open-ended rate row the fee came
+     * from; null when pricing off the built-in fallback constants).
+     *
+     * @return array{amount: float, breakdown: string, ordinance: string|null}|null
+     */
+    private function renewalFeeQuote(Contract $contract): ?array
+    {
+        $plot = $contract->plot;
+        if ($plot === null) {
+            return null;
+        }
+
+        $lotType = $plot->lot_type === 'family' ? 'family' : 'individual';
+        $area = $lotType === 'family' ? (float) $plot->capacity : null;
+
+        $compute = (new RentalComputationService())->computeForwardRenewal($lotType, $area);
+        $rates = RentalComputationService::ratesFor($lotType);
+        $currentRate = collect($rates)->firstWhere('max_year', null) ?? end($rates);
+
+        return [
+            'amount' => $compute['fee'],
+            'breakdown' => $compute['breakdown'],
+            'ordinance' => is_array($currentRate) ? ($currentRate['label'] ?? null) : null,
+        ];
     }
 
     public function store(StoreContractRequest $request): JsonResponse

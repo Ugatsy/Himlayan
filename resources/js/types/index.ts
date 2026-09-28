@@ -405,6 +405,12 @@ export interface Contract {
         /** false = reminder recorded but the client has no email on file. */
         email_on_file: boolean;
     } | null;
+    /** Earliest date this contract may be renewed (10-year ordinance gate). */
+    renewal_available_at?: string | null;
+    /** Server-computed renewal eligibility — never derive this client-side. */
+    can_renew?: boolean;
+    /** Forward-renewal fee for the plot (active ordinance, 10-year term). */
+    renewal_fee?: number | null;
     installment_schedules?: InstallmentSchedule[];
     payments?: Payment[];
     burials?: Burial[];

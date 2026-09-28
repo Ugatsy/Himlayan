@@ -5,11 +5,9 @@ namespace App\Console\Commands;
 use App\Models\ActivityLog;
 use App\Models\EmailLog;
 use App\Models\Plot;
-use App\Models\SentClientNotification;
 use App\Models\User;
 use App\Models\UserNotification;
-use App\Notifications\LeaseRenewalReminder;
-use App\Services\RentalComputationService;
+use App\Services\RenewalReminderService;
 use Illuminate\Console\Command;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Str;
@@ -23,24 +21,28 @@ use Illuminate\Support\Str;
  *   overdue       lease_expires_at <  today           → RENEWAL_OVERDUE email,
  *                                                       repeated every --cooldown days
  *
- * Stages never overlap (exact-day equality for the first two), each stage
- * deduplicates against its own sent_client_notifications type, staff keep
- * their UserNotification bell, and one failing recipient never aborts the
- * batch (see RENEWAL_EMAIL_PLAN.md).
+ * Stages, cooldowns, fees, and the actual send live in RenewalReminderService
+ * (shared with the manual RenewalPanel endpoint); this command owns the batch
+ * loop, staff bells, stats, and per-recipient isolation (see RENEWAL_EMAIL_PLAN.md).
  */
 class SendLeaseRenewalReminders extends Command
 {
-    private const STAGE_DUE_SOON = 'due_soon';
+    private const STAGE_DUE_SOON = RenewalReminderService::STAGE_DUE_SOON;
 
-    private const STAGE_EXPIRES_TODAY = 'expires_today';
+    private const STAGE_EXPIRES_TODAY = RenewalReminderService::STAGE_EXPIRES_TODAY;
 
-    private const STAGE_OVERDUE = 'overdue';
+    private const STAGE_OVERDUE = RenewalReminderService::STAGE_OVERDUE;
 
     protected $signature = 'reminders:renewal
         {--days=60 : How many days ahead to flag plots for staff}
         {--cooldown=14 : Days between repeated emails for the same stage}';
 
     protected $description = 'Notify staff and clients when a plot lease is due for its 10-year rental renewal (30-day, expiration-day, and overdue stages)';
+
+    public function __construct(private readonly RenewalReminderService $reminders)
+    {
+        parent::__construct();
+    }
 
     public function handle(): int
     {
@@ -70,10 +72,10 @@ class SendLeaseRenewalReminders extends Command
         $staffCreated = 0;
 
         foreach ($plots as $plot) {
-            $stage = $this->stageFor($plot);
-            $daysLeft = $this->daysLeftFor($plot);
-            $fee = $this->renewalFeeFor($plot);
-            $occupant = $this->occupantNameFor($plot);
+            $stage = $this->reminders->stageFor($plot);
+            $daysLeft = $this->reminders->daysLeftFor($plot);
+            $fee = $this->reminders->renewalFeeFor($plot);
+            $occupant = $this->reminders->occupantNameFor($plot);
 
             $staffCreated += $this->notifyStaff($plot, $staffUsers, $stage, $daysLeft, $fee, $occupant, $cooldown);
 
@@ -81,14 +83,9 @@ class SendLeaseRenewalReminders extends Command
                 continue;
             }
 
-            $status = match ($stage) {
-                self::STAGE_DUE_SOON => LeaseRenewalReminder::STATUS_DUE_SOON,
-                self::STAGE_EXPIRES_TODAY => LeaseRenewalReminder::STATUS_EXPIRES_TODAY,
-                self::STAGE_OVERDUE => LeaseRenewalReminder::STATUS_OVERDUE,
-            };
-            $clientType = LeaseRenewalReminder::clientTypeForStatus($status);
+            $status = $this->reminders->statusForStage($stage);
 
-            if ($this->alreadyReminded($plot, $clientType, $status, $cooldown)) {
+            if ($this->reminders->cooldownActive($this->reminders->latestRelevantReminder($plot, $status), $cooldown)) {
                 $stats[$stage]['skipped']++;
                 continue;
             }
@@ -101,7 +98,7 @@ class SendLeaseRenewalReminders extends Command
                     'RENEWAL_REMINDER_NO_EMAIL',
                     'Renewals',
                     'No client email on file for plot #'.$plot->plot_number
-                        .' ('.$this->stageLabel($stage).')',
+                        .' ('.RenewalReminderService::stageLabel($stage).')',
                     null,
                     'medium',
                 );
@@ -113,7 +110,7 @@ class SendLeaseRenewalReminders extends Command
             }
 
             try {
-                $client->notify(new LeaseRenewalReminder($plot, $status, $daysLeft, $fee, $occupant));
+                $this->reminders->send($plot, $status, $client);
 
                 $stats[$stage][$hasEmail ? 'sent' : 'no_email']++;
             } catch (\Throwable $e) {
@@ -142,87 +139,13 @@ class SendLeaseRenewalReminders extends Command
         return self::SUCCESS;
     }
 
-    /** Which (if any) renewal stage this plot is in today. Exact-day stages never overlap. */
-    private function stageFor(Plot $plot): ?string
-    {
-        $today = now()->startOfDay();
-        $expires = $plot->lease_expires_at->startOfDay();
-
-        return match (true) {
-            $expires->equalTo($today->copy()->addDays(30)) => self::STAGE_DUE_SOON,
-            $expires->equalTo($today) => self::STAGE_EXPIRES_TODAY,
-            $expires->lessThan($today) => self::STAGE_OVERDUE,
-            default => null,
-        };
-    }
-
-    /** Signed days: positive = future, 0 = today, negative = overdue. */
-    private function daysLeftFor(Plot $plot): int
-    {
-        return (int) now()->startOfDay()->diffInDays($plot->lease_expires_at->startOfDay(), false);
-    }
-
-    private function renewalFeeFor(Plot $plot): ?float
-    {
-        try {
-            $lotType = $plot->lot_type === 'family' ? 'family' : 'individual';
-            $area = $plot->lot_type === 'family' ? (float) $plot->capacity : null;
-
-            return (new RentalComputationService())->computeDecadeRenewal($lotType, $area);
-        } catch (\Throwable $e) {
-            report($e);
-
-            return null;
-        }
-    }
-
-    private function occupantNameFor(Plot $plot): ?string
-    {
-        return $plot->occupyingContracts()
-            ->with('deceasedRecord')
-            ->get()
-            ->map(fn ($contract) => $contract->deceasedRecord?->full_name
-                ?? $contract->deceased_name_new
-                ?? $contract->deceased_name_old)
-            ->filter()
-            ->first();
-    }
-
-    /**
-     * Cooldown/dedupe against sent_client_notifications — the record the spec
-     * requires for every client notification. Each stage checks its own type
-     * within the cooldown window:
-     *
-     *  - due_soon counts only its own rows (a fresh lease_expires_at gets a
-     *    fresh 30-day reminder once the previous one is outside the window);
-     *  - expires_today counts only its own rows so it can never block (or be
-     *    blocked by) the neighbouring stages;
-     *  - overdue counts due-soon + overdue reminders ("previous renewal
-     *    reminder" per spec §5) but deliberately NOT the expiration-day
-     *    notice, so the day-after-expiry first overdue email always sends,
-     *    and repeat overdue mails repeat every --cooldown days.
-     */
-    private function alreadyReminded(Plot $plot, string $clientType, string $status, int $cooldown): bool
-    {
-        $types = match ($status) {
-            LeaseRenewalReminder::STATUS_DUE_SOON,
-            LeaseRenewalReminder::STATUS_EXPIRES_TODAY => [$clientType],
-            LeaseRenewalReminder::STATUS_OVERDUE => ['renewal', 'renewal_overdue'],
-        };
-
-        return SentClientNotification::query()
-            ->where('reference_type', 'plot')
-            ->where('reference_id', $plot->id)
-            ->whereIn('type', $types)
-            ->where('created_at', '>=', now()->subDays($cooldown))
-            ->exists();
-    }
-
     /**
      * Staff bell notifications (kept from the original command). Deduped per
      * user/stage within the cooldown so the new daily schedule cannot flood
      * staff with the same lease every day; a stage change is a new title and
      * therefore a fresh flag.
+     *
+     * @param  Collection<int, User>  $staffUsers
      */
     private function notifyStaff(
         Plot $plot,
@@ -282,15 +205,6 @@ class SendLeaseRenewalReminders extends Command
         }
 
         return $created;
-    }
-
-    private function stageLabel(string $stage): string
-    {
-        return match ($stage) {
-            self::STAGE_DUE_SOON => '30-day reminder',
-            self::STAGE_EXPIRES_TODAY => 'expiration-day reminder',
-            self::STAGE_OVERDUE => 'overdue reminder',
-        };
     }
 
     /**

@@ -227,9 +227,14 @@ class PlotOccupancyContractDrivenTest extends TestCase
         $occupants = $plot->occupants_list;
 
         $this->assertCount(3, $occupants);
-        $this->assertSame('Juan Dela Cruz', $occupants[0]['label']);
-        $this->assertSame($c1->id, $occupants[0]['contract_id']);
-        $this->assertSame('Maria Santos', $occupants[1]['label']);
+        // occupyingContracts() has no ORDER BY, so contract order is
+        // driver-dependent (SQLite: insertion order, MySQL: engine order) —
+        // match by contract_id instead of position. "Available" rows are
+        // appended last in PHP, so index 2 is deterministic.
+        $byContract = collect($occupants)->keyBy('contract_id');
+        $this->assertSame('Juan Dela Cruz', $byContract[$c1->id]['label']);
+        $this->assertSame($c1->id, $byContract[$c1->id]['contract_id']);
+        $this->assertSame('Maria Santos', $byContract[$c2->id]['label']);
         $this->assertSame('Available', $occupants[2]['label']);
         $this->assertArrayNotHasKey('contract_id', $occupants[2]);
     }

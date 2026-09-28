@@ -149,7 +149,7 @@ class RenewalDemoSeeder extends Seeder
     /** Remove a previous run of this seeder so it stays re-runnable. */
     private function cleanup(): void
     {
-        $plotIds = Plot::query()->where('id', 'like', 'plot-rnl-%')->pluck('id');
+        $plotIds = Plot::withTrashed()->where('id', 'like', 'plot-rnl-%')->pluck('id');
 
         SentClientNotification::query()
             ->where('reference_type', 'plot')
@@ -158,7 +158,12 @@ class RenewalDemoSeeder extends Seeder
 
         Contract::query()->where('id', 'like', 'ctr-rnl-%')->delete();
         Client::query()->where('id', 'like', 'cli-rnl-%')->delete();
-        Plot::query()->where('id', 'like', 'plot-rnl-%')->delete();
+
+        // Plot uses SoftDeletes: a plain delete() only sets deleted_at and
+        // leaves the primary key occupied, so the re-create below would hit
+        // a duplicate-key error. Purge hard (withTrashed + forceDelete) —
+        // every FK into plots is nullOnDelete, so this cannot orphan rows.
+        Plot::withTrashed()->where('id', 'like', 'plot-rnl-%')->forceDelete();
     }
 
     /**
