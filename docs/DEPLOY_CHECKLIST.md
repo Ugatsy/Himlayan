@@ -10,11 +10,11 @@ Print it, tick each box, keep it with the change record._
 
 ## Before you touch the server
 
-- [ ] 1. **Backup the production database** — the auth backfill migration
-      (`2026_09_26_000005_backfill_auth_method_for_existing_users.php`) writes to
-      `users` rows (columns added by `000001`–`000004`, flags by `000005`,
-      `social_accounts.google_self_linked` by `000006`). Restore path verified
-      (know how to restore before you need to).
+- [ ] 1. **Backup the production database** — the `auth:backfill-auth-method`
+      command (step 5) writes to `users` rows; schema comes from the consolidated
+      migrations (auth columns in `0001_01_01_000000_create_users_table.php`,
+      `social_accounts.google_self_linked` in `2026_10_01_000031_create_social_accounts_table.php`).
+      Restore path verified (know how to restore before you need to).
 - [ ] 2. **Set production env vars** (`.env` on the server, never your local one):
       `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_REDIRECT_URI`,
       `LEGACY_SSO_CUTOFF_DATE`, `MAIL_*` (real SMTP), `SESSION_SECURE_COOKIE=true`,
@@ -35,9 +35,9 @@ Print it, tick each box, keep it with the change record._
 ## Deploy
 
 - [ ] 5. **Run migrations**: `php artisan migrate --force` — applies all
-      migrations including the six 2026-09-26 auth migrations. The backfill is
-      idempotent + chunked and writes classification counts to
-      `storage/logs/laravel.log` (`[auth-method-backfill] …`).
+      consolidated migrations. Then run the auth backfill once:
+      `php artisan auth:backfill-auth-method` — idempotent + chunked, writes
+      classification counts to `storage/logs/laravel.log` (`[auth-method-backfill] …`).
       **Never run `migrate:fresh` against production** (the Docker entrypoint
       deliberately runs `migrate --force` only — `deploy/entrypoint.sh:109-111`).
 - [ ] 5b. **Seed explicit feature-flag rows — recommended, once after the

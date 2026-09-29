@@ -472,7 +472,7 @@ All under `/api`, `web` middleware (session + CSRF). Public reads are unauthenti
 - `fees.individual_rates` (JSON `[{max_year, annual, decade}]`)
 - `fees.family_rates` (JSON `[{max_year, annual}]`)
 
-**Feature flags (all default `'1'`, seeded by `2026_08_08_000001_seed_feature_flags.php`):**
+**Feature flags (all default `'1'`, seeded by `SettingSeeder` via `DatabaseSeeder`):**
 - `feature.{map|lots|plans|columbarium|reserve|inquiry|inquirer_form|gallery|stay_updated}`
 - `map.show_{prices|deceased_names|dates|burial_schedule|available|reserved|occupied}`
 - `tool.engineer.{standard|apartment|ground|block|entrance|point|border|select|pan}`
@@ -495,7 +495,7 @@ All under `/api`, `web` middleware (session + CSRF). Public reads are unauthenti
 8. **Dev conveniences in code:** Login password prefill `Admin@123` (Login.tsx:19); BurialScheduling default July 2026; Reports default 2026-01-01 → 2026-12-31; AF-58 default serial `7003329 C`.
 9. **Feature cache:** `features.config` cached 1h — changes via Control Panel clear it; manual DB edits to `settings` need `Cache::forget` or wait for expiry.
 10. **Local Docker build:** `docker compose build web && docker compose up -d web`; a transient TLS error pulling `docker/dockerfile:1` may occur — retry (it usually succeeds on the second attempt).
-11. **PHP binary:** host `php` is broken (`/opt/lampp/bin/php`); use `/usr/bin/php`. Tests run on host with SQLite `:memory:`: `/usr/bin/php artisan test` (54 tests).
+11. **PHP binary:** host `php` is broken (`/opt/lampp/bin/php`); use `/usr/bin/php`. Tests run on host with SQLite `:memory:`: `/usr/bin/php artisan test` (395 tests).
 
 ---
 

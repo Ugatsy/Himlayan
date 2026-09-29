@@ -79,7 +79,7 @@ MAIL_FROM_NAME="Himlayan Cemetery Management"
 
 ### 2.1 `email_logs` — one row per delivery attempt
 
-Migration `database/migrations/2026_09_26_000007_create_email_logs_table.php`,
+Migration `database/migrations/2026_10_01_000034_create_email_logs_table.php`,
 model `app/Models/EmailLog.php`.
 
 | Column | Meaning |

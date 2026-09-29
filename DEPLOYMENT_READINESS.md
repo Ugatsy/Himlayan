@@ -12,8 +12,8 @@ _Audited by: OpenCode AI_
 - `public/.htaccess` present and correct for Apache/shared hosting: SPA front-controller fallback, `Authorization` and `X-XSRF-Token` pass-through, `-Indexes` (public/.htaccess:9-24).
 - `.env` is gitignored and **no secrets are committed** — verified with repo-wide grep for `base64:` APP keys / API-key patterns (`.gitignore:3`); `.env.example` is tracked and complete for core vars.
 - API lives under `/api` inside the `web` middleware group (`routes/web.php:182`) and the frontend calls **relative paths** (`/api/...`, `resources/js/lib/gisApi.ts:139-145`) → no `VITE_API_URL`, no CORS dependency, works on any domain/subfolder-free install.
-- Migrations are genuinely cross-driver: `RebuildsEnumCheck` (app/Support/Migrations/RebuildsEnumCheck.php:27-46) and `2026_09_10_000002_make_contract_date_nullable.php:10-20` branch on `pgsql` / `mysql` / `sqlite` — no raw Postgres-only SQL left unguarded.
-- Schema quality is good: FKs + indexes on hot tables (`2026_08_01_000010_create_contracts_table.php:54-63` — 6 foreign keys, 4 indexes).
+- Migrations are genuinely cross-driver: one portable `create` per table (driver-specific behavior isolated to `2026_10_01_000035_add_driver_specific_auth_indexes.php`, which returns early on sqlite and skips the `lower(email)` unique index on mysql; `app/Support/Migrations/RebuildsEnumCheck` stays available for future enum changes) — no raw Postgres-only SQL left unguarded.
+- Schema quality is good: FKs + indexes on hot tables (`2026_10_01_000012_create_contracts_table.php:70-81` — 6 foreign keys, 6 indexes).
 - Server-side security: RBAC via `role:` middleware (EnsureUserRole.php:18-45) with activity logging, login brute-force protection (LoginRequest.php:75 — 5 attempts/IP), password-reset throttled (`routes/auth.php:43,47`), CSRF on every `web`/`/api` mutation.
 - No debug tooling shipped — `telescope`, `horizon`, `_debugbar` are absent from `composer.json`; no `dd()`/`dump()`/`var_dump()` in `app/`, no `console.log()` in `resources/js` (only intentional `console.warn` fallbacks).
 - CI runs PHP tests + ESLint + `tsc` + `vite build` on every push (`.github/workflows/ci.yml:1-52`).

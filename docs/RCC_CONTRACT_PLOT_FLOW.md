@@ -1933,7 +1933,7 @@ Pages show blank when no data:
 The `for_plot_assignment` status was added via migration but its exact trigger conditions are unclear:
 
 ```php
-// From migration: 2026_09_10_000001_add_for_plot_assignment_to_contracts_status.php
+// From migration: 2026_10_01_000012_create_contracts_table.php (for_plot_assignment status value folded in)
 // Adds 'for_plot_assignment' to the enum
 ```
 
@@ -1996,15 +1996,15 @@ There are two systems for deceased information:
 
 | Feature | Controller | Model | Service | Migration |
 |---------|-----------|-------|---------|-----------|
-| Contract CRUD | `app/Http/Controllers/Api/ContractController.php` | `app/Models/Contract.php` | — | `database/migrations/2026_08_01_000010_create_contracts_table.php` |
+| Contract CRUD | `app/Http/Controllers/Api/ContractController.php` | `app/Models/Contract.php` | — | `database/migrations/2026_10_01_000012_create_contracts_table.php` |
 | Contract Create Page | `app/Http/Controllers/ContractCreateController.php` | — | — | — |
 | Contract Edit Page | `app/Http/Controllers/ContractEditController.php` | — | — | — |
-| Payment Recording | `app/Http/Controllers/Api/PaymentController.php` | `app/Models/Payment.php` | — | `database/migrations/2026_08_01_000012_create_payments_table.php` |
-| Inquiry Management | `app/Http/Controllers/Api/InquiryController.php` | `app/Models/Inquiry.php` | `app/Services/InquiryToContractMapper.php` | `database/migrations/2026_08_01_000009_create_inquiries_table.php` |
-| Plot Assignment | `app/Http/Controllers/Api/AssignPlotController.php` | `app/Models/Plot.php` | — | `database/migrations/2026_08_01_000008_create_plots_table.php` |
-| Burial Scheduling | `app/Http/Controllers/Api/BurialController.php` | `app/Models/Burial.php` | — | `database/migrations/2026_08_01_000011_create_burials_table.php` |
-| Deceased Records | `app/Http/Controllers/Api/LotLedgerController.php` | `app/Models\DeceasedRecord.php` | — | `database/migrations/2026_09_03_000001_create_deceased_records_table.php` |
-| Ordinance Fees | `app/Http/Controllers/Api/OrdinanceController.php` | — | `app/Services/RentalComputationService.php` | `database/migrations/2026_08_01_000005_create_ordinances_table.php` |
+| Payment Recording | `app/Http/Controllers/Api/PaymentController.php` | `app/Models/Payment.php` | — | `database/migrations/2026_10_01_000014_create_payments_table.php` |
+| Inquiry Management | `app/Http/Controllers/Api/InquiryController.php` | `app/Models/Inquiry.php` | `app/Services/InquiryToContractMapper.php` | `database/migrations/2026_10_01_000007_create_inquiries_table.php` |
+| Plot Assignment | `app/Http/Controllers/Api/AssignPlotController.php` | `app/Models/Plot.php` | — | `database/migrations/2026_10_01_000006_create_plots_table.php` |
+| Burial Scheduling | `app/Http/Controllers/Api/BurialController.php` | `app/Models/Burial.php` | — | `database/migrations/2026_10_01_000013_create_burials_table.php` |
+| Deceased Records | `app/Http/Controllers/Api/LotLedgerController.php` | `app/Models\DeceasedRecord.php` | — | `database/migrations/2026_10_01_000027_create_deceased_records_table.php` |
+| Ordinance Fees | `app/Http/Controllers/Api/OrdinanceController.php` | — | `app/Services/RentalComputationService.php` | `database/migrations/2026_10_01_000002_create_ordinances_table.php` |
 | Plot Observer | `app/Observers/ContractObserver.php` | — | — | — |
 | Plot Observer | `app/Observers/PlotObserver.php` | — | — | — |
 

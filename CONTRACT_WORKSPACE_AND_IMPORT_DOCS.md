@@ -467,18 +467,15 @@ Deletes in reverse-dependency order within a single transaction:
 
 | Migration | Purpose |
 |-----------|---------|
-| `2026_08_01_000010_create_contracts_table.php` | Core contracts schema |
-| `2026_08_01_000011_create_burials_table.php` | Burials schema |
-| `2026_08_01_000012_create_payments_table.php` | Payments schema |
-| `2026_08_01_000017_create_burial_permits_table.php` | Burial permits schema |
-| `2026_09_03_000001_create_deceased_records_table.php` | Deceased records schema |
-| `2026_09_10_000001_create_import_batches_table.php` | Import batches schema |
-| `2026_09_10_000002_create_import_batch_logs_table.php` | Import audit logs schema |
-| `2026_09_10_000003_add_import_batch_id_to_entities.php` | Adds FK to clients, contracts, deceased_records, payments |
-| `2026_09_10_000001_add_for_plot_assignment_to_contracts_status.php` | Adds for_plot_assignment enum value |
-| `2026_09_15_000001_add_assignment_fields_to_contracts.php` | Adds assignment tracking fields |
-| `2026_09_15_000002_create_plot_assignments_table.php` | Plot assignments schema |
-| `2026_09_17_000002_create_contract_additional_fees_table.php` | Additional fees schema |
+| `2026_10_01_000012_create_contracts_table.php` | Core contracts schema (incl. `for_plot_assignment` status value and assignment tracking fields, folded in) |
+| `2026_10_01_000013_create_burials_table.php` | Burials schema |
+| `2026_10_01_000014_create_payments_table.php` | Payments schema |
+| `2026_10_01_000016_create_burial_permits_table.php` | Burial permits schema |
+| `2026_10_01_000027_create_deceased_records_table.php` | Deceased records schema |
+| `2026_10_01_000028_create_import_batches_table.php` | Import batches + batch logs schema (merged) |
+| `2026_10_01_000005_create_clients_table.php` (and contracts/deceased_records/payments) | `import_batch_id` FK column, folded into each create |
+| `2026_10_01_000030_create_plot_assignments_table.php` | Plot assignments schema |
+| `2026_10_01_000029_create_contract_additional_fees_table.php` | Additional fees schema |
 
 ### Notifications
 

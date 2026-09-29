@@ -118,7 +118,7 @@ must add its `email_type` mapping (§2.3 below) or rows land as `OTHER`.
 
 1. **Enum-violating inserts.** `sent_client_notifications.channel` is
    `enum('database','mail')` and `.status` is `enum('sent','failed')`
-   (migration `2026_08_01_000019`), but both commands insert
+   (migration `2026_10_01_000018_create_sent_client_notifications_table.php`), but both commands insert
    `channel='manual'` + `status='queued'` — **values the schema rejects**
    (MySQL strict mode errors; native enum on Postgres hard-fails). Latent
    only because the current windows match 0 rows. If the row insert is

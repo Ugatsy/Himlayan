@@ -25,7 +25,7 @@ sleep 8 && curl -s -o /dev/null -w "%{http_code}" http://localhost:8090/up   # e
 ## PHP binary & tests
 
 - **`php` on PATH is broken** (`/opt/lampp/bin/php` → GLIBC error). Always use **`/usr/bin/php`**.
-- Run the PHP suite on the **host** (tests use SQLite `:memory:` via `phpunit.xml`, so no DB needed): `/usr/bin/php artisan test` — currently 54 tests pass.
+- Run the PHP suite on the **host** (tests use SQLite `:memory:` via `phpunit.xml`, so no DB needed): `/usr/bin/php artisan test` — currently 395 tests pass.
 - Do NOT try `artisan test` inside the container (PHPUnit isn't installed there).
 
 ## Quick Start (bare-metal, reference only)

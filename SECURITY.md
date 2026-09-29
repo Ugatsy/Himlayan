@@ -115,13 +115,15 @@ Forgot-password resets are a separate flow (`NewPasswordController`) and are
 
 ## 5. Running the legacy-user audit
 
-The auth-method backfill migration (`database/migrations/2026_09_26_000005_backfill_auth_method_for_existing_users.php`)
+The auth-method backfill command (`php artisan auth:backfill-auth-method`, extracted from the former
+`database/migrations/2026_09_26_000005_backfill_auth_method_for_existing_users.php` data migration,
+removed in the migration consolidation)
 classified every pre-existing user and flagged heuristic leftovers as
 `is_legacy_sso = true`: a Google link + no `authorized_by_user_id` + created after
 `LEGACY_SSO_CUTOFF_DATE` (`config/auth.php` → `legacy_sso_cutoff_date`, env
 `LEGACY_SSO_CUTOFF_DATE`, default `2026-09-20`). Rows created by the profile page's
 self-service link flow are marked `social_accounts.google_self_linked = true`
-(migration `2026_09_26_000006`) and are **never** flagged. The migration is idempotent
+(migration `2026_10_01_000031_create_social_accounts_table.php`) and are **never** flagged. The command is idempotent
 and chunked — safe to re-run.
 
 ```bash
@@ -139,7 +141,7 @@ Rules:
 - **Do not run `--suspend` until every flagged row has been manually verified.**
   The flag is a heuristic; false positives are possible (one already occurred during
   testing and was cleared).
-- Migration results (classification counts) are written to
+- Command results (classification counts) are written to
   `storage/logs/laravel.log` as `[auth-method-backfill] …`.
 
 ## 6. If you suspect a compromised account
