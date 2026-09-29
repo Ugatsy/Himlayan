@@ -116,7 +116,7 @@ Deployment is Docker-based via Render. See `Dockerfile`, `render.yaml`, and `dep
 
 - **Dockerfile** is multi-stage: Node 22 builds `public/build` assets, then PHP 8.4-FPM (Alpine) serves via Nginx (port 8080) managed by supervisord. It compiles **both** `pdo_sqlite` and `pdo_pgsql` extensions so the same image works with either driver.
 - **`deploy/entrypoint.sh`** runs on container start: generates `APP_KEY` if missing, waits for PostgreSQL to become ready (for `DB_CONNECTION=pgsql`) or touches the SQLite file (for `DB_CONNECTION=sqlite`), runs `migrate --force` (no seeding — create the first account with `admin:create`), then starts Nginx + PHP-FPM + scheduler (`schedule:work`).
-- **Primary DB is PostgreSQL** (`render.yaml` provisions a managed Render Postgres named `himlayan-postgres`; `DB_*` env vars are wired from it). SQLite remains a supported zero-config fallback for local runs.
+- **Primary DB on Render is SQLite on a persistent disk** (`render.yaml`: `DB_CONNECTION=sqlite`, `DB_DATABASE=/var/lib/laravel/data/database.sqlite` — the config verified to deploy; a managed Render Postgres can be added later by wiring `DB_*`). Migrations support PostgreSQL, MySQL, and SQLite — CI runs the suite against SQLite and MySQL 8.
 - **Health check:** `/up` (Laravel's built-in route).
 - Deploying requires PHP 8.4 (the Composer lockfile pins packages needing `php >=8.4.1`).
 - The enum migrations (`contracts.status`, `plots.lot_type`) are Postgres-aware via `app/Support/Migrations/RebuildsEnumCheck` — do not revert them to raw `->enum()->change()`, which fails on Postgres.

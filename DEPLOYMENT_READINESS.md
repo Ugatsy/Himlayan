@@ -5,7 +5,7 @@ _Project: himlayan-cemetery-management_
 _Audited by: OpenCode AI_
 
 ## 🎯 Overall Readiness Score
-**8.5/10** — Solid Laravel 13 + Inertia/React codebase with good security hygiene and CI. Since the 25 September report: the destructive Docker entrypoint is fixed (`migrate --force`, empty-DB-only seeding), the test suite is fully green (**340/340**), the seeded `Admin@123` default is gone (invite-only account creation), `SESSION_SECURE_COOKIE` is documented, and the invite-only auth hardening is in place (see `ACCOUNT_SECURITY_AUDIT.md` — security posture 8.5/10). Remaining deductions: no automated asset/deploy pipeline (`public/build` still gitignored), no Hostinger-specific deploy path, DB-driver split (Postgres default vs MySQL on shared hosts), and open audit items #3/#9/#13.
+**8.5/10** — Solid Laravel 13 + Inertia/React codebase with good security hygiene and CI. Since the 25 September report: the destructive Docker entrypoint is fixed (`migrate --force`, empty-DB-only seeding), the test suite is fully green (**395/395**), the seeded `Admin@123` default is gone (invite-only account creation), `SESSION_SECURE_COOKIE` is documented, and the invite-only auth hardening is in place (see `ACCOUNT_SECURITY_AUDIT.md` — security posture 8.5/10). Remaining deductions: no automated asset/deploy pipeline (`public/build` still gitignored), DB-driver split (Postgres default vs MySQL on shared hosts), and open audit items #3/#9/#13.
 
 ## ✅ Ready
 - Standard Laravel 13 layout (`app/`, `config/`, `routes/`, `database/`, `resources/js`) — React is **integrated via Inertia**, not a separate SPA, so a single docroot (`public/`) serves everything.
@@ -22,7 +22,7 @@ _Audited by: OpenCode AI_
 
 ## ⚠️ Warnings
 - **Compiled assets are not shipped anywhere.** `/public/build` is gitignored (.gitignore:19), CI builds them but publishes no artifact, and there is no deploy job — a fresh server upload gets no Vite manifest → every page 500s.
-- **Default DB driver is PostgreSQL** (`.env.example:27`), and your local `.env` is `mysql`. The MySQL code paths exist but **have never been exercised in CI** (`phpunit.xml:27` forces `sqlite`), so first MySQL migration run is untested.
+- **Default DB driver is PostgreSQL** (`.env.example:27`), and your local `.env` is `mysql`. The MySQL code paths are exercised in CI (`.github/workflows/ci.yml` runs migrate + the full suite against a MySQL 8 service; `phpunit.xml` defaults to sqlite for local runs).
 - **Queued mail**: 5 notifications implement `ShouldQueue` (`app/Notifications/*.php`) with `QUEUE_CONNECTION=database` — without a worker, contract/payment/burial notifications silently pile up.
 - **Scheduler**: 4 commands (`routes/console.php:5-8`) need a cron entry (`php artisan schedule:run`); nothing in the repo documents a Hostinger cron setup.
 - **`env()` used outside config**: `bootstrap/app.php:21` (`env('APP_ENV') === 'testing'`) evaluates to `null` once `config:cache` is run — the testing-only CSRF bypass silently becomes dead code (benign today, but it is the classic config-cache footgun).
@@ -32,7 +32,7 @@ _Audited by: OpenCode AI_
 - ~~**Seeded credentials are public knowledge**~~ **RESOLVED**: `UserSeeder` has been **removed entirely** — no account is ever seeded in any environment. The first admin is created with `php artisan admin:create` and everyone else is invited; passwords are chosen by users, never seeded.
 - ~~**Dead/incomplete env documentation**~~ **RESOLVED (Gemini)**: `GEMINI_API_KEY` was documented in `README.md` / `render.yaml` / `deploy/entrypoint.sh` with zero references in PHP/JS code — **removed entirely** in the cleanup (never in `.env.example`); the separately flagged `VITE_MAYOR_NAME` / `VITE_TREASURER_NAME` build-time reads lived in `CemeteryLotRentalContract.tsx` (now removed) and are read nowhere today.
 - **Repo bloat for FTP/panel uploads**: 485 tracked files incl. a 3.84 MB `CemeteryLotApplicationnewupdated.xls` (root), 1.89 MB letterhead PNGs, 1.47 MB fonts, and a `docs/`+`*.md` sprawl; `.gitattributes` only `export-ignore`s `.github`.
-- ~~**Test suite is red**~~ **RESOLVED**: `php artisan test` (PHP 8.5.1 / SQLite `:memory:`) now passes **340/340**; CI (`.github/workflows/ci.yml`) runs PHP tests + lint + typecheck + build. The old 25-failure/14-error baseline (273 tests) is gone.
+- ~~**Test suite is red**~~ **RESOLVED**: `php artisan test` (PHP 8.5.1 / SQLite `:memory:`) now passes **395/395**; CI (`.github/workflows/ci.yml`) runs PHP tests + lint + typecheck + build. The old 25-failure/14-error baseline (273 tests) is gone.
 - CORS uses Laravel framework defaults (`api/*`, `allowed_origins: *`, `supports_credentials: false`; no `config/cors.php`) — fine for the current same-origin app, but cross-origin browser access with cookies would be rejected.
 - Google Fonts is loaded from a CDN in `resources/views/app.blade.php:9-12` — external dependency at first paint.
 
@@ -41,11 +41,11 @@ _Audited by: OpenCode AI_
 - No artifact/deploy pipeline for assets: `.gitignore:19` ignores `/public/build`, `.github/workflows/ci.yml` builds but discards it, and there is no `deploy.sh`/release job — **a Hostinger upload from this repo yields "Vite manifest not found"** on every route (`resources/views/app.blade.php:17`). *(Manual path now documented: README "Deploying to Production" + `docs/DEPLOY_CHECKLIST.md` — build assets before upload.)*
 - `.env.example:27` defaults to `DB_CONNECTION=pgsql`, but **Hostinger Shared/Cloud does not offer PostgreSQL (MySQL only; Postgres/Redis are VPS-only per Hostinger docs)** and `pdo_pgsql` is not available there — deploying the example env verbatim gives `could not find driver` 500s.
 - ~~`UserSeeder` seeds the well-known password `Admin@123`~~ **RESOLVED**: `UserSeeder` no longer exists — no accounts are seeded anywhere (the entrypoint runs no seeds), `DatabaseSeeder` writes only feature-flag rows, and the first admin comes from `php artisan admin:create` plus invites.
-- ~~CI gate is failing~~ **RESOLVED**: suite is 340/340 green; CI (tests → lint → typecheck → build) passes on push/PR.
+- ~~CI gate is failing~~ **RESOLVED**: suite is 395/395 green; CI (tests → lint → typecheck → build) passes on push/PR.
 
 ## 📝 Action Checklist
 1. [x] ~~Edit `deploy/entrypoint.sh` → `migrate --force` + empty-DB guard~~ **DONE** (`deploy/entrypoint.sh:109-111`; all seeding removed from the entrypoint).
-2. [x] ~~Fix the 25 failing tests~~ **DONE** — `php artisan test` is **340/340** green.
+2. [x] ~~Fix the 25 failing tests~~ **DONE** — `php artisan test` is **395/395** green.
 3. [ ] hPanel → **Websites → Dashboard → PHP Configuration** → select **PHP 8.4** (project requires `composer.json:9` `"php": "^8.3"`; Hostinger offers 8.2–8.5) and confirm extensions `pdo_mysql`, `mbstring`, `gd`, `zip`, `fileinfo`, `dom`, `xml`, `exif` are enabled.
 4. [ ] Create the production `.env` on the server (do **not** upload your local one): `APP_ENV=production`, `APP_DEBUG=false`, `APP_URL=https://yourdomain.tld`, `DB_CONNECTION=mysql` + Hostinger DB name/user/password from hPanel → Databases, `SESSION_SECURE_COOKIE=true`, `MAIL_MAILER=smtp` + Hostinger SMTP creds, `LOG_LEVEL=error`, `SANCTUM_STATEFUL_DOMAINS=yourdomain.tld`.
 5. [ ] `php artisan key:generate --force` on the server (never copy your local `APP_KEY` from `.env`).
@@ -80,7 +80,7 @@ _Audited by: OpenCode AI_
 - `resources/views/app.blade.php`, `resources/js/bootstrap.ts`, `resources/js/lib/gisApi.ts`, `CemeteryLotRentalContract.tsx`
 - `Dockerfile`, `docker-compose.yml`, `render.yaml`, `deploy/{entrypoint.sh,nginx.conf,php-fpm.conf,php-upload.ini,supervisord.conf}`
 - `.github/workflows/ci.yml`, `phpunit.xml`, `README.md`, `AGENTS.md`
-- Test suite executed locally: `php artisan test` → **340/340 passing** (previous run: 273 tests / 234 pass / 25 fail / 14 errors, since fixed); `php artisan route:cache` verified OK
+- Test suite executed locally: `php artisan test` → **395/395 passing** (previous run: 273 tests / 234 pass / 25 fail / 14 errors, since fixed); `php artisan route:cache` verified OK
 - Google SSO added: `composer.json` (`laravel/socialite ^5.31`), `config/services.php` (`google`), `app/Http/Controllers/Auth/GoogleAuthController.php`, `app/Models/SocialAccount.php`, `routes/auth.php`, `resources/js/Pages/Auth/Login.tsx`, `database/migrations/2026_09_25_00000{1,2}_*`, `tests/Feature/Auth/GoogleAuthenticationTest.php`
 - Hostinger platform docs: PHP version matrix, database support (MySQL everywhere; Postgres/Redis/VPS-only), SSH availability
 
