@@ -41,8 +41,6 @@ services:
         value: database
       - key: QUEUE_CONNECTION
         value: database
-      - key: GEMINI_API_KEY
-        value: ""
       - key: SANCTUM_STATEFUL_DOMAINS
         value: himlayan-cemetery-management.onrender.com
       - key: TRUSTED_PROXIES
