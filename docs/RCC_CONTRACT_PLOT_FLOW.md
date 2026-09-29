@@ -83,10 +83,10 @@ RCC (/rcc)
 | ContractsPage | `resources/js/Pages/Admin/ContractsPage.tsx` | Main contracts management page |
 | ContractCreatePage | `resources/js/Pages/Admin/ContractCreatePage.tsx` | Contract creation form |
 | ContractEditPage | `resources/js/Pages/Admin/ContractEditPage.tsx` | Contract edit form |
-| AssignPlotPage | `resources/js/Pages/Admin/AssignPlotPage.tsx` | Plot assignment for imported contracts |
+| PlotAssignmentPage | `resources/js/Pages/Admin/PlotAssignmentPage.tsx` | Plot assignment workspace for imported contracts |
 | PaymentsPage | `resources/js/Pages/Admin/PaymentsPage.tsx` | Payment collection interface |
 | BurialSchedulingPage | `resources/js/Pages/Admin/BurialSchedulingPage.tsx` | Burial calendar and list |
-| DeceasedRecordsPage | `resources/js/Pages/Admin/DeceasedRecordsPage.tsx` | Municipal burial ledger |
+| DeceasedRecordsContent | `resources/js/Components/Admin/DeceasedRecordsContent.tsx` | Municipal burial ledger (rendered in ContractsPage) |
 | InquiriesPage | `resources/js/Pages/Admin/InquiriesPage.tsx` | Inquiry management |
 | ReportsPage | `resources/js/Pages/Admin/ReportsPage.tsx` | Analytics and reports |
 | RccDashboardPage | `resources/js/Pages/RCC/RccDashboardPage.tsx` | RCC workspace dashboard |
@@ -600,7 +600,7 @@ if ($now->gt($expiresAt->copy()->addYear())) {
 
 **Purpose:** Assign plots to imported legacy contracts that have `plot_id = null`
 
-**Page:** `AssignPlotPage.tsx`
+**Page:** `PlotAssignmentPage.tsx`
 
 **Flow:**
 
@@ -1940,16 +1940,16 @@ The `for_plot_assignment` status was added via migration but its exact trigger c
 
 **Uncertainty:** When exactly is this status set? Only during CSV import?
 
-### Issue 2: Documents Page
+### Issue 2: Documents Page (resolved)
 
-The `/rcc/documents` route exists but its purpose is unclear:
+`/rcc/documents` now redirects to the Reports Center contract report
+(`routes/web.php:149`); the former `Admin/DocumentsPage` render was removed.
 
 ```php
+// Former route, since replaced by a redirect to rcc.reports:
 Route::get('/documents', fn () => Inertia::render('Admin/DocumentsPage'))
     ->middleware('feature_for_role:contracts')->name('rcc.documents');
 ```
-
-**Uncertainty:** What documents are managed here? How does it relate to contract printing?
 
 ### Issue 3: Lot Ledger Controller
 
@@ -2016,11 +2016,11 @@ There are two systems for deceased information:
 | Contracts Management | `resources/js/Pages/Admin/ContractsPage.tsx` | — |
 | Contract Creation | `resources/js/Pages/Admin/ContractCreatePage.tsx` | `PlotPickerModal`, `MiniCemeteryMap` |
 | Contract Edit | `resources/js/Pages/Admin/ContractEditPage.tsx` | `PlotPickerModal`, `MiniCemeteryMap` |
-| Assign Plot | `resources/js/Pages/Admin/AssignPlotPage.tsx` | `PlotPickerModal` |
+| Assign Plot | `resources/js/Pages/Admin/PlotAssignmentPage.tsx` | `PlotPickerModal` |
 | Payments | `resources/js/Pages/Admin/PaymentsPage.tsx` | — |
 | Inquiries | `resources/js/Pages/Admin/InquiriesPage.tsx` | — |
 | Burial Scheduling | `resources/js/Pages/Admin/BurialSchedulingPage.tsx` | — |
-| Deceased Records | `resources/js/Pages/Admin/DeceasedRecordsPage.tsx` | `DeceasedRecordsContent` |
+| Deceased Records | `resources/js/Pages/Admin/ContractsPage.tsx` | `DeceasedRecordsContent` |
 | Reports | `resources/js/Pages/Admin/ReportsPage.tsx` | — |
 | RCC Dashboard | `resources/js/Pages/RCC/RccDashboardPage.tsx` | — |
 | Contract Printing | — | `resources/js/Components/Admin/CemeteryLotRentalContract.tsx` |
@@ -2066,13 +2066,13 @@ There are two systems for deceased information:
 |---------|----------|-----------|------------|---------|-------|--------|
 | Contract Creation | `ContractCreatePage.tsx` | `POST /api/contracts` | `ContractController` | — | `Contract` | `contracts` |
 | Inquiry → Contract | `InquiriesPage.tsx` | `POST /api/contracts` | `ContractController` | `InquiryToContractMapper` | `Contract`, `Inquiry`, `DeceasedRecord` | `contracts`, `inquiries`, `deceased_records` |
-| Plot Assignment | `AssignPlotPage.tsx` | `POST /api/assign-plot/{id}/assign` | `AssignPlotController` | — | `Contract`, `Plot` | `contracts`, `plots` |
+| Plot Assignment | `PlotAssignmentPage.tsx` | `POST /api/assign-plot/{id}/assign` | `AssignPlotController` | — | `Contract`, `Plot` | `contracts`, `plots` |
 | Payment | `PaymentsPage.tsx` | `POST /api/payments` | `PaymentController` | — | `Payment`, `Contract` | `payments`, `contracts` |
 | Approval | `ContractsPage.tsx` | `POST /api/contracts/{id}/approve-*` | `ContractController` | — | `Contract` | `contracts` |
 | Printing | `ContractsPage.tsx` | `GET /api/contracts/{id}/preview` | `ContractController` | — | `Contract` | `contracts` |
 | Renewal | `ContractsPage.tsx` | `POST /api/contracts/{id}/renew` | `ContractController` | — | `Contract`, `DeceasedRecord` | `contracts`, `deceased_records` |
 | Occupancy | `PlotPickerModal` | `GET /api/plots` | `PlotController` | — | `Plot`, `Contract` | `plots`, `contracts` |
-| Burial Record | `DeceasedRecordsPage.tsx` | `POST /api/lot-ledger` | `LotLedgerController` | — | `Burial` | `burials` |
+| Burial Record | `PaymentsPage.tsx` | `POST /api/lot-ledger` | `LotLedgerController` | — | `Burial` | `burials` |
 | Reports | `ReportsPage.tsx` | `GET /api/dashboard` | `DashboardController` | — | — | — |
 
 ---

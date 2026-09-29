@@ -12,7 +12,7 @@ The RCC sidebar has two adjacent entries:
 
 | Label   | Route            | Page                              | Flag                 |
 |---------|------------------|-----------------------------------|----------------------|
-| Records | `/rcc/records`   | `DeceasedRecordsPage.tsx`         | `feature_for_role:records` |
+| Records | `/rcc/records`   | redirect → Reports (former `DeceasedRecordsPage.tsx` removed) | `feature_for_role:reports` |
 | Reports | `/rcc/reports`   | `ReportsPage.tsx`                 | `feature_for_role:reports` |
 
 They are **almost the same concern** (tabular operational data + import history + spreadsheet export) split across two destinations, while a third page (**Documents**, `/rcc/documents`) has **no nav item** yet also does export + import-batch history. Goal of this doc: capture how import/export actually works today, where it duplicates, and the open questions for merging into **one Reports-only nav** with a clearer report catalog and filter → export flow.
@@ -38,9 +38,9 @@ They are **almost the same concern** (tabular operational data + import history 
 
 | Nav / page     | Path              | Middleware |
 |----------------|-------------------|------------|
-| Records        | `GET /rcc/records`    | `role:rcc`, `feature_for_role:records` |
+| Records (redirect) | `GET /rcc/records`    | `role:rcc`, `feature_for_role:reports` |
 | Reports        | `GET /rcc/reports`    | `role:rcc`, `feature_for_role:reports` |
-| Documents (no nav) | `GET /rcc/documents` | `role:rcc`, `feature_for_role:contracts` |
+| Documents (redirect, no nav) | `GET /rcc/documents` | `role:rcc`, `feature_for_role:reports` |
 | Payments (no nav)  | `GET /rcc/payments`  | `role:rcc`, `feature_for_role:payments` |
 | Burials (no nav)   | `GET /rcc/burials`   | `role:rcc`, `feature_for_role:burials` |
 | Contracts      | `GET /rcc/contracts`  | `role:rcc`, `feature_for_role:contracts` |
@@ -53,16 +53,16 @@ Legacy unprefixed paths (`/records`, `/reports`, …) redirect to `rcc.*`.
 
 ## 3. What each page does today
 
-### 3.1 Records — `/rcc/records`
+### 3.1 Records — `/rcc/records` (redirects to the Reports Center)
 
-`resources/js/Pages/Admin/DeceasedRecordsPage.tsx` → tabs:
+The former `resources/js/Pages/Admin/DeceasedRecordsPage.tsx` was removed; its
+contents now live in two places:
 
-1. **Deceased Records** → `Components/Admin/DeceasedRecordsContent.tsx`
+1. **Deceased Records CRUD** → `resources/js/Pages/Admin/ContractsPage.tsx` tab → `Components/Admin/DeceasedRecordsContent.tsx`
    - Table of deceased records; search + gender filters.
    - **“Export to Excel”** actually emits **CSV** (`Deceased_Records_Export.csv`) via data-URI; filters applied = search + gender.
-2. **Import History** → `Components/Admin/ImportBatchList.tsx`
+2. **Import History** → `resources/js/Pages/Admin/ReportsPage.tsx` → `Components/Admin/ImportBatchList.tsx`
    - Lists `ImportBatch` rows, detail/logs, delete batch.
-   - **“Import Contracts”** button → `ContractImportModal`.
 
 ### 3.2 Reports — `/rcc/reports`
 
@@ -73,9 +73,9 @@ Legacy unprefixed paths (`/records`, `/reports`, …) redirect to `rcc.*`.
 - Summary cards per category.
 - **Lot Rental Ledger — Combined Report**: paginated 21-col table, client **search**, `window.print()`, **Export Official Excel (.xlsx)** (MTO layout, browser `xlsx` package; exports `filteredLedger` after search).
 
-### 3.3 Documents (orphan page) — `/rcc/documents`
+### 3.3 Documents (removed) — `/rcc/documents` redirects to the Reports Center
 
-`resources/js/Pages/Admin/DocumentsPage.tsx` — no nav link:
+Former `resources/js/Pages/Admin/DocumentsPage.tsx` (deleted in cleanup) used to:
 
 - Reimplements **the same import-batch list** as Records → Import History (same 3 APIs, different styling).
 - Empty state mentions an Import button that **does not exist** on this page.
@@ -150,7 +150,7 @@ There are **four** import paths; only one is the RCC spreadsheet flow.
 
 **Typical export flow:** button → already-loaded API JSON → AOA → `XLSX.utils.aoa_to_sheet` + `writeFile` **or** CSV string + data-URI anchor. **Nothing** round-trips a dedicated export API.
 
-**Duplication:** MTO workbook builder is hand-copied between `ReportsPage.tsx` and `DocumentsPage.tsx`; ledger CSV logic also on Payments; deceased CSV also embedded in Contracts tab via shared component.
+**Duplication:** MTO workbook builder was hand-copied between `ReportsPage.tsx` and `DocumentsPage.tsx` (the latter since removed); ledger CSV logic also on Payments; deceased CSV also embedded in Contracts tab via shared component.
 
 ---
 
@@ -227,12 +227,11 @@ Reports:
 | Concern | Path |
 |---------|------|
 | RCC nav | `resources/js/Layouts/RccLayout.tsx` |
-| Records page | `resources/js/Pages/Admin/DeceasedRecordsPage.tsx` |
+| Records CRUD | `resources/js/Pages/Admin/ContractsPage.tsx` (Deceased Records tab) |
 | Deceased table + CSV | `resources/js/Components/Admin/DeceasedRecordsContent.tsx` |
 | Import history UI | `resources/js/Components/Admin/ImportBatchList.tsx` |
 | Import modal | `resources/js/Components/Admin/ContractImportModal.tsx` |
 | Reports page | `resources/js/Pages/Admin/ReportsPage.tsx` |
-| Documents (orphan) | `resources/js/Pages/Admin/DocumentsPage.tsx` |
 | Contracts page (dup tab) | `resources/js/Pages/Admin/ContractsPage.tsx` |
 | Import API | `app/Http/Controllers/Api/ImportController.php` |
 | CLI import | `app/Console/Commands/ImportRelationalLedger.php` |

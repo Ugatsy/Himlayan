@@ -54,8 +54,8 @@ export type PlotStatus = 'available' | 'occupied' | 'full';
 /**
  * Lot types that persist in the `plots` table — real, sellable burial lots.
  * GIS markers (border / path / entrance / block) live in their own tables
- * (`border_nodes`, `path_nodes`) and are only unified with this union on the
- * map-editor side for shared rendering/drag logic.
+ * (`border_nodes`, `path_nodes`) and are only unified with this union for
+ * shared rendering/drag logic in the map views.
  */
 export type BurialLotType = 'single' | 'family' | 'apartment';
 

@@ -445,7 +445,6 @@ Deletes in reverse-dependency order within a single transaction:
 | ContractImportModal (UI) | `resources/js/Components/Admin/ContractImportModal.tsx` |
 | ImportBatchList (UI) | `resources/js/Components/Admin/ImportBatchList.tsx` |
 | DeceasedRecordsContent (UI) | `resources/js/Components/Admin/DeceasedRecordsContent.tsx` |
-| DeceasedRecordsPage (UI) | `resources/js/Pages/Admin/DeceasedRecordsPage.tsx` |
 
 ### Routes
 
@@ -454,7 +453,7 @@ Deletes in reverse-dependency order within a single transaction:
 | `GET /rcc/contracts` | `Admin/ContractsPage` | `routes/web.php:137` |
 | `GET /rcc/contracts/create` | `ContractCreateController` | `routes/web.php:139` |
 | `GET /rcc/contracts/{id}/edit` | `ContractEditController` | `routes/web.php:141` |
-| `GET /rcc/records` | `Admin/DeceasedRecordsPage` | `routes/web.php:135` |
+| `GET /rcc/records` | redirect → Reports Center (`rcc.reports`) | `routes/web.php:139` |
 | `POST /api/import/contracts` | `ImportController::storeContracts` | `routes/web.php:257` |
 | `GET /api/import-batches` | `ImportController::index` | `routes/web.php:258` |
 | `GET /api/import-batches/{id}` | `ImportController::show` | `routes/web.php:259` |

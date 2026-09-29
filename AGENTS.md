@@ -78,7 +78,7 @@ routes/
 npm run typecheck
 npm run lint
 ```
-The `Engineer/EngineerWorkspacePage.tsx`, `Public/MemorialMapPage.tsx`, `Admin/MapEditorPage.tsx`, `Public/LotDetailPage.tsx`, and `constants/geo.ts` are runs against `--max-warnings 0` in the lint script.
+The `Engineer/EngineerWorkspacePage.tsx`, `Public/MemorialMapPage.tsx`, `Public/LotDetailPage.tsx`, and `constants/geo.ts` are runs against `--max-warnings 0` in the lint script.
 
 ## Postgres gotchas (the DB is Postgres, not MySQL)
 

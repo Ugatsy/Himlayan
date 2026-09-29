@@ -42,7 +42,6 @@ export default tseslint.config(
     files: [
       'resources/js/Pages/Engineer/EngineerWorkspacePage.tsx',
       'resources/js/Pages/Public/MemorialMapPage.tsx',
-      'resources/js/Pages/Admin/MapEditorPage.tsx',
       'resources/js/Pages/Public/LotDetailPage.tsx',
     ],
     rules: {

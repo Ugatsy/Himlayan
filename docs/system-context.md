@@ -194,7 +194,7 @@ Shared shell `Layouts/AdminLayout.tsx`: off-canvas sidebar (role/module-filtered
 - KPI cards (Scheduled Burials, Pending Inquiries, Active Deeds, Total Collections), recharts charts, tabbed action panels (Upcoming Burials / Client Inquiries / Activity), and an **Audit Logs** table.
 - `DashboardStats` payload: totalPlots, available/reserved/occupied, occupancyRate, totalRevenue, pendingInquiries, activeContracts, completedBurials, scheduledBurials, recentActivity.
 
-### 5.2 Deceased Records (`/admin/records`, `Admin/DeceasedRecordsPage.tsx`) — `feature_for_role:records`
+### 5.2 Deceased Records (retired route — CRUD now renders inside `Admin/ContractsPage` via `DeceasedRecordsContent`; former `Admin/DeceasedRecordsPage.tsx` removed, `/rcc/records` redirects to the Reports Center)
 - **API:** `GET /api/burials`, `GET /api/plots`, `GET /api/cemetery-sections`; `POST/PUT/DELETE /api/burials`; `POST /api/burials/{id}/approve`.
 - Full municipal ledger CRUD with a wide 22-column table (desktop) / stacked cards (mobile), search + filters, pagination.
 - Fields include ledger_number, deceased_name(+new), dates (born/died/new), section code, tomb/lot no + letter, tomb size, date applied/paid, OR receipt no, amount paid, term begin/end, informant (name + address parts), remarks, death certificate no, AF no/date.
@@ -225,15 +225,15 @@ Shared shell `Layouts/AdminLayout.tsx`: off-canvas sidebar (role/module-filtered
 - **API:** `GET /api/dashboard`.
 - Read-only analytics with date-range filter and recharts visualizations; print via `window.print()`.
 
-### 5.8 Map Editor (`/admin/map-editor`, `Admin/MapEditorPage.tsx`) — `feature_for_role:map_editor`
+### 5.8 Map Editor (retired — `/admin/map-editor` returns 404; former `Admin/MapEditorPage.tsx` removed)
 - **API:** plots + plot-connections + cemetery-map + pathfinding nodes/edges GETs; POST/PUT/DELETE `/api/plots`, POST `/api/plot-connections/sync`, POST/DELETE `/api/cemetery-map`.
 - Leaflet map with color-coded markers (available/reserved/occupied), path nodes (teal circles) and border divIcons; zoom-scaled markers.
 
-### 5.9 Plots Inventory (`/admin/plots`, `Admin/PlotsPage.tsx`) — `feature_for_role:plots`
+### 5.9 Plots Inventory (retired — `/admin/plots` returns 404; former `Admin/PlotsPage.tsx` removed)
 - **API:** `GET /api/plots?limit=10000`; plots CRUD.
 - Searchable plot table (desktop) / stacked cards (mobile): number, section, lot type, capacity, occupants, status, price.
 
-### 5.10 Pathways Graph (`/admin/pathways`, `Admin/PathwaysPage.tsx`) — `feature_for_role:pathways`
+### 5.10 Pathways Graph (retired — `/admin/pathways` returns 404; former `Admin/PathwaysPage.tsx` removed)
 - **API:** `GET /api/pathfinding/nodes`, `GET /api/pathfinding/edges`, optionally `find-path`.
 - Manage the A* graph nodes/edges (lat/lng, label, accessible) and visualize routes.
 
