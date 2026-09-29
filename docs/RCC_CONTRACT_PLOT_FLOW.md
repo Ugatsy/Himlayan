@@ -90,7 +90,6 @@ RCC (/rcc)
 | InquiriesPage | `resources/js/Pages/Admin/InquiriesPage.tsx` | Inquiry management |
 | ReportsPage | `resources/js/Pages/Admin/ReportsPage.tsx` | Analytics and reports |
 | RccDashboardPage | `resources/js/Pages/RCC/RccDashboardPage.tsx` | RCC workspace dashboard |
-| CemeteryLotRentalContract | `resources/js/Components/Admin/CemeteryLotRentalContract.tsx` | Contract printing component |
 | PlotPickerModal | `resources/js/Components/Admin/PlotPickerModal.tsx` | Plot selection modal |
 | MiniCemeteryMap | `resources/js/Components/Admin/MiniCemeteryMap.tsx` | Mini map for plot selection |
 
@@ -2023,7 +2022,6 @@ There are two systems for deceased information:
 | Deceased Records | `resources/js/Pages/Admin/ContractsPage.tsx` | `DeceasedRecordsContent` |
 | Reports | `resources/js/Pages/Admin/ReportsPage.tsx` | — |
 | RCC Dashboard | `resources/js/Pages/RCC/RccDashboardPage.tsx` | — |
-| Contract Printing | — | `resources/js/Components/Admin/CemeteryLotRentalContract.tsx` |
 | Print Template | — | `resources/views/contracts/print/individual.blade.php` |
 
 ### API Endpoints

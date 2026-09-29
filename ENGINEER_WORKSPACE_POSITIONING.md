@@ -256,7 +256,7 @@ The toolbar additionally uses `onDragStart` prevention via its children being `d
 | Delete gating | Any plot deletable | `removePlot`/`removeMultiplePlots` filter out locked-layer plots; keyboard Delete/Backspace gated | Locked layer plots can't be deleted |
 | Marquee selection | All plots in bounding box selected | Hidden plots excluded from MapEventsCapture `plots` prop | Marquee can't select invisible plots |
 | Property Inspector | In sidebar | Removed | Redundant with context menu + selection inspector |
-| Dead code | LayerVisibilityPanel, EditableLayerPanel, PropertyInspector | Still exist but not imported | Cleaner import graph |
+| Dead code | LayerVisibilityPanel, EditableLayerPanel, PropertyInspector | Removed (were unimported) | Cleaner import graph |
 
 ---
 

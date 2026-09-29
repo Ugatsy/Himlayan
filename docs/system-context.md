@@ -199,7 +199,7 @@ Shared shell `Layouts/AdminLayout.tsx`: off-canvas sidebar (role/module-filtered
 - Full municipal ledger CRUD with a wide 22-column table (desktop) / stacked cards (mobile), search + filters, pagination.
 - Fields include ledger_number, deceased_name(+new), dates (born/died/new), section code, tomb/lot no + letter, tomb size, date applied/paid, OR receipt no, amount paid, term begin/end, informant (name + address parts), remarks, death certificate no, AF no/date.
 - **CSV import modal** (≤5 MB, previews parsed rows) for bulk ledger ingestion.
-- **AF-58 Burial Permit printing** via `Components/Admin/Af58BurialPermit.tsx` (printable "City/Municipal Burial Permit and Fee Receipt" with serial, addressee, permission checkbox, deceased/informant fields, ₱ grid, signature lines).
+- **AF-58 Burial Permit printing** via `Components/Admin/Af58BurialPermit.tsx` (removed in cleanup — it had no live importer; the template was a printable "City/Municipal Burial Permit and Fee Receipt" with serial, addressee, permission checkbox, deceased/informant fields, ₱ grid, signature lines).
 
 ### 5.3 Inquiries (`/admin/inquiries`, `Admin/InquiriesPage.tsx`) — `feature_for_role:inquiries`
 - **API:** `GET /api/inquiries`, `PUT|PATCH /api/inquiries/{id}`, `DELETE /api/inquiries/{id}`, `GET /api/plots`.

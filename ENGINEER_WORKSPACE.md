@@ -1121,10 +1121,6 @@ If a tool is disabled, its toolbar button is hidden and its keyboard shortcut is
 |------|------|---------|
 | EngineerWorkspacePage | `resources/js/Pages/Engineer/EngineerWorkspacePage.tsx` | Main workspace |
 | EngineerHomeScreen | `resources/js/Pages/Engineer/EngineerHomeScreen.tsx` | Cemetery card grid landing page |
-| WorkspaceModeControls | `resources/js/Components/Engineer/WorkspaceModeControls.tsx` | Select/Pan floating controls |
-| LayerVisibilityPanel | `resources/js/Components/Engineer/LayerVisibilityPanel.tsx` | Layer visibility toggles + sub-toggles + quick controls |
-| EditableLayerPanel | `resources/js/Components/Engineer/EditableLayerPanel.tsx` | Edit lock panel for Polygon/Plots/Pathing |
-| PropertyInspector | `resources/js/Components/Engineer/PropertyInspector.tsx` | Context-aware properties display |
 | Navbar | `resources/js/Components/Engineer/Navbar.tsx` | Shared navigation bar |
 | CadLayoutImportButton | `resources/js/Components/Engineer/CadLayoutImportButton.tsx` | CAD file upload component |
 | useWorkspaceState | `resources/js/hooks/useWorkspaceState.ts` | Centralized workspace state hook with localStorage persistence |
