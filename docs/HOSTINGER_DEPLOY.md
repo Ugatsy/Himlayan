@@ -51,7 +51,7 @@ the first run, `migrate --force` has no `DB_*` and the job fails:
 ssh USER@HOST -p PORT 'mkdir -p ~/app'
 scp .env.hostinger.example USER@HOST:~/app/.env          # from your local clone
 php artisan key:generate --show                          # local clone → copy output
-ssh USER@HOST -p PORT 'nano ~/app/.env'                  # paste APP_KEY, set DB_*, APP_URL, MAIL_*, SANCTUM_STATEFUL_DOMAINS, GOOGLE_*, LEGACY_SSO_CUTOFF_DATE
+ssh USER@HOST -p PORT 'nano ~/app/.env'                  # paste APP_KEY, set DB_*, APP_URL, MAIL_*, GOOGLE_*, LEGACY_SSO_CUTOFF_DATE
 ```
 
 Never edit `.env` by deploying it — edit it on the server, then re-run the

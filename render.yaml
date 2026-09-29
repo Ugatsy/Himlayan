@@ -41,8 +41,6 @@ services:
         value: database
       - key: QUEUE_CONNECTION
         value: database
-      - key: SANCTUM_STATEFUL_DOMAINS
-        value: himlayan-cemetery-management.onrender.com
       - key: TRUSTED_PROXIES
         # Only Render's proxy reaches this container; required so audit logs
         # and login rate limits see real client IPs.

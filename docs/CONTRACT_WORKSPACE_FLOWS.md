@@ -576,7 +576,7 @@ Everything the panel currently renders, top to bottom, with its source. Useful f
 
 ## 8. API Quick Reference (workspace-related)
 
-All under session/Sanctum auth + `feature_for_role:contracts` (payments: `feature_for_role:payments`). Disabled flag ⇒ **404**.
+All under session auth + `feature_for_role:contracts` (payments: `feature_for_role:payments`). Disabled flag ⇒ **404**.
 
 | Method & path | Purpose | Key guards |
 |---|---|---|

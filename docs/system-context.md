@@ -21,7 +21,7 @@ Himlayan is the digital management platform for **Himlayan Memorial Park, Solano
 
 | Layer | Technology |
 |---|---|
-| Backend | Laravel 13 (PHP 8.4), Eloquent ORM, Sanctum (installed, not used for tokens) |
+| Backend | Laravel 13 (PHP 8.4), Eloquent ORM |
 | Frontend | React 19 + TypeScript (strict), Tailwind CSS, Inertia.js (`@inertiajs/react`) |
 | GIS | Leaflet + react-leaflet (maps), Nominatim (address search/geocoding) |
 | Charts | recharts |
@@ -37,7 +37,7 @@ Himlayan is the digital management platform for **Himlayan Memorial Park, Solano
 ```
 app/
   Console/Commands/          # ImportCemeteryLedger, SendBurialReminders, SendInstallmentReminders, SendLeaseRenewalReminders
-  Http/Controllers/Api/      # REST JSON controllers (session-auth, no Sanctum)
+  Http/Controllers/Api/      # REST JSON controllers (session-auth)
   Http/Controllers/Auth/     # Breeze auth controllers
   Http/Middleware/           # EnsureUserRole, EnsureFeatureEnabled, EnsureFeatureForRole, HandleInertiaRequests
   Models/                    # 20 Eloquent models
@@ -74,7 +74,7 @@ docs/
 
 ### 2.2 JSON API
 
-- All API routes live in `routes/web.php` under `prefix('api')->middleware('web')` — **session-authenticated + CSRF-protected**, same origin as the Inertia app. **No Sanctum token flow is configured** (no `routes/api.php`, no `config/sanctum.php`).
+- All API routes live in `routes/web.php` under `prefix('api')->middleware('web')` — **session-authenticated + CSRF-protected**, same origin as the Inertia app. **Session auth only** (no `routes/api.php`).
 - Frontend calls via `window.axios` (Axios instance bound to the session).
 - **Response envelope convention (success):** `{ success: true, data: <payload> }`, with optional companions (`message`, `pagination`, `unread_count`, `count`, `link`, `suggestions`, `deleted`, `cemetery`, `inviter`, `cemetery_id`).
 - **Errors:** `{ success: false, error: '...' }` + HTTP 400/401/403/404/410/422/502.
@@ -490,7 +490,7 @@ All under `/api`, `web` middleware (session + CSRF). Public reads are unauthenti
 3. **Postgres enums:** enum column changes MUST go through `app/Support/Migrations/RebuildsEnumCheck` — raw `->enum()->change()` fails on Postgres. Postgres-specific SQL appears (e.g., `nullif(ledger_number,'')::integer`).
 4. **Docs drift:** `docs/rcc-client-process.md` references endpoints/features that do not exist (`/api/burial-permits`, `/api/pre-need-plans`, `/api/columbary-niches`, `/api/client-notifications`, `/api/client-feedback`). `BurialPermit` and `ClientFeedback` tables exist but have no models/controllers.
 5. **Printing is client-side:** `barryvdh/laravel-dompdf` is installed but unused; all PDF/print (AF-58 permit, contract deed, receipts, reports) is `window.print()`.
-6. **Sanctum is installed but unused** — session auth only, no token flow.
+6. ~~**Sanctum is installed but unused**~~ **RESOLVED**: `laravel/sanctum` was removed in the cleanup — session auth only, no token flow ever existed.
 7. **`Contract` fillable omits `pre_need_plan_id` / `columbary_niche_id`** though columns exist; `ReserveController::store` passes them so they are silently dropped by mass-assignment.
 8. **Dev conveniences in code:** Login password prefill `Admin@123` (Login.tsx:19); BurialScheduling default July 2026; Reports default 2026-01-01 → 2026-12-31; AF-58 default serial `7003329 C`.
 9. **Feature cache:** `features.config` cached 1h — changes via Control Panel clear it; manual DB edits to `settings` need `Cache::forget` or wait for expiry.

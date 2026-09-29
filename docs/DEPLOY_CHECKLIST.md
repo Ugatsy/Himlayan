@@ -19,7 +19,7 @@ Print it, tick each box, keep it with the change record._
       `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_REDIRECT_URI`,
       `LEGACY_SSO_CUTOFF_DATE`, `MAIL_*` (real SMTP), `SESSION_SECURE_COOKIE=true`,
       plus the baseline `APP_ENV=production`, `APP_DEBUG=false`, `APP_URL`,
-      `DB_*`, `SANCTUM_STATEFUL_DOMAINS`.
+      `DB_*`.
 - [ ] 3. **Configure SMTP and send a test email to yourself** — invite links,
        password-change confirmation PINs, password-change notifications, and the
       scheduled reminders all depend on outbound mail. With `MAIL_MAILER=log`

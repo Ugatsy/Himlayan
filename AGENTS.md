@@ -5,7 +5,7 @@
 
 ## Project Overview
 
-Cemetery management platform for Himlayan Memorial Park, Solano, Nueva Vizcaya. Laravel 13 backend (Elastic ORM, Sanctum, Inertia) with a React 19 + TypeScript + Tailwind frontend. Includes GIS memorial map, A* pathfinding, burial permits, pre-need plans, columbary, and role-based admin.
+Cemetery management platform for Himlayan Memorial Park, Solano, Nueva Vizcaya. Laravel 13 backend (Elastic ORM, Inertia) with a React 19 + TypeScript + Tailwind frontend. Includes GIS memorial map, A* pathfinding, burial permits, pre-need plans, columbary, and role-based admin.
 
 ## Local Dev Loop (Docker) — the real workflow
 
@@ -102,12 +102,12 @@ Playwright core (headless, via Chrome) is at `/usr/local/lib/node_modules/n8n/no
 
 ## Feature Map (API)
 - Public: `GET /api/plots`, `GET /api/plots/{id}`, `GET /api/burials`, A* pathfinding (`find-path`), ceremony-map, stats, public inquiries.
-- Auth (session + Sanctum): admin dashboard, contracts, payments, burials, burial-permits, pre-need-plans, columbary-niches, clients, feedback, notifications.
+- Auth (session): admin dashboard, contracts, payments, burials, burial-permits, pre-need-plans, columbary-niches, clients, feedback, notifications.
 - RBAC: `role:super_admin` gates user/settings management; `role:engineer,super_admin` gates the Engineer Workspace.
 
 ## Deployment
 - Web server: `public/` (Laravel convention) — point docroot here on Render/Forge.
-- Env required: `APP_KEY`, `APP_URL`, `DB_*`, `SANCTUM_STATEFUL_DOMAINS`.
+- Env required: `APP_KEY`, `APP_URL`, `DB_*`.
 - Commands scheduled via Laravel scheduler (`SendBurialReminders`, `SendInstallmentReminders`) — run `php artisan schedule:work`.
 
 ## Deployment (Render — Docker)

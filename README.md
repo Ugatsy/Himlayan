@@ -20,7 +20,7 @@ Cemetery management platform for Himlayan Memorial Park, Solano, Nueva Vizcaya. 
 
 | Layer | Technology |
 |-------|-----------|
-| Backend | Laravel 13 (PHP 8.3), Sanctum, Eloquent, scheduler |
+| Backend | Laravel 13 (PHP 8.3), Eloquent, scheduler |
 | Frontend | Inertia + React 19, TypeScript (strict), Tailwind v4 |
 | GIS | Leaflet, react-leaflet, Leaflet Draw |
 | Docs | barryvdh/laravel-dompdf |
@@ -61,7 +61,6 @@ composer run dev   # server + queue + logs + Vite concurrently
 | `DB_CONNECTION` / `DB_HOST` / `DB_DATABASE` / `DB_USERNAME` / `DB_PASSWORD` | Database |
 | `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` | Google OAuth credentials for SSO (leave empty to hide the button) |
 | `GOOGLE_REDIRECT_URI` | Absolute OAuth callback URL, e.g. `https://yourdomain.tld/auth/google/callback` |
-| `SANCTUM_STATEFUL_DOMAINS` | Domains for SPA-session auth |
 | `MAIL_*` | Outbound mail — **production requires real SMTP** (`MAIL_MAILER=smtp` + host/credentials). Invite links, password-change confirmation PINs, password-change notifications, and reminders all depend on it; with the `log` mailer they are written to the log instead of delivered |
 | `LEGACY_SSO_CUTOFF_DATE` | Heuristic cutoff for the legacy-SSO audit flag (default `2026-09-20` if unset). Accounts created after this date with an unmarked Google link and no authorizer are listed by `php artisan auth:audit-legacy-users` |
 
