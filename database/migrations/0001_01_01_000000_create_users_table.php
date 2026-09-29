@@ -20,9 +20,25 @@ return new class extends Migration
             $table->string('address')->nullable();
             $table->text('avatar')->nullable();
             $table->timestamp('email_verified_at')->nullable();
-            $table->string('password');
+            $table->string('password')->nullable();
             $table->rememberToken();
             $table->timestamps();
+            $table->timestamp('last_login_at')->nullable();
+            // Which onboarding path this pre-authorized account may use.
+            $table->enum('auth_method', ['google', 'password', 'both'])->default('both');
+            // True until the user has set/confirmed their own password.
+            $table->boolean('must_set_password')->default(false);
+            // Admin who pre-authorized this account (self-referencing FK —
+            // added for non-sqlite drivers by 000035, which also owns the
+            // lower(email) unique index).
+            $table->string('authorized_by_user_id')->nullable();
+            $table->timestamp('authorized_at')->nullable();
+            // Flags accounts created by the old open Google auto-provisioning
+            // flow so administrators can audit them.
+            $table->boolean('is_legacy_sso')->default(false);
+            $table->timestamp('password_changed_at')->nullable();
+
+            $table->index('authorized_by_user_id');
         });
 
         Schema::create('password_reset_tokens', function (Blueprint $table) {

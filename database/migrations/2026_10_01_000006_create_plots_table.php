@@ -11,7 +11,7 @@ return new class extends Migration
         Schema::create('plots', function (Blueprint $table) {
             $table->string('id')->primary();
             $table->string('plot_number');
-            $table->string('section', 5);
+            $table->string('section', 50);
             $table->string('name')->nullable();
             $table->decimal('lat', 10, 7)->nullable();
             $table->decimal('lng', 10, 7)->nullable();
@@ -20,8 +20,7 @@ return new class extends Migration
             $table->enum('lot_view', ['single', 'ground', 'apartment'])->default('single');
             $table->unsignedInteger('capacity')->default(1);
             $table->unsignedTinyInteger('stacks_count')->nullable();
-            $table->unsignedInteger('current_occupants')->default(0);
-            $table->enum('status', ['available', 'occupied'])->default('available');
+            $table->enum('status', ['available', 'occupied', 'full'])->default('available');
             $table->decimal('price', 12, 2)->nullable();
             $table->string('nearest_path_node_id')->nullable();
             $table->text('notes')->nullable();
@@ -30,11 +29,7 @@ return new class extends Migration
             $table->decimal('rotation', 8, 2)->nullable();
             $table->string('color')->nullable();
             $table->string('cemetery_id')->nullable();
-            $table->json('deceased_names')->nullable();
-            $table->dateTime('burial_date')->nullable();
-            $table->string('burial_time')->nullable();
-            $table->string('inquirer_name')->nullable();
-            $table->string('deceased_name')->nullable();
+            $table->string('block_id')->nullable();
             $table->decimal('actual_width_m', 6, 2)->nullable();
             $table->decimal('actual_length_m', 6, 2)->nullable();
             $table->decimal('actual_area_sqm', 8, 2)->nullable();
@@ -49,7 +44,7 @@ return new class extends Migration
 
             $table->index(['section', 'status']);
             $table->index('plot_number');
-            $table->index(['status', 'burial_date']);
+            $table->index('block_id');
             $table->foreign('nearest_path_node_id')->references('id')->on('path_nodes')->nullOnDelete();
         });
     }

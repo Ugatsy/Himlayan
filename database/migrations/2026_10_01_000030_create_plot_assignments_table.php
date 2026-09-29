@@ -15,14 +15,17 @@ return new class extends Migration
             $table->string('status', 20)->default('assigned');
             $table->string('reason')->nullable();
             $table->string('assigned_by')->nullable();
+            $table->string('verified_by')->nullable();
             $table->string('unassigned_by')->nullable();
             $table->dateTime('assigned_at')->nullable();
+            $table->dateTime('verified_at')->nullable();
             $table->dateTime('unassigned_at')->nullable();
             $table->timestamps();
 
             $table->foreign('contract_id')->references('id')->on('contracts')->cascadeOnDelete();
             $table->foreign('plot_id')->references('id')->on('plots')->nullOnDelete();
             $table->foreign('assigned_by')->references('id')->on('users')->nullOnDelete();
+            $table->foreign('verified_by')->references('id')->on('users')->nullOnDelete();
             $table->foreign('unassigned_by')->references('id')->on('users')->nullOnDelete();
 
             $table->index('contract_id');

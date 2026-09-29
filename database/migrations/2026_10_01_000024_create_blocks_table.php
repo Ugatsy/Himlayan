@@ -11,6 +11,7 @@ return new class extends Migration
         Schema::create('blocks', function (Blueprint $table) {
             $table->string('id')->primary();
             $table->string('cemetery_id')->nullable();
+            $table->string('border_id')->nullable();
             $table->string('label')->nullable();
             $table->string('section')->nullable();
             $table->decimal('lat', 10, 7);
@@ -22,6 +23,7 @@ return new class extends Migration
             $table->timestamps();
 
             $table->index('cemetery_id');
+            $table->index('border_id');
         });
     }
 

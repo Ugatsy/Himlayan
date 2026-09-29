@@ -21,6 +21,7 @@ return new class extends Migration
             $table->decimal('height', 8, 2)->nullable();
             $table->decimal('rotation', 8, 2)->nullable();
             $table->string('color')->nullable();
+            $table->json('vertices')->nullable();
             $table->timestamps();
 
             $table->index('cemetery_id');
