@@ -34,7 +34,7 @@ sleep 8 && curl -s -o /dev/null -w "%{http_code}" http://localhost:8090/up   # e
 composer install
 cp .env.example .env
 php artisan key:generate
-php artisan migrate --seed
+php artisan migrate --seed   # seeds feature flags (SettingSeeder) only
 npm install
 npm run dev        # build-only
 php artisan serve  # backend + Vite
@@ -53,7 +53,7 @@ app/
   Models/                      # Eloquent models (Plot, Contract, Payment, ...)
 database/
   migrations/                  # schema (chronologically ordered)
-  seeders/DatabaseSeeder.php   # demo data
+  seeders/DatabaseSeeder.php   # feature flags (SettingSeeder) only
 resources/js/
   Pages/                       # Inertia React pages (Public/Admin/Engineer/Auth)
   Components/                  # Shared + role-scoped UI
@@ -84,11 +84,11 @@ The `Engineer/EngineerWorkspacePage.tsx`, `Public/MemorialMapPage.tsx`, `Admin/M
 
 - **No `CAST(x AS unsigned)`** — MySQL-only, hard-500s on Postgres. Use `nullif(col, '')::integer` for numeric-ish text ordering (see `BurialController::index`).
 - Enum column changes must go through `app/Support/Migrations/RebuildsEnumCheck` — never use raw `->enum()->change()`, which fails on Postgres.
-- Feature flags live in the `settings` table under `feature.*` / `tool.*` / `role.*` keys; `FeatureService` caches them for 1h, cleared by `FeatureService::forget()` / `Setting::set()`.
+- Feature flags live in the `settings` table under `feature.*` / `tool.*` / `role.*` keys; `FeatureService` caches them for 1h, cleared by `FeatureService::forget()` / `Setting::set()`. A **missing row defaults to enabled** (`FeatureService::isEnabled` → `Setting::get($key, '1')`), so 404s only come from an explicitly disabled row.
 
 ## Feature-flag gotchas (API 404s)
 
-- `feature:*` middleware `abort(404)` when the flag is disabled in Settings. A page loading several `/api/*` calls in one `Promise.all` breaks entirely if any one 404s.
+- `feature:*` middleware `abort(404)` when the flag is **disabled** (explicit `'0'` row) in Settings. Missing rows are treated as enabled — see above. A page loading several `/api/*` calls in one `Promise.all` breaks entirely if any one 404s.
 - `feature:lots` was previously applied to the GET `/api/plots*` and `/api/burials` routes, which broke the Engineer home/workspace and the public map whenever the "Memorial Lots Catalog" toggle was off. Those API routes are **no longer flag-gated** — the flag only gates the public `/lots` pages (`routes/web.php:32-40`). Do not re-add `feature:lots` to those API routes.
 
 ## Browser verification (optional, used in this repo)
@@ -115,7 +115,7 @@ Playwright core (headless, via Chrome) is at `/usr/local/lib/node_modules/n8n/no
 Deployment is Docker-based via Render. See `Dockerfile`, `render.yaml`, and `deploy/`.
 
 - **Dockerfile** is multi-stage: Node 22 builds `public/build` assets, then PHP 8.4-FPM (Alpine) serves via Nginx (port 8080) managed by supervisord. It compiles **both** `pdo_sqlite` and `pdo_pgsql` extensions so the same image works with either driver.
-- **`deploy/entrypoint.sh`** runs on container start: generates `APP_KEY` if missing, waits for PostgreSQL to become ready (for `DB_CONNECTION=pgsql`) or touches the SQLite file (for `DB_CONNECTION=sqlite`), runs `migrate --force`, seeds only on an empty DB, then starts Nginx + PHP-FPM + scheduler (`schedule:work`).
+- **`deploy/entrypoint.sh`** runs on container start: generates `APP_KEY` if missing, waits for PostgreSQL to become ready (for `DB_CONNECTION=pgsql`) or touches the SQLite file (for `DB_CONNECTION=sqlite`), runs `migrate --force` (no seeding — create the first account with `admin:create`), then starts Nginx + PHP-FPM + scheduler (`schedule:work`).
 - **Primary DB is PostgreSQL** (`render.yaml` provisions a managed Render Postgres named `himlayan-postgres`; `DB_*` env vars are wired from it). SQLite remains a supported zero-config fallback for local runs.
 - **Health check:** `/up` (Laravel's built-in route).
 - Deploying requires PHP 8.4 (the Composer lockfile pins packages needing `php >=8.4.1`).

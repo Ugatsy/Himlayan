@@ -84,7 +84,7 @@ app is live except for the steps below.
 ### 5. First-run commands (SSH, in `HOSTINGER_PATH`)
 
 ```bash
-php artisan db:seed --class=SettingSeeder --force   # feature flags — EXACTLY ONCE (checklist 5b); without it every feature:/role: route 404s
+php artisan db:seed --class=SettingSeeder --force   # feature flags — ONCE after migrate (checklist 5b); missing rows already default to enabled, this just makes them toggleable
 php artisan auth:audit-legacy-users                 # review flagged rows manually (checklist 6)
 php artisan admin:create                            # first super_admin — everyone else is invited from /admin/users (checklist 7)
 php artisan mail:test you@yourdomain.tld            # SMTP must actually deliver (checklist 3)
@@ -136,6 +136,6 @@ log in as the new admin, then walk checklist steps 8–17.
   `which php` that matches hPanel's PHP version).
 - **"Vite manifest not found"** on every page: `public/build` is gitignored —
   the `npm run build` step must have succeeded (check the Actions log).
-- **404 across whole sections**: feature flags not seeded — checklist 5b.
+- **404 across whole sections**: a `feature:` flag was explicitly disabled in Settings — check the `settings` rows (`feature.*`, `tool.*`, `role.*`); missing rows default to *enabled* (checklist 5b seeds explicit rows).
 - **Mail silently missing**: `MAIL_MAILER=log` or bad SMTP — `php artisan
   mail:test`; never re-enable `log` in production.

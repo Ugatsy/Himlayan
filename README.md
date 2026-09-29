@@ -41,7 +41,8 @@ cd himlayan-cemetery-management
 composer install
 cp .env.example .env
 php artisan key:generate
-php artisan migrate --seed
+php artisan migrate --seed   # seeds feature flags (SettingSeeder) only
+php artisan admin:create     # create the first super_admin account
 npm install
 npm run build
 ```
@@ -137,13 +138,15 @@ stores the new hash in `pending_password_changes`, never on `users.password`, un
 the PIN verifies. Mail not arriving? Check spam first; retrying issues a fresh PIN
 and discards the old pending change. See [`SECURITY.md`](SECURITY.md) §4.
 
-## Default Accounts
+## First Accounts
 
-Seeded by `DatabaseSeeder`. Default password follows the demo policy; change in production.
+No accounts are seeded. Create the first super admin:
 
-| Email | Role |
-|-------|------|
-| `admin@himlayan.gov.ph` | Super Admin |
+```bash
+php artisan admin:create
+```
+
+Everyone else is invited from `/admin/users` (see checklist step 7 below).
 
 ## Key Routes
 
@@ -173,7 +176,7 @@ Summary checklist:
 4. [ ] Add the production redirect URI `https://yourdomain.tld/auth/google/callback` to the Google Cloud Console OAuth client (must match `GOOGLE_REDIRECT_URI` exactly).
 5. [ ] `php artisan migrate --force` — runs all migrations (including the six 2026-09-26 auth migrations; the backfill is idempotent and logs counts to `storage/logs/laravel.log`).
 6. [ ] `php artisan auth:audit-legacy-users` — review flagged accounts **manually**; do **not** pass `--suspend` until every row is verified.
-7. [ ] Create the first admin with `php artisan admin:create` (never `UserSeeder`), then verify an admin can log in (Google and/or password).
+7. [ ] Create the first admin with `php artisan admin:create`, then verify an admin can log in (Google and/or password).
 8. [ ] Smoke-test the flows: invite (create test user → email → set password → log in), Google link from `/profile`, password change with PIN (any user), Secure Account.
 9. [ ] Cron (absolute paths, every minute): `artisan schedule:run` + `artisan queue:work --stop-when-empty --max-time=50`.
 10. [ ] HTTPS enabled; re-run `php artisan config:cache && php artisan route:cache && php artisan view:cache` after any `.env` change.

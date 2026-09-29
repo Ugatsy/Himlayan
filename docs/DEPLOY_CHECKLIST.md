@@ -40,14 +40,14 @@ Print it, tick each box, keep it with the change record._
       `storage/logs/laravel.log` (`[auth-method-backfill] …`).
       **Never run `migrate:fresh` against production** (the Docker entrypoint
       deliberately runs `migrate --force` only — `deploy/entrypoint.sh:109-111`).
-- [ ] 5b. **Seed feature flags — required, exactly once after the first
-      migrate**: `php artisan db:seed --class=SettingSeeder --force`. Without
-      these `settings` rows every `feature:` / `tool:` / `role:` gated route
-      answers **404** (the middleware aborts when the flag is missing), so
-      whole sections of the app appear broken until this runs. The seeder is
-      idempotent but resets each flag to its default (`1`) — don't re-run it
-      after toggling flags in the admin UI. (Never seed `DatabaseSeeder`
-      demo data in production.)
+- [ ] 5b. **Seed explicit feature-flag rows — recommended, once after the
+      first migrate**: `php artisan db:seed --class=SettingSeeder --force`.
+      A *missing* `settings` row defaults to **enabled**
+      (`FeatureService::isEnabled` → `Setting::get($key, '1')`), so the app
+      works without this — but seeding creates explicit rows you can toggle
+      from the admin UI. The seeder is idempotent but resets each flag to its
+      default (`1`) — don't re-run it after toggling flags in the admin UI.
+      (`DatabaseSeeder` seeds the same rows and nothing else — no demo data.)
 - [ ] 6. **Run the legacy-user audit**: `php artisan auth:audit-legacy-users` —
       review every flagged row **manually**. Do **not** pass `--suspend` until
       each account has been verified (the flag is a heuristic; false positives
@@ -55,8 +55,7 @@ Print it, tick each box, keep it with the change record._
 - [ ] 7. **Create the first admin, then verify login** — on an empty
       database run `php artisan admin:create` (one `super_admin` from
       interactive prompts or `--email`/`--name`/`--password` /
-      `ADMIN_EMAIL`+`ADMIN_PASSWORD`; `UserSeeder` is **not** for production —
-      it also creates the demo `jameson@`/`jose@example.com` rows). Create
+      `ADMIN_EMAIL`+`ADMIN_PASSWORD`; no seeder creates accounts). Create
       everyone else from `/admin/users` via invites. Then verify sign-in works
       (Google and/or email+password, depending on each account's auth method —
       `/admin/users` shows it).
@@ -104,7 +103,7 @@ Print it, tick each box, keep it with the change record._
        gitignored, so a bare git/FTP copy ships **no** assets → "Vite manifest
        not found" on every page).
 - [ ] 16. **No secrets in the repo** — `.env` untracked, no `APP_KEY`/passwords
-       committed; `SEED_USER_PASSWORD` (if used) lives only in server env.
+       committed; all credentials live only in server env.
 - [ ] 17. **Backups + monitoring** — scheduled DB backups with a known restore
        drill; watch `storage/logs/laravel.log` for `LOGIN_FAILED`,
        `GOOGLE_LOGIN_REJECTED`, `ACCOUNT_SUSPENDED`, and `USER_INVITE_SEND_FAILED`.
