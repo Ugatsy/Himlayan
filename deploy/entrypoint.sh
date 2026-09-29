@@ -51,7 +51,6 @@ GOOGLE_CLIENT_ID="${GOOGLE_CLIENT_ID:-}"
 GOOGLE_CLIENT_SECRET="${GOOGLE_CLIENT_SECRET:-}"
 GOOGLE_REDIRECT_URI="${GOOGLE_REDIRECT_URI:-\${APP_URL}/auth/google/callback}"
 TRUSTED_PROXIES="${TRUSTED_PROXIES:-}"
-SEED_USER_PASSWORD="${SEED_USER_PASSWORD:-}"
 VITE_APP_NAME="${APP_NAME:-Laravel}"
 EOF
     chown www-data:www-data /var/www/html/.env
@@ -60,7 +59,7 @@ fi
 
 # Backfill keys introduced after an older .env was generated so previously
 # deployed instances pick them up (container env still wins when set).
-for KEY in GOOGLE_CLIENT_ID GOOGLE_CLIENT_SECRET GOOGLE_REDIRECT_URI TRUSTED_PROXIES SEED_USER_PASSWORD; do
+for KEY in GOOGLE_CLIENT_ID GOOGLE_CLIENT_SECRET GOOGLE_REDIRECT_URI TRUSTED_PROXIES; do
     if ! grep -q "^${KEY}=" /var/www/html/.env; then
         VAL=$(printenv "$KEY" 2>/dev/null || true)
         echo "${KEY}=${VAL}" >> /var/www/html/.env

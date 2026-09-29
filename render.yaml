@@ -55,11 +55,6 @@ services:
         value: ""
       - key: GOOGLE_REDIRECT_URI
         value: https://himlayan-cemetery-management.onrender.com/auth/google/callback
-      - key: SEED_USER_PASSWORD
-        # Required to create the initial admin users on an EMPTY database
-        # (UserSeeder skips in production when this is unset). Set a strong
-        # password in the Render dashboard, not in this file.
-        value: ""
       - key: LOG_CHANNEL
         value: stderr
     disk:
