@@ -191,7 +191,7 @@ class EmailLog extends Model
      */
     public static function scrub(string $message): string
     {
-        $secret = (string) env('MAIL_PASSWORD', '');
+        $secret = (string) config('mail.mailers.smtp.password');
 
         if ($secret !== '' && str_contains($message, $secret)) {
             $message = str_replace($secret, '•••', $message);
