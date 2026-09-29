@@ -63,7 +63,7 @@ class ContractDocumentEmailTest extends TestCase
             'id' => 'plot-docmail-'.Str::random(4),
             'plot_number' => 'DM-'.Str::random(4),
             'section' => 'A',
-            'lot_type' => 'individual',
+            'lot_type' => 'single',
             'lot_kind' => 'individual',
             'capacity' => 1,
             'status' => 'available',
