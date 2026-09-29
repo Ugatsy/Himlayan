@@ -17,6 +17,21 @@ export interface WorkspaceNextAction {
   color: string;
 }
 
+/** Outcome of the automatic contract-document email, returned by generate/release/finalize/renew. */
+export interface DocumentEmailResult {
+  status: 'sent' | 'failed' | 'no_email' | 'skipped';
+  email_type: string;
+}
+
+/** Latest contract-document email state for a contract (derived from EmailLog). */
+export interface DocumentEmailState {
+  /** False when the client has no email address — document emails are skipped. */
+  has_client_email: boolean;
+  latest_type: string | null;
+  latest_status: string | null;
+  latest_at: string | null;
+}
+
 export interface ContractWorkspaceData {
   stages: WorkspaceStages;
   nextAction: WorkspaceNextAction | null;
@@ -47,4 +62,6 @@ export interface ContractWorkspaceData {
   can_renew: boolean;
   /** Earliest renewal date (contract_date + 10 years); null = no anchor (legacy row). */
   renewal_available_at: string | null;
+  /** Automatic client document-email state (failed delivery / missing client email). */
+  document_email: DocumentEmailState;
 }

@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { X, User, Plus, RefreshCw, CreditCard } from 'lucide-react';
 import type { Contract } from '@/types';
+import type { DocumentEmailResult } from '@/types/workspace-state';
 import { getApiErrorMessage } from '@/lib/apiError';
 import RenewInformantFields, { emptyInformant } from './RenewInformantFields';
 import type { InformantRow } from './RenewInformantFields';
@@ -12,7 +13,7 @@ import { clientEditPayload, seedClientRow, yearOf } from './renewClientMapping';
 interface RenewContractModalProps {
   contract: Contract;
   onClose: () => void;
-  onRenewed: (message: string) => Promise<void> | void;
+  onRenewed: (message: string, documentEmail?: DocumentEmailResult) => Promise<void> | void;
   onError: (message: string) => void;
 }
 
@@ -182,7 +183,7 @@ export default function RenewContractModal({ contract, onClose, onRenewed, onErr
       }
       const res = await window.axios.post(`/api/contracts/${contract.id}/renew`, payload);
       if (res.data?.success) {
-        await onRenewed(res.data.message || 'Contract renewed.');
+        await onRenewed(res.data.message || 'Contract renewed.', res.data.document_email);
       }
     } catch (err: unknown) {
       onError(getApiErrorMessage(err, 'Failed to renew contract.'));

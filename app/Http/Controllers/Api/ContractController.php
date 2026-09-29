@@ -19,15 +19,15 @@ use App\Notifications\ContractApproved;
 use App\Notifications\ContractReleased;
 use App\Notifications\LeaseRenewalReminder;
 use App\Services\InquiryToContractMapper;
+use App\Services\ContractDocumentEmailService;
+use App\Services\ContractDocumentService;
 use App\Services\ContractWorkspaceService;
 use App\Services\RenewalReminderService;
 use App\Services\RentalComputationService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\View;
 use Illuminate\Support\Str;
-use Barryvdh\DomPDF\Facade\Pdf;
 
 class ContractController extends Controller
 {
@@ -790,7 +790,19 @@ class ContractController extends Controller
 
         ActivityLog::record('GENERATE_CONTRACT', 'Contracts', "Generated printable contract {$contract->contract_number} from OR {$payment->receipt_number}", $request);
 
-        return response()->json(['success' => true, 'data' => $contract->load(['client', 'plot', 'preparedBy', 'payments', 'installmentSchedules'])]);
+        // The printable contract now exists as an official client document —
+        // email the client a PDF copy (never blocks or fails this operation).
+        $documentEmail = app(ContractDocumentEmailService::class)->send(
+            $contract,
+            EmailLog::TYPE_CONTRACT_DOCUMENT_CREATED,
+            $request,
+        );
+
+        return response()->json([
+            'success' => true,
+            'data' => $contract->load(['client', 'plot', 'preparedBy', 'payments', 'installmentSchedules']),
+            'document_email' => $documentEmail,
+        ]);
     }
 
     /**
@@ -805,137 +817,12 @@ class ContractController extends Controller
             abort(404, 'Contract not found');
         }
 
-        $lotCount = min(5, max(1, (int) ($contract->lot_count ?? 1)));
-        $isFamily = $contract->lot_type === 'family';
-
-        // Prepared by: prefer the User relationship, fall back to free-text name on contract
-        $preparedByName = $contract->preparedBy?->full_name
-            ?? $contract->prepared_by_name
-            ?? '';
-        $preparedByPosition = $contract->preparedBy?->title ?? $contract->prepared_by_title ?? 'RCC';
-
-        // Parse client address into Barangay / Municipality / Province
-        $addressParts = array_map('trim', explode(',', $contract->client?->address ?? ''));
-        $barangay = $addressParts[0] ?? '';
-        $municipality = $addressParts[1] ?? '';
-        $province = $addressParts[2] ?? '';
-
-        // Location: prefer contract field, fall back to plot location
-        $location = $contract->location ?? $contract->plot?->location ?? '';
-
-        // Per-lot rate for family lots
-        $perLotRate = '';
-        if ($isFamily && $lotCount > 0 && $contract->total_amount) {
-            $perLotRate = 'P ' . number_format((float) $contract->total_amount / $lotCount, 2);
-        }
-
-        // Derive old/new deceased from actual deceased_records table.
-        // "New" = latest record; "Old" = second-to-latest (the one before the newest).
-        $existingDeceasedNames = [];
-        $latestExistingDeathDate = null;
-        $deceasedNewName = null;
-        $deceasedNewDod = null;
-        $deceasedOldName = null;
-        $deceasedOldDod = null;
-
-        if ($contract->plot_id) {
-            // Sibling contracts on the same plot (for historical deceased context)
-            $siblingContracts = Contract::where('plot_id', $contract->plot_id)
-                ->where('id', '!=', $contract->id)
-                ->with('deceasedRecord')
-                ->get();
-
-            foreach ($siblingContracts as $sibling) {
-                $name = $sibling->deceasedRecord?->full_name ?? $sibling->deceased_name_new;
-                if ($name) {
-                    $existingDeceasedNames[] = $name;
-                }
-                $dod = $sibling->deceasedRecord?->date_of_death ?? $sibling->died_on_new;
-                if ($dod) {
-                    $dodDate = \Carbon\Carbon::parse($dod);
-                    if (! $latestExistingDeathDate || $dodDate->gt($latestExistingDeathDate)) {
-                        $latestExistingDeathDate = $dodDate;
-                    }
-                }
-            }
-
-            // Include current contract's old deceased data from denormalized fields
-            if ($contract->deceased_name_old) {
-                $oldNames = array_map('trim', explode(',', $contract->deceased_name_old));
-                $existingDeceasedNames = array_merge($existingDeceasedNames, $oldNames);
-            }
-            if ($contract->died_on_old) {
-                $oldDied = \Carbon\Carbon::parse($contract->died_on_old);
-                if (! $latestExistingDeathDate || $oldDied->gt($latestExistingDeathDate)) {
-                    $latestExistingDeathDate = $oldDied;
-                }
-            }
-        }
-
-        // Derive old/new from deceased_records (chronological by sort_order)
-        $records = $contract->deceasedRecords()->orderBy('sort_order')->get();
-        $hasNewDeceased = $contract->contract_type === 'renewal' && $records->count() >= 2;
-
-        if ($hasNewDeceased) {
-            // Renew + New Deceased: old = second-to-last, new = last
-            $deceasedOldRecord = $records->slice(-2, 1)->first();
-            $deceasedNewRecord = $records->last();
-            $deceasedOldName = $deceasedOldRecord?->full_name;
-            $deceasedOldDod = $deceasedOldRecord?->date_of_death;
-            $deceasedNewName = $deceasedNewRecord?->full_name;
-            $deceasedNewDod = $deceasedNewRecord?->date_of_death;
-        } elseif ($records->count() === 1) {
-            // Single deceased record (renew-only or first contract)
-            // For renewal-only: show as "Old" (existing), "New" blank
-            if ($contract->contract_type === 'renewal') {
-                $deceasedOldName = $records->first()?->full_name;
-                $deceasedOldDod = $records->first()?->date_of_death;
-                $deceasedNewName = null;
-                $deceasedNewDod = null;
-            } else {
-                // New contract: show as "New", "Old" blank
-                $deceasedNewName = $records->first()?->full_name;
-                $deceasedNewDod = $records->first()?->date_of_death;
-                $deceasedOldName = null;
-                $deceasedOldDod = null;
-            }
-        }
-
-        $html = View::make('contracts.print.individual', [
-            'contract' => $contract,
-            'lotCount' => $lotCount,
-            'isFamily' => $isFamily,
-            'location' => $location,
-            'preparedByName' => $preparedByName,
-            'preparedByPosition' => $preparedByPosition,
-            'barangay' => $barangay,
-            'municipality' => $municipality,
-            'province' => $province,
-            'perLotRate' => $perLotRate,
-            'collectedByPosition' => '',
-            'existingDeceasedNames' => $existingDeceasedNames,
-            'latestExistingDeathDate' => $latestExistingDeathDate,
-            'deceasedNewName' => $deceasedNewName,
-            'deceasedNewDod' => $deceasedNewDod,
-            'deceasedOldName' => $deceasedOldName,
-            'deceasedOldDod' => $deceasedOldDod,
-        ])->render();
+        $document = app(ContractDocumentService::class);
 
         // Debug: save rendered HTML for inspection
-        file_put_contents(storage_path('logs/debug_pdf.html'), $html);
+        file_put_contents(storage_path('logs/debug_pdf.html'), $document->renderHtml($contract));
 
-        $pdf = Pdf::loadHTML($html)
-            ->setPaper([0, 0, 8.5 * 72, 13 * 72], 'portrait')
-            ->setOptions([
-                'isRemoteEnabled' => false,
-                'isHtml5ParserEnabled' => true,
-                'isFontSubsettingEnabled' => true,
-                'defaultFont' => 'Cambria',
-                'isPhpEnabled' => false,
-                'isJavascriptEnabled' => false,
-            ]);
-
-        return $pdf->download("MTO.F.004-{$contract->contract_number}.pdf");
+        return $document->makePdf($contract)->download($document->downloadName($contract));
     }
 
     /**
@@ -945,115 +832,9 @@ class ContractController extends Controller
     {
         $contract = Contract::with(['client', 'plot', 'preparedBy'])->findOrFail($id);
 
-        $isFamily = $contract->lot_type === 'family';
-        $lotCount = $contract->lot_count ?? 1;
-        $location = $contract->plot
-            ? ($contract->plot->lot_number
-                ? $contract->plot->section . ' ' . $contract->plot->lot_number
-                : $contract->plot->section)
-            : ($contract->location ?? '');
-
-        $preparedByName = $contract->preparedBy
-            ? trim(($contract->preparedBy->first_name ?? '') . ' ' . ($contract->preparedBy->last_name ?? ''))
-            : $contract->prepared_by_name ?? '';
-
-        $preparedByPosition = $contract->preparedBy->title ?? $contract->prepared_by_title ?? 'RCC';
-
-        $barangay = '';
-        $municipality = '';
-        $province = '';
-        if ($contract->client && $contract->client->address) {
-            $parts = array_map('trim', explode(',', $contract->client->address));
-            $barangay = $parts[0] ?? '';
-            $municipality = $parts[1] ?? '';
-            $province = $parts[2] ?? '';
-        }
-
-        $perLotRate = '';
-        if ($isFamily && $lotCount > 0 && $contract->total_amount) {
-            $perLotRate = 'P ' . number_format((float) $contract->total_amount / $lotCount, 2);
-        }
-
-        // Derive old/new deceased from actual deceased_records table.
-        $existingDeceasedNames = [];
-        $latestExistingDeathDate = null;
-        $deceasedNewName = null;
-        $deceasedNewDod = null;
-        $deceasedOldName = null;
-        $deceasedOldDod = null;
-
-        if ($contract->plot_id) {
-            $siblingContracts = Contract::where('plot_id', $contract->plot_id)
-                ->where('id', '!=', $contract->id)
-                ->with('deceasedRecord')
-                ->get();
-
-            foreach ($siblingContracts as $sibling) {
-                $name = $sibling->deceasedRecord?->full_name ?? $sibling->deceased_name_new;
-                if ($name) {
-                    $existingDeceasedNames[] = $name;
-                }
-                $dod = $sibling->deceasedRecord?->date_of_death ?? $sibling->died_on_new;
-                if ($dod) {
-                    $dodDate = \Carbon\Carbon::parse($dod);
-                    if (! $latestExistingDeathDate || $dodDate->gt($latestExistingDeathDate)) {
-                        $latestExistingDeathDate = $dodDate;
-                    }
-                }
-            }
-
-            if ($contract->deceased_name_old) {
-                $oldNames = array_map('trim', explode(',', $contract->deceased_name_old));
-                $existingDeceasedNames = array_merge($existingDeceasedNames, $oldNames);
-            }
-            if ($contract->died_on_old) {
-                $oldDied = \Carbon\Carbon::parse($contract->died_on_old);
-                if (! $latestExistingDeathDate || $oldDied->gt($latestExistingDeathDate)) {
-                    $latestExistingDeathDate = $oldDied;
-                }
-            }
-        }
-
-        // Derive old/new from deceased_records (chronological by sort_order)
-        $records = $contract->deceasedRecords()->orderBy('sort_order')->get();
-        $hasNewDeceased = $contract->contract_type === 'renewal' && $records->count() >= 2;
-
-        if ($hasNewDeceased) {
-            $deceasedOldRecord = $records->slice(-2, 1)->first();
-            $deceasedNewRecord = $records->last();
-            $deceasedOldName = $deceasedOldRecord?->full_name;
-            $deceasedOldDod = $deceasedOldRecord?->date_of_death;
-            $deceasedNewName = $deceasedNewRecord?->full_name;
-            $deceasedNewDod = $deceasedNewRecord?->date_of_death;
-        } elseif ($records->count() === 1) {
-            if ($contract->contract_type === 'renewal') {
-                $deceasedOldName = $records->first()?->full_name;
-                $deceasedOldDod = $records->first()?->date_of_death;
-            } else {
-                $deceasedNewName = $records->first()?->full_name;
-                $deceasedNewDod = $records->first()?->date_of_death;
-            }
-        }
-
-        $html = View::make('contracts.print.individual', [
-            'contract' => $contract,
-            'lotCount' => $lotCount,
-            'isFamily' => $isFamily,
-            'location' => $location,
-            'preparedByName' => $preparedByName,
-            'preparedByPosition' => $preparedByPosition,
-            'barangay' => $barangay,
-            'municipality' => $municipality,
-            'province' => $province,
-            'perLotRate' => $perLotRate,
-            'collectedByPosition' => '',
-            'existingDeceasedNames' => $existingDeceasedNames,
-            'latestExistingDeathDate' => $latestExistingDeathDate,
-            'deceasedNewName' => $deceasedNewName,
-            'deceasedNewDod' => $deceasedNewDod,
-            'deceasedOldName' => $deceasedOldName,
-            'deceasedOldDod' => $deceasedOldDod,
-        ])->render();
+        // Same official document as Download PDF / the emailed attachment —
+        // the preview must never diverge from the printed contract.
+        $html = app(ContractDocumentService::class)->renderHtml($contract);
 
         $toolbar = <<<'TOOLBAR'
 <div id="print-toolbar" style="position:fixed;top:0;left:0;right:0;z-index:9999;background:#1f2d5c;color:#fff;padding:10px 24px;display:flex;align-items:center;justify-content:space-between;font-family:system-ui;font-size:14px;box-shadow:0 2px 8px rgba(0,0,0,.25);">
@@ -1211,7 +992,19 @@ TOOLBAR;
 
         ActivityLog::record('RELEASE_CONTRACT', 'Contracts', "Released contract {$contract->contract_number} to the client", $request);
 
-        return response()->json(['success' => true, 'data' => $contract->load(['client', 'plot', 'preparedBy'])]);
+        // Email the client the final released contract PDF — runs after the
+        // release is committed, so an SMTP failure never reverts it.
+        $documentEmail = app(ContractDocumentEmailService::class)->send(
+            $contract,
+            EmailLog::TYPE_CONTRACT_DOCUMENT_RELEASED,
+            $request,
+        );
+
+        return response()->json([
+            'success' => true,
+            'data' => $contract->load(['client', 'plot', 'preparedBy']),
+            'document_email' => $documentEmail,
+        ]);
     }
 
     /**
@@ -1284,6 +1077,14 @@ TOOLBAR;
 
         ActivityLog::record('FINALIZE_CONTRACT', 'Contracts', "Finalized contract {$contract->contract_number} — created burial record {$burial->id}", $request);
 
+        // Email the client the final released contract PDF — runs after the
+        // release is committed, so an SMTP failure never reverts it.
+        $documentEmail = app(ContractDocumentEmailService::class)->send(
+            $contract,
+            EmailLog::TYPE_CONTRACT_DOCUMENT_RELEASED,
+            $request,
+        );
+
         return response()->json([
             'success' => true,
             'message' => 'Contract finalized. Burial record and lot ledger entry created.',
@@ -1291,6 +1092,7 @@ TOOLBAR;
                 'burial_id' => $burial->id,
                 'contract' => $contract->load(['client', 'plot', 'preparedBy']),
             ],
+            'document_email' => $documentEmail,
         ]);
     }
 
@@ -1529,10 +1331,20 @@ TOOLBAR;
 
         ActivityLog::record('RENEW_CONTRACT', 'Contracts', "Renewed contract {$contract->contract_number} — new term {$contract->commencement_date} to {$contract->expiration_date}", $request);
 
+        // Email the client a PDF of the renewed contract (the current cycle's
+        // document). Runs after the renewal transaction has committed, so an
+        // SMTP failure never reverts the renewal.
+        $documentEmail = app(ContractDocumentEmailService::class)->send(
+            $contract,
+            EmailLog::TYPE_CONTRACT_DOCUMENT_RENEWED,
+            $request,
+        );
+
         return response()->json([
             'success' => true,
             'message' => 'Contract renewed. Next: Generate Contract → Approval → Release.',
             'data' => $contract->load(['client', 'plot', 'preparedBy', 'deceasedRecord', 'deceasedRecords', 'payments']),
+            'document_email' => $documentEmail,
         ]);
     }
 

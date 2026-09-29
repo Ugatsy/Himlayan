@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\Contract;
+use App\Models\EmailLog;
 
 /**
  * Computes the workspace state for a contract.
@@ -83,6 +84,9 @@ class ContractWorkspaceService
             'can_renew'     => $this->canRenew($contract),
             // Earliest renewal date (contract_date + 10y); null = no anchor (legacy).
             'renewal_available_at' => $contract->renewalAvailableAt()?->toDateString(),
+            // Latest contract-document email outcome — the workspace surfaces a
+            // non-blocking warning when it failed or when no client email exists.
+            'document_email' => $this->documentEmailState($contract),
         ];
     }
 
@@ -128,6 +132,36 @@ class ContractWorkspaceService
         }
 
         return in_array($c->status, [Contract::STATUS_APPROVED, Contract::STATUS_RELEASED], true);
+    }
+
+    /**
+     * Latest contract-document email attempt for this contract plus whether
+     * the client even has an address to send to.
+     *
+     * The workspace uses this for a non-blocking notice: the contract action
+     * always succeeded, but the client email may have failed (details live in
+     * email_logs, never in the UI) or been skipped for lack of an address.
+     *
+     * @return array{has_client_email: bool, latest_type: ?string, latest_status: ?string, latest_at: ?string}
+     */
+    private function documentEmailState(Contract $c): array
+    {
+        $latest = EmailLog::query()
+            ->where('related_type', Contract::class)
+            ->where('related_id', $c->getKey())
+            ->whereIn('email_type', ContractDocumentEmailService::DOCUMENT_EMAIL_TYPES)
+            ->orderByDesc('created_at')
+            ->first();
+
+        return [
+            'has_client_email' => filter_var(
+                trim((string) ($c->client?->email ?? '')),
+                FILTER_VALIDATE_EMAIL,
+            ) !== false,
+            'latest_type' => $latest?->email_type,
+            'latest_status' => $latest?->status,
+            'latest_at' => $latest?->created_at?->toIso8601String(),
+        ];
     }
 
     /**

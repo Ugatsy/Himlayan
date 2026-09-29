@@ -111,7 +111,7 @@
 </head>
 <body>
 @php
-function imgDataUri(string $r):string{$p=public_path($r);if(!file_exists($p))return'';return'data:'.mime_content_type($p).';base64,'.base64_encode(file_get_contents($p));}
+if (! function_exists('imgDataUri')) { function imgDataUri(string $r):string{$p=public_path($r);if(!file_exists($p))return'';return'data:'.mime_content_type($p).';base64,'.base64_encode(file_get_contents($p));} }
 @endphp
 
   {{-- LETTERHEAD --}}

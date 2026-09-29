@@ -328,11 +328,17 @@ export default function RenewalPanel({ contract, onClose, onOpenFullContract, on
                     <RenewContractModal
                         contract={contract}
                         onClose={() => setShowRenewModal(false)}
-                        onRenewed={(message) => {
+                        onRenewed={(message, documentEmail) => {
                             setShowRenewModal(false);
                             onListRefresh();
                             onClose();
-                            onToast('success', message);
+                            if (documentEmail?.status === 'failed') {
+                                onToast('error', `${message} The PDF copy could not be emailed to the client.`);
+                            } else if (documentEmail?.status === 'no_email') {
+                                onToast('success', `${message} No email on file for the client, so no PDF copy was sent.`);
+                            } else {
+                                onToast('success', message);
+                            }
                         }}
                         onError={(message) => onToast('error', message)}
                     />

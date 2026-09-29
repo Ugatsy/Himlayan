@@ -8,7 +8,7 @@ import {
   Trash2,
 } from 'lucide-react';
 import type { Contract, Payment, Plot, ContractAdditionalFee } from '@/types';
-import type { ContractWorkspaceData } from '@/types/workspace-state';
+import type { ContractWorkspaceData, DocumentEmailResult } from '@/types/workspace-state';
 import { getApiErrorMessage } from '@/lib/apiError';
 import RecordPaymentModal from './RecordPaymentModal';
 import RenewContractModal from './RenewContractModal';
@@ -46,7 +46,7 @@ export default function ContractWorkspace({
   const [showRenewModal, setShowRenewModal] = useState(false);
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
   const [showPlotPicker, setShowPlotPicker] = useState(false);
-  const [toast, setToast] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
+  const [toast, setToast] = useState<{ type: 'success' | 'error' | 'warning'; message: string } | null>(null);
   const toastTimer = useRef<number | null>(null);
   const refreshSeq = useRef(0);
 
@@ -59,7 +59,7 @@ export default function ContractWorkspace({
     return () => { if (toastTimer.current) window.clearTimeout(toastTimer.current); };
   }, []);
 
-  const showToast = useCallback((type: 'success' | 'error', message: string) => {
+  const showToast = useCallback((type: 'success' | 'error' | 'warning', message: string) => {
     setToast({ type, message });
     if (toastTimer.current) window.clearTimeout(toastTimer.current);
     toastTimer.current = window.setTimeout(() => setToast(null), 3500);
@@ -112,7 +112,7 @@ export default function ContractWorkspace({
     router.get(`/rcc/contracts/${contract.id}/edit`);
   }, [contract.id]);
 
-  const handleActionComplete = useCallback(async (successMessage?: string) => {
+  const handleActionComplete = useCallback(async (successMessage?: string, documentEmail?: DocumentEmailResult) => {
     const workspaceOk = await fetchWorkspace();
     try {
       const refreshed = await window.axios.get('/api/contracts');
@@ -128,7 +128,17 @@ export default function ContractWorkspace({
     }
     void fetchPayments();
     void fetchAdditionalFees();
-    if (successMessage && workspaceOk) showToast('success', successMessage);
+    if (successMessage && workspaceOk) {
+      // A failed/skipped client email never blocks the contract action — it is
+      // surfaced as a non-blocking warning instead of the plain success toast.
+      if (documentEmail?.status === 'failed') {
+        showToast('warning', `${successMessage} The PDF copy could not be emailed to the client.`);
+      } else if (documentEmail?.status === 'no_email') {
+        showToast('warning', `${successMessage} No email on file for the client, so no PDF copy was sent.`);
+      } else {
+        showToast('success', successMessage);
+      }
+    }
   }, [fetchWorkspace, contract.id, onContractUpdated, fetchPayments, fetchAdditionalFees, showToast]);
 
   const handleDelete = async () => {
@@ -143,15 +153,15 @@ export default function ContractWorkspace({
   const handleFinalize = async () => {
     try {
       const res = await window.axios.post(`/api/contracts/${contract.id}/finalize`);
-      if (res.data?.success) await handleActionComplete(res.data.message || 'Contract finalized.');
+      if (res.data?.success) await handleActionComplete(res.data.message || 'Contract finalized.', res.data.document_email);
     } catch (err) {
       showToast('error', getApiErrorMessage(err, 'Failed to finalize contract.'));
     }
   };
 
-  const handleRenewed = async (message: string) => {
+  const handleRenewed = async (message: string, documentEmail?: DocumentEmailResult) => {
     setShowRenewModal(false);
-    await handleActionComplete(message);
+    await handleActionComplete(message, documentEmail);
   };
 
   const handleDeleteFee = async (feeId: string) => {
@@ -181,7 +191,7 @@ export default function ContractWorkspace({
   const handleGenerateContract = async () => {
     try {
       const res = await window.axios.post(`/api/contracts/${contract.id}/generate`);
-      if (res.data?.success) await handleActionComplete('Contract generated and submitted for approval.');
+      if (res.data?.success) await handleActionComplete('Contract generated and submitted for approval.', res.data.document_email);
     } catch (err) {
       showToast('error', getApiErrorMessage(err, 'Failed to generate contract.'));
     }
@@ -283,6 +293,25 @@ export default function ContractWorkspace({
           </div>
         )}
 
+        {workspace?.document_email
+          && (workspace.document_email.latest_status === 'failed' || !workspace.document_email.has_client_email) && (
+          <div className="mx-6 mt-4 bg-amber-50 border border-amber-200 rounded-xl p-3 flex items-start gap-2.5">
+            <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+            <div>
+              <p className="text-[10px] font-bold text-amber-700 uppercase tracking-wider">
+                {workspace.document_email.latest_status === 'failed'
+                  ? 'Client email delivery failed'
+                  : 'No client email on file'}
+              </p>
+              <p className="text-[11px] text-amber-600 mt-0.5">
+                {workspace.document_email.latest_status === 'failed'
+                  ? 'The contract is saved, but the PDF copy could not be emailed to the client. The contract itself is unaffected — verify the mail configuration before the client expects their copy.'
+                  : 'The contract is saved, but no PDF copy is emailed because the client has no email address. Add one to the client record to enable automatic document emails.'}
+              </p>
+            </div>
+          </div>
+        )}
+
         <div className="p-6 space-y-4">
           <ContractSection contract={contract} stageState={stages?.contract ?? 'not_started'} isImported={isImported} onSave={handleContractSave} onFullEdit={handleEditContract} />
           <PlotSection contract={contract} stageState={stages?.plot ?? 'not_started'} onChangePlot={() => setShowPlotPicker(true)} onEditPlot={handleEditContract} />
@@ -340,8 +369,10 @@ export default function ContractWorkspace({
       )}
 
       {toast && (
-        <div className="fixed top-5 right-5 z-[70] flex items-center gap-2.5 bg-white border border-slate-200 rounded-xl px-4 py-3 shadow-2xl text-xs font-bold text-slate-800">
-          {toast.type === 'success' ? <CheckCircle2 className="w-4 h-4 text-emerald-600" /> : <AlertTriangle className="w-4 h-4 text-rose-600" />}
+        <div className={`fixed top-5 right-5 z-[70] flex items-center gap-2.5 bg-white border rounded-xl px-4 py-3 shadow-2xl text-xs font-bold ${toast.type === 'warning' ? 'border-amber-200 text-amber-800' : 'border-slate-200 text-slate-800'}`}>
+          {toast.type === 'success'
+            ? <CheckCircle2 className="w-4 h-4 text-emerald-600" />
+            : <AlertTriangle className={`w-4 h-4 ${toast.type === 'warning' ? 'text-amber-600' : 'text-rose-600'}`} />}
           <span>{toast.message}</span>
         </div>
       )}

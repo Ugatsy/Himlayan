@@ -54,6 +54,15 @@ class EmailLog extends Model
 
     public const TYPE_MAIL_TEST = 'MAIL_TEST';
 
+    /** Client emailed a PDF copy of the contract when the printable document was generated. */
+    public const TYPE_CONTRACT_DOCUMENT_CREATED = 'CONTRACT_DOCUMENT_CREATED';
+
+    /** Client emailed the final PDF of the officially released contract. */
+    public const TYPE_CONTRACT_DOCUMENT_RELEASED = 'CONTRACT_DOCUMENT_RELEASED';
+
+    /** Client emailed the PDF of the contract for the new renewal cycle. */
+    public const TYPE_CONTRACT_DOCUMENT_RENEWED = 'CONTRACT_DOCUMENT_RENEWED';
+
     protected $fillable = [
         'id',
         'recipient',
