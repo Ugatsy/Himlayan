@@ -7,7 +7,6 @@ use App\Models\Contract;
 use App\Models\Plot;
 use App\Models\SentClientNotification;
 use App\Models\User;
-use Database\Seeders\UserSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Str;
 use Tests\TestCase;
@@ -15,13 +14,6 @@ use Tests\TestCase;
 class ContractRenewalEmailPayloadTest extends TestCase
 {
     use RefreshDatabase;
-
-    protected function setUp(): void
-    {
-        parent::setUp();
-
-        $this->seed(UserSeeder::class);
-    }
 
     private function rccUser(): User
     {

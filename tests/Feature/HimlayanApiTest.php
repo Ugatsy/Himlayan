@@ -6,7 +6,6 @@ use App\Models\CemeteryMap;
 use App\Models\Plot;
 use App\Models\Setting;
 use App\Models\User;
-use Database\Seeders\UserSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
@@ -20,7 +19,15 @@ class HimlayanApiTest extends TestCase
     {
         parent::setUp();
 
-        $this->seed(UserSeeder::class);
+        User::forceCreate([
+            'id' => 'test-admin-api',
+            'name' => 'Super Admin User',
+            'email' => 'admin@himlayan.gov.ph',
+            'password' => 'Admin@123',
+            'role' => 'super_admin',
+            'is_active' => true,
+            'email_verified_at' => now(),
+        ]);
     }
 
     private function admin(): User

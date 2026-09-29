@@ -6,20 +6,12 @@ use App\Models\Client;
 use App\Models\Contract;
 use App\Models\Plot;
 use App\Models\User;
-use Database\Seeders\UserSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
 class ContractBackendHardeningTest extends TestCase
 {
     use RefreshDatabase;
-
-    protected function setUp(): void
-    {
-        parent::setUp();
-
-        $this->seed(UserSeeder::class);
-    }
 
     private function rccUser(): User
     {

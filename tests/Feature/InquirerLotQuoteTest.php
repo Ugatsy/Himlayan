@@ -5,7 +5,6 @@ namespace Tests\Feature;
 use App\Models\CemeteryMap;
 use App\Models\Inquiry;
 use App\Models\Ordinance;
-use Database\Seeders\UserSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
@@ -16,8 +15,6 @@ class InquirerLotQuoteTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
-
-        $this->seed(UserSeeder::class);
 
         Ordinance::create([
             'name' => 'Municipal Ordinance 2013',

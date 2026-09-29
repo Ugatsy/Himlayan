@@ -4,7 +4,6 @@ namespace Tests\Feature;
 
 use App\Models\Plot;
 use App\Models\User;
-use Database\Seeders\UserSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
@@ -15,7 +14,16 @@ class LoginJsonTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
-        $this->seed(UserSeeder::class);
+
+        User::forceCreate([
+            'id' => 'test-admin-login',
+            'name' => 'Super Admin User',
+            'email' => 'admin@himlayan.gov.ph',
+            'password' => 'Admin@123',
+            'role' => 'super_admin',
+            'is_active' => true,
+            'email_verified_at' => now(),
+        ]);
     }
 
     public function test_json_login_authenticates_and_dashboard_accessible(): void
@@ -34,8 +42,8 @@ class LoginJsonTest extends TestCase
             ->assertJsonPath('data.totalPlots', 5);
 
         $this->getJson('/api/audit')->assertOk();
-        // UserSeeder provisions three accounts (admin, engineer, rcc).
-        $this->getJson('/api/users')->assertOk()->assertJsonCount(3, 'data');
+        // Only the super_admin created in setUp() exists.
+        $this->getJson('/api/users')->assertOk()->assertJsonCount(1, 'data');
     }
 
     public function test_json_login_with_bad_credentials_stays_guest(): void

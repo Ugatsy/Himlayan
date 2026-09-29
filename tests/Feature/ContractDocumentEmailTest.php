@@ -10,7 +10,6 @@ use App\Models\Payment;
 use App\Models\Plot;
 use App\Models\User;
 use App\Services\ContractDocumentEmailService;
-use Database\Seeders\UserSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Str;
@@ -33,8 +32,6 @@ class ContractDocumentEmailTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
-
-        $this->seed(UserSeeder::class);
 
         $this->rccUser = User::create([
             'id' => 'test-rcc-docmail',

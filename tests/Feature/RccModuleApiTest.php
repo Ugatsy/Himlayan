@@ -11,20 +11,12 @@ use App\Models\Plot;
 use App\Models\PreNeedPlan;
 use App\Models\User;
 use App\Models\UserNotification;
-use Database\Seeders\UserSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
 class RccModuleApiTest extends TestCase
 {
     use RefreshDatabase;
-
-    protected function setUp(): void
-    {
-        parent::setUp();
-
-        $this->seed(UserSeeder::class);
-    }
 
     private function rccUser(): User
     {
