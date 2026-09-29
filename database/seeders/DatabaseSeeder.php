@@ -9,17 +9,15 @@ class DatabaseSeeder extends Seeder
     /**
      * Seed the application's database.
      *
+     * Production runs `php artisan admin:create` for accounts; reference data
+     * (ordinances, plots, maps, sections) is imported via the GIS tools.
+     *
      * @return void
      */
     public function run(): void
     {
         $this->call([
-            UserSeeder::class,
             SettingSeeder::class,
-            CemeterySectionSeeder::class,
-            OrdinanceSeeder::class,
-            CemeteryMapSeeder::class,
-            PlotSeeder::class,
         ]);
     }
 }
