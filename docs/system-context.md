@@ -46,7 +46,7 @@ app/
   Support/Migrations/        # RebuildsEnumCheck (Postgres-safe enum swaps)
 database/
   migrations/                # ~50 chronological migrations
-  seeders/                   # DatabaseSeeder, ContractPaymentMockSeeder
+  seeders/                   # DatabaseSeeder, SettingSeeder, reference seeders
 resources/js/
   Pages/                     # Inertia React pages (Public/Admin/Engineer/Auth)
   Components/                # Shared + role-scoped UI
