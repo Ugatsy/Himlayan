@@ -14,11 +14,8 @@ class LegacyUserMigrationTest extends TestCase
 
     private function runBackfill(): void
     {
-        $migration = require database_path(
-            'migrations/2026_09_26_000005_backfill_auth_method_for_existing_users.php'
-        );
-
-        $migration->up();
+        $this->artisan('auth:backfill-auth-method')
+            ->assertExitCode(0);
     }
 
     private function linkGoogle(User $user): void
