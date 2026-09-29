@@ -38,7 +38,7 @@ Himlayan is the digital management platform for **Himlayan Memorial Park, Solano
 app/
   Console/Commands/          # ImportCemeteryLedger, SendBurialReminders, SendInstallmentReminders, SendLeaseRenewalReminders
   Http/Controllers/Api/      # REST JSON controllers (session-auth)
-  Http/Controllers/Auth/     # Breeze auth controllers
+  Http/Controllers/Auth/     # Auth controllers (Breeze-scaffolded heritage)
   Http/Middleware/           # EnsureUserRole, EnsureFeatureEnabled, EnsureFeatureForRole, HandleInertiaRequests
   Models/                    # 20 Eloquent models
   Notifications/             # 5 client notifications via SentClientNotificationChannel
@@ -86,8 +86,8 @@ docs/
 - **There is no public registration.** Accounts are created only by a super admin at `/admin/users` (`POST /api/users`, `role:super_admin`) with an `auth_method` of `google`, `password`, or `both`. The API never accepts a password (`UserController::store` hardcodes `password => null`; `update()` rejects password payloads) — passwords are always chosen by the user afterwards. Full model: [`../SECURITY.md`](../SECURITY.md).
 - Login → session regenerate → Engineers redirect to `/engineer`, everyone else to `/admin/dashboard`. Logout invalidates session + regenerates token.
 - Two sign-in methods: **email + password** (`POST /login`, `login` limiter 5/min per email|IP plus a 5-failure lockout) and **Sign in with Google** (Socialite — authentication only: the Google email must match a pre-created, `email_verified` Google identity, otherwise the login is refused and audited as `SSO_REJECTED_UNAUTHORIZED`; no account is ever created).
-- Password write paths: invite redemption (`/invite/{token}` — 24 h expiry, 1 h for super admins, single use, locks after 5 failed attempts), forgot/reset (throttled 5/min per email|IP), profile change (all users confirm with a **6-digit confirmation PIN** emailed to them — showing requester IP + device, 10-min expiry, max 10 attempts/10 min per user — then other sessions are logged out; first-time password sets skip the PIN), and Breeze `PUT /password`. Every change stamps `password_changed_at`.
-- Breeze scaffolding: login, forgot/reset password, email-verification routes (signed + throttled), confirm-password, password update. **`/register` was removed** (no route, no page), and **`User` does not implement `MustVerifyEmail`** — email verification routes exist but are not enforced at login.
+- Password write paths: invite redemption (`/invite/{token}` — 24 h expiry, 1 h for super admins, single use, locks after 5 failed attempts), forgot/reset (throttled 5/min per email|IP), profile change (all users confirm with a **6-digit confirmation PIN** emailed to them — showing requester IP + device, 10-min expiry, max 10 attempts/10 min per user — then other sessions are logged out; first-time password sets skip the PIN), and `PUT /password`. Every change stamps `password_changed_at`.
+- Scaffolded auth routes (from Breeze — package since removed): login, forgot/reset password, email-verification routes (signed + throttled), confirm-password, password update. **`/register` was removed** (no route, no page), and **`User` does not implement `MustVerifyEmail`** — email verification routes exist but are not enforced at login.
 - Auth events are written to the activity log (`LOGIN_SUCCESS/LOGIN_FAILED`, `LOGOUT`, `GOOGLE_LOGIN_*`, `SSO_REJECTED_UNAUTHORIZED`, `PASSWORD_*`, `ACCOUNT_SECURED`, `ACCOUNT_SUSPENDED/DELETED`, …) and displayed at `/admin/audit`.
 
 ```
@@ -258,7 +258,7 @@ Shared shell `Layouts/AdminLayout.tsx`: off-canvas sidebar (role/module-filtered
 - Toggles for: public tools, admin modules, map visibility (with color swatches), role modules (RCC), engineer tools. `FeatureController::update` whitelists known flags.
 
 ### 5.16 Auth Pages (`Pages/Auth/`)
-Breeze-style pages that exist today: **Login** (split-screen, show/hide password, **Sign in with Google** button shown only when `GOOGLE_CLIENT_ID` is set; `login` rate limiter), ForgotPassword, ResetPassword, VerifyEmail, ConfirmPassword — plus the invite pages **SetPasswordFromInvite** (`/invite/{token}`) and **InviteInvalid** (used/expired/locked tokens). **There is no Register page** — `/register` was removed (see §2.3); accounts are created by a super admin (§5.11). The signed **Secure Account** email link is handled server-side by `SecureAccountController` (no page — it revokes sessions and redirects to `/login`). Routes in `routes/auth.php` + `routes/web.php`.
+Auth pages that exist today: **Login** (split-screen, show/hide password, **Sign in with Google** button shown only when `GOOGLE_CLIENT_ID` is set; `login` rate limiter), ForgotPassword, ResetPassword, VerifyEmail, ConfirmPassword — plus the invite pages **SetPasswordFromInvite** (`/invite/{token}`) and **InviteInvalid** (used/expired/locked tokens). **There is no Register page** — `/register` was removed (see §2.3); accounts are created by a super admin (§5.11). The signed **Secure Account** email link is handled server-side by `SecureAccountController` (no page — it revokes sessions and redirects to `/login`). Routes in `routes/auth.php` + `routes/web.php`.
 
 ---
 

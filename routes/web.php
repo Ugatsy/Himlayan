@@ -398,8 +398,8 @@ Route::middleware('auth')->group(function () {
         ->middleware('throttle:google-auth')->name('google.unlink');
 
     // Authenticated password change — all users confirm via an emailed 6-digit PIN.
-    // Named user-password.* because Breeze already owns password.update and
-    // password.confirm (see routes/auth.php).
+    // Named user-password.* because the Breeze-scaffolded routes (routes/auth.php)
+    // already own password.update and password.confirm.
     Route::patch('/profile/password', [UserPasswordController::class, 'update'])
         ->middleware('throttle:password-change')
         ->name('user-password.update');
