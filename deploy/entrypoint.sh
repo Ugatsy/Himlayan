@@ -110,10 +110,8 @@ fi
 echo "[entrypoint] Running migrations..."
 php /var/www/html/artisan migrate --force --no-interaction
 
-# UserSeeder self-gates: it only creates users when the users table is empty,
-# and in production it requires SEED_USER_PASSWORD (no default passwords).
-echo "[entrypoint] Seeding users (only if the database is empty)..."
-php /var/www/html/artisan db:seed --class=UserSeeder --force --no-interaction
+# No seeding here: create the first admin with `php artisan admin:create`
+# (see docs/DEPLOY_CHECKLIST.md), then invite everyone else.
 
 echo "[entrypoint] Creating storage link..."
 php /var/www/html/artisan storage:link --no-interaction --quiet || true
