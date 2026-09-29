@@ -38,9 +38,6 @@ export const FLY_DURATION_SECONDS = 0.4;
 /** Coordinate offset (degrees) applied when duplicating a single plot. */
 export const DUPLICATE_SINGLE_OFFSET = 0.0012;
 
-/** Coordinate offset (degrees) applied when duplicating many plots. */
-export const DUPLICATE_MULTI_OFFSET = 0.003;
-
 /** Base number used when generating a next plot number (e.g. "A-101"). */
 export const PLOT_NUMBER_BASE = 101;
 
@@ -70,9 +67,4 @@ export function metersPerPixel(lat: number, zoomLevel: number): number {
 /** Screen pixels occupied by one meter at the given zoom and latitude. */
 export function pixelsPerMeter(lat: number, zoomLevel: number): number {
   return 1 / metersPerPixel(lat, zoomLevel);
-}
-
-/** Convert a length in screen pixels to meters at the given zoom/latitude. */
-export function pixelsToMeters(px: number, lat: number, zoomLevel: number): number {
-  return px * metersPerPixel(lat, zoomLevel);
 }

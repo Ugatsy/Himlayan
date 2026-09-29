@@ -11,14 +11,6 @@ export type PlacementTool =
 
 export type EditableLayer = 'polygon' | 'plots' | 'pathing';
 
-export type LayerKey =
-  | 'polygon'
-  | 'plots'
-  | 'pathing'
-  | 'selectionOverlay'
-  | 'cadPreview'
-  | 'referenceImages';
-
 export type PlotSubLayer =
   | 'single'
   | 'apartment'

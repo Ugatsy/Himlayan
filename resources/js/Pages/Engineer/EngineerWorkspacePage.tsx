@@ -41,7 +41,6 @@ import {
   DEFAULT_MAP_ZOOM,
   PATH_SNAP_THRESHOLD,
   pixelsPerMeter,
-  pixelsToMeters,
   DUPLICATE_SINGLE_OFFSET,
 } from '@/constants/geo';
 import {

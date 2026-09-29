@@ -90,8 +90,6 @@ export type BurialStatus = 'scheduled' | 'completed' | 'cancelled';
 
 export type PaymentMethod = 'cash' | 'installment';
 
-export type NotificationType = 'renewal' | 'approval' | 'rejection';
-
 export type OrdinancePeriod = 'pre_2002' | '2002_2013' | '2013_present';
 
 export type InstallmentStatus = 'unpaid' | 'partial' | 'paid' | 'overdue';
@@ -268,18 +266,7 @@ export interface PlotConnection {
     to_plot?: Plot;
 }
 
-/** Routing-graph edge between two path nodes (path_connections table). */
-export interface PathConnection {
-    id: string;
-    from_node_id: string;
-    to_node_id: string;
-    distance_weight: number;
-    pathway_name?: string;
-}
-
-export type PathEdge = PathConnection;
-
-/** Reference image overlay for the map editor (reference_images table). */
+/** Reference image overlay for the maps (reference_images table). */
 export interface ReferenceImage {
     id: string;
     cemetery_id?: string;
@@ -520,15 +507,6 @@ export interface Burial {
     created_at?: string;
 }
 
-export interface CemeterySection {
-    id: string;
-    code: string;
-    label: string;
-    name?: string;
-    layout_type: string;
-    sort_order: number;
-}
-
 export interface Payment {
     id: string;
     contract_id: string;
@@ -586,22 +564,6 @@ export interface ColumbaryNiche {
     map_x?: number;
     map_y?: number;
     notes?: string;
-    createdAt: string;
-    created_at?: string;
-}
-
-export interface SentClientNotification {
-    id: string;
-    client_id: string;
-    client?: Client;
-    type: string;
-    channel: 'database' | 'mail';
-    subject: string;
-    body?: string;
-    reference_type?: string;
-    reference_id?: string;
-    status: 'sent' | 'failed';
-    response?: string;
     createdAt: string;
     created_at?: string;
 }
@@ -695,23 +657,4 @@ export interface PathStep {
     lng: number;
     label?: string;
     distanceFromPrevious: number;
-}
-
-export interface PathFindingResult {
-    path: PathStep[];
-    totalDistance: number;
-    nodesVisited: number;
-}
-
-export interface DashboardStats {
-    totalPlots: number;
-    availablePlots: number;
-    occupiedPlots: number;
-    occupancyRate: number;
-    totalRevenue: number;
-    pendingInquiries: number;
-    activeContracts: number;
-    completedBurials: number;
-    scheduledBurials: number;
-    recentActivity: ActivityLog[];
 }

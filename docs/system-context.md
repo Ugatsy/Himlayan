@@ -192,7 +192,7 @@ Shared shell `Layouts/AdminLayout.tsx`: off-canvas sidebar (role/module-filtered
 ### 5.1 Dashboard (`/admin/dashboard`, `Admin/DashboardPage.tsx`)
 - **API:** `GET /api/dashboard`; plus `GET /api/inquiries` + `GET /api/burials` **only when role === `rcc`** (avoids the one-404-breaks-all Promise.all trap).
 - KPI cards (Scheduled Burials, Pending Inquiries, Active Deeds, Total Collections), recharts charts, tabbed action panels (Upcoming Burials / Client Inquiries / Activity), and an **Audit Logs** table.
-- `DashboardStats` payload: totalPlots, available/reserved/occupied, occupancyRate, totalRevenue, pendingInquiries, activeContracts, completedBurials, scheduledBurials, recentActivity.
+- Dashboard stats payload (`GET /api/dashboard`): totalPlots, available/reserved/occupied, occupancyRate, totalRevenue, pendingInquiries, activeContracts, completedBurials, scheduledBurials, recentActivity.
 
 ### 5.2 Deceased Records (retired route — CRUD now renders inside `Admin/ContractsPage` via `DeceasedRecordsContent`; former `Admin/DeceasedRecordsPage.tsx` removed, `/rcc/records` redirects to the Reports Center)
 - **API:** `GET /api/burials`, `GET /api/plots`, `GET /api/cemetery-sections`; `POST/PUT/DELETE /api/burials`; `POST /api/burials/{id}/approve`.

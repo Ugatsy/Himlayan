@@ -48,14 +48,3 @@ export async function downloadXlsx(
   const safe = filename.endsWith('.xlsx') ? filename : `${filename}.xlsx`;
   XLSX.writeFile(wb, safe);
 }
-
-/** Flat table → both Excel and CSV from one header/row pair (filtered only). */
-export async function downloadTablePair(
-  baseName: string,
-  headers: string[],
-  rows: CellValue[][],
-): Promise<void> {
-  const { yyyy, mm, dd } = stamp();
-  await downloadXlsx(`${baseName}-${yyyy}-${mm}-${dd}.xlsx`, baseName.slice(0, 31), [headers, ...rows]);
-  downloadCsv(`${baseName}-${yyyy}-${mm}-${dd}.csv`, headers, rows);
-}
