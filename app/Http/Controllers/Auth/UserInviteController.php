@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\ActivityLog;
 use App\Models\User;
 use App\Models\UserInvite;
+use App\Services\PostLoginRedirector;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -128,16 +129,12 @@ class UserInviteController extends Controller
         return null;
     }
 
+    /**
+     * Same role → home mapping as the password and Google logins, minus the
+     * intended-URL handling (invite redemption never returns a deep link).
+     */
     private function roleRedirect(User $user): RedirectResponse
     {
-        if ($user->role === User::ROLE_ENGINEER) {
-            return redirect()->route('engineer.home');
-        }
-
-        if ($user->role === User::ROLE_RCC) {
-            return redirect()->route('rcc.dashboard');
-        }
-
-        return redirect()->route('dashboard');
+        return redirect()->to(app(PostLoginRedirector::class)->homeFor($user));
     }
 }

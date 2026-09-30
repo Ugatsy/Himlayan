@@ -326,6 +326,105 @@ class GoogleAuthenticationTest extends TestCase
         ]);
     }
 
+    public function test_google_login_redirects_an_engineer_to_the_engineer_home(): void
+    {
+        $user = User::factory()->create([
+            'email' => 'engineer.google@example.com',
+            'role' => User::ROLE_ENGINEER,
+        ]);
+
+        Socialite::fake('google', $this->googleProfile([
+            'sub' => 'google-uid-engineer',
+            'email' => 'engineer.google@example.com',
+        ]));
+
+        $this->get('/auth/google/callback')
+            ->assertRedirect(route('engineer.home', absolute: false));
+
+        $this->assertAuthenticatedAs($user);
+    }
+
+    public function test_google_login_lands_a_super_admin_on_the_admin_dashboard(): void
+    {
+        $user = User::factory()->create([
+            'email' => 'super.admin.google@example.com',
+            'role' => User::ROLE_SUPER_ADMIN,
+        ]);
+
+        Socialite::fake('google', $this->googleProfile([
+            'sub' => 'google-uid-super-admin',
+            'email' => 'super.admin.google@example.com',
+        ]));
+
+        // /dashboard role-dispatches super_admins to /admin/dashboard.
+        $this->followingRedirects()
+            ->get('/auth/google/callback')
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page->component('Admin/DashboardPage'));
+
+        $this->assertAuthenticatedAs($user);
+    }
+
+    public function test_google_login_redirects_rcc_staff_to_the_rcc_dashboard(): void
+    {
+        $user = User::factory()->create([
+            'email' => 'rcc.google@example.com',
+            'role' => User::ROLE_RCC,
+        ]);
+
+        Socialite::fake('google', $this->googleProfile([
+            'sub' => 'google-uid-rcc',
+            'email' => 'rcc.google@example.com',
+        ]));
+
+        $this->get('/auth/google/callback')
+            ->assertRedirect(route('rcc.dashboard', absolute: false));
+
+        $this->assertAuthenticatedAs($user);
+    }
+
+    public function test_google_login_ignores_an_intended_url_outside_the_users_role(): void
+    {
+        $user = User::factory()->create([
+            'email' => 'engineer.stale.intended@example.com',
+            'role' => User::ROLE_ENGINEER,
+        ]);
+
+        Socialite::fake('google', $this->googleProfile([
+            'sub' => 'google-uid-stale-intended',
+            'email' => 'engineer.stale.intended@example.com',
+        ]));
+
+        // A deep link captured while logged out must not override the role
+        // home — this is the "engineer lands on /rcc/map" regression.
+        $this->withSession(['url.intended' => route('rcc.map')])
+            ->get('/auth/google/callback')
+            ->assertRedirect(route('engineer.home', absolute: false));
+
+        $this->assertAuthenticatedAs($user);
+    }
+
+    public function test_google_login_honors_an_intended_url_inside_the_users_role(): void
+    {
+        $user = User::factory()->create([
+            'email' => 'rcc.deep.link@example.com',
+            'role' => User::ROLE_RCC,
+        ]);
+
+        Socialite::fake('google', $this->googleProfile([
+            'sub' => 'google-uid-deep-link',
+            'email' => 'rcc.deep.link@example.com',
+        ]));
+
+        $intended = route('rcc.contracts');
+
+        $this->withSession(['url.intended' => $intended])
+            ->get('/auth/google/callback')
+            ->assertRedirect($intended);
+
+        $this->assertAuthenticatedAs($user);
+    }
+
     /**
      * Build a Socialite user the way Google's provider would map it.
      *

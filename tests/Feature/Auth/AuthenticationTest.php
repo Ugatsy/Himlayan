@@ -31,6 +31,76 @@ class AuthenticationTest extends TestCase
         $response->assertRedirect(route('rcc.dashboard', absolute: false));
     }
 
+    public function test_engineer_login_redirects_to_the_engineer_home(): void
+    {
+        $user = User::factory()->create([
+            'email' => 'engineer.password@example.com',
+            'role' => User::ROLE_ENGINEER,
+        ]);
+
+        $response = $this->post('/login', [
+            'email' => $user->email,
+            'password' => 'password',
+        ]);
+
+        $this->assertAuthenticatedAs($user);
+        $response->assertRedirect(route('engineer.home', absolute: false));
+    }
+
+    public function test_super_admin_login_is_sent_to_the_admin_dashboard(): void
+    {
+        $user = User::factory()->create([
+            'email' => 'super.admin.password@example.com',
+            'role' => User::ROLE_SUPER_ADMIN,
+        ]);
+
+        $response = $this->post('/login', [
+            'email' => $user->email,
+            'password' => 'password',
+        ]);
+
+        $this->assertAuthenticatedAs($user);
+        // /dashboard role-dispatches super_admins to /admin/dashboard.
+        $response->assertRedirect(route('dashboard', absolute: false));
+        $this->get('/dashboard')->assertRedirect(route('admin.dashboard', absolute: false));
+    }
+
+    public function test_login_ignores_an_intended_url_outside_the_users_role(): void
+    {
+        $user = User::factory()->create([
+            'email' => 'engineer.stale.intended@example.com',
+            'role' => User::ROLE_ENGINEER,
+        ]);
+
+        $response = $this->withSession(['url.intended' => route('rcc.map')])
+            ->post('/login', [
+                'email' => $user->email,
+                'password' => 'password',
+            ]);
+
+        $this->assertAuthenticatedAs($user);
+        $response->assertRedirect(route('engineer.home', absolute: false));
+    }
+
+    public function test_login_honors_an_intended_url_inside_the_users_role(): void
+    {
+        $user = User::factory()->create([
+            'email' => 'rcc.deep.link@example.com',
+            'role' => User::ROLE_RCC,
+        ]);
+
+        $intended = route('rcc.contracts');
+
+        $response = $this->withSession(['url.intended' => $intended])
+            ->post('/login', [
+                'email' => $user->email,
+                'password' => 'password',
+            ]);
+
+        $this->assertAuthenticatedAs($user);
+        $response->assertRedirect($intended);
+    }
+
     public function test_users_can_not_authenticate_with_invalid_password(): void
     {
         $user = User::factory()->create();

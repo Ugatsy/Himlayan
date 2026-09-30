@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\ActivityLog;
 use App\Models\SocialAccount;
 use App\Models\User;
+use App\Services\PostLoginRedirector;
 use Illuminate\Auth\Events\Verified;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\RedirectResponse;
@@ -178,7 +179,7 @@ class GoogleAuthController extends Controller
             $request
         );
 
-        return $this->intendedRedirect($user);
+        return app(PostLoginRedirector::class)->redirect($user);
     }
 
     /**
@@ -440,23 +441,6 @@ class GoogleAuthController extends Controller
         );
 
         return redirect()->route('login')->withErrors(['email' => $userMessage]);
-    }
-
-    /**
-     * Mirror AuthenticatedSessionController's role-based landing pages.
-     * The role always comes from the existing user record.
-     */
-    private function intendedRedirect(User $user): RedirectResponse
-    {
-        if ($user->role === User::ROLE_ENGINEER) {
-            return redirect()->intended(route('engineer.home', absolute: false));
-        }
-
-        if ($user->role === User::ROLE_RCC) {
-            return redirect()->intended(route('rcc.dashboard', absolute: false));
-        }
-
-        return redirect()->intended(route('dashboard', absolute: false));
     }
 
     private function isConfigured(): bool

@@ -5,6 +5,8 @@ namespace App\Http\Controllers\Auth;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Auth\LoginRequest;
 use App\Models\ActivityLog;
+use App\Models\User;
+use App\Services\PostLoginRedirector;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -37,15 +39,13 @@ class AuthenticatedSessionController extends Controller
 
         $user = $request->user();
 
-        if ($user && $user->role === 'engineer') {
-            return redirect()->intended(route('engineer.home', absolute: false));
+        if (! $user instanceof User) {
+            // Unreachable after a successful attempt — keeps the historical
+            // fallback destination if the guard is ever bypassed.
+            return redirect()->intended(route('dashboard', absolute: false));
         }
 
-        if ($user && $user->role === 'rcc') {
-            return redirect()->intended(route('rcc.dashboard', absolute: false));
-        }
-
-        return redirect()->intended(route('dashboard', absolute: false));
+        return app(PostLoginRedirector::class)->redirect($user);
     }
 
     /**
