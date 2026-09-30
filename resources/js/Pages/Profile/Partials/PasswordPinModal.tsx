@@ -1,8 +1,8 @@
 import InputError from '@/Components/InputError';
 import Modal from '@/Components/Modal';
+import PinInput, { type PinInputHandle } from '@/Components/PinInput';
 import PrimaryButton from '@/Components/PrimaryButton';
 import SecondaryButton from '@/Components/SecondaryButton';
-import TextInput from '@/Components/TextInput';
 import { firstErrorMessage, jsonRequest } from '@/lib/jsonRequest';
 import { useEffect, useRef, useState } from 'react';
 
@@ -20,7 +20,7 @@ export default function PasswordPinModal({
     const [pin, setPin] = useState('');
     const [error, setError] = useState<string | undefined>(undefined);
     const [processing, setProcessing] = useState(false);
-    const inputRef = useRef<{ focus: () => void }>(null);
+    const inputRef = useRef<PinInputHandle>(null);
 
     useEffect(() => {
         if (open) {
@@ -66,13 +66,8 @@ export default function PasswordPinModal({
         }
     };
 
-    const handleChange = (e: { target: { value: string } }) => {
-        const next = e.target.value.replace(/\D/g, '').slice(0, PIN_LENGTH);
+    const handleChange = (next: string) => {
         setPin(next);
-
-        if (next.length === PIN_LENGTH) {
-            void submitPin(next);
-        }
     };
 
     return (
@@ -88,26 +83,21 @@ export default function PasswordPinModal({
                 </p>
 
                 <div className="mt-4">
-                    <label
-                        htmlFor="password-pin"
-                        className="block text-sm font-medium text-gray-700"
-                    >
+                    <span className="block text-sm font-medium text-gray-700">
                         6-digit PIN
-                    </label>
+                    </span>
 
-                    <TextInput
-                        id="password-pin"
-                        ref={inputRef}
-                        value={pin}
-                        onChange={handleChange}
-                        isFocused
-                        inputMode="numeric"
-                        autoComplete="one-time-code"
-                        maxLength={PIN_LENGTH}
-                        disabled={processing}
-                        placeholder="000000"
-                        className="mt-1 block w-full text-center tracking-[0.5em]"
-                    />
+                    <div className="mt-1">
+                        <PinInput
+                            ref={inputRef}
+                            value={pin}
+                            onChange={handleChange}
+                            onComplete={(v) => void submitPin(v)}
+                            autoFocus
+                            disabled={processing}
+                            invalid={error !== undefined}
+                        />
+                    </div>
 
                     <InputError message={error} className="mt-2" />
                 </div>

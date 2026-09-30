@@ -7,6 +7,7 @@ use App\Models\Plot;
 use App\Models\Setting;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
 use Tests\TestCase;
@@ -392,5 +393,83 @@ class HimlayanApiTest extends TestCase
             ])
             ->assertOk()
             ->assertJsonPath('data.address', 'Solano, Nueva Vizcaya, Cagayan Valley, 3709, Philippines');
+    }
+
+    public function test_profile_update_ignores_password_fields(): void
+    {
+        $staff = $this->rccUser();
+        $before = $staff->password;
+
+        $this->actingAs($staff)
+            ->putJson('/api/profile', [
+                'name' => $staff->name,
+                'email' => $staff->email,
+                'current_password' => 'Admin@123',
+                'new_password' => 'brand-new-secret',
+                'new_password_confirmation' => 'brand-new-secret',
+            ])
+            ->assertOk();
+
+        $fresh = $staff->fresh();
+        $this->assertSame($before, $fresh->password);
+        $this->assertTrue(Hash::check('Admin@123', $fresh->password));
+        $this->assertFalse(Hash::check('brand-new-secret', $fresh->password));
+    }
+
+    public function test_profile_show_reports_has_password(): void
+    {
+        $staff = $this->rccUser();
+
+        $this->actingAs($staff)
+            ->getJson('/api/profile')
+            ->assertOk()
+            ->assertJsonPath('data.has_password', true);
+
+        $googleUser = User::factory()->create([
+            'password' => null,
+            'auth_method' => 'google',
+            'must_set_password' => true,
+        ]);
+
+        $this->actingAs($googleUser)
+            ->getJson('/api/profile')
+            ->assertOk()
+            ->assertJsonPath('data.has_password', false);
+    }
+
+    public function test_profile_show_is_reachable_by_engineer(): void
+    {
+        $engineer = User::factory()->create(['role' => 'engineer']);
+
+        $this->actingAs($engineer)
+            ->getJson('/api/profile')
+            ->assertOk()
+            ->assertJsonPath('success', true)
+            ->assertJsonPath('data.has_password', true);
+    }
+
+    public function test_profile_department_is_forced_from_settings(): void
+    {
+        $staff = $this->rccUser();
+
+        $this->actingAs($this->admin())
+            ->putJson('/api/settings', [
+                'default_department' => 'Himlayan Memorial Park',
+            ])
+            ->assertOk();
+
+        $this->actingAs($staff)
+            ->putJson('/api/profile', [
+                'name' => $staff->name,
+                'email' => $staff->email,
+                'department' => 'Should Be Ignored',
+            ])
+            ->assertOk()
+            ->assertJsonPath('data.department', 'Himlayan Memorial Park');
+
+        $this->assertDatabaseHas('users', [
+            'id' => $staff->id,
+            'department' => 'Himlayan Memorial Park',
+        ]);
     }
 }

@@ -14,10 +14,11 @@ import {
     PanelLeftClose,
     PanelLeftOpen,
     Camera,
-    Eye,
-    EyeOff,
     Briefcase,
+    User,
 } from 'lucide-react';
+
+import PasswordChangeSection from '@/Components/PasswordChangeSection';
 
 import solanoLguSealImg from '@/assets/images/solano_lgu_seal_1784964597638.jpg';
 import himlayanLogoImg from '@/assets/images/himlayan_ng_bayan_logo_2026.png';
@@ -52,11 +53,11 @@ export default function RccLayout({ children }: RccLayoutProps) {
         address: '',
         avatar: '',
     });
-    const [profilePassword, setProfilePassword] = useState({ current_password: '', new_password: '', new_password_confirmation: '' });
-    const [showCurrentPassword, setShowCurrentPassword] = useState(false);
     const profileAvatarInputRef = React.useRef<HTMLInputElement>(null);
+    const [hasPassword, setHasPassword] = useState(true);
     const [profileSaving, setProfileSaving] = useState(false);
     const [profileMessage, setProfileMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
+    const [profileTab, setProfileTab] = useState<'profile' | 'security'>('profile');
 
     const currentPath = url.split('?')[0];
 
@@ -118,9 +119,8 @@ export default function RccLayout({ children }: RccLayoutProps) {
             address: user?.address || '',
             avatar: user?.avatar || '',
         });
-        setProfilePassword({ current_password: '', new_password: '', new_password_confirmation: '' });
-        setShowCurrentPassword(false);
         setProfileMessage(null);
+        setProfileTab('profile');
         setProfileOpen(true);
         (async () => {
             try {
@@ -132,6 +132,12 @@ export default function RccLayout({ children }: RccLayoutProps) {
                     department: institution || prev.department,
                     address: managedAddress || prev.address,
                 }));
+            } catch (e) { void e; }
+        })();
+        (async () => {
+            try {
+                const res = await window.axios.get('/api/profile');
+                setHasPassword(!!res.data?.data?.has_password);
             } catch (e) { void e; }
         })();
     };
@@ -190,13 +196,9 @@ export default function RccLayout({ children }: RccLayoutProps) {
                 department: profileForm.department || null,
                 address: profileForm.address || null,
                 avatar: profileForm.avatar || null,
-                current_password: profilePassword.current_password || null,
-                new_password: profilePassword.new_password || null,
-                new_password_confirmation: profilePassword.new_password_confirmation || null,
             });
             if (res.data?.success) {
                 setProfileMessage({ type: 'success', text: 'Profile updated successfully.' });
-                setProfilePassword({ current_password: '', new_password: '', new_password_confirmation: '' });
                 router.reload({ only: ['auth'] });
             } else {
                 setProfileMessage({ type: 'error', text: res.data?.message || 'Failed to update profile.' });
@@ -215,6 +217,7 @@ export default function RccLayout({ children }: RccLayoutProps) {
         { name: 'Map', path: '/rcc/map', icon: MapPin, module: 'map' },
         { name: 'Reports', path: '/rcc/reports', icon: Briefcase, module: 'reports' },
         { name: 'Ordinance', path: '/rcc/ordinance', icon: Scale, module: 'ordinance' },
+        { name: 'My Profile', path: '/profile', icon: User },
     ];
 
     const moduleEnabled = (item: (typeof navItems)[number]) => {
@@ -467,7 +470,34 @@ export default function RccLayout({ children }: RccLayoutProps) {
                             </button>
                         </div>
 
+                        <div className="flex gap-4 px-5 border-b border-slate-100">
+                            <button
+                                type="button"
+                                onClick={() => setProfileTab('profile')}
+                                className={`text-[11px] font-bold pb-2.5 pt-1 border-b-2 transition-colors cursor-pointer ${
+                                    profileTab === 'profile'
+                                        ? 'text-emerald-700 border-emerald-600'
+                                        : 'text-slate-500 border-transparent hover:text-slate-700'
+                                }`}
+                            >
+                                Profile
+                            </button>
+                            <button
+                                type="button"
+                                onClick={() => setProfileTab('security')}
+                                className={`text-[11px] font-bold pb-2.5 pt-1 border-b-2 transition-colors cursor-pointer ${
+                                    profileTab === 'security'
+                                        ? 'text-emerald-700 border-emerald-600'
+                                        : 'text-slate-500 border-transparent hover:text-slate-700'
+                                }`}
+                            >
+                                Security
+                            </button>
+                        </div>
+
                         <div className="px-5 py-4 space-y-4">
+                            {profileTab === 'profile' ? (
+                                <>
                             <div className="flex items-center gap-3">
                                 <button
                                     type="button"
@@ -586,44 +616,6 @@ export default function RccLayout({ children }: RccLayoutProps) {
                                 </p>
                             </div>
 
-                            <div className="border-t border-slate-100 pt-4">
-                                <span className="block text-[11px] font-bold text-slate-600 mb-3">Change Password</span>
-                                <div className="space-y-3">
-                                    <div className="relative">
-                                        <input
-                                            type={showCurrentPassword ? 'text' : 'password'}
-                                            placeholder="Current password"
-                                            value={profilePassword.current_password}
-                                            onChange={(e) => setProfilePassword((prev) => ({ ...prev, current_password: e.target.value }))}
-                                            className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 pr-10 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-500/50"
-                                        />
-                                        <button
-                                            type="button"
-                                            onClick={() => setShowCurrentPassword((v) => !v)}
-                                            className="absolute inset-y-0 right-0 flex items-center pr-3 text-slate-400 hover:text-slate-600 cursor-pointer"
-                                            title={showCurrentPassword ? 'Hide password' : 'Show password'}
-                                            aria-label={showCurrentPassword ? 'Hide password' : 'Show password'}
-                                        >
-                                            {showCurrentPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-                                        </button>
-                                    </div>
-                                    <input
-                                        type="password"
-                                        placeholder="New password"
-                                        value={profilePassword.new_password}
-                                        onChange={(e) => setProfilePassword((prev) => ({ ...prev, new_password: e.target.value }))}
-                                        className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-500/50"
-                                    />
-                                    <input
-                                        type="password"
-                                        placeholder="Confirm new password"
-                                        value={profilePassword.new_password_confirmation}
-                                        onChange={(e) => setProfilePassword((prev) => ({ ...prev, new_password_confirmation: e.target.value }))}
-                                        className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-500/50"
-                                    />
-                                </div>
-                            </div>
-
                             {profileMessage && (
                                 <div
                                     className={`text-xs px-3.5 py-2.5 rounded-xl font-semibold ${
@@ -635,23 +627,32 @@ export default function RccLayout({ children }: RccLayoutProps) {
                                     {profileMessage.text}
                                 </div>
                             )}
+                                </>
+                            ) : (
+                                <PasswordChangeSection
+                                    hasPassword={hasPassword}
+                                    onChanged={() => setHasPassword(true)}
+                                />
+                            )}
                         </div>
 
-                        <div className="px-5 py-4 border-t border-slate-100 flex items-center justify-end gap-2">
-                            <button
-                                onClick={closeProfileModal}
-                                className="px-4 py-2.5 rounded-xl text-xs font-bold text-slate-600 hover:bg-slate-100 transition-colors cursor-pointer"
-                            >
-                                Cancel
-                            </button>
-                            <button
-                                onClick={handleProfileSave}
-                                disabled={profileSaving}
-                                className="bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white font-bold px-5 py-2.5 rounded-xl text-xs transition-colors cursor-pointer"
-                            >
-                                {profileSaving ? 'Saving...' : 'Save Changes'}
-                            </button>
-                        </div>
+                        {profileTab === 'profile' && (
+                            <div className="px-5 py-4 border-t border-slate-100 flex items-center justify-end gap-2">
+                                <button
+                                    onClick={closeProfileModal}
+                                    className="px-4 py-2.5 rounded-xl text-xs font-bold text-slate-600 hover:bg-slate-100 transition-colors cursor-pointer"
+                                >
+                                    Cancel
+                                </button>
+                                <button
+                                    onClick={handleProfileSave}
+                                    disabled={profileSaving}
+                                    className="bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white font-bold px-5 py-2.5 rounded-xl text-xs transition-colors cursor-pointer"
+                                >
+                                    {profileSaving ? 'Saving...' : 'Save Profile'}
+                                </button>
+                            </div>
+                        )}
                     </div>
                 </div>
             )}

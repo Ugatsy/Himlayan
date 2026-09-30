@@ -4,6 +4,7 @@ import { motion, AnimatePresence } from 'motion/react';
 import { ArrowRight, MapPin, Grid, LogIn, LogOut, Wrench, Home, Shield, User, Mail, Pencil, Camera, Check, X, Lock, RotateCcw, RotateCw, Bell, Trash2, Calendar, CheckCircle2, Plus, UserPlus, Copy, Sparkles, Link as LinkIcon, Download, Map as MapIcon } from 'lucide-react';
 import type { AuthUser } from '@/types/inertia';
 import type { UserNotification } from '@/types';
+import PasswordChangeSection from '@/Components/PasswordChangeSection';
 
 import solanoLguSealImg from '@/assets/images/solano_lgu_seal_1784964597638.jpg';
 import himlayanLogoOfficialImg from '@/assets/images/himlayan_ng_bayan_logo_2026.png';
@@ -127,11 +128,8 @@ export const Navbar: React.FC<NavbarProps> = ({
   const [isEditingEmail, setIsEditingEmail] = useState(false);
   const [emailValue, setEmailValue] = useState('');
 
-  const [isChangingPassword, setIsChangingPassword] = useState(false);
-  const [newPassword, setNewPassword] = useState('');
-  const [confirmPassword, setConfirmPassword] = useState('');
-  const [passwordMessage, setPasswordMessage] = useState('');
-  const [passwordError, setPasswordError] = useState('');
+  const [showPasswordModal, setShowPasswordModal] = useState(false);
+  const [hasPassword, setHasPassword] = useState(true);
 
   const { url, props } = usePage();
   const currentPath = url.split('?')[0];
@@ -141,6 +139,17 @@ export const Navbar: React.FC<NavbarProps> = ({
 
   const updateUser = (data: Partial<AuthUser>) => {
     setUser((prev) => (prev ? { ...prev, ...data } : prev));
+  };
+
+  const openPasswordModal = () => {
+    setShowProfileModal(false);
+    setShowPasswordModal(true);
+    (async () => {
+      try {
+        const res = await window.axios.get('/api/profile');
+        setHasPassword(!!res.data?.data?.has_password);
+      } catch (e) { void e; }
+    })();
   };
 
   useEffect(() => {
@@ -281,6 +290,7 @@ export const Navbar: React.FC<NavbarProps> = ({
   ];
 
   return (
+    <>
     <motion.header
       initial={{ y: -50, opacity: 0 }}
       animate={{ y: 0, opacity: 1 }}
@@ -919,81 +929,23 @@ export const Navbar: React.FC<NavbarProps> = ({
                         </div>
                       </div>
 
-                      {/* Password Change Section */}
-                      <div className="pt-3 border-t border-slate-100">
-                        {isChangingPassword ? (
-                          <div className="space-y-2 bg-slate-50 p-2.5 rounded-xl border border-slate-200">
-                            <div className="flex items-center justify-between">
-                              <span className="text-[11px] font-bold text-slate-700 flex items-center gap-1">
-                                <Lock className="w-3 h-3 text-emerald-600" />
-                                Update Password
-                              </span>
-                              <button
-                                onClick={() => {
-                                  setIsChangingPassword(false);
-                                  setNewPassword('');
-                                  setConfirmPassword('');
-                                  setPasswordError('');
-                                  setPasswordMessage('');
-                                }}
-                                className="text-slate-400 hover:text-slate-600 text-xs"
-                              >
-                                Cancel
-                              </button>
-                            </div>
-                            <input
-                              type="password"
-                              placeholder="New Password"
-                              value={newPassword}
-                              onChange={(e) => setNewPassword(e.target.value)}
-                              className="w-full px-2.5 py-1.5 text-xs border border-slate-300 rounded-lg focus:outline-none focus:ring-1 focus:ring-emerald-500 bg-white"
-                            />
-                            <input
-                              type="password"
-                              placeholder="Confirm New Password"
-                              value={confirmPassword}
-                              onChange={(e) => setConfirmPassword(e.target.value)}
-                              className="w-full px-2.5 py-1.5 text-xs border border-slate-300 rounded-lg focus:outline-none focus:ring-1 focus:ring-emerald-500 bg-white"
-                            />
-                            {passwordError && (
-                              <p className="text-[10px] text-rose-600 font-medium">{passwordError}</p>
-                            )}
-                            {passwordMessage && (
-                              <p className="text-[10px] text-emerald-600 font-medium">{passwordMessage}</p>
-                            )}
-                            <button
-                              onClick={() => {
-                                if (!newPassword || newPassword.length < 6) {
-                                  setPasswordError('Password must be at least 6 characters');
-                                  return;
-                                }
-                                if (newPassword !== confirmPassword) {
-                                  setPasswordError('Passwords do not match');
-                                  return;
-                                }
-                                setPasswordError('');
-                                setPasswordMessage('Password updated successfully!');
-                                setTimeout(() => {
-                                  setIsChangingPassword(false);
-                                  setNewPassword('');
-                                  setConfirmPassword('');
-                                  setPasswordMessage('');
-                                }, 1500);
-                              }}
-                              className="w-full py-1.5 bg-emerald-700 hover:bg-emerald-800 text-white rounded-lg font-semibold text-xs transition-colors shadow-sm"
-                            >
-                              Save Password
-                            </button>
-                          </div>
-                        ) : (
-                          <button
-                            onClick={() => setIsChangingPassword(true)}
-                            className="w-full py-1.5 px-3 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl font-medium text-xs transition-colors flex items-center justify-center gap-1.5 border border-slate-200"
-                          >
-                            <Lock className="w-3.5 h-3.5 text-slate-500" />
-                            Change Password
-                          </button>
-                        )}
+                      {/* Profile & Password Links */}
+                      <div className="pt-3 border-t border-slate-100 space-y-2">
+                        <Link
+                          href={route('profile.edit')}
+                          onClick={() => setShowProfileModal(false)}
+                          className="w-full py-1.5 px-3 bg-white hover:bg-slate-50 text-slate-700 rounded-xl font-medium text-xs transition-colors flex items-center justify-center gap-1.5 border border-slate-200"
+                        >
+                          <User className="w-3.5 h-3.5 text-slate-500" />
+                          Edit Profile
+                        </Link>
+                        <button
+                          onClick={openPasswordModal}
+                          className="w-full py-1.5 px-3 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl font-medium text-xs transition-colors flex items-center justify-center gap-1.5 border border-slate-200"
+                        >
+                          <Lock className="w-3.5 h-3.5 text-slate-500" />
+                          Change Password
+                        </button>
                       </div>
 
                       <div className="pt-3 mt-3 border-t border-slate-100">
@@ -1053,5 +1005,50 @@ export const Navbar: React.FC<NavbarProps> = ({
         </div>
       </div>
     </motion.header>
+
+      {showPasswordModal && (
+        <div
+          className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-sm"
+          onClick={() => setShowPasswordModal(false)}
+          role="presentation"
+        >
+          <motion.div
+            initial={{ opacity: 0, y: 10, scale: 0.95 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            transition={{ duration: 0.2 }}
+            className="bg-white rounded-2xl w-full max-w-md p-6 shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+            role="dialog"
+            aria-modal="true"
+          >
+            <div className="flex items-center justify-between mb-4">
+              <div className="flex items-center gap-3">
+                <div className="w-9 h-9 rounded-xl bg-emerald-100 text-emerald-700 flex items-center justify-center shadow-2xs">
+                  <Lock className="w-4 h-4" />
+                </div>
+                <div>
+                  <h3 className="font-heading font-bold text-slate-900 text-sm">
+                    {user?.full_name || user?.name || 'Account security'}
+                  </h3>
+                  <p className="text-[11px] text-slate-500 font-medium">{user?.email}</p>
+                </div>
+              </div>
+              <button
+                onClick={() => setShowPasswordModal(false)}
+                className="p-1 rounded-lg hover:bg-slate-100 text-slate-400 hover:text-slate-700 cursor-pointer transition-colors"
+                aria-label="Close"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <PasswordChangeSection
+              hasPassword={hasPassword}
+              onChanged={() => setHasPassword(true)}
+              divider={false}
+            />
+          </motion.div>
+        </div>
+      )}
+    </>
   );
 };

@@ -7,7 +7,6 @@ use App\Models\ActivityLog;
 use App\Models\Setting;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Hash;
 
 class ProfileController extends Controller
 {
@@ -16,7 +15,12 @@ class ProfileController extends Controller
      */
     public function show(Request $request): JsonResponse
     {
-        return response()->json(['success' => true, 'data' => $request->user()]);
+        $user = $request->user();
+
+        return response()->json([
+            'success' => true,
+            'data' => [...$user->toArray(), 'has_password' => $user->hasPassword()],
+        ]);
     }
 
     /**
@@ -33,28 +37,17 @@ class ProfileController extends Controller
             'department' => ['nullable', 'string'],
             'address' => ['nullable', 'string'],
             'avatar' => ['nullable', 'string'],
-            'current_password' => ['nullable', 'string'],
-            'new_password' => ['nullable', 'string', 'min:8', 'confirmed'],
         ]);
-
-        if (! empty($data['current_password']) || ! empty($data['new_password'])) {
-            if (empty($data['current_password']) || ! Hash::check($data['current_password'], $user->password)) {
-                return response()->json(['success' => false, 'message' => 'Current password is incorrect.'], 422);
-            }
-        }
 
         $user->name = $data['name'];
         $user->email = $data['email'];
         $user->phone = $data['phone'] ?? $user->phone;
-        $user->department = $data['department'] ?? $user->department;
+        // Institution is globally managed, never taken from the payload.
+        $user->department = Setting::get('default_department', $user->department);
         $user->address = Setting::get('address', '');
 
         if (array_key_exists('avatar', $data)) {
             $user->avatar = ($data['avatar'] === null || $data['avatar'] === '') ? null : $data['avatar'];
-        }
-
-        if (! empty($data['new_password'])) {
-            $user->password = Hash::make($data['new_password']);
         }
 
         $user->save();
