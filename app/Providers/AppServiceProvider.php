@@ -8,6 +8,7 @@ use App\Models\EmailLog;
 use App\Models\Plot;
 use App\Observers\ContractObserver;
 use App\Observers\PlotObserver;
+use App\Services\PathfindingService;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Middleware\TrustProxies;
 use Illuminate\Http\Request;
@@ -22,12 +23,15 @@ use Illuminate\Support\Str;
 
 class AppServiceProvider extends ServiceProvider
 {
-    /**
-     * Register any application services.
+/**
+     * Register the application services.
      */
     public function register(): void
     {
-        //
+        // Bound as a singleton so PathfindingService's per-request graph memo is
+        // actually shared: the same instance that answers `findPath` is the one
+        // the mutation endpoints call `forget()` on after editing the network.
+        $this->app->singleton(PathfindingService::class);
     }
 
     /**

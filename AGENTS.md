@@ -25,7 +25,7 @@ sleep 8 && curl -s -o /dev/null -w "%{http_code}" http://localhost:8090/up   # e
 ## PHP binary & tests
 
 - **`php` on PATH is broken** (`/opt/lampp/bin/php` → GLIBC error). Always use **`/usr/bin/php`**.
-- Run the PHP suite on the **host** (tests use SQLite `:memory:` via `phpunit.xml`, so no DB needed): `/usr/bin/php artisan test` — currently 395 tests pass.
+- Run the PHP suite on the **host** (tests use SQLite `:memory:` via `phpunit.xml`, so no DB needed): `/usr/bin/php artisan test` — currently 459 tests pass.
 - Do NOT try `artisan test` inside the container (PHPUnit isn't installed there).
 
 ## Quick Start (bare-metal, reference only)
@@ -102,6 +102,7 @@ Playwright core (headless, via Chrome) is at `/usr/local/lib/node_modules/n8n/no
 
 ## Feature Map (API)
 - Public: `GET /api/plots`, `GET /api/plots/{id}`, `GET /api/burials`, A* pathfinding (`find-path`), ceremony-map, stats, public inquiries.
+- Walkway network (`feature_for_role:map_editor`): `POST /api/path-nodes` (standalone node), `PUT/DELETE /api/path-nodes/{id}` (move / delete — delete requires `?cemetery_id=`), `POST/PUT/DELETE /api/path-nodes/bulk` (whole chain, one transaction), `POST|DELETE /api/path-connections` (connect / disconnect), `POST /api/path-connections/split` (insert a node into a line), `POST /api/path-connections/sync` (replace-all reconciliation). An edge is only a pair of node ids — no stored geometry — so A* measures live coordinates and moving a node writes one row. All graph maths for the client lives in `resources/js/lib/pathNetwork.ts`.
 - Auth (session): admin dashboard, contracts, payments, burials, burial-permits, pre-need-plans, columbary-niches, clients, feedback, notifications.
 - RBAC: `role:super_admin` gates user/settings management; `role:engineer,super_admin` gates the Engineer Workspace.
 

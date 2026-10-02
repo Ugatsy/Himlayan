@@ -6,8 +6,9 @@ import { Navbar } from '@/Components/Public/Navbar';
 import EmbedMapToolbar, { type MapBlockRow } from '@/Components/Map/EmbedMapToolbar';
 import CemeteriesNavigator from '@/Components/Map/CemeteriesNavigator';
 import PlotRecordsPanel from '@/Components/Map/PlotRecordsPanel';
-import { Plot, PathStep, Burial, PlotConnection, ReferenceImage, CemeteryMap } from '@/types';
+import { Plot, PathStep, PathNode, Burial, PlotConnection, ReferenceImage, CemeteryMap } from '@/types';
 import { incrementMapUsageCount } from '@/utils/mapUsageTracker';
+import { buildWalkwayRuns } from '@/lib/pathNetwork';
 import {
     DEFAULT_CEMETERY_ID,
     DEFAULT_MAP_CENTER,
@@ -202,51 +203,120 @@ const ZoomListener = ({ onZoom }: { onZoom: (zoom: number) => void }) => {
     return null;
 };
 
-// Build an undirected adjacency map from persisted cemetery connections.
-const buildConnectionAdjacency = (connections: PlotConnection[]) => {
-    const adj = new Map<string, string[]>();
-    const add = (a: string, b: string) => {
-        if (!adj.has(a)) adj.set(a, []);
-        adj.get(a)!.push(b);
-    };
-    connections.forEach((c) => {
-        add(c.from_plot_id, c.to_plot_id);
-        add(c.to_plot_id, c.from_plot_id);
-    });
-    return adj;
+/** A routing edge row as returned by `/api/path-connections`. */
+interface PathConnectionRow {
+    id: string;
+    cemetery_id?: string | null;
+    from_node_id: string;
+    to_node_id: string;
+}
+
+/**
+ * Walkway route from the nearest gate to a destination, computed by the server's
+ * A* over the SAME `path_nodes` / `path_connections` rows the Engineer Workspace
+ * draws and edits.
+ *
+ * The previous implementation ran a client-side BFS over `plot_connections`
+ * only, so the "route" ignored every pathway the engineer had drawn and fell
+ * back to a straight line through the cemetery. Routing now has exactly one
+ * implementation and one source of truth; when the walkway network cannot reach
+ * the destination we say so instead of drawing a line nobody can walk.
+ */
+export interface WalkwayRoute {
+    steps: PathStep[];
+    totalDistance: number;
+    reachable: boolean;
+    reason: string | null;
+}
+
+const EMPTY_ROUTE: WalkwayRoute = {
+    steps: [],
+    totalDistance: 0,
+    reachable: false,
+    reason: null,
 };
 
-// BFS over the cemetery connection graph returning an ordered array of plot ids from start to end.
-const bfsPlotRoute = (
-    startId: string,
-    endId: string,
-    adj: Map<string, string[]>,
-): string[] | null => {
-    if (startId === endId) return [startId];
-    const queue: string[] = [startId];
-    const prev = new Map<string, string>([[startId, startId]]);
-    const seen = new Set<string>([startId]);
-    while (queue.length > 0) {
-        const cur = queue.shift()!;
-        const neighbors = adj.get(cur) || [];
-        for (const n of neighbors) {
-            if (seen.has(n)) continue;
-            seen.add(n);
-            prev.set(n, cur);
-            if (n === endId) {
-                const route: string[] = [];
-                let node: string | undefined = endId;
-                while (node && node !== startId) {
-                    route.unshift(node);
-                    node = prev.get(node);
-                }
-                route.unshift(startId);
-                return route;
-            }
-            queue.push(n);
+/** Nearest walkway node to a point, preferring a node of `nodeType` when given. */
+const nearestWalkwayNode = (
+    point: [number, number],
+    nodes: PathNode[],
+    nodeType?: 'path' | 'entrance',
+): PathNode | null => {
+    let best: PathNode | null = null;
+    let bestDistance = Infinity;
+    nodes.forEach((node) => {
+        if (nodeType && node.node_type !== nodeType) return;
+        const distance = calculateHaversineDistance(point[0], point[1], node.lat, node.lng);
+        if (distance < bestDistance) {
+            bestDistance = distance;
+            best = node;
         }
+    });
+    return best;
+};
+
+/**
+ * Ask the server for a walkway route. Endpoints are given as coordinates so the
+ * server snaps them onto the network itself — the visitor's lot is a plot row,
+ * not a graph vertex.
+ */
+const fetchWalkwayRoute = async (
+    cemeteryId: string,
+    destination: [number, number],
+    pathNodes: PathNode[],
+): Promise<WalkwayRoute> => {
+    if (pathNodes.length === 0) {
+        return { ...EMPTY_ROUTE, reason: 'This cemetery has no pathways mapped yet.' };
     }
-    return null;
+
+    // Start at the cemetery's gate. `pathNodes` is already scoped to this
+    // cemetery by the caller, so the gate can never come from another park.
+    const gate = nearestWalkwayNode(destination, pathNodes, 'entrance');
+    const start = gate ?? nearestWalkwayNode(destination, pathNodes);
+
+    if (!start) {
+        return { ...EMPTY_ROUTE, reason: 'No pathway node is available.' };
+    }
+
+    try {
+        const res = await window.axios.get('/api/pathfinding/find-path', {
+            params: {
+                cemetery_id: cemeteryId,
+                from: start.id,
+                // The lot is a plot row, not a graph vertex: the server snaps
+                // this coordinate onto the nearest walkway node.
+                to: `:${destination[0]},${destination[1]}`,
+            },
+        });
+
+        const data = res.data?.data as
+            | { path: PathStep[]; totalDistance: number; reachable: boolean; reason: string | null }
+            | undefined;
+
+        if (!data) {
+            return { ...EMPTY_ROUTE, reason: 'The routing service did not respond.' };
+        }
+
+        if (!data.reachable || !Array.isArray(data.path) || data.path.length === 0) {
+            return {
+                ...EMPTY_ROUTE,
+                reason: data.reason ?? 'No walkway route reaches this lot.',
+            };
+        }
+
+        return {
+            steps: data.path,
+            totalDistance: data.totalDistance,
+            reachable: true,
+            reason: null,
+        };
+    } catch (err) {
+        const status = (err as { response?: { status?: number } })?.response?.status;
+        return {
+            ...EMPTY_ROUTE,
+            reason: status === 404 ? 'Pathfinding is unavailable right now.' : 'Could not compute a walking route.',
+        };
+    }
 };
 
 // The starting landmark for a cemetery = its entrance plot, else the first path plot, else null.
@@ -257,110 +327,48 @@ const findEntrancePlot = (plots: Plot[]): Plot | null => {
     return path || null;
 };
 
-// Build turn-by-turn walking steps across the cemetery's own connection network,
-// ending with a short walk from the last connected node onto the target plot.
+/**
+ * Decorate a server-computed walkway route with turn-by-turn copy and the short
+ * final leg from the walkway onto the destination lot.
+ *
+ * This used to fabricate the whole route client-side from `plot_connections`
+ * with a straight-line fallback; the geometry is now authoritative from the
+ * server's A* over the saved pathway network.
+ */
 const buildCemeteryPathSteps = (
     target: Plot,
-    plots: Plot[],
-    conns: PlotConnection[],
-    startPlot?: Plot | null,
+    route: WalkwayRoute,
+    gateLabel: string | null,
 ): { steps: PathStep[]; totalDistance: number } => {
     const lat = target.lat || FALLBACK_PLOT_LAT;
     const lng = target.lng || FALLBACK_PLOT_LNG;
 
-    const gate = startPlot || findEntrancePlot(plots);
-    const gateId = gate?.id;
-    if (!gateId || gateId === target.id) {
-        return {
-            steps: [
-                {
-                    nodeId: `walk-to-${target.id}`,
-                    lat,
-                    lng,
-                    label: `Walk directly to Lot #${target.plot_number}`,
-                    distanceFromPrevious: 0,
-                },
-            ],
-            totalDistance: 0,
-        };
+    if (!route.reachable || route.steps.length === 0) {
+        return { steps: [], totalDistance: 0 };
     }
 
-    const gateLabel = (g: Plot): string => g.name || `Gate ${g.plot_number}`;
+    const steps: PathStep[] = route.steps.map((step, index) => ({
+        ...step,
+        label:
+            index === 0
+                ? `Start at ${gateLabel || step.label || 'the gate'}`
+                : `Continue along the pathway to ${step.label || 'the next node'}`,
+    }));
 
-    const adj = buildConnectionAdjacency(conns);
-    const route = bfsPlotRoute(gateId, target.id, adj);
+    let distance = route.totalDistance;
 
-    // Fall back to a direct leg (from gate to target) when there is no usable connection graph.
-    if (!route || route.length < 2) {
-        const gateLat = gate.lat || lat;
-        const gateLng = gate.lng || lng;
-        const dist = calculateHaversineDistance(gateLat, gateLng, lat, lng);
-        return {
-            steps: [
-                {
-                    nodeId: `from-gate-${gateId}`,
-                    lat: gateLat,
-                    lng: gateLng,
-                    label: `Start at ${gateLabel(gate)}`,
-                    distanceFromPrevious: 0,
-                },
-                {
-                    nodeId: `walk-to-${target.id}`,
-                    lat,
-                    lng,
-                    label: `Walk directly to Lot #${target.plot_number}`,
-                    distanceFromPrevious: dist,
-                },
-            ],
-            totalDistance: dist,
-        };
-    }
-
-    const plotById = new Map(plots.map((p) => [p.id, p]));
-    let distance = 0;
-    const steps: PathStep[] = [];
-    for (let i = 0; i < route.length; i++) {
-        const nodeId = route[i];
-        const plot = plotById.get(nodeId);
-        if (!plot) continue;
-        const pLat = plot.lat || lat;
-        const pLng = plot.lng || lng;
-        if (i === 0) {
+    // Close the last gap: the visitor steps off the walkway onto their lot.
+    const last = steps[steps.length - 1];
+    if (last && (last.lat !== lat || last.lng !== lng)) {
+        const approach = calculateHaversineDistance(last.lat, last.lng, lat, lng);
+        if (approach > 1) {
+            distance += approach;
             steps.push({
-                nodeId,
-                lat: pLat,
-                lng: pLng,
-                label: `Start at ${gateLabel(plot)}`,
-                distanceFromPrevious: 0,
-            });
-            continue;
-        }
-        const prevPlot = plotById.get(route[i - 1]);
-        const d = prevPlot
-            ? calculateHaversineDistance(prevPlot.lat || pLat, prevPlot.lng || pLng, pLat, pLng)
-            : 0;
-        distance += d;
-        steps.push({
-            nodeId,
-            lat: pLat,
-            lng: pLng,
-            label: `Along connection from ${prevPlot?.plot_number || '?'} to ${plot.plot_number}`,
-            distanceFromPrevious: d,
-        });
-    }
-
-    // Final short leg onto the target plot.
-    const lastPlot = plotById.get(route[route.length - 1]);
-    if (lastPlot && (lastPlot.lat !== lat || lastPlot.lng !== lng)) {
-        const finalDist = calculateHaversineDistance(lastPlot.lat || lat, lastPlot.lng || lng, lat, lng);
-        if (finalDist > 1) {
-            distance += finalDist;
-            steps.push({
-                nodeId: `walk-to-${target.id}`,
+                nodeId: `approach-${target.id}`,
                 lat,
                 lng,
                 label: `Walk onto Lot #${target.plot_number}`,
-                distanceFromPrevious: finalDist,
+                distanceFromPrevious: approach,
             });
         }
     }
@@ -513,6 +521,8 @@ export const MemorialMapPage: React.FC = () => {
     const showOccupied = mapVisibility?.occupied?.enabled ?? true;
 
     const [plots, setPlots] = useState<Plot[]>([]);
+    const [pathNodes, setPathNodes] = useState<PathNode[]>([]);
+    const [pathConnections, setPathConnections] = useState<PathConnectionRow[]>([]);
     const [burials, setBurials] = useState<Burial[]>([]);
     const [connections, setConnections] = useState<PlotConnection[]>([]);
     const [referenceImages, setReferenceImages] = useState<ReferenceImage[]>([]);
@@ -558,16 +568,93 @@ export const MemorialMapPage: React.FC = () => {
             : connections;
     }, [connections, selectedPlot]);
 
-    // Current walking route from the entrance to the selected plot.
+    // Walkway network for the cemetery currently in view. Scoping here is what
+    // stops another park's gate being picked as the route origin and its
+    // pathways being drawn over this one.
+    const scopedPathNodes = useMemo(
+        () =>
+            selectedPlot?.cemetery_id
+                ? pathNodes.filter((node) => node.cemetery_id === selectedPlot.cemetery_id)
+                : pathNodes,
+        [pathNodes, selectedPlot],
+    );
+
+    const scopedPathNodeIds = useMemo(
+        () => new Set(scopedPathNodes.map((node) => node.id)),
+        [scopedPathNodes],
+    );
+
+    const scopedPathConnections = useMemo(
+        () =>
+            pathConnections.filter(
+                (edge) =>
+                    scopedPathNodeIds.has(edge.from_node_id) && scopedPathNodeIds.has(edge.to_node_id),
+            ),
+        [pathConnections, scopedPathNodeIds],
+    );
+
+    const walkwayRuns = useMemo(
+        () =>
+            buildWalkwayRuns(
+                scopedPathNodes.map((node) => ({
+                    id: node.id,
+                    lat: node.lat,
+                    lng: node.lng,
+                    nodeType: node.node_type,
+                    label: node.node_label ?? null,
+                    isAccessible: node.is_accessible ?? true,
+                })),
+                scopedPathConnections.map((edge) => ({
+                    id: edge.id,
+                    fromId: edge.from_node_id,
+                    toId: edge.to_node_id,
+                })),
+            ),
+        [scopedPathNodes, scopedPathConnections],
+    );
+
+    // The gate label shown as the first turn-by-turn instruction.
+    const routeGateLabel = useMemo(() => {
+        const gate = findEntrancePlot(cemeteryPlots);
+        return gate ? gate.name || `Gate ${gate.plot_number}` : null;
+    }, [cemeteryPlots]);
+
+    // Walking route from the gate to the selected lot, computed by the server's
+    // A* over the saved pathway network (the same rows the engineer edits).
+    const [walkwayRoute, setWalkwayRoute] = useState<WalkwayRoute>(EMPTY_ROUTE);
+    const routeCemeteryId = selectedPlot?.cemetery_id || null;
+    const targetLat = selectedPlot?.lat ?? null;
+    const targetLng = selectedPlot?.lng ?? null;
+
+    useEffect(() => {
+        if (!routeCemeteryId || targetLat == null || targetLng == null) {
+            setWalkwayRoute(EMPTY_ROUTE);
+            return;
+        }
+
+        let cancelled = false;
+        setWalkwayRoute(EMPTY_ROUTE);
+
+        fetchWalkwayRoute(routeCemeteryId, [targetLat, targetLng], scopedPathNodes).then((route) => {
+            if (cancelled) return;
+            setWalkwayRoute(route);
+        });
+
+        return () => {
+            cancelled = true;
+        };
+    }, [routeCemeteryId, targetLat, targetLng, scopedPathNodes]);
+
     const cemeteryPath = useMemo(() => {
         if (!selectedPlot) return { steps: [], totalDistance: 0 };
-        return buildCemeteryPathSteps(selectedPlot, cemeteryPlots, cemeteryConnections);
-    }, [selectedPlot, cemeteryPlots, cemeteryConnections]);
+        return buildCemeteryPathSteps(selectedPlot, walkwayRoute, routeGateLabel);
+    }, [selectedPlot, walkwayRoute, routeGateLabel]);
 
     const pathSteps = cemeteryPath.steps;
     const totalDistance = cemeteryPath.totalDistance;
 
-    // Walking path steps already include routing to the target plot via the cemetery connection network.
+    // Walking path steps already include routing to the target plot via the
+    // cemetery's saved walkway network.
     const extendedPathSteps = pathSteps;
     const extendedTotalDistance = totalDistance;
 
@@ -988,13 +1075,16 @@ const handleSelectSuggestion = (suggestion: {
     useEffect(() => {
         const fetchData = async () => {
             try {
-                const [plotsRes, burialsRes, connRes, refImgRes, blocksRes, cemRes] = await Promise.all([
+                const [plotsRes, burialsRes, connRes, refImgRes, blocksRes, cemRes, pathNodesRes, pathConnsRes] = await Promise.all([
                     window.axios.get('/api/plots', { params: { limit: 10000 } }),
                     window.axios.get('/api/burials').catch(() => ({ data: { success: false, data: [] } })),
                     window.axios.get('/api/plot-connections').catch(() => ({ data: { success: false, data: [] } })),
                     window.axios.get('/api/reference-images').catch(() => ({ data: { success: false, data: [] } })),
                     window.axios.get('/api/blocks').catch(() => ({ data: { success: false, data: [] } })),
                     window.axios.get('/api/cemetery-map').catch(() => ({ data: { success: false, data: [] } })),
+                    // Walkway network — the routing source of truth.
+                    window.axios.get('/api/path-nodes').catch(() => ({ data: { success: false, data: [] } })),
+                    window.axios.get('/api/path-connections').catch(() => ({ data: { success: false, data: [] } })),
                 ]);
 
                 const loadedPlots: Plot[] = plotsRes.data?.success ? plotsRes.data.data : [];
@@ -1003,6 +1093,10 @@ const handleSelectSuggestion = (suggestion: {
                 const loadedRefImages: ReferenceImage[] = refImgRes.data?.success ? refImgRes.data.data : [];
                 const loadedBlocks: MapBlockRow[] = blocksRes.data?.success ? blocksRes.data.data : [];
                 const loadedCemeteries: CemeteryMap[] = cemRes.data?.success ? cemRes.data.data : [];
+                const loadedPathNodes: PathNode[] = pathNodesRes.data?.success ? pathNodesRes.data.data : [];
+                const loadedPathConnections: PathConnectionRow[] = pathConnsRes.data?.success
+                    ? pathConnsRes.data.data
+                    : [];
 
                 setPlots(loadedPlots);
                 setBurials(loadedBurials);
@@ -1010,6 +1104,8 @@ const handleSelectSuggestion = (suggestion: {
                 setReferenceImages(loadedRefImages);
                 setBlocks(loadedBlocks);
                 setCemeteries(loadedCemeteries);
+                setPathNodes(loadedPathNodes);
+                setPathConnections(loadedPathConnections);
 
                 // RCC embed: pin the initial view to the cemetery border
                 // (default cemetery first, else the first saved boundary).
@@ -1139,6 +1235,42 @@ const handleSelectSuggestion = (suggestion: {
     }, [searchParams, selectedPlot]);
 
     const polylinePositions: [number, number][] = extendedPathSteps.map((step) => [step.lat, step.lng]);
+
+    // Deep link from a lot's "Get Directions" button: /map?toLat=&toLng=
+    // Selects the nearest lot so the walkway route above is computed for it.
+    const deepLinkLat = searchParams.get('toLat');
+    const deepLinkLng = searchParams.get('toLng');
+    const deepLinkHandledRef = useRef(false);
+
+    useEffect(() => {
+        if (deepLinkHandledRef.current || plots.length === 0) return;
+
+        const lat = Number(deepLinkLat);
+        const lng = Number(deepLinkLng);
+        if (!Number.isFinite(lat) || !Number.isFinite(lng)) return;
+
+        deepLinkHandledRef.current = true;
+
+        const wantedCemetery = searchParams.get('cemeteryId');
+        const candidates = plots.filter(
+            (p) => p.lat != null && p.lng != null && (!wantedCemetery || p.cemetery_id === wantedCemetery),
+        );
+        if (candidates.length === 0) return;
+
+        let nearest = candidates[0];
+        let best = Infinity;
+        candidates.forEach((candidate) => {
+            const d = calculateHaversineDistance(lat, lng, candidate.lat as number, candidate.lng as number);
+            if (d < best) {
+                best = d;
+                nearest = candidate;
+            }
+        });
+
+        setSelectedPlot(nearest);
+        setFlyToCenter([nearest.lat as number, nearest.lng as number]);
+        setFlyToZoom(FOCUS_ZOOM_LEVEL);
+    }, [deepLinkLat, deepLinkLng, plots, searchParams]);
 
     const defaultCenter: [number, number] = DEFAULT_MAP_CENTER;
 
@@ -1378,82 +1510,55 @@ const handleSelectSuggestion = (suggestion: {
                             });
                         })()}
 
-                        {/* Connected Path Nodes Line (persisted connections, grouped by cemetery_id) */}
+{/* Walkway network — drawn from the same path_nodes / path_connections rows
+                            the Engineer Workspace edits, via the same helper,
+                            scoped to the cemetery in view. */}
+                        {walkwayRuns.map((run, index) => (
+                            <Polyline
+                                key={`walkway-${index}`}
+                                positions={run}
+                                pathOptions={{
+                                    color: '#14b8a6',
+                                    weight: 3.5,
+                                    opacity: 0.9,
+                                    lineCap: 'round',
+                                    lineJoin: 'round',
+                                }}
+                            />
+                        ))}
+{/* Lot adjacency — connects lots to the walkway; drawn
+                            faint and dashed so it is never mistaken for a route. */}
                         {(() => {
-                            const groupedConns: { [key: string]: PlotConnection[] } = {};
-                            connections.forEach((conn) => {
-                                const cid = conn.cemetery_id || DEFAULT_CEMETERY_ID;
-                                if (!groupedConns[cid]) {
-                                    groupedConns[cid] = [];
-                                }
-                                groupedConns[cid].push(conn);
-                            });
+                            const walkwayIds = scopedPathNodeIds;
 
-                            return Object.entries(groupedConns).map(([cid, group]) => {
-                                const lines = group
-                                    .map((conn) => {
-                                        const fromPlot = plots.find((p) => p.id === conn.from_plot_id);
-                                        const toPlot = plots.find((p) => p.id === conn.to_plot_id);
-                                        if (!fromPlot || !toPlot) return null;
-                                        if (fromPlot.lot_type === 'border' && toPlot.lot_type === 'border') return null;
-                                        return (
-                                            <Polyline
-                                                key={`conn-line-${conn.id}`}
-                                                positions={[
-                                                    [fromPlot.lat || FALLBACK_PLOT_LAT, fromPlot.lng || FALLBACK_PLOT_LNG] as [number, number],
-                                                    [toPlot.lat || FALLBACK_PLOT_LAT, toPlot.lng || FALLBACK_PLOT_LNG] as [number, number],
-                                                ]}
-                                                pathOptions={{
-                                                    color: '#14b8a6',
-                                                    weight: 3.5,
-                                                    dashArray: '6, 6',
-                                                    lineCap: 'round',
-                                                    lineJoin: 'round',
-                                                }}
-                                            />
-                                        );
-                                    })
-                                    .filter(Boolean);
+                            return connections
+                                .map((conn) => {
+                                    const fromPlot = plots.find((p) => p.id === conn.from_plot_id);
+                                    const toPlot = plots.find((p) => p.id === conn.to_plot_id);
+                                    if (!fromPlot || !toPlot) return null;
+                                    if (fromPlot.lot_type === 'border' && toPlot.lot_type === 'border') return null;
+                                    // Walkway-to-walkway edges are drawn above.
+                                    if (walkwayIds.has(fromPlot.id) && walkwayIds.has(toPlot.id)) return null;
 
-                                if (lines.length === 0) {
-                                    // Fallback for legacy data without persisted connections: connect path/entrance nodes
-                                    const pathPlots = plots.filter(
-                                        (p) =>
-                                            p.lot_type === 'path' ||
-                                            p.lot_type === 'entrance',
-                                    );
-                                    const groupPlots = pathPlots.filter(
-                                        (p) => (p.cemetery_id || DEFAULT_CEMETERY_ID) === cid,
-                                    );
-                                    if (groupPlots.length <= 1) return null;
-                                    const sorted = [...groupPlots].sort((a, b) => {
-                                        if (a.lot_type === 'entrance' && b.lot_type !== 'entrance') return -1;
-                                        if (b.lot_type === 'entrance' && a.lot_type !== 'entrance') return 1;
-                                        const numA = parseInt(a.plot_number.split('-')[1] || '0', 10);
-                                        const numB = parseInt(b.plot_number.split('-')[1] || '0', 10);
-                                        if (numA && numB) return numA - numB;
-                                        return plots.indexOf(a) - plots.indexOf(b);
-                                    });
                                     return (
                                         <Polyline
-                                            key={`path-line-${cid}`}
-                                            positions={sorted.map(
-                                                (p) => [p.lat || FALLBACK_PLOT_LAT, p.lng || FALLBACK_PLOT_LNG] as [number, number],
-                                            )}
+                                            key={`conn-line-${conn.id}`}
+                                            positions={[
+                                                [fromPlot.lat || FALLBACK_PLOT_LAT, fromPlot.lng || FALLBACK_PLOT_LNG] as [number, number],
+                                                [toPlot.lat || FALLBACK_PLOT_LAT, toPlot.lng || FALLBACK_PLOT_LNG] as [number, number],
+                                            ]}
                                             pathOptions={{
-                                                color: '#14b8a6',
-                                                weight: 3.5,
-                                                dashArray: '6, 6',
-                                                lineCap: 'round',
-                                                lineJoin: 'round',
+                                                color: '#94a3b8',
+                                                weight: 1.5,
+                                                dashArray: '3, 6',
+                                                opacity: 0.55,
                                             }}
                                         />
                                     );
-                                }
-
-                                return <React.Fragment key={`conns-${cid}`}>{lines}</React.Fragment>;
-                            });
+                                })
+                                .filter(Boolean);
                         })()}
+
 
                         {/* Gate Markers From Cemetery Entrance Plots */}
                         {plots
@@ -1980,6 +2085,20 @@ const handleSelectSuggestion = (suggestion: {
                                     </div>
                                 );
                             })()}
+
+                            {/* No walkway route: say so instead of silently
+                                rendering nothing and implying "no distance". */}
+                            {extendedPathSteps.length === 0 && walkwayRoute.reason && (
+                                <div className="bg-amber-50/80 border border-amber-200 rounded-2xl p-4 flex items-start gap-2.5">
+                                    <Navigation className="w-4 h-4 text-amber-700 shrink-0 mt-0.5" />
+                                    <div>
+                                        <span className="text-xs font-bold text-amber-900 uppercase tracking-wider block">
+                                            Walking Directions Unavailable
+                                        </span>
+                                        <span className="text-xs text-amber-800">{walkwayRoute.reason}</span>
+                                    </div>
+                                </div>
+                            )}
 
                             {/* Turn-by-Turn Pathfinding Result */}
                             {extendedTotalDistance !== null && extendedPathSteps.length > 0 && (

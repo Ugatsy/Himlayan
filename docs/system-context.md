@@ -149,11 +149,11 @@ Shared: `Components/Public/Navbar.tsx` (LGU seal + logo, scroll-aware, feature-g
 - Hero search navigates to `/map?search=<name>`. Listens for `himlayan_map_usage_updated`, `himlayan_plots_updated`, `storage` events to live-refresh.
 
 ### 4.2 Memorial Map (`/map`, `Public/MemorialMapPage.tsx`) — flagship GIS page
-- **API:** `GET /api/plots?limit=10000`, `GET /api/burials`, `GET /api/plot-connections`, `POST /api/stats/map-usage/increment` (fired on each deceased search).
+- **API:** `GET /api/plots?limit=10000`, `GET /api/burials`, `GET /api/plot-connections`, `GET /api/path-nodes`, `GET /api/path-connections`, `GET /api/pathfinding/find-path`, `POST /api/stats/map-usage/increment` (fired on each deceased search).
 - Leaflet map default center **Solano Public Cemetery** `[16.52559, 121.18897]`, initial **zoom 19**, maxZoom 24, OSM/CARTO tiles.
 - Color-coded plot markers: available `#00c853` (green), reserved `#f59e0b` (amber), occupied/full `#ff1744` (red); visibility of each color plus prices/deceased names/dates/burial schedules gated by `mapVisibility` flags.
 - Cemetery boundary polygons (grouped by `cemetery_id`), persisted plot-connection lines.
-- **Deceased search** (bottom pill) with auto-suggest dropdown; selecting a result flies to the plot and computes a **walking route from the entrance to the grave** using a client-side **BFS over the persisted plot-connection graph** (`buildConnectionAdjacency` + `bfsPlotRoute`). Server `/api/pathfinding/find-path` exists but is NOT called by this page.
+- **Deceased search** (bottom pill) with auto-suggest dropdown; selecting a result flies to the plot and computes a **walking route from the entrance to the grave** by calling the server's `/api/pathfinding/find-path`, which runs A* over the saved walkway network (`path_nodes` + `path_connections`). Lot coordinates are snapped onto the nearest walkway node server-side; when the network cannot reach the lot the page reports "Walking Directions Unavailable" instead of drawing a straight line.
 - Plot popup with details, **offline map download** via `/map?download=1` (generates a self-contained HTML+Leaflet map blob), QR-code driven.
 - Zoom-sensitive marker scaling (`Math.pow(1.22, zoom - 16)`).
 
@@ -226,7 +226,7 @@ Shared shell `Layouts/AdminLayout.tsx`: off-canvas sidebar (role/module-filtered
 - Read-only analytics with date-range filter and recharts visualizations; print via `window.print()`.
 
 ### 5.8 Map Editor (retired — `/admin/map-editor` returns 404; former `Admin/MapEditorPage.tsx` removed)
-- **API:** plots + plot-connections + cemetery-map + pathfinding nodes/edges GETs; POST/PUT/DELETE `/api/plots`, POST `/api/plot-connections/sync`, POST/DELETE `/api/cemetery-map`.
+- **API:** plots + cemetery-map GETs; `GET /api/path-nodes`, `GET /api/path-connections`, `GET /api/blocks`, `GET /api/border-nodes`, `GET /api/plot-connections` (all accept `?cemetery_id=`); POST/PUT/DELETE `/api/plots`, `/api/blocks`, `/api/border-nodes`, `/api/path-nodes`; **chain CRUD** `POST|PUT|DELETE /api/path-nodes/bulk` (draw / edit / delete a whole pathway transactionally); `POST /api/plot-connections/sync` and `POST /api/path-connections/sync` (both replace-all; an empty list clears the cemetery); POST/DELETE `/api/cemetery-map`.
 - Leaflet map with color-coded markers (available/reserved/occupied), path nodes (teal circles) and border divIcons; zoom-scaled markers.
 
 ### 5.9 Plots Inventory (retired — `/admin/plots` returns 404; former `Admin/PlotsPage.tsx` removed)
@@ -234,7 +234,7 @@ Shared shell `Layouts/AdminLayout.tsx`: off-canvas sidebar (role/module-filtered
 - Searchable plot table (desktop) / stacked cards (mobile): number, section, lot type, capacity, occupants, status, price.
 
 ### 5.10 Pathways Graph (retired — `/admin/pathways` returns 404; former `Admin/PathwaysPage.tsx` removed)
-- **API:** `GET /api/pathfinding/nodes`, `GET /api/pathfinding/edges`, optionally `find-path`.
+- **API:** `GET /api/pathfinding/nodes`, `GET /api/pathfinding/edges`, `GET /api/pathfinding/find-path` � all accept `?cemetery_id=`. `find-path` requires `from`/`to` (400 otherwise), each a node id or `<id|>:lat,lng` to snap a coordinate, and returns `reachable:false` with a reason when no walkway route exists.
 - Manage the A* graph nodes/edges (lat/lng, label, accessible) and visualize routes.
 
 ### 5.11 Users (`/admin/users`, `Admin/UsersPage.tsx`) — `role:super_admin`
@@ -282,7 +282,7 @@ Routes: `GET /engineer` and `GET /engineer/workspace?cemeteryId=<id>` — both `
   7. **Border** — `border` node for the perimeter
   8. **Select** — marquee multi-select
   9. **Pan / Hand** — pan (V/H also)
-- **Placement:** click-to-place or drag-from-toolbar; **boundary containment** (point-in-polygon — cannot place outside the border perimeter); auto-numbering `{section}-{n}`, border `E-{n}`; blocks get sequential names (`A-1`, `A-2`, …) with an 8-color palette and adopt contained plots' section; border nodes auto-chain into a perimeter loop; path/entrance nodes snap to and split nearby path segments (`PATH_SNAP_THRESHOLD`); optimistic insert with temp IDs then background `POST /api/plots` sync.
+- **Placement:** click-to-place or drag-from-toolbar; **boundary containment** (point-in-polygon — cannot place outside the border perimeter); auto-numbering `{section}-{n}`, border `E-{n}`; blocks get sequential names (`A-1`, `A-2`, …) with an 8-color palette and adopt contained plots' section; border nodes auto-chain into a perimeter loop; the **Path tool (key 5)** opens a drawing session: clicks append vertices to a draft (snapping to an existing node within 2.5 m, or inserting a vertex that splits an existing segment within 1.5 m), Enter or the HUD's Finish Path button commits the whole chain via one transactional `POST /api/path-nodes/bulk`, Escape cancels; optimistic insert with temp IDs then background `POST /api/plots` sync for single markers.
 - **Editing:** per-plot overlay (4 corner + 4 edge resize handles with rotation compensation and per-lot-type size caps, rotate handle, delete handle); marker dragging moves plots (group drag moves all selected); **live boundary clamp** during drag; **section auto-adoption** (dragging into a block sets section to block name; dragging out reverts to lot-type default).
 - **Multi-select & group ops:** shift+click, marquee, append; `MultiSelectOverlay` with group rotate around centroid; duplicate single (`duplicatePlot`) and multi (`duplicateMultiplePlots` with re-created connections + border loop); delete single / multi (typed "DELETE" confirm).
 - **Undo/Redo:** stacks (max 50), Ctrl+Z / Ctrl+Shift+Z / Ctrl+Y, server-reconciled.
@@ -298,7 +298,7 @@ Routes: `GET /engineer` and `GET /engineer/workspace?cemeteryId=<id>` — both `
 - **Download GeoJSON (`handleDownloadCemetery`):** exports `cemetery_boundary` polygon + per-plot rotated-box polygons (full property dump incl. `deceased_names`, `inquirer_name`, `cemetery_id`) + `plot_connection` lines as `<name>-status.geojson`.
 - **CAD import (`handleCadImport`):** parses `.dxf/.cad/.txt` client-side, projects boxes to map center, optimistic `single` plots (section `IMPORT`).
 - **Save Placed Assets (`handleSaveAllAssets`):** saves boundary then `POST /api/plot-connections/sync`, dispatches `himlayan_plots_updated` event + localStorage timestamp.
-- **Collaborative editing:** live-sync polling every 8s (`GET /api/plots` + `GET /api/plot-connections`) merging remote data while preserving local in-flight edits; `himlayan_plots_updated` custom event + `storage` listeners; drag/resize/rotate guards prevent overwrites.
+- **Collaborative editing:** live-sync polling every 8s (cemetery-scoped `GET /api/plots`, `/api/plot-connections`, `/api/path-nodes`, `/api/path-connections`) merging remote data while preserving local in-flight edits and never clobbering an unsynced local connection change; `himlayan_plots_updated` custom event + `storage` listeners; drag/resize/rotate guards prevent overwrites.
 
 ### 6.3 Engineer Navbar (`Components/Engineer/Navbar.tsx`)
 - Undo/Redo, notification bell (poll + mark read), **Download Cemetery Status dropdown** (per-cemetery GeoJSON export via `onDownloadCemetery`), avatar stack with online co-editors, invite popover, profile dropdown (avatar upload, edit name/email — client-side only, change password — client-side only), Save Placed Assets, Logout.
@@ -351,9 +351,15 @@ Ordinance periods: `pre_2002` (≤2001), `2002_2013` (2002–2013), `2013_presen
 
 ### 7.3 Pathfinding (`app/Services/PathfindingService.php`)
 
-- A* over the pathway graph (undirected adjacency from `PathConnection.distance_weight`), heuristic = **haversine** distance to target (Earth radius 6371 km).
-- Returns `{ path: [...steps with distanceFromPrevious], totalDistance, nodesVisited }`; falls back to a direct haversine line when no graph path exists.
-- Note: the **public map computes routes client-side via BFS** over `PlotConnection` records; the server A* service is used by the Pathways module / find-path endpoint.
+- Cemetery-scoped A* over the saved walkway network (`path_nodes` vertices + `path_connections` undirected edges), heuristic = **haversine** distance to target (Earth radius 6371 km). Edge weights are measured from live node coordinates, so moving a node immediately changes the optimal route.
+- Only `is_accessible` nodes are walkable, and an edge joins the graph only when **both** endpoints are walkable nodes of the same cemetery — a route can never cross a cemetery boundary or a closed spur.
+- Each node is expanded at most once (closed set), parallel/reversed duplicate edges collapse to the cheapest.
+- Returns `{ path: [...steps with distanceFromPrevious], totalDistance, nodesVisited, reachable, reason }`. When the network cannot connect two points the result is `reachable: false` with an **empty path** and a reason — there is deliberately **no straight-line fallback**.
+- Endpoints accept a node id, or `<id|>:lat,lng` to snap a raw coordinate onto the nearest walkable node (this is how a visitor is routed "from the gate" without knowing which node the gate is).
+- The graph is memoized per cemetery for the request and invalidated by `forget()` after any network mutation.
+- **One implementation for both editor and public map**: the Engineer Workspace draws the same rows and the public map routes over them via this endpoint.
+- `projectOntoSegment(point, a, b)` returns the closest point on a segment as `[lat, lng, t]`, using a local equirectangular projection with `t` clamped to `[0, 1]`. It mirrors `resources/js/lib/pathNetwork.ts` so a node inserted into a walkway lands **on** the walkway rather than wherever the engineer clicked, and it is the geometric primitive behind `POST /api/path-connections/split`.
+- An edge stores **no geometry** — only a pair of node ids. `distance_weight` is a display cache recomputed on move; routing always measures live coordinates. That is why moving a node writes exactly one row and every incident edge follows automatically.
 
 ### 7.4 Plot Auto-Occupancy (`Plot::syncReservedToOccupied()`)
 
@@ -392,6 +398,16 @@ All under `/api`, `web` middleware (session + CSRF). Public reads are unauthenti
 | GET | `/pathfinding/nodes` | `feature:map` | Path nodes |
 | GET | `/pathfinding/edges` | `feature:map` | Path edges |
 | GET | `/pathfinding/find-path` | `feature:map` | A* route |
+| GET | `/path-nodes` | `feature:map` | Walkway nodes (`cemetery_id` filter) |
+| GET | `/path-connections` | `feature:map` | Walkway routing edges (both endpoints must be in scope) |
+| POST | `/path-nodes` | `feature_for_role:map_editor` | Create one standalone node |
+| PUT | `/path-nodes/{id}` | `feature_for_role:map_editor` | Move/edit a node (`cemetery_id` may not change); edge weights recomputed from the new geometry |
+| DELETE | `/path-nodes/{id}?cemetery_id=` | `feature_for_role:map_editor` | Delete a node and every edge attached to it (scope required) |
+| POST/PUT/DELETE | `/path-nodes/bulk` | `feature_for_role:map_editor` | Create / rewrite / delete a whole chain, each in one transaction |
+| POST | `/path-connections` | `feature_for_role:map_editor` | Join two existing nodes; rejects self, undirected duplicate, foreign/missing node |
+| DELETE | `/path-connections` | `feature_for_role:map_editor` | Remove one edge by `edge_id` or by endpoint pair |
+| POST | `/path-connections/split` | `feature_for_role:map_editor` | Insert a node into an edge, replacing it with two, in one transaction |
+| POST | `/path-connections/sync` | `feature_for_role:map_editor` | Replace-all write used by the editor's reconciliation pass |
 | GET | `/plot-connections` | `feature:map` | Plot connections |
 | GET | `/cemetery-map` | `feature:map` | Cemetery maps (list) |
 | GET | `/stats/map-usage` | `feature:map` | Map usage count |
@@ -449,8 +465,8 @@ All under `/api`, `web` middleware (session + CSRF). Public reads are unauthenti
 | `ColumbaryNiche` | niche_number, section/row/tier, status (`available/reserved/occupied`), price, map_x/y | hasMany contracts |
 | `CemeteryMap` | cemetery_id, name, description, boundary_data (GeoJSON array), image, lat/lng, location, zoom, created_by | — |
 | `CemeterySection` | code, label, layout_type, sort_order (`toArray` adds `name`) | — |
-| `PathNode` | lat/lng, node_label, is_accessible | edgesFrom/edgesTo |
-| `PathConnection` | from_node_id, to_node_id, distance_weight, pathway_name | belongsTo fromNode/toNode |
+| `PathNode` | lat/lng, node_label, is_accessible, **cemetery_id**, node_type (`path`/`entrance`) | cemetery, outgoingConnections, incomingConnections |
+| `PathConnection` | **cemetery_id**, from_node_id, to_node_id, distance_weight, pathway_name | belongsTo fromNode/toNode/cemetery; `isScopedTo()` |
 | `PlotConnection` | cemetery_id, from_plot_id, to_plot_id | belongsTo fromPlot/toPlot |
 | `Setting` | **PK = `key` (string)**, `value` text; `get`/`set` helpers | — |
 | `ActivityLog` | user_id, user_email, action, module, description, ip_address; MAX_RECORDS 500 | belongsTo user |

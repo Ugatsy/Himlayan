@@ -45,7 +45,7 @@ class DataTransferController extends Controller
             'plots' => ['id', 'plot_number', 'name', 'section', 'lat', 'lng', 'lot_type', 'lot_kind', 'lot_view', 'stacks_count', 'actual_width_m', 'actual_length_m', 'actual_area_sqm', 'ordinance_price', 'ordinance_reference', 'ordinance_id', 'capacity', 'status', 'price', 'nearest_path_node_id', 'notes', 'width', 'height', 'rotation', 'color', 'cemetery_id', 'block_id', 'lease_started_at', 'lease_expires_at', 'last_renewed_at'],
             'ordinances' => ['id', 'name', 'start_year', 'end_year', 'new_lot_fee', 'individual_rate_per_year', 'individual_decade_rate', 'family_rate_per_sqm', 'is_active'],
             'apartment_stacks' => ['id', 'plot_id', 'stack_number', 'space_number', 'capacity', 'status', 'deceased_name', 'deceased_names', 'burial_date', 'ordinance_price', 'ordinance_id'],
-            'path_connections' => ['id', 'from_node_id', 'to_node_id', 'distance_weight', 'pathway_name'],
+            'path_connections' => ['id', 'cemetery_id', 'from_node_id', 'to_node_id', 'distance_weight', 'pathway_name'],
             'plot_connections' => ['id', 'cemetery_id', 'from_plot_id', 'to_plot_id'],
             'reference_images' => ['id', 'cemetery_id', 'name', 'image_path', 'center_lat', 'center_lng', 'width_m', 'height_m', 'rotation', 'opacity', 'locked', 'visible', 'z_index', 'flip_horizontal', 'flip_vertical'],
         ];
@@ -148,6 +148,30 @@ class DataTransferController extends Controller
                 foreach ($this->rowsFor($bundle, 'path_connections') as $row) {
                     DB::table('path_connections')->insert($row);
                 }
+
+                // Re-derive edge ownership from the endpoints. A bundle
+                // exported before `path_connections.cemetery_id` existed has a
+                // NULL there, which would make the restored network invisible
+                // to every cemetery-scoped read.
+                $nodeCemeteries = DB::table('path_nodes')
+                    ->whereNotNull('cemetery_id')
+                    ->pluck('cemetery_id', 'id');
+
+                DB::table('path_connections')
+                    ->whereNull('cemetery_id')
+                    ->orderBy('id')
+                    ->each(function ($edge) use ($nodeCemeteries) {
+                        $from = $nodeCemeteries[$edge->from_node_id] ?? null;
+                        $to = $nodeCemeteries[$edge->to_node_id] ?? null;
+
+                        if ($from === null || $to === null || $from !== $to) {
+                            return;
+                        }
+
+                        DB::table('path_connections')
+                            ->where('id', $edge->id)
+                            ->update(['cemetery_id' => $from]);
+                    });
 
                 DB::table('plot_connections')->delete();
                 foreach ($this->rowsFor($bundle, 'plot_connections') as $row) {

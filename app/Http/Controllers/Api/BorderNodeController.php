@@ -76,7 +76,6 @@ class BorderNodeController extends Controller
                 'height' => $data['height'] ?? null,
                 'rotation' => $data['rotation'] ?? null,
                 'vertices' => $data['vertices'] ?? null,
-                'rotation' => $data['rotation'] ?? null,
                 'color' => $data['color'] ?? null,
             ]);
 

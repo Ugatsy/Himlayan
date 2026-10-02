@@ -53,6 +53,20 @@
     font-family: var(--font-body);
 }
 
+/*
+ * Walkway line hit targets.
+ *
+ * Leaflet gives interactive SVG paths `pointer-events: visiblePainted`, which
+ * only fires where the stroke is actually painted — so a fully transparent
+ * hit stroke is not reliably clickable, and behaviour differs by browser.
+ * `stroke` targets the path whenever the pointer is over its perimeter,
+ * regardless of visibility, which is exactly what an invisible wider hit area
+ * needs.
+ */
+.walkway-hit-target {
+    pointer-events: stroke;
+}
+
 /* Reference Image Overlay */
 .reference-image-overlay {
     transition: opacity 0.2s ease;

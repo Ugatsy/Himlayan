@@ -212,6 +212,11 @@ export interface Plot {
     /** Ordered polygon vertices for block-type markers. Each entry is [lat, lng]. */
     polygon_vertices?: Array<[number, number]>;
     color?: string;
+    /**
+     * Whether a walkway node may be traversed. Non-walkable nodes are excluded
+     * from the routing graph entirely (stairs, closed spurs, maintenance only).
+     */
+    is_accessible?: boolean;
     cemetery_id?: string;
     block_id?: string;
     border_id?: string;

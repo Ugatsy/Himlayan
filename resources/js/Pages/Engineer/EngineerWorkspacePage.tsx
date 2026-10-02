@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import { router, usePage } from '@inertiajs/react';
 import { motion, AnimatePresence } from 'motion/react';
-import { MapContainer, TileLayer, Polygon, Polyline, Marker, Popup, Pane, useMap, useMapEvents, ZoomControl } from 'react-leaflet';
+import { MapContainer, TileLayer, Polygon, Polyline, CircleMarker, Marker, Popup, Pane, useMap, useMapEvents, ZoomControl } from 'react-leaflet';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import { Navbar } from '@/Components/Engineer/Navbar';
@@ -13,16 +13,52 @@ import { useWorkspaceState } from '@/hooks/useWorkspaceState';
 import type { WorkspaceMode, PlacementTool, EditableLayer } from '@/types/workspace';
 import { defaultProjectContext, projectCadLayout, type CadBox } from '@/lib/parseCadLayout';
 import {
+  apiErrorMessage,
+  connectPathNodes,
   createGisMarker,
+  createPathNode,
+  createPathway,
   deleteGisMarker,
+  deletePathway,
+  disconnectPathEdge,
   gisKindOf,
   isGisMarker,
   normalizeBlock,
   normalizeBorderNode,
   normalizePathNode,
   splitConnections,
+  splitPathEdge,
   updateGisMarker,
+  updatePathway,
+  type ChainEdge,
+  type ChainNode,
 } from '@/lib/gisApi';
+import {
+  buildWalkwayRuns,
+  connectedChain,
+  connectionRejectionMessage,
+  degreeOf,
+  edgeSegments,
+  entranceDiameterPx,
+  findSegmentHit,
+  haversineMeters,
+  hitToleranceMeters,
+  insertNodeOnEdge,
+  isValidCoordinate,
+  neighborsOf,
+  nodeDiameterPx,
+  nodeHandleDiameterPx,
+  snapToExistingNode,
+  splitRejectionMessage,
+  validateConnection,
+  validateDraftChain,
+  walkwayWeightPx,
+  type DraftVertex,
+  type LatLng,
+  type PathEdge,
+  type PathVertex,
+  PATHWAY_HIT_TOLERANCE_PX,
+} from '@/lib/pathNetwork';
 import { Plot } from '@/types';
 import type { BorderNode, PathNode } from '@/types';
 import type { ReferenceImage } from '@/types';
@@ -39,7 +75,9 @@ import {
   MIN_BORDER_PLOTS,
   MIN_POLYGON_POINTS,
   DEFAULT_MAP_ZOOM,
-  PATH_SNAP_THRESHOLD,
+  PATH_NODE_SNAP_METERS,
+  PATH_SEGMENT_SNAP_METERS,
+  PATH_MIN_SEGMENT_METERS,
   pixelsPerMeter,
   DUPLICATE_SINGLE_OFFSET,
 } from '@/constants/geo';
@@ -83,6 +121,7 @@ import {
   Image,
   FileText,
   Calendar,
+  Link2,
 } from 'lucide-react';
 
 // Fix Leaflet icon URLs
@@ -289,6 +328,53 @@ const MapCoordsReadout: React.FC = () => {
       <span className="text-emerald-500/80 ml-2">Zoom:</span> {zoom}
     </div>
   );
+};
+
+type WorkspaceConnection = { id: string; fromId: string; toId: string; cemetery_id?: string };
+
+/**
+ * What a click in Path mode does.
+ *
+ * These are sub-modes of the existing Path tool, not a second toolbar: Draw is
+ * the original chain-drawing flow (unchanged), and the other three are the
+ * node/edge operations the network editor needs.
+ */
+type PathToolMode = 'draw' | 'node' | 'connect' | 'insert';
+
+/** The segment under the cursor in Insert mode, and the point on it. */
+interface SegmentPreview {
+  edgeId: string;
+  point: LatLng;
+  distanceMeters: number;
+}
+
+/** Human-readable label + one-line hint for each Path sub-mode, for the HUD. */
+const PATH_TOOL_MODES: Array<{ id: PathToolMode; label: string; hint: string }> = [
+  { id: 'draw', label: 'Draw', hint: 'Click to add points, Enter or Finish Path to save the walkway.' },
+  { id: 'node', label: 'Node', hint: 'Click anywhere to drop a standalone walkway node. Connect it afterwards.' },
+  { id: 'connect', label: 'Connect', hint: 'Click one node, then click another to join them with a routing edge.' },
+  { id: 'insert', label: 'Insert', hint: 'Hover a line, then click it to insert a node at that exact point.' },
+];
+
+
+/**
+ * Replace one cemetery's connection list with the server's, in place.
+ *
+ * Merging by id (the previous behaviour) left every edge the server had since
+ * deleted behind forever, so the map grew a duplicate polyline per removed
+ * edge on each poll. Connections belonging to other cemeteries are preserved.
+ *
+ * `incoming` MUST already contain every edge of the cemetery — plot adjacency
+ * AND walkway edges. Calling this once per source replaces the whole list each
+ * time, so two calls would make the second erase the first.
+ */
+const replaceCemeteryConnections = (
+  current: WorkspaceConnection[],
+  incoming: WorkspaceConnection[],
+  cemeteryId: string,
+): WorkspaceConnection[] => {
+  const otherCemeteries = current.filter((c) => c.cemetery_id && c.cemetery_id !== cemeteryId);
+  return [...otherCemeteries, ...incoming];
 };
 
 // Helper: point-in-polygon algorithm for cemetery boundary check
@@ -1228,36 +1314,53 @@ const createPlotIcon = (
   // which have no lot_view.
   const view = lotView ?? lotType;
 
+  // A walkway node is a geographic object, so its on-screen size is derived from
+  // its real size (about a metre across) at the current zoom — NOT from a fixed
+  // pixel size. That is what stops a saved node from becoming a chunky
+  // screen-wide disc when the engineer zooms in, or vanishing when they zoom out.
+  const nodeLat = plot.lat || FALLBACK_PLOT_LAT;
+
   let icon: L.DivIcon;
   if (lotType === 'entrance' || (lotType === 'path' && isEntrance)) {
-    const entW = Math.max(w, 24);
-    const entH = Math.max(h, 24);
-    const entStyle = `width: ${entW}px; height: ${entH}px; transform: rotate(${r}deg); ${activeStyle}`;
+    const size = isSelected
+      ? nodeHandleDiameterPx(nodeLat, zoomLevel)
+      : entranceDiameterPx(nodeLat, zoomLevel);
+    const entStyle = `width: ${size}px; height: ${size}px; transform: rotate(${r}deg); ${activeStyle}`;
+    const glyph = Math.round(size * 0.55);
     icon = L.divIcon({
       className: 'custom-engineer-plot-marker',
       html: `<div style="background-color: #0d9488; border-radius: 50%; border: 2.5px solid #f59e0b; box-shadow: 0 0 10px #f59e0b, 0 0 5px #0d9488; cursor: pointer; display: flex; align-items: center; justify-content: center; ${entStyle}" title="${escapeHtml(plot.name || 'Main Entrance Node')}">
-        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+        <svg width="${glyph}" height="${glyph}" viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
           <path d="M18 20V6a2 2 0 0 0-2-2H8a2 2 0 0 0-2 2v14"/>
           <path d="M2 20h20"/>
           <path d="M14 12v.01"/>
         </svg>
       </div>`,
-      iconSize: [entW, entH],
-      iconAnchor: [entW / 2, entH / 2],
+      iconSize: [size, size],
+      iconAnchor: [size / 2, size / 2],
     });
   } else if (lotType === 'path') {
+    // Selected (or freshly placed) nodes get the larger grab handle; a node at
+    // rest keeps its geographic size. The handle is bounded, so it stays easy to
+    // grab without dominating the map.
+    const nodeSize = isSelected
+      ? nodeHandleDiameterPx(nodeLat, zoomLevel)
+      : nodeDiameterPx(nodeLat, zoomLevel);
+    const core = isSelected ? 4 : 2;
     icon = L.divIcon({
       className: 'custom-engineer-plot-marker',
-      html: `<div style="background-color: #14b8a6; border-radius: 50%; border: 2.5px solid #0f766e; box-shadow: 0 0 8px #14b8a6; cursor: pointer; ${styleStr}"></div>`,
-      iconSize: [w, h],
-      iconAnchor: [w / 2, h / 2],
+      html: `<div style="background-color: ${plot.is_accessible === false ? '#94a3b8' : '#14b8a6'}; border-radius: 50%; border: ${isSelected ? 3 : 2}px solid #0f766e; box-shadow: 0 0 8px #14b8a6; cursor: pointer; width: ${nodeSize}px; height: ${nodeSize}px; display: flex; align-items: center; justify-content: center; transform: rotate(${r}deg); ${activeStyle}"><div style="width: ${core}px; height: ${core}px; border-radius: 50%; background: #ecfeff;"></div></div>`,
+      iconSize: [nodeSize, nodeSize],
+      iconAnchor: [nodeSize / 2, nodeSize / 2],
     });
   } else if (lotType === 'border') {
+    const borderW = Math.max(w, 9);
+    const borderH = Math.max(h, 9);
     icon = L.divIcon({
       className: 'custom-engineer-plot-marker',
-      html: `<div style="background-color: #10b981; border-radius: 50%; border: 2.5px solid #047857; box-shadow: 0 0 8px #10b981; cursor: pointer; ${styleStr}"></div>`,
-      iconSize: [w, h],
-      iconAnchor: [w / 2, h / 2],
+      html: `<div style="background-color: #10b981; border-radius: 50%; border: 2px solid #047857; box-shadow: 0 0 8px #10b981; cursor: pointer; width: ${borderW}px; height: ${borderH}px; transform: rotate(${r}deg); ${activeStyle}"></div>`,
+      iconSize: [borderW, borderH],
+      iconAnchor: [borderW / 2, borderH / 2],
     });
   } else if (view === 'apartment') {
     // Show the number of stack positions, not deceased capacity.
@@ -1323,7 +1426,8 @@ const MapEventsCapture: React.FC<{
   onPlotsSelected: (selected: Plot[], isAppend?: boolean) => void;
   ignoreMapClickRef: React.MutableRefObject<boolean>;
   onBlockMouseMove?: (latlng: L.LatLng) => void;
-}> = ({ setMapInstance, onMapClick, onDropTool, onAddPlot, activeGisTool, setActiveGisTool, plots, onPlotsSelected, ignoreMapClickRef, onBlockMouseMove }) => {
+  onPathCursorMove?: (latlng: L.LatLng) => void;
+}> = ({ setMapInstance, onMapClick, onDropTool, onAddPlot, activeGisTool, setActiveGisTool, plots, onPlotsSelected, ignoreMapClickRef, onBlockMouseMove, onPathCursorMove }) => {
   const map = useMap();
 
   useEffect(() => {
@@ -1348,8 +1452,10 @@ const MapEventsCapture: React.FC<{
       // Block placement requires click-to-draw (see handleMapClick) so it
       // always gets real polygon_vertices; dropping it here would otherwise
       // silently create a vertex-less rectangle block (renders as a plain
-      // marker/marquee instead of the drawn shape).
-      if (!['standard', 'apartment', 'ground', 'entrance', 'point', 'border'].includes(tool)) return;
+      // marker/marquee instead of the drawn shape). The Path tool is excluded
+      // for the same reason: it draws a connected chain, and a drop would
+      // strand an isolated node with no routing edges.
+      if (!['standard', 'apartment', 'ground', 'entrance', 'border'].includes(tool)) return;
 
       const rect = container.getBoundingClientRect();
       const x = e.clientX - rect.left;
@@ -1400,6 +1506,16 @@ const MapEventsCapture: React.FC<{
       map.off('mousemove', handleMouseMove);
     };
   }, [map, activeGisTool, onBlockMouseMove]);
+
+  // Path drawing: follow the cursor so the in-progress walkway has a live preview
+  useEffect(() => {
+    if (!map || !onPathCursorMove) return;
+    const handleMouseMove = (e: L.LeafletMouseEvent) => onPathCursorMove(e.latlng);
+    map.on('mousemove', handleMouseMove);
+    return () => {
+      map.off('mousemove', handleMouseMove);
+    };
+  }, [map, onPathCursorMove]);
 
   // Block polygon drawing: double-click to finish polygon
   useEffect(() => {
@@ -1646,6 +1762,27 @@ export default function EngineerWorkspacePage() {
   const [drawingVertices, setDrawingVertices] = useState<Array<[number, number]>>([]);
   const [drawingMouseLatLng, setDrawingMouseLatLng] = useState<L.LatLng | null>(null);
   const isDrawingPolygon = activeGisTool === 'block' && ws.mode === 'place';
+
+  // Cemeteries list state
+  const [cemeteries, setCemeteries] = useState<Array<{
+    id: string;
+    name: string;
+    location: string;
+    polygonCoords: [number, number][];
+    geojsonText: string;
+    center: [number, number];
+    zoom?: number;
+  }>>([
+    {
+      id: DEFAULT_CEMETERY_ID,
+      name: 'Himlayan Memorial Park',
+      location: 'Metro Manila',
+      polygonCoords: DEFAULT_HIMLAYAN_POLYGON,
+      geojsonText: '',
+      center: DEFAULT_MAP_CENTER,
+    }
+  ]);
+  const [activeCemeteryId, setActiveCemeteryId] = useState(DEFAULT_CEMETERY_ID);
 
   const [plots, setPlots] = useState<Plot[]>([]);
   const [selectedPlot, setSelectedPlot] = useState<Plot | null>(null);
@@ -2048,6 +2185,780 @@ export default function EngineerWorkspacePage() {
     }
   };
 
+  // Boundary perimeter of the active cemetery, in Leaflet order ([lat, lng]).
+  const [polygonCoords, setPolygonCoords] = useState<[number, number][]>(DEFAULT_HIMLAYAN_POLYGON);
+  const [needsBorderNode, setNeedsBorderNode] = useState(false);
+
+  const [connections, setConnections] = useState<WorkspaceConnection[]>([]);
+  const [connectingNodeId, setConnectingNodeId] = useState<string | null>(null);
+
+  // ---------------------------------------------------------------------------
+  // Walkway network
+  //
+  // A "path" here is not a separate record: it is a graph over walkway nodes
+  // joined by routing edges. Nodes are independent objects — they can exist,
+  // move, connect, branch and be deleted on their own — and these derivations
+  // are the single source of truth that both editing and rendering read from.
+  // Every graph operation itself lives in lib/pathNetwork.ts; this component
+  // only decides *when* to apply one.
+  // ---------------------------------------------------------------------------
+  const [pathDraft, setPathDraft] = useState<DraftVertex[]>([]);
+  const [pathDraftCursor, setPathDraftCursor] = useState<LatLng | null>(null);
+  const [pathStatus, setPathStatus] = useState<{ tone: 'info' | 'error'; message: string } | null>(null);
+
+  /** Which graph operation a click in Path mode performs. */
+  const [pathMode, setPathMode] = useState<PathToolMode>('draw');
+  /** First endpoint of a manual connection, awaiting its partner. */
+  const [connectFromId, setConnectFromId] = useState<string | null>(null);
+  /** Segment under the cursor in Insert mode, with the point on it. */
+  const [insertPreview, setInsertPreview] = useState<SegmentPreview | null>(null);
+  /** A path mutation is in flight — blocks overlapping edits of the same graph. */
+  const [pathBusy, setPathBusy] = useState(false);
+
+  const isPathToolActive =
+    ws.mode === 'place' && ws.activePlacementTool === 'point' && ws.isToolVisible('point');
+
+  /** Walkway nodes of the active cemetery, in the pathNetwork shape. */
+  const pathVertices = useMemo<PathVertex[]>(() => {
+    if (!activeCemeteryId) return [];
+
+    return plots
+      .filter(
+        (p) =>
+          (p.lot_type === 'path' || p.lot_type === 'entrance') &&
+          (p.cemetery_id || DEFAULT_CEMETERY_ID) === activeCemeteryId,
+      )
+      .map((p) => ({
+        id: p.id,
+        lat: p.lat ?? FALLBACK_PLOT_LAT,
+        lng: p.lng ?? FALLBACK_PLOT_LNG,
+        nodeType: p.lot_type === 'entrance' ? 'entrance' : 'path',
+        label: p.name ?? p.plot_number,
+        isAccessible: p.is_accessible ?? true,
+        cemeteryId: p.cemetery_id || DEFAULT_CEMETERY_ID,
+      }));
+  }, [plots, activeCemeteryId]);
+
+
+  const pathVertexIds = useMemo(() => new Set(pathVertices.map((v) => v.id)), [pathVertices]);
+
+  /**
+   * Edges whose *both* endpoints are walkway nodes of this cemetery. Anything
+   * else is lot adjacency and is rendered separately.
+   */
+  const pathEdges = useMemo<PathEdge[]>(
+    () =>
+      connections
+        .filter(
+          (c) =>
+            c.cemetery_id === activeCemeteryId &&
+            pathVertexIds.has(c.fromId) &&
+            pathVertexIds.has(c.toId),
+        )
+        .map((c) => ({ id: c.id, fromId: c.fromId, toId: c.toId })),
+    [connections, activeCemeteryId, pathVertexIds],
+  );
+
+  /** Lot adjacency: everything of this cemetery that is not a walkway edge. */
+  const adjacencyEdges = useMemo(
+    () =>
+      connections.filter(
+        (c) =>
+          c.cemetery_id === activeCemeteryId &&
+          !(pathVertexIds.has(c.fromId) && pathVertexIds.has(c.toId)),
+      ),
+    [connections, activeCemeteryId, pathVertexIds],
+  );
+
+  /** Continuous walkway polylines (multi-node pathways draw as one line). */
+  const walkwayRuns = useMemo(
+    () => buildWalkwayRuns(pathVertices, pathEdges),
+    [pathVertices, pathEdges],
+  );
+
+/** Ids of the walkway chain the user currently has selected. */
+  const selectedPathNodeIds = useMemo(() => {
+    const anchor =
+      selectedPlot && pathVertexIds.has(selectedPlot.id)
+        ? selectedPlot.id
+        : selectedPlots.find((p) => pathVertexIds.has(p.id))?.id;
+
+    if (!anchor) return new Set<string>();
+    return new Set(connectedChain(anchor, pathVertices, pathEdges));
+  }, [selectedPlot, selectedPlots, pathVertexIds, pathVertices, pathEdges]);
+
+  /**
+   * Walkway runs that make up the current selection, so the engineer can see the
+   * whole pathway they picked rather than one highlighted dot.
+   */
+  const selectedWalkwayRuns = useMemo(() => {
+    if (selectedPathNodeIds.size === 0) return [];
+
+    const selectedKeys = new Set(
+      pathVertices
+        .filter((v) => selectedPathNodeIds.has(v.id))
+        .map((v) => `${v.lat},${v.lng}`),
+    );
+
+    if (selectedKeys.size === 0) return [];
+
+    return walkwayRuns.filter((run) => run.every(([lat, lng]) => selectedKeys.has(`${lat},${lng}`)));
+  }, [walkwayRuns, selectedPathNodeIds, pathVertices]);
+
+  const resetPathDraft = useCallback(() => {
+    setPathDraft([]);
+    setPathDraftCursor(null);
+    setPathStatus(null);
+  }, []);
+
+  /** Abandon every in-flight path gesture: draft, pending connection, insert hover. */
+  const cancelPathEditing = useCallback(() => {
+    resetPathDraft();
+    setConnectFromId(null);
+    setInsertPreview(null);
+  }, [resetPathDraft]);
+
+  // Leaving Path mode abandons the gesture instead of silently persisting it.
+  useEffect(() => {
+    if (!isPathToolActive) cancelPathEditing();
+  }, [isPathToolActive, cancelPathEditing]);
+
+  // Switching cemeteries must never carry a gesture across parks.
+  useEffect(() => {
+    cancelPathEditing();
+    setPathMode('draw');
+  }, [activeCemeteryId, cancelPathEditing]);
+
+  /** Switching sub-mode drops any partial gesture so the new mode starts clean. */
+  const changePathMode = useCallback(
+    (mode: PathToolMode) => {
+      resetPathDraft();
+      setConnectFromId(null);
+      setInsertPreview(null);
+      setPathMode(mode);
+    },
+    [resetPathDraft],
+  );
+
+  /**
+   * The segment under the cursor, within an explicit real-world tolerance.
+   *
+   * The tolerance is a parameter rather than a constant because hit-testing has
+   * two callers with different intents: drawing a walkway keeps the original
+   * tight meter snap, while Insert mode needs a screen-scale tolerance so the
+   * target is equally easy to hit at block-level zoom and at whole-park zoom.
+   */
+  const segmentUnderCursor = useCallback(
+    (point: LatLng, toleranceMeters: number): SegmentPreview | null => {
+      const hit = findSegmentHit(point, pathVertices, pathEdges, toleranceMeters);
+      if (!hit) return null;
+      return { edgeId: hit.edge.id, point: hit.point, distanceMeters: hit.distanceMeters };
+    },
+    [pathVertices, pathEdges],
+  );
+
+  /**
+   * Screen-scale tolerance for Insert mode, in meters.
+   *
+   * Hit testing is a screen-space concern: a fixed meter threshold would be a
+   * fraction of a pixel when the engineer is looking at the whole park, and
+   * would swallow the map when they zoom into a single block. So it is authored
+   * in pixels and converted to meters at the cursor's latitude.
+   */
+  const insertHitTolerance = useCallback(
+    (lat: number) =>
+      Math.max(PATH_SEGMENT_SNAP_METERS, hitToleranceMeters(lat, zoomLevel, PATHWAY_HIT_TOLERANCE_PX)),
+    [zoomLevel],
+  );
+
+  /** Adopt server-assigned rows into the editor's single source of truth. */
+  const adoptServerEdges = useCallback(
+    (edges: ChainEdge[], cemeteryId: string) => {
+      const added = edges.map((edge) => ({
+        id: edge.id,
+        fromId: edge.from_node_id,
+        toId: edge.to_node_id,
+        cemetery_id: cemeteryId,
+      }));
+
+      setConnections((prev) => {
+        const kept = prev.filter(
+          (c) => !(c.cemetery_id === cemeteryId && added.some((a) => a.id === c.id)),
+        );
+        return [...kept, ...added];
+      });
+    },
+    [],
+  );
+
+  /**
+   * The debounced replace-all sync must not re-persist edges a dedicated
+   * endpoint has already committed. Consume-once: set before mutating state,
+   * cleared by the sync effect that observes the change.
+   */
+  const suppressNextConnectionSyncRef = useRef(false);
+
+  /** Edge the engineer has picked by clicking its line, for Delete Segment. */
+  const [selectedEdgeId, setSelectedEdgeId] = useState<string | null>(null);
+
+  /** Every edge with both endpoints resolved — the hit-testable / drawable list. */
+  const pathSegments = useMemo(() => edgeSegments(pathVertices, pathEdges), [pathVertices, pathEdges]);
+
+  /**
+   * Reference latitude for walkway sizing.
+   *
+   * Line stroke width is the one thing that has no position of its own, so it is
+   * sized at the centre of the network. The whole park spans a few hundred
+   * metres, where the Web Mercator ground resolution varies by well under a
+   * pixel, so this is exact for practical purposes and always well defined.
+   */
+  const walkwayLat = useMemo(() => {
+    if (pathVertices.length === 0) return DEFAULT_MAP_CENTER[0];
+    return pathVertices.reduce((sum, v) => sum + v.lat, 0) / pathVertices.length;
+  }, [pathVertices]);
+
+  /**
+   * Whether the invisible line hit targets accept clicks.
+   *
+   * Select mode only. There a click on a line selects the segment and its
+   * pathway — which is what makes a 2 px line usable with a mouse. Everywhere
+   * else they stay inert: a walkway line must never swallow a lot placement, a
+   * point being drawn, or the "Insert Node Here" gesture, which `handleMapClick`
+   * resolves itself against the nearest segment.
+   */
+  const walkwayLinesAreInteractive = ws.mode === 'select';
+
+  /** Clear the selected edge when it stops existing (deleted, or another park). */
+  useEffect(() => {
+    if (selectedEdgeId && !pathEdges.some((e) => e.id === selectedEdgeId)) setSelectedEdgeId(null);
+  }, [selectedEdgeId, pathEdges]);
+
+  /**
+   * Remove one routing edge — the editor's "Disconnect" / "Delete Segment".
+   *
+   * Persisted, not cosmetic: once this lands the edge is gone from
+   * `path_connections`, so A* stops routing across it and it stays gone after a
+   * reload. Only that edge goes; both nodes and every other edge survive.
+   */
+  const deletePathEdge = useCallback(
+    async (edgeId: string) => {
+      const edge = pathEdges.find((e) => e.id === edgeId);
+      if (!edge) return;
+
+      setPathBusy(true);
+      try {
+        suppressNextConnectionSyncRef.current = true;
+        // Address the edge by its endpoint pair as well as its row id: the pair
+        // is what identifies the walkway, and the id can be stale if the network
+        // was rewritten since the editor last read it.
+        await disconnectPathEdge({
+          cemeteryId: activeCemeteryId,
+          edgeId,
+          fromId: edge.fromId,
+          toId: edge.toId,
+        });
+        setConnections((prev) =>
+          prev.filter(
+            (c) =>
+              c.id !== edgeId &&
+              !(
+                (c.fromId === edge.fromId && c.toId === edge.toId) ||
+                (c.fromId === edge.toId && c.toId === edge.fromId)
+              ),
+          ),
+        );
+        setSelectedEdgeId(null);
+        setPathStatus({ tone: 'info', message: 'Segment removed — those two nodes are no longer connected.' });
+      } catch (err) {
+        setPathStatus({ tone: 'error', message: apiErrorMessage(err, 'Could not remove the segment.') });
+      } finally {
+        setPathBusy(false);
+      }
+    },
+    [pathEdges, activeCemeteryId],
+  );
+
+  /**
+   * Delete one walkway node, optionally bridging its neighbours.
+   *
+   * The default is `bridge = false`: removing a node removes every edge attached
+   * to it and silently rejoining its neighbours would be a guess about where the
+   * walkway should go. Reconnecting is a separate, explicit action.
+   */
+  const deletePathNode = useCallback(
+    async (nodeId: string, bridge = false) => {
+      const vertex = pathVertices.find((v) => v.id === nodeId);
+      if (!vertex) return;
+
+      // Bridging only makes sense for a node with exactly two neighbours;
+      // anything else would mean guessing which pairs to join.
+      const canBridge = degreeOf(nodeId, pathEdges) === 2;
+      const doBridge = bridge && canBridge;
+      const neighbors = neighborsOf(nodeId, pathEdges);
+      const removedEdgeIds = new Set(
+        pathEdges.filter((e) => e.fromId === nodeId || e.toId === nodeId).map((e) => e.id),
+      );
+
+      setPathBusy(true);
+      try {
+        // DELETE /api/path-nodes/{id} detaches every edge in the same
+        // transaction, so a partial delete cannot leave a dangling edge.
+        await deleteGisMarker(nodeId, vertex.nodeType, activeCemeteryId);
+
+        if (doBridge) {
+          suppressNextConnectionSyncRef.current = true;
+          const edge = await connectPathNodes({
+            cemeteryId: activeCemeteryId,
+            fromId: neighbors[0],
+            toId: neighbors[1],
+          });
+          adoptServerEdges([edge], activeCemeteryId);
+        }
+
+        suppressNextConnectionSyncRef.current = true;
+        setPlots((prev) => prev.filter((p) => p.id !== nodeId));
+        setConnections((prev) => prev.filter((c) => !removedEdgeIds.has(c.id)));
+        if (connectFromId === nodeId) setConnectFromId(null);
+        setSelectedPlot(null);
+        setSelectedPlots([]);
+        setPathStatus({
+          tone: 'info',
+          message: doBridge
+            ? 'Node removed — its two neighbours are now connected directly.'
+            : `Node removed with ${removedEdgeIds.size} attached segment${removedEdgeIds.size === 1 ? '' : 's'}.`,
+        });
+      } catch (err) {
+        setPathStatus({ tone: 'error', message: apiErrorMessage(err, 'Could not delete the node.') });
+      } finally {
+        setPathBusy(false);
+      }
+    },
+    [pathVertices, pathEdges, activeCemeteryId, connectFromId, adoptServerEdges],
+  );
+
+  /** Add one standalone walkway node — no chain, no edges, ready to connect. */
+  const addIndependentPathNode = useCallback(
+    async (latlng: L.LatLng) => {
+      const point: LatLng = [latlng.lat, latlng.lng];
+
+      if (!isValidCoordinate(point[0], point[1])) {
+        setPathStatus({ tone: 'error', message: 'That is not a valid position.' });
+        return;
+      }
+
+      const boundary = getActiveBoundaryPolygon(plots, activeCemeteryId, polygonCoords);
+      if (boundary.length >= 3 && !isPointInPolygon(point, boundary)) {
+        setPathStatus({ tone: 'error', message: 'Pathways must stay inside the cemetery boundary.' });
+        return;
+      }
+
+      // A node on top of an existing one would be a duplicate the engineer never
+      // asked for, and the graph would then have two coincident vertices.
+      const existing = snapToExistingNode(point, pathVertices, PATH_NODE_SNAP_METERS);
+      if (existing) {
+        setPathStatus({
+          tone: 'error',
+          message: 'There is already a node here — use Connect to join to it.',
+        });
+        return;
+      }
+
+      setPathBusy(true);
+      try {
+        const created = await createPathNode({
+          cemeteryId: activeCemeteryId,
+          lat: point[0],
+          lng: point[1],
+        });
+        setPlots((prev) => [...prev, created]);
+        setSelectedPlot(created);
+        setSelectedPlots([]);
+        setPathStatus({ tone: 'info', message: 'Node added. Switch to Connect to join it to another node.' });
+      } catch (err) {
+        setPathStatus({ tone: 'error', message: apiErrorMessage(err, 'Could not add the node.') });
+      } finally {
+        setPathBusy(false);
+      }
+    },
+    [plots, activeCemeteryId, polygonCoords, pathVertices],
+  );
+
+  /**
+   * Handle a click on a walkway node in Connect mode.
+   *
+   * First click picks the source, second creates the edge. The proposed edge is
+   * validated against the live graph first — self-connections, undirected
+   * duplicates (including the reversed form) and cross-cemetery links are all
+   * refused — and the server enforces the same rules independently.
+   */
+  const clickPathNodeToConnect = useCallback(
+    async (nodeId: string) => {
+      if (!connectFromId) {
+        setConnectFromId(nodeId);
+        // Selecting the source enlarges it into a grab handle, which is what
+        // makes "waiting for its partner" readable at a glance.
+        const source = plots.find((p) => p.id === nodeId);
+        if (source) {
+          setSelectedPlot(source);
+          setSelectedPlots([]);
+        }
+        setPathStatus({ tone: 'info', message: 'Now click a second node to connect them.' });
+        return;
+      }
+
+      if (connectFromId === nodeId) {
+        setConnectFromId(null);
+        setPathStatus({ tone: 'info', message: 'Connection cancelled.' });
+        return;
+      }
+
+      const rejection = validateConnection(
+        connectFromId,
+        nodeId,
+        pathVertices,
+        pathEdges,
+        activeCemeteryId,
+      );
+      if (rejection) {
+        setPathStatus({ tone: 'error', message: connectionRejectionMessage(rejection) });
+        setConnectFromId(null);
+        return;
+      }
+
+      setPathBusy(true);
+      try {
+        suppressNextConnectionSyncRef.current = true;
+        const edge = await connectPathNodes({
+          cemeteryId: activeCemeteryId,
+          fromId: connectFromId,
+          toId: nodeId,
+        });
+        adoptServerEdges([edge], activeCemeteryId);
+        setConnectFromId(null);
+        setPathStatus({ tone: 'info', message: 'Nodes connected — A* can route across this segment.' });
+      } catch (err) {
+        setPathStatus({ tone: 'error', message: apiErrorMessage(err, 'Could not connect those nodes.') });
+        setConnectFromId(null);
+      } finally {
+        setPathBusy(false);
+      }
+    },
+    [connectFromId, pathVertices, pathEdges, activeCemeteryId, adoptServerEdges, plots],
+  );
+
+  /**
+   * Insert a node into an existing segment: `A ─── B` becomes `A ── C ── B`.
+   *
+   * `point` is the closest point ON the segment, not the cursor position. The
+   * server re-projects it and performs the whole replacement in one transaction,
+   * so the original A→B edge is genuinely gone rather than hidden underneath the
+   * two new segments.
+   */
+  const insertNodeOnSegment = useCallback(
+    async (edgeId: string, point: LatLng) => {
+      const rejection = validateConnection(
+        pathEdges.find((e) => e.id === edgeId)?.fromId ?? '',
+        pathEdges.find((e) => e.id === edgeId)?.toId ?? '',
+        pathVertices,
+        pathEdges,
+        activeCemeteryId,
+        new Set([edgeId]),
+      );
+      if (rejection === 'cross-cemetery' || rejection === 'missing-node') {
+        setPathStatus({ tone: 'error', message: connectionRejectionMessage(rejection) });
+        return;
+      }
+
+      // Validate locally first so an obviously degenerate split never costs a
+      // round trip; the server repeats the check regardless.
+      const probe = insertNodeOnEdge(
+        edgeId,
+        point,
+        pathVertices,
+        pathEdges,
+        { nodeId: 'probe', edgeAId: 'probe-a', edgeBId: 'probe-b', cemeteryId: activeCemeteryId },
+      );
+      if (!probe.ok) {
+        setPathStatus({
+          tone: 'error',
+          message: splitRejectionMessage(probe.rejection ?? 'invalid-point'),
+        });
+        return;
+      }
+
+      setPathBusy(true);
+      try {
+        suppressNextConnectionSyncRef.current = true;
+        const edge = pathEdges.find((e) => e.id === edgeId);
+        const result = await splitPathEdge({
+          cemeteryId: activeCemeteryId,
+          edgeId,
+          fromId: edge?.fromId,
+          toId: edge?.toId,
+          lat: point[0],
+          lng: point[1],
+        });
+
+        const created = normalizePathNode(result.node as PathNode);
+        const added = result.connections.map((conn) => ({
+          id: conn.id,
+          fromId: conn.from_node_id,
+          toId: conn.to_node_id,
+          cemetery_id: activeCemeteryId,
+        }));
+
+        setPlots((prev) => [...prev, created]);
+        setConnections((prev) => [
+          // Drop the original by id *and* by endpoint pair, so a stale local id
+          // can never leave the pre-split edge drawn underneath the new segments.
+          ...prev.filter(
+            (c) =>
+              c.id !== edgeId &&
+              !(
+                edge &&
+                ((c.fromId === edge.fromId && c.toId === edge.toId) ||
+                  (c.fromId === edge.toId && c.toId === edge.fromId))
+              ),
+          ),
+          ...added,
+        ]);
+        setSelectedPlot(created);
+        setSelectedPlots([]);
+        setInsertPreview(null);
+        setPathStatus({ tone: 'info', message: 'Node inserted — drag it anywhere; both segments follow.' });
+      } catch (err) {
+        setPathStatus({ tone: 'error', message: apiErrorMessage(err, 'Could not insert the node.') });
+      } finally {
+        setPathBusy(false);
+      }
+    },
+    [pathEdges, pathVertices, activeCemeteryId],
+  );
+
+  /**
+   * Append one point to the walkway being drawn.
+   *
+   * A click near an existing node reuses that node (so two pathways can meet),
+   * and a click on an existing segment inserts a vertex that splits it. Both
+   * tolerances are real-world meters, so this behaves the same at every zoom.
+   */
+  const appendPathPoint = useCallback(
+    (latlng: L.LatLng) => {
+      const point: LatLng = [latlng.lat, latlng.lng];
+
+      const boundary = getActiveBoundaryPolygon(plots, activeCemeteryId, polygonCoords);
+      if (boundary.length >= 3 && !isPointInPolygon(point, boundary)) {
+        setPathStatus({ tone: 'error', message: 'Pathways must stay inside the cemetery boundary.' });
+        return;
+      }
+
+      setPathDraft((prev) => {
+        const snappedNode = snapToExistingNode(point, pathVertices, PATH_NODE_SNAP_METERS);
+        // Drawing keeps its original tight meter snap; only Insert mode widens
+        // the target to a screen-scale tolerance.
+        const segmentHit = snappedNode
+          ? null
+          : segmentUnderCursor(point, PATH_SEGMENT_SNAP_METERS);
+
+        let next: LatLng = point;
+        let nodeId: string | undefined;
+
+        if (snappedNode) {
+          next = [snappedNode.lat, snappedNode.lng];
+          nodeId = snappedNode.id;
+        } else if (segmentHit) {
+          // Snap onto the segment so the new vertex lands exactly on the
+          // existing walkway rather than a few pixels off it.
+          next = segmentHit.point;
+        }
+
+        // Only meaningful once there IS a previous point: indexing `prev` at
+        // -1 on the first click would throw.
+        if (prev.length > 0) {
+          const lastPoint: LatLng = [prev[prev.length - 1].lat, prev[prev.length - 1].lng];
+          if (haversineMeters(lastPoint, next) < PATH_MIN_SEGMENT_METERS) {
+            setPathStatus({ tone: 'error', message: 'That point is too close to the previous one.' });
+            return prev;
+          }
+        }
+
+        setPathStatus({
+          tone: 'info',
+          message: nodeId
+            ? 'Connected to an existing pathway node.'
+            : segmentHit
+              ? 'Inserting a vertex into an existing pathway.'
+              : `${prev.length + 1} point${prev.length === 0 ? '' : 's'} — press Enter or click Finish Path.`,
+        });
+
+        return [...prev, { lat: next[0], lng: next[1], nodeId }];
+      });
+    },
+    [plots, activeCemeteryId, polygonCoords, pathVertices, segmentUnderCursor],
+  );
+
+  /**
+   * Merge a persisted chain into the single source of truth (`plots` /
+   * `connections`). Declared before `finishPathDraft` so that callback can take
+   * it as a real dependency rather than closing over it by accident.
+   */
+  const applySavedChain = useCallback(
+    (rows: ChainNode[], edges: ChainEdge[]) => {
+      const savedPlots = rows.map((row) => normalizePathNode(row as PathNode));
+
+      setPlots((prev) => {
+        const byId = new Map(prev.map((p) => [p.id, p]));
+        savedPlots.forEach((plot) => byId.set(plot.id, plot));
+        return [...byId.values()];
+      });
+
+      setConnections((prev) => {
+        const savedIds = new Set(rows.map((row) => row.id));
+        // Drop only edges internal to this chain; edges leaving it belong to
+        // other pathways and must survive.
+        const replaced = prev
+          .filter((c) => !(savedIds.has(c.fromId) && savedIds.has(c.toId)))
+          .map((c) => ({ id: c.id, fromId: c.fromId, toId: c.toId, cemetery_id: c.cemetery_id }));
+
+        const added = edges.map((edge) => ({
+          id: edge.id,
+          fromId: edge.from_node_id,
+          toId: edge.to_node_id,
+          cemetery_id: activeCemeteryId,
+        }));
+
+        return [...replaced, ...added];
+      });
+    },
+    [activeCemeteryId],
+  );
+
+  /**
+   * Persist the walkway being drawn.
+   *
+   * The whole chain goes to the server in one transaction: a half-saved
+   * pathway would show up as an unreachable graph, which is worse than a
+   * rejected edit.
+   */
+  const finishPathDraft = useCallback(async () => {
+    if (pathDraft.length < 2) {
+      setPathStatus({ tone: 'error', message: 'Add at least two points before finishing the pathway.' });
+      return;
+    }
+
+    const points: LatLng[] = pathDraft.map((p) => [p.lat, p.lng]);
+    const invalid = validateDraftChain(points, PATH_MIN_SEGMENT_METERS);
+    if (invalid) {
+      setPathStatus({ tone: 'error', message: invalid });
+      return;
+    }
+
+    const chain = pathDraft.map((p) => ({
+      id: p.nodeId,
+      lat: p.lat,
+      lng: p.lng,
+      node_label: null,
+    }));
+
+    // Reuse `bulkUpdate` when the chain touches an existing node so that node's
+    // identity (and any other pathway feeding into it) is preserved.
+    const reusesExisting = chain.some((node) => node.id);
+
+    try {
+      const result = reusesExisting
+        ? await updatePathway({ cemeteryId: activeCemeteryId, nodes: chain })
+        : await createPathway({ cemeteryId: activeCemeteryId, nodes: chain });
+
+      // Only reconcile local state after the server actually committed, so a
+      // failed request never leaves a phantom pathway on the map.
+      saveToUndoStack();
+      applySavedChain(result.nodes, result.connections);
+      resetPathDraft();
+      setPathStatus({
+        tone: 'info',
+        message: `Pathway saved - ${result.nodes.length} nodes, ${result.connections.length} segments.`,
+      });
+    } catch (err) {
+      const message =
+        (err as { response?: { data?: { error?: string } } })?.response?.data?.error ??
+        'Could not save the pathway.';
+      setPathStatus({ tone: 'error', message });
+    }
+  }, [pathDraft, activeCemeteryId, saveToUndoStack, applySavedChain, resetPathDraft]);
+
+  /** Every walkway node reachable from `nodeId` - the "path" a selection refers to. */
+  const pathChainFor = useCallback(
+    (nodeId: string) => connectedChain(nodeId, pathVertices, pathEdges),
+    [pathVertices, pathEdges],
+  );
+
+  /** Select a whole pathway, not just one of its dots. */
+  const selectPathChain = useCallback(
+    (nodeId: string) => {
+      const ids = new Set(pathChainFor(nodeId));
+      const chainPlots = plots.filter((p) => ids.has(p.id));
+
+      if (chainPlots.length === 0) return;
+      if (chainPlots.length === 1) {
+        setSelectedPlot(chainPlots[0]);
+        setSelectedPlots([]);
+        return;
+      }
+
+      setSelectedPlots(chainPlots);
+      setSelectedPlot(null);
+    },
+    [pathChainFor, plots],
+  );
+
+  /**
+   * Click on a walkway line in Select mode: select the segment and its pathway.
+   *
+   * "Insert Node Here" is NOT handled here — `handleMapClick` owns that gesture
+   * and resolves the nearest segment itself. Keeping one owner per gesture is
+   * what stops a single click from both swallowing and inserting.
+   */
+  const clickPathSegment = useCallback(
+    (edgeId: string) => {
+      const segment = pathSegments.find((s) => s.edge.id === edgeId);
+      if (!segment) return;
+
+      setSelectedEdgeId(edgeId);
+      selectPathChain(segment.edge.fromId);
+    },
+    [pathSegments, selectPathChain],
+  );
+
+  /** Track the segment under the cursor so Insert mode can offer a ghost preview. */
+  const updateInsertPreview = useCallback(
+    (latlng: L.LatLng) => {
+      if (pathMode !== 'insert' || pathBusy) {
+        setInsertPreview(null);
+        return;
+      }
+
+      const hit = segmentUnderCursor([latlng.lat, latlng.lng], insertHitTolerance(latlng.lat));
+      // Mousemove fires far more often than the ghost actually moves. Only
+      // re-render when the segment or the snapped point meaningfully changed, so
+      // hovering does not re-render the whole map on every pixel.
+      setInsertPreview((prev) => {
+        if (!hit && !prev) return prev;
+        if (!hit) return null;
+        if (
+          prev &&
+          prev.edgeId === hit.edgeId &&
+          Math.abs(prev.point[0] - hit.point[0]) < 1e-6 &&
+          Math.abs(prev.point[1] - hit.point[1]) < 1e-6
+        ) {
+          return prev;
+        }
+        return hit;
+      });
+    },
+    [pathMode, pathBusy, segmentUnderCursor, insertHitTolerance],
+  );
+
+
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Shift') {
@@ -2108,8 +3019,14 @@ export default function EngineerWorkspacePage() {
         ws.setPanMode();
       }
 
-      // Escape: cancel block polygon drawing or clear vertex selection
+      // Escape: abandon the pathway in progress, else cancel block polygon
+      // drawing or clear the vertex selection.
       if (e.key === 'Escape') {
+        if (pathDraft.length > 0 || connectFromId || insertPreview) {
+          e.preventDefault();
+          cancelPathEditing();
+          return;
+        }
         if (selectedVertexRef.current) {
           selectVertex(null);
           return;
@@ -2119,6 +3036,13 @@ export default function EngineerWorkspacePage() {
           setDrawingMouseLatLng(null);
           return;
         }
+      }
+
+      // Enter: finish the pathway in progress.
+      if (e.key === 'Enter' && pathDraft.length >= 2) {
+        e.preventDefault();
+        finishPathDraft();
+        return;
       }
 
       // Delete/Backspace: delete selected vertex (priority over plot deletion)
@@ -2171,7 +3095,7 @@ export default function EngineerWorkspacePage() {
       window.removeEventListener('keyup', handleKeyUp, true);
       window.removeEventListener('blur', handleBlur);
     };
-  }, [selectedPlots, selectedPlot, plots, undoStack, redoStack, features, drawingVertices]);
+  }, [selectedPlots, selectedPlot, plots, undoStack, redoStack, features, drawingVertices, pathDraft, connectFromId, insertPreview, cancelPathEditing, finishPathDraft]);
 
   // Right-click and Details States
   const [contextMenu, setContextMenu] = useState<{
@@ -2264,7 +3188,7 @@ export default function EngineerWorkspacePage() {
     };
   }, []);
 
-  // Live ordinance pricing — recalculates immediately from Lot Kind + actual
+  // Live ordinance pricing ΓÇö recalculates immediately from Lot Kind + actual
   // dimensions so the engineer always sees the current amount before saving.
   useEffect(() => {
     const pd = editingPlotDetails;
@@ -2314,7 +3238,7 @@ export default function EngineerWorkspacePage() {
   /** Screen-space gap between an original and its duplicate (CAD-style nudge). */
   const DUPLICATE_GAP_PX = 16;
 
-  /** Increment a plot number (e.g. "A-1" → "A-2"), skipping any that already exist. */
+  /** Increment a plot number (e.g. "A-1" ΓåÆ "A-2"), skipping any that already exist. */
   const nextDuplicatePlotNumber = (sourcePlotNumber: string, existingNumbers: Set<string>): string => {
     const match = sourcePlotNumber.match(/^(.*?)(\d+)$/);
     if (!match) return `${sourcePlotNumber}-copy`;
@@ -2327,8 +3251,8 @@ export default function EngineerWorkspacePage() {
   };
 
   /**
-   * Duplicate the given plots (1..n) with full property fidelity — width,
-   * height, rotation, color, capacity, price, notes — offset to the right of
+   * Duplicate the given plots (1..n) with full property fidelity ΓÇö width,
+   * height, rotation, color, capacity, price, notes ΓÇö offset to the right of
    * the source bounding box so the copies are immediately visible. Locked
    * layers are skipped. The duplicates become the active selection.
    */
@@ -2482,26 +3406,43 @@ export default function EngineerWorkspacePage() {
 
     // Fire off background deletion calls
     try {
-      await Promise.all(
-        plotsToRemove.map(async (plot) => {
-          if (plot.id.startsWith('plot-new-')) {
-            return;
-          }
-          try {
-            if (isGisMarker(plot.lot_type)) {
-              await deleteGisMarker(plot.id, plot.lot_type);
+      // A walkway is deleted as one chain so its nodes, routing edges and
+      // adjacency rows go away together instead of one request per node.
+      const walkwayIds = plotsToRemove
+        .filter((p) => p.lot_type === 'path' || p.lot_type === 'entrance')
+        .filter((p) => !p.id.startsWith('plot-new-'))
+        .map((p) => p.id);
+      const chainGroups = new Map<string, string[]>();
+      walkwayIds.forEach((id) => {
+        const key = pathChainFor(id).join('|') || id;
+        const group = chainGroups.get(key) ?? [];
+        group.push(id);
+        chainGroups.set(key, group);
+      });
+
+      await Promise.all([
+        ...Array.from(chainGroups.values()).map((ids) => deletePathway(activeCemeteryId, ids)),
+        ...plotsToRemove
+          .filter((p) => p.lot_type !== 'path' && p.lot_type !== 'entrance')
+          .map(async (plot) => {
+            if (plot.id.startsWith('plot-new-')) {
               return;
             }
-            await window.axios.delete('/api/plots/' + plot.id);
-          } catch (err: any) {
-            if (err?.response?.status === 404) {
-              // Plot already deleted or never existed on server, ignore
-              return;
+            try {
+              if (isGisMarker(plot.lot_type)) {
+                await deleteGisMarker(plot.id, plot.lot_type);
+                return;
+              }
+              await window.axios.delete('/api/plots/' + plot.id);
+            } catch (err: any) {
+              if (err?.response?.status === 404) {
+                // Plot already deleted or never existed on server, ignore
+                return;
+              }
+              console.error(`Failed to delete plot ${plot.id}:`, err?.response?.data || err);
             }
-            console.error(`Failed to delete plot ${plot.id}:`, err?.response?.data || err);
-          }
-        })
-      );
+          }),
+      ]);
     } catch (err: any) {
       console.error('Failed to delete plots on server:', err?.response?.data || err);
     }
@@ -2891,7 +3832,7 @@ export default function EngineerWorkspacePage() {
       if (containingBlock) {
         finalSec = containingBlock.plot_number;
         assignedBlockId = containingBlock.id;
-        // Send the next bare sequence number — the backend prefixes with the
+        // Send the next bare sequence number ΓÇö the backend prefixes with the
         // block's plot_number and auto-increments if the number is taken.
         const plotsInBlockCount = plots.filter((p) => p.section === containingBlock.plot_number && p.lot_type !== 'block').length;
         finalPlotNumber = String(plotsInBlockCount + 1);
@@ -2964,63 +3905,6 @@ export default function EngineerWorkspacePage() {
       } else {
         setConnections(nonBorderConnections);
       }
-    }
-
-    // If placed node is a path or entrance node, check if it falls on any existing connection segment between two path nodes
-    if (lotType === 'path' || lotType === 'entrance') {
-      const existingPathNodes = plots.filter(
-        (p) => (p.lot_type === 'path' || p.lot_type === 'entrance') && (p.cemetery_id || DEFAULT_CEMETERY_ID) === activeCemeteryId
-      );
-
-      connections.forEach((conn) => {
-        if (conn.cemetery_id && conn.cemetery_id !== activeCemeteryId) return;
-        const nodeA = existingPathNodes.find((p) => p.id === conn.fromId);
-        const nodeB = existingPathNodes.find((p) => p.id === conn.toId);
-        if (!nodeA || !nodeB) return;
-
-        const ax = nodeA.lng || FALLBACK_PLOT_LNG;
-        const ay = nodeA.lat || FALLBACK_PLOT_LAT;
-        const bx = nodeB.lng || FALLBACK_PLOT_LNG;
-        const by = nodeB.lat || FALLBACK_PLOT_LAT;
-        const px = latlng.lng;
-        const py = latlng.lat;
-
-        const abx = bx - ax;
-        const aby = by - ay;
-        const abLenSq = abx * abx + aby * aby;
-        if (abLenSq === 0) return;
-
-        const apx = px - ax;
-        const apy = py - ay;
-        const t = (apx * abx + apy * aby) / abLenSq;
-
-        if (t >= 0.05 && t <= 0.95) {
-          const cx = ax + t * abx;
-          const cy = ay + t * aby;
-          const dist = Math.hypot(px - cx, py - cy);
-
-          if (dist < PATH_SNAP_THRESHOLD) {
-            setConnections((prevConn) => {
-              const filtered = prevConn.filter((c) => c.id !== conn.id);
-              return [
-                ...filtered,
-                {
-                  id: `conn-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`,
-                  fromId: nodeA.id,
-                  toId: tempId,
-                  cemetery_id: activeCemeteryId,
-                },
-                {
-                  id: `conn-${Date.now() + 1}-${Math.random().toString(36).substring(2, 6)}`,
-                  fromId: tempId,
-                  toId: nodeB.id,
-                  cemetery_id: activeCemeteryId,
-                },
-              ];
-            });
-          }
-        }
-      });
     }
 
     // Sync with server in background
@@ -3316,9 +4200,46 @@ export default function EngineerWorkspacePage() {
       return;
     }
 
-    // Only place a plot if a placement tool is active AND we're not in select/pan mode
-    if (ws.mode === 'place' && ['standard', 'apartment', 'ground', 'entrance', 'point', 'border'].includes(tool) && ws.isToolVisible(tool)) {
-      await addPlotAtLocation(tool as 'standard' | 'apartment' | 'ground' | 'entrance' | 'point' | 'border', latlng);
+    // Path tool: the active sub-mode decides what a click on open map does.
+    // Draw extends the walkway being drawn; Node drops a standalone node;
+    // Connect and Insert are driven by clicks on existing nodes and lines
+    // respectively, so an empty-map click in those modes just clears the gesture.
+    if (isPathToolActive) {
+      if (pathMode === 'node') {
+        await addIndependentPathNode(latlng);
+        return;
+      }
+      if (pathMode === 'connect') {
+        setInsertPreview(null);
+        setPathStatus(null);
+        return;
+      }
+      if (pathMode === 'insert') {
+        // The map click is the primary "Insert Node Here" gesture, not a
+        // fallback: it resolves the nearest segment itself, so inserting never
+        // depends on an invisible SVG stroke receiving the event. The polyline
+        // hit target handles *selecting* a line and sets
+        // ignoreMapClickRef so the two cannot both fire for one click.
+        const hit = segmentUnderCursor([latlng.lat, latlng.lng], insertHitTolerance(latlng.lat));
+
+        if (!hit) {
+          setInsertPreview(null);
+          setPathStatus({ tone: 'error', message: 'Click on a pathway line to insert a node into it.' });
+          return;
+        }
+
+        void insertNodeOnSegment(hit.edgeId, hit.point);
+        return;
+      }
+      appendPathPoint(latlng);
+      return;
+    }
+
+    // Only place a plot if a placement tool is active AND we're not in select/pan mode.
+    // 'point' is deliberately absent: the Path tool is handled above and must
+    // never fall through, or a click would strand a node with no routing edges.
+    if (ws.mode === 'place' && ['standard', 'apartment', 'ground', 'entrance', 'border'].includes(tool) && ws.isToolVisible(tool)) {
+      await addPlotAtLocation(tool as 'standard' | 'apartment' | 'ground' | 'entrance' | 'border', latlng);
     } else {
       setSelectedPlot(null);
       setSelectedPlots([]);
@@ -3359,7 +4280,7 @@ export default function EngineerWorkspacePage() {
   const [geojsonText, setGeojsonText] = useState('');
   const [saving, setSaving] = useState(false);
   const [savedSuccess, setSavedSuccess] = useState(false);
-  const [needsBorderNode, setNeedsBorderNode] = useState(false);
+
 
   // ---- Full data export / import (backup & restore across environments) ----
   const [isTransferring, setIsTransferring] = useState(false);
@@ -3397,12 +4318,12 @@ export default function EngineerWorkspacePage() {
     try {
       parsed = JSON.parse(await file.text());
     } catch {
-      alert('Invalid file — expected a Himlayan map-data export (.json).');
+      alert('Invalid file ΓÇö expected a Himlayan map-data export (.json).');
       return;
     }
 
     if (!parsed || typeof parsed !== 'object' || !Array.isArray((parsed as { plots?: unknown }).plots)) {
-      alert('Invalid file — this does not look like a Himlayan map-data export.');
+      alert('Invalid file ΓÇö this does not look like a Himlayan map-data export.');
       return;
     }
 
@@ -3553,26 +4474,6 @@ export default function EngineerWorkspacePage() {
     URL.revokeObjectURL(url);
   };
 
-  // Cemeteries list state
-  const [cemeteries, setCemeteries] = useState<Array<{
-    id: string;
-    name: string;
-    location: string;
-    polygonCoords: [number, number][];
-    geojsonText: string;
-    center: [number, number];
-    zoom?: number;
-  }>>([
-    {
-      id: DEFAULT_CEMETERY_ID,
-      name: 'Himlayan Memorial Park',
-      location: 'Metro Manila',
-      polygonCoords: DEFAULT_HIMLAYAN_POLYGON,
-      geojsonText: '',
-      center: DEFAULT_MAP_CENTER,
-    }
-  ]);
-  const [activeCemeteryId, setActiveCemeteryId] = useState(DEFAULT_CEMETERY_ID);
 
   // Keep activeCemeteryIdRef in sync with the state value so that
   // finishBlockPolygon and other handlers always read the current cemetery.
@@ -3639,10 +4540,6 @@ export default function EngineerWorkspacePage() {
     return () => clearTimeout(timer);
   }, [newLocationInput]);
 
-  // Connections and Drag Connect State
-  const [connections, setConnections] = useState<Array<{ id: string; fromId: string; toId: string; cemetery_id?: string }>>([]);
-  const [connectingNodeId, setConnectingNodeId] = useState<string | null>(null);
-
   const handlePlotClickForConnection = (targetPlotId: string) => {
     if (!connectingNodeId || connectingNodeId === targetPlotId) return;
     const sourcePlot = plots.find((p) => p.id === connectingNodeId);
@@ -3682,9 +4579,6 @@ export default function EngineerWorkspacePage() {
   // Edit Cemetery Name Modal State
   const [showEditCemeteryModal, setShowEditCemeteryModal] = useState(false);
   const [editCemeteryNameInput, setEditCemeteryNameInput] = useState('');
-
-  // Polygon Coordinates for Himlayan Cemetery
-  const [polygonCoords, setPolygonCoords] = useState<[number, number][]>(DEFAULT_HIMLAYAN_POLYGON);
 
   // Delete a vertex from a block polygon by index (shared by right-click and Delete key).
   const deleteBlockVertexByIdx = useCallback((blockId: string, vertexIdx: number) => {
@@ -3849,15 +4743,20 @@ export default function EngineerWorkspacePage() {
     };
 
     const fetchMapAndPlots = async () => {
+      // Pin the cemetery this fetch is scoped to. It is captured once so the
+      // query params and the scope stamped onto the loaded connections can never
+      // disagree — every connection ends up owned by exactly one cemetery.
+      const cemeteryForLoad = activeCemeteryId;
+
       try {
         const [mapRes, plotsRes, connRes, bordersRes, blocksRes, pathNodesRes, pathConnsRes] = await Promise.all([
           window.axios.get('/api/cemetery-map'),
           window.axios.get('/api/plots', { params: { limit: 10000 } }),
-          window.axios.get('/api/plot-connections').catch(() => ({ data: { success: false, data: [] } })),
-          window.axios.get('/api/border-nodes').catch(() => ({ data: { success: false, data: [] } })),
-          window.axios.get('/api/blocks').catch(() => ({ data: { success: false, data: [] } })),
-          window.axios.get('/api/path-nodes').catch(() => ({ data: { success: false, data: [] } })),
-          window.axios.get('/api/path-connections').catch(() => ({ data: { success: false, data: [] } })),
+          window.axios.get('/api/plot-connections', { params: { cemetery_id: cemeteryForLoad } }).catch(() => ({ data: { success: false, data: [] } })),
+          window.axios.get('/api/border-nodes', { params: { cemetery_id: cemeteryForLoad } }).catch(() => ({ data: { success: false, data: [] } })),
+          window.axios.get('/api/blocks', { params: { cemetery_id: cemeteryForLoad } }).catch(() => ({ data: { success: false, data: [] } })),
+          window.axios.get('/api/path-nodes', { params: { cemetery_id: cemeteryForLoad } }).catch(() => ({ data: { success: false, data: [] } })),
+          window.axios.get('/api/path-connections', { params: { cemetery_id: cemeteryForLoad } }).catch(() => ({ data: { success: false, data: [] } })),
         ]);
 
         // GIS markers live in their own tables; normalize into the unified
@@ -4005,31 +4904,41 @@ export default function EngineerWorkspacePage() {
           }
         }
 
-        if (connRes.data?.success && Array.isArray(connRes.data.data)) {
-          const loadedConnections = connRes.data.data.map((conn: any) => ({
-            id: conn.id,
-            fromId: conn.from_plot_id,
-            toId: conn.to_plot_id,
-            cemetery_id: conn.cemetery_id || undefined,
-          }));
-          setConnections((prev) => {
-            const existingIds = new Set(prev.map((c) => c.id));
-            const newConns = loadedConnections.filter((c: any) => !existingIds.has(c.id));
-            return [...prev, ...newConns];
-          });
-        }
+        // One combined replacement for the whole cemetery, mirroring the
+        // collaboration poll. Appending per source (the previous behaviour)
+        // accumulated a duplicate entry every time this loader re-ran.
+        const loadedPlotConnections: WorkspaceConnection[] =
+          connRes.data?.success && Array.isArray(connRes.data.data)
+            ? connRes.data.data.map((conn: any) => ({
+                id: conn.id,
+                fromId: conn.from_plot_id,
+                toId: conn.to_plot_id,
+                // Stamped with the cemetery this fetch was scoped to, so the row
+                // is never treated as unscoped (and synced into another park).
+                cemetery_id: conn.cemetery_id || cemeteryForLoad,
+              }))
+            : [];
+        const loadedPathConnections: WorkspaceConnection[] =
+          pathConnsRes.data?.success && Array.isArray(pathConnsRes.data.data)
+            ? pathConnsRes.data.data.map((conn: any) => ({
+                id: conn.id,
+                fromId: conn.from_node_id,
+                toId: conn.to_node_id,
+                // Carrying the scope keeps these edges from rendering in - or
+                // being synced into - another cemetery.
+                cemetery_id: conn.cemetery_id || cemeteryForLoad,
+              }))
+            : [];
 
-        if (pathConnsRes.data?.success && Array.isArray(pathConnsRes.data.data)) {
-          const loadedPathConnections = pathConnsRes.data.data.map((conn: any) => ({
-            id: conn.id,
-            fromId: conn.from_node_id,
-            toId: conn.to_node_id,
-          }));
-          setConnections((prev) => {
-            const existingIds = new Set(prev.map((c) => c.id));
-            const newConns = loadedPathConnections.filter((c: any) => !existingIds.has(c.id));
-            return [...prev, ...newConns];
-          });
+        // Never overwrite an unsynced local connection change.
+        if (!connectionsDirtyRef.current) {
+          setConnections((prev) =>
+            replaceCemeteryConnections(
+              prev,
+              [...loadedPlotConnections, ...loadedPathConnections],
+              cemeteryForLoad,
+            ),
+          );
         }
       } catch (err: any) {
         console.error('Failed to load engineer workspace data:', err?.response?.data || err);
@@ -4058,14 +4967,15 @@ export default function EngineerWorkspacePage() {
     if (!activeCemeteryId) return;
     const sync = async () => {
       if (isDraggingRef.current || editorDragRef.current) return;
+      const cemeteryAtSync = activeCemeteryId;
       try {
         const [plotsRes, connRes, bordersRes, blocksRes, pathNodesRes, pathConnsRes] = await Promise.all([
           window.axios.get('/api/plots', { params: { limit: 10000 } }),
-          window.axios.get('/api/plot-connections').catch(() => ({ data: { success: false, data: [] } })),
-          window.axios.get('/api/border-nodes').catch(() => ({ data: { success: false, data: [] } })),
-          window.axios.get('/api/blocks').catch(() => ({ data: { success: false, data: [] } })),
-          window.axios.get('/api/path-nodes').catch(() => ({ data: { success: false, data: [] } })),
-          window.axios.get('/api/path-connections').catch(() => ({ data: { success: false, data: [] } })),
+          window.axios.get('/api/plot-connections', { params: { cemetery_id: cemeteryAtSync } }).catch(() => ({ data: { success: false, data: [] } })),
+          window.axios.get('/api/border-nodes', { params: { cemetery_id: cemeteryAtSync } }).catch(() => ({ data: { success: false, data: [] } })),
+          window.axios.get('/api/blocks', { params: { cemetery_id: cemeteryAtSync } }).catch(() => ({ data: { success: false, data: [] } })),
+          window.axios.get('/api/path-nodes', { params: { cemetery_id: cemeteryAtSync } }).catch(() => ({ data: { success: false, data: [] } })),
+          window.axios.get('/api/path-connections', { params: { cemetery_id: cemeteryAtSync } }).catch(() => ({ data: { success: false, data: [] } })),
         ]);
         const gisMarkersSync: Plot[] = [
           ...((blocksRes.data?.data ?? []) as Record<string, unknown>[]).map((row) => normalizeBlock(row)),
@@ -4075,7 +4985,7 @@ export default function EngineerWorkspacePage() {
         if (plotsRes.data?.success || gisMarkersSync.length > 0) {
           const incoming = [...((plotsRes.data?.data ?? []) as Plot[]), ...gisMarkersSync];
           const incomingForCemetery = incoming.filter(
-            (p) => (p.cemetery_id || DEFAULT_CEMETERY_ID) === activeCemeteryId
+            (p) => (p.cemetery_id || DEFAULT_CEMETERY_ID) === cemeteryAtSync
           );
           setPlots((prev) => {
             const prevActive = prev.filter(
@@ -4111,26 +5021,42 @@ export default function EngineerWorkspacePage() {
             return [...prevOthers, ...merged, ...pendingLocals];
           });
         }
-        if (connRes.data?.success && Array.isArray(connRes.data.data)) {
-          setConnections((prev) => {
-            const server = new Set((connRes.data.data as any[]).map((c) => c.id));
-            return [...prev.filter((c) => !server.has(c.id)), ...connRes.data.data.map((c: any) => ({
+        // One combined replacement for the whole cemetery. Plot adjacency and
+        // walkway edges live in different tables but share this one list, so
+        // they must be merged into a single incoming set before replacing.
+        const serverPlotConnections: WorkspaceConnection[] = connRes.data?.success && Array.isArray(connRes.data.data)
+          ? connRes.data.data.map((c: any) => ({
               id: c.id,
               fromId: c.from_plot_id,
               toId: c.to_plot_id,
-              cemetery_id: c.cemetery_id || undefined,
-            }))];
-          });
-        }
-        if (pathConnsRes.data?.success && Array.isArray(pathConnsRes.data.data)) {
-          setConnections((prev) => {
-            const server = new Set((pathConnsRes.data.data as any[]).map((c) => c.id));
-            return [...prev.filter((c) => !server.has(c.id)), ...pathConnsRes.data.data.map((c: any) => ({
-              id: c.id,
-              fromId: c.from_node_id,
-              toId: c.to_node_id,
-            }))];
-          });
+              cemetery_id: (c.cemetery_id as string) || cemeteryAtSync,
+            }))
+          : [];
+        const serverPathConnections: WorkspaceConnection[] =
+          pathConnsRes.data?.success && Array.isArray(pathConnsRes.data.data)
+            ? pathConnsRes.data.data.map((c: any) => ({
+                id: c.id,
+                fromId: c.from_node_id,
+                toId: c.to_node_id,
+                cemetery_id: (c.cemetery_id as string) || cemeteryAtSync,
+              }))
+            : [];
+
+        const hasServerConnections =
+          connRes.data?.success && Array.isArray(connRes.data.data) && connRes.data.data.length > 0;
+        const hasServerPathConnections =
+          pathConnsRes.data?.success && Array.isArray(pathConnsRes.data.data) && pathConnsRes.data.data.length > 0;
+
+        // Skipped while a local connection change is still unsynced, otherwise
+        // the poll would overwrite the engineer's in-flight edit.
+        if (!connectionsDirtyRef.current && (hasServerConnections || hasServerPathConnections)) {
+          setConnections((prev) =>
+            replaceCemeteryConnections(
+              prev,
+              [...serverPlotConnections, ...serverPathConnections],
+              cemeteryAtSync,
+            ),
+          );
         }
       } catch {
         // Silent: a transient network error should not interrupt the session.
@@ -4350,6 +5276,9 @@ export default function EngineerWorkspacePage() {
   useEffect(() => { plotsConnSyncRef.current = plots; }, [plots]);
   const lastConnectionsKeyRef = useRef<string>('');
   const connectionsCemeteryRef = useRef<string | null>(null);
+  // True from the moment a local connection change is pending until its
+  // replace-all sync lands. The collaboration poll must not clobber it.
+  const connectionsDirtyRef = useRef(false);
   const refImageSaveTimersRef = useRef<Map<string, ReturnType<typeof setTimeout>>>(new Map());
   useEffect(() => {
     const key = activeCemeteryId + ':' + connections.map((c) => `${c.fromId}>${c.toId}`).sort().join('|');
@@ -4360,43 +5289,58 @@ export default function EngineerWorkspacePage() {
     }
     if (key === lastConnectionsKeyRef.current) return;
     lastConnectionsKeyRef.current = key;
+
+    // A dedicated endpoint (connect / disconnect / split) already committed this
+    // exact graph and handed back the authoritative rows. Re-sending it through
+    // the replace-all sync would delete and recreate every edge in the cemetery
+    // to arrive at the same place, so consume the flag and stand down.
+    if (suppressNextConnectionSyncRef.current) {
+      suppressNextConnectionSyncRef.current = false;
+      connectionsDirtyRef.current = false;
+      return;
+    }
+
+    connectionsDirtyRef.current = true;
     if (connectionSyncTimerRef.current) clearTimeout(connectionSyncTimerRef.current);
     connectionSyncTimerRef.current = setTimeout(async () => {
+      const cemeteryAtSync = activeCemeteryId;
+
       try {
         const kindFor = (id: string) => {
           const p = plotsConnSyncRef.current.find((m) => m.id === id);
           return gisKindOf(p?.lot_type);
         };
+        // Strictly the active cemetery. Every connection created or loaded by
+        // this editor carries a cemetery_id, so an unscoped row can only be
+        // legacy data — and letting it through here would write another park's
+        // edge into this cemetery.
         const resolved = connections
-          .filter((c) => !c.cemetery_id || c.cemetery_id === activeCemeteryId)
+          .filter((c) => c.cemetery_id === cemeteryAtSync)
           .map((c) => ({
             fromId: tempIdSwapRef.current.get(c.fromId) || c.fromId,
             toId: tempIdSwapRef.current.get(c.toId) || c.toId,
           }))
           .filter((c) => !c.fromId.startsWith('plot-new-') && !c.toId.startsWith('plot-new-'));
         const { plotConnections, pathConnections } = splitConnections(resolved, kindFor);
-        const syncPromises: Promise<unknown>[] = [];
-        if (plotConnections.length > 0) {
-          syncPromises.push(
-            window.axios.post('/api/plot-connections/sync', {
-              cemetery_id: activeCemeteryId,
-              connections: plotConnections,
-            })
-          );
-        }
-        if (pathConnections.length > 0) {
-          syncPromises.push(
-            window.axios.post('/api/path-connections/sync', {
-              cemetery_id: activeCemeteryId,
-              connections: pathConnections,
-            })
-          );
-        }
-        if (syncPromises.length > 0) {
-          await Promise.all(syncPromises);
-        }
+
+        // Both syncs are replace-all and MUST always be sent. Guarding them on
+        // a non-empty list meant removing the last connection never reached the
+        // database, leaving a stale edge that kept routing visitors down a
+        // walkway that no longer exists.
+        await Promise.all([
+          window.axios.post('/api/plot-connections/sync', {
+            cemetery_id: cemeteryAtSync,
+            connections: plotConnections,
+          }),
+          window.axios.post('/api/path-connections/sync', {
+            cemetery_id: cemeteryAtSync,
+            connections: pathConnections,
+          }),
+        ]);
       } catch (err: any) {
-        console.error('Failed to sync plot connections:', err?.response?.data || err);
+        console.error('Failed to sync connections:', err?.response?.data || err);
+      } finally {
+        connectionsDirtyRef.current = false;
       }
     }, 800);
     return () => {
@@ -4717,6 +5661,162 @@ export default function EngineerWorkspacePage() {
             </button>
           </div>
         )}
+        {/* Path mode HUD — the existing Path tool, extended with the graph
+            operations it now supports. Sub-modes live here rather than in a new
+            toolbar, so the tool system stays one tool with four gestures. */}
+        {isPathToolActive && (
+          <div
+            onMouseDown={(e) => e.stopPropagation()}
+            onMouseUp={(e) => e.stopPropagation()}
+            onClick={(e) => e.stopPropagation()}
+            className="absolute top-4 left-1/2 -translate-x-1/2 z-40 bg-teal-700/95 text-white px-4 py-2.5 rounded-2xl shadow-2xl border border-teal-400/60 flex flex-col items-center gap-2 text-xs font-bold max-w-[92vw]"
+          >
+            <div className="flex items-center gap-2.5">
+              <span className="w-2.5 h-2.5 rounded-full bg-teal-200 animate-pulse shrink-0" />
+              <div className="flex items-center gap-1 rounded-xl bg-black/25 p-1">
+                {PATH_TOOL_MODES.map((mode) => (
+                  <button
+                    key={mode.id}
+                    onClick={() => changePathMode(mode.id)}
+                    disabled={pathBusy}
+                    title={mode.hint}
+                    className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition-colors cursor-pointer disabled:opacity-50 ${
+                      pathMode === mode.id
+                        ? 'bg-teal-400 text-teal-950'
+                        : 'text-teal-100 hover:bg-white/15'
+                    }`}
+                  >
+                    {mode.label}
+                  </button>
+                ))}
+              </div>
+              {pathMode === 'draw' && (
+                <span>
+                  click the map to add points
+                  {pathDraft.length > 0 ? ` (${pathDraft.length} staged)` : ''}
+                </span>
+              )}
+              {pathMode === 'node' && <span>click to drop a standalone node</span>}
+              {pathMode === 'connect' && (
+                <span>
+                  {connectFromId
+                    ? `from ${plots.find((p) => p.id === connectFromId)?.plot_number ?? connectFromId} — click the second node`
+                    : 'click the first node'}
+                </span>
+              )}
+              {pathMode === 'insert' && <span>hover a line, then click it to insert a node</span>}
+            </div>
+
+            <div className="flex items-center gap-2 text-[11px] font-medium text-teal-100/90">
+              <span className="hidden sm:inline">
+                {PATH_TOOL_MODES.find((m) => m.id === pathMode)?.hint}
+              </span>
+
+              {pathMode === 'draw' && pathDraft.length > 0 && (
+                <>
+                  <button
+                    onClick={cancelPathEditing}
+                    className="bg-white/15 hover:bg-white/25 text-white px-3 py-1.5 rounded-xl text-[11px] transition-colors cursor-pointer"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    onClick={finishPathDraft}
+                    disabled={pathDraft.length < 2}
+                    className="bg-emerald-500 hover:bg-emerald-600 disabled:opacity-40 text-white px-3 py-1.5 rounded-xl text-[11px] font-bold transition-colors cursor-pointer disabled:cursor-not-allowed"
+                  >
+                    Finish Path
+                  </button>
+                </>
+              )}
+
+              {(pathMode === 'connect' || pathMode === 'insert') && (
+                <button
+                  onClick={cancelPathEditing}
+                  className="bg-white/15 hover:bg-white/25 text-white px-3 py-1.5 rounded-xl text-[11px] transition-colors cursor-pointer"
+                >
+                  Cancel
+                </button>
+              )}
+
+              {selectedEdgeId && (
+                <button
+                  onClick={() => void deletePathEdge(selectedEdgeId)}
+                  disabled={pathBusy}
+                  className="bg-red-600 hover:bg-red-700 disabled:opacity-40 text-white px-3 py-1.5 rounded-xl text-[11px] font-bold transition-colors cursor-pointer disabled:cursor-not-allowed"
+                >
+                  Delete Segment
+                </button>
+              )}
+            </div>
+
+            {/* Rejections have to surface here too: the standalone status toast
+                is hidden while Path mode owns the top of the screen. */}
+            {isPathToolActive && pathStatus && (
+              <div
+                className={`px-3 py-1.5 rounded-xl text-[11px] font-semibold ${
+                  pathStatus.tone === 'error'
+                    ? 'bg-red-600/90 text-white'
+                    : 'bg-black/25 text-teal-100'
+                }`}
+              >
+                {pathStatus.message}
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* Feedback for the last path action (snapped / saved / rejected) */}
+        {pathStatus && !isPathToolActive && (
+          <div
+            onMouseDown={(e) => e.stopPropagation()}
+            onMouseUp={(e) => e.stopPropagation()}
+            onClick={(e) => e.stopPropagation()}
+            className={`absolute top-4 left-1/2 -translate-x-1/2 z-40 px-4 py-2 rounded-2xl shadow-2xl border text-xs font-bold flex items-center gap-2 ${
+              pathStatus.tone === 'error'
+                ? 'bg-red-700/95 border-red-400/60 text-white'
+                : 'bg-slate-900/95 border-teal-500/60 text-teal-200'
+            }`}
+          >
+            <span>{pathStatus.message}</span>
+            <button
+              onClick={() => setPathStatus(null)}
+              className="opacity-70 hover:opacity-100 cursor-pointer"
+              title="Dismiss"
+            >
+              ×
+            </button>
+          </div>
+        )}
+
+        {/* A walkway segment picked outside Path mode still needs a way to be
+            removed — otherwise the only route to "disconnect these two nodes"
+            would be switching tools. */}
+        {selectedEdgeId && !isPathToolActive && (
+          <div
+            onMouseDown={(e) => e.stopPropagation()}
+            onMouseUp={(e) => e.stopPropagation()}
+            onClick={(e) => e.stopPropagation()}
+            className="absolute top-16 left-1/2 -translate-x-1/2 z-40 bg-slate-900/95 border border-red-500/60 text-slate-100 px-4 py-2 rounded-2xl shadow-2xl text-xs font-bold flex items-center gap-2"
+          >
+            <span>Walkway segment selected</span>
+            <button
+              onClick={() => void deletePathEdge(selectedEdgeId)}
+              disabled={pathBusy}
+              className="bg-red-600 hover:bg-red-700 disabled:opacity-40 text-white px-3 py-1.5 rounded-xl text-[11px] transition-colors cursor-pointer disabled:cursor-not-allowed"
+            >
+              Delete Segment
+            </button>
+            <button
+              onClick={() => setSelectedEdgeId(null)}
+              className="opacity-70 hover:opacity-100 cursor-pointer"
+              title="Dismiss"
+            >
+              ×
+            </button>
+          </div>
+        )}
+
         {/* Floating Top Right Save Control Stack (Outside Header) */}
         <div
           onMouseDown={(e) => e.stopPropagation()}
@@ -4973,6 +6073,14 @@ export default function EngineerWorkspacePage() {
               onBlockMouseMove={useCallback((latlng: L.LatLng) => {
                 setDrawingMouseLatLng(latlng);
               }, [])}
+              onPathCursorMove={useCallback((latlng: L.LatLng) => {
+                if (!isPathToolActive) return;
+                if (pathMode === 'insert') {
+                  updateInsertPreview(latlng);
+                  return;
+                }
+                if (pathMode === 'draw') setPathDraftCursor([latlng.lat, latlng.lng]);
+              }, [isPathToolActive, pathMode, updateInsertPreview])}
             />
 
           {(() => {
@@ -5143,34 +6251,208 @@ ignoreMapClickRef={ignoreMapClickRef}
             </Pane>
           )}
 
-          {/* User-Established Connections (Polylines) — above the boundary, below plot/node markers */}
+          {/* Walkway network — the routing edges A* actually traverses, drawn as
+              continuous chains so a multi-node pathway reads as one walkway.
+
+              Stroke width comes from the walkway's real width at the current
+              zoom (lib/pathNetwork), so a path is never a thick screen-width
+              stroke at one zoom and an invisible hairline at the next. */}
           {ws.shouldRender.pathing && ws.layerVisibility.pathSub.connections && (
             <Pane name="connections-pane" style={{ zIndex: 380 }}>
-              {connections
-              .filter((c) => !c.cemetery_id || c.cemetery_id === activeCemeteryId)
-              .map((conn) => {
-              const fromPlot = plots.find((p) => p.id === conn.fromId);
-              const toPlot = plots.find((p) => p.id === conn.toId);
-              if (!fromPlot || !toPlot) return null;
-              if (fromPlot.lot_type === 'border' && toPlot.lot_type === 'border') return null;
-              const fLat = fromPlot.lat || FALLBACK_PLOT_LAT;
-              const fLng = fromPlot.lng || FALLBACK_PLOT_LNG;
-              const tLat = toPlot.lat || FALLBACK_PLOT_LAT;
-              const tLng = toPlot.lng || FALLBACK_PLOT_LNG;
-              return (
+              {/* Invisible, wider hit target per segment, so a 2 px line stays
+                  easy to pick in Select mode. It is deliberately inert
+                  everywhere else — see walkwayLinesAreInteractive. */}
+              {pathSegments.map((segment) => (
                 <Polyline
-                  key={conn.id}
-                  interactive={false}
-                  positions={[[fLat, fLng], [tLat, tLng]]}
+                  key={`walkway-hit-${segment.edge.id}`}
+                  interactive={walkwayLinesAreInteractive}
+                  className="walkway-hit-target"
+                  positions={[
+                    [segment.from.lat, segment.from.lng],
+                    [segment.to.lat, segment.to.lng],
+                  ]}
                   pathOptions={{
-                    color: '#14b8a6',
-                    weight: 3,
-                    dashArray: '4, 4',
-                    opacity: 0.85,
+                    color: '#0f766e',
+                    weight: PATHWAY_HIT_TOLERANCE_PX,
+                    opacity: 0,
+                  }}
+                  eventHandlers={{
+                    click: () => {
+                      if (!walkwayLinesAreInteractive) return;
+                      ignoreMapClickRef.current = true;
+                      setPlotContextMenu(null);
+                      clickPathSegment(segment.edge.id);
+                    },
                   }}
                 />
-              );
-            })}
+              ))}
+
+              {walkwayRuns.map((run, index) => (
+                <Polyline
+                  key={`walkway-${index}`}
+                  interactive={false}
+                  positions={run}
+                  pathOptions={{
+                    color: '#14b8a6',
+                    weight: walkwayWeightPx(walkwayLat, zoomLevel),
+                    opacity: 0.9,
+                    lineCap: 'round',
+                    lineJoin: 'round',
+                  }}
+                />
+              ))}
+
+              {/* Edges incident to the node being connected from, so the pending
+                  connection reads as "this node, waiting for its partner". */}
+              {connectFromId &&
+                pathSegments
+                  .filter((s) => s.edge.fromId === connectFromId || s.edge.toId === connectFromId)
+                  .map((segment) => (
+                    <Polyline
+                      key={`walkway-pending-${segment.edge.id}`}
+                      interactive={false}
+                      positions={[
+                        [segment.from.lat, segment.from.lng],
+                        [segment.to.lat, segment.to.lng],
+                      ]}
+                      pathOptions={{
+                        color: '#f59e0b',
+                        weight: walkwayWeightPx(walkwayLat, zoomLevel, true),
+                        opacity: 0.9,
+                        dashArray: '6, 6',
+                        lineCap: 'round',
+                      }}
+                    />
+                  ))}
+
+              {/* The single edge the engineer picked, ready to be deleted. */}
+              {selectedEdgeId &&
+                pathSegments
+                  .filter((s) => s.edge.id === selectedEdgeId)
+                  .map((segment) => (
+                    <Polyline
+                      key={`walkway-selected-edge-${segment.edge.id}`}
+                      interactive={false}
+                      positions={[
+                        [segment.from.lat, segment.from.lng],
+                        [segment.to.lat, segment.to.lng],
+                      ]}
+                      pathOptions={{
+                        color: '#ef4444',
+                        weight: walkwayWeightPx(walkwayLat, zoomLevel, true),
+                        opacity: 0.95,
+                        lineCap: 'round',
+                      }}
+                    />
+                  ))}
+
+              {/* The chain the engineer has selected. */}
+              {selectedWalkwayRuns.map((run, index) => (
+                <Polyline
+                  key={`walkway-selected-${index}`}
+                  interactive={false}
+                  positions={run}
+                  pathOptions={{
+                    color: '#3b82f6',
+                    weight: walkwayWeightPx(walkwayLat, zoomLevel, true),
+                    opacity: 0.85,
+                    lineCap: 'round',
+                  }}
+                />
+              ))}
+
+              {/* Lot adjacency — not walkable, so drawn faintly and dashed. */}
+              {adjacencyEdges.map((conn) => {
+                const fromPlot = plots.find((p) => p.id === conn.fromId);
+                const toPlot = plots.find((p) => p.id === conn.toId);
+                if (!fromPlot || !toPlot) return null;
+                if (fromPlot.lot_type === 'border' && toPlot.lot_type === 'border') return null;
+                return (
+                  <Polyline
+                    key={conn.id}
+                    interactive={false}
+                    positions={[
+                      [fromPlot.lat || FALLBACK_PLOT_LAT, fromPlot.lng || FALLBACK_PLOT_LNG],
+                      [toPlot.lat || FALLBACK_PLOT_LAT, toPlot.lng || FALLBACK_PLOT_LNG],
+                    ]}
+                    pathOptions={{
+                      color: '#94a3b8',
+                      weight: 1.5,
+                      dashArray: '3, 6',
+                      opacity: 0.5,
+                    }}
+                  />
+                );
+              })}
+            </Pane>
+          )}
+
+          {/* Pathway being drawn: live preview so the engineer always sees what
+              they are about to save. Point markers use the same zoom-aware sizes
+              a saved node would get, so nothing jumps when the pathway commits. */}
+          {isPathToolActive && pathDraft.length > 0 && (
+            <Pane name="path-draft-pane" style={{ zIndex: 460 }}>
+              <Polyline
+                positions={
+                  pathDraftCursor
+                    ? [...pathDraft.map((p) => [p.lat, p.lng] as [number, number]), pathDraftCursor]
+                    : pathDraft.map((p) => [p.lat, p.lng] as [number, number])
+                }
+                pathOptions={{
+                  color: '#0d9488',
+                  weight: walkwayWeightPx(walkwayLat, zoomLevel, true),
+                  dashArray: '8, 6',
+                  opacity: 0.95,
+                }}
+                interactive={false}
+              />
+              {pathDraft.map((point, index) => (
+                <CircleMarker
+                  key={`path-draft-${index}`}
+                  center={[point.lat, point.lng]}
+                  radius={
+                    (point.nodeId
+                      ? nodeHandleDiameterPx(point.lat, zoomLevel)
+                      : nodeDiameterPx(point.lat, zoomLevel)) / 2
+                  }
+                  pathOptions={{
+                    color: '#0f766e',
+                    weight: 2,
+                    fillColor: point.nodeId ? '#f59e0b' : '#5eead4',
+                    fillOpacity: 0.95,
+                  }}
+                  interactive={false}
+                />
+              ))}
+            </Pane>
+          )}
+
+          {/* Insert-mode ghost: the "Insert Node Here" offer, drawn at the exact
+              point on the segment the cursor is over — not at the cursor. */}
+          {isPathToolActive && pathMode === 'insert' && insertPreview && (
+            <Pane name="path-insert-preview-pane" style={{ zIndex: 465 }}>
+              <CircleMarker
+                center={insertPreview.point}
+                radius={nodeHandleDiameterPx(insertPreview.point[0], zoomLevel) / 2}
+                pathOptions={{
+                  color: '#f59e0b',
+                  weight: 3,
+                  dashArray: '4, 3',
+                  fillColor: '#fde68a',
+                  fillOpacity: 0.7,
+                }}
+                interactive={false}
+              />
+              <Marker
+                position={insertPreview.point}
+                interactive={false}
+                icon={L.divIcon({
+                  className: 'custom-path-insert-hint',
+                  html: `<div style="transform: translateY(-100%); margin-bottom: 6px; white-space: nowrap; background: #0f172a; color: #fde68a; border: 1px solid #f59e0b; border-radius: 9999px; padding: 3px 10px; font-size: 11px; font-weight: 700; box-shadow: 0 2px 8px rgba(0,0,0,0.35);">Insert Node Here</div>`,
+                  iconSize: [0, 0],
+                  iconAnchor: [0, 0],
+                })}
+              />
             </Pane>
           )}
 
@@ -5460,7 +6742,7 @@ ignoreMapClickRef={ignoreMapClickRef}
                 position={[plot.lat || FALLBACK_PLOT_LAT, plot.lng || FALLBACK_PLOT_LNG]}
                 icon={createPlotIcon(
                   plot,
-                  selectedPlots.some((p) => p.id === plot.id),
+                  selectedPlots.some((p) => p.id === plot.id) || selectedPlot?.id === plot.id,
                   zoomLevel,
                   firstPathPlotId === plot.id,
                   showAvailable,
@@ -5524,6 +6806,20 @@ ignoreMapClickRef={ignoreMapClickRef}
                   const primaryIsBorder = plot.lot_type === 'border';
                   const proposed: [number, number] = [startPos.lat + deltaLat, startPos.lng + deltaLng];
                   let allowMove = primaryIsBorder || boundary.length < 3 || isPointInPolygon(proposed, boundary);
+
+                  // A walkway node must never come to rest on top of another one:
+                  // two coincident vertices are a duplicate the engineer did not
+                  // ask for, and every edge to them would be a zero-length
+                  // segment A* cannot route through.
+                  if (allowMove && !primaryIsBorder && (plot.lot_type === 'path' || plot.lot_type === 'entrance')) {
+                    const collides = snapToExistingNode(
+                      proposed,
+                      pathVertices.filter((v) => v.id !== plot.id),
+                      PATH_NODE_SNAP_METERS,
+                    );
+                    if (collides) allowMove = false;
+                  }
+
 
                   // Border node drag must not push any asset (box / node) outside the enclosed perimeter
                   if (allowMove && primaryIsBorder) {
@@ -5745,6 +7041,23 @@ ignoreMapClickRef={ignoreMapClickRef}
                   }, 150);
                 },
                 click: (e) => {
+                  const isWalkwayNode = plot.lot_type === 'path' || plot.lot_type === 'entrance';
+
+                  // Path tool, Connect sub-mode: clicking a node is the
+                  // "connect these two" gesture, not a selection.
+                  if (isWalkwayNode && isPathToolActive && pathMode === 'connect') {
+                    ignoreMapClickRef.current = true;
+                    void clickPathNodeToConnect(plot.id);
+                    return;
+                  }
+
+                  // Path tool, Insert sub-mode: a node click has nothing to
+                  // insert — swallow it so it cannot also select the node.
+                  if (isWalkwayNode && isPathToolActive && pathMode === 'insert') {
+                    ignoreMapClickRef.current = true;
+                    return;
+                  }
+
                   if (connectingNodeId) {
                     handlePlotClickForConnection(plot.id);
                     return;
@@ -6108,16 +7421,17 @@ ignoreMapClickRef={ignoreMapClickRef}
             </button>
           )}
 
-          {/* Tool 5: Path / Point Circle */}
+          {/* Tool 5: Path (click to add points to the walkway being drawn).
+              Deliberately NOT drag-and-droppable: a drop would create a single
+              isolated node with no routing edges — a graph vertex A* can never
+              traverse. The Block tool is non-draggable for the same reason. */}
           {isToolEnabled('point') && ws.isToolVisible('point') && (
             <button
-              onClick={() => ws.setActivePlacementTool('point')}
-              onDragStart={(e) => handleDragStart(e, 'point')}
-              draggable={true}
-              title="Path Tool (Shortcut: Key [5])"
-              className={`p-2 rounded-xl transition-all duration-200 flex items-center justify-center cursor-grab active:cursor-grabbing relative ${
+              onClick={() => { ws.setActivePlacementTool('point'); ws.setPlaceMode(); }}
+              title="Path Tool — click the map to add points, Enter to finish (Shortcut: Key [5])"
+              className={`p-2 rounded-xl transition-all duration-200 flex items-center justify-center cursor-pointer relative ${
                 ws.activePlacementTool === 'point' && ws.mode === 'place'
-                  ? 'bg-slate-100/90 shadow-sm scale-105'
+                  ? 'bg-teal-100/90 ring-2 ring-teal-500 shadow-sm scale-105'
                   : 'hover:bg-slate-50/60 opacity-80 hover:opacity-100'
               }`}
             >
@@ -6385,9 +7699,87 @@ ignoreMapClickRef={ignoreMapClickRef}
                   }}
                   className="w-full bg-teal-600 hover:bg-teal-700 text-white font-bold py-2 rounded-xl text-xs text-center transition-all cursor-pointer shadow-xs flex items-center justify-center gap-1.5"
                 >
-                  <Share2 className="w-3.5 h-3.5" />
+                  <Share2 size={14} className="w-3.5 h-3.5" />
                   <span>Drag Connect</span>
                 </button>
+
+                {/* Select / delete the whole pathway, not just this node. A
+                    "path" is the connected chain, so acting on one dot must
+                    act on the walkway it belongs to. */}
+                {(activePlot.lot_type === 'path' || activePlot.lot_type === 'entrance') && (
+                  <>
+                    <button
+                      onClick={() => {
+                        selectPathChain(activePlot.id);
+                        setPlotContextMenu(null);
+                      }}
+                      className="w-full bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold py-2 rounded-xl text-xs text-center transition-all cursor-pointer shadow-xs flex items-center justify-center gap-1.5"
+                    >
+                      <MapPin size={14} className="w-3.5 h-3.5" />
+                      <span>Select Pathway ({pathChainFor(activePlot.id).length} nodes)</span>
+                    </button>
+
+                    <button
+                      onClick={() => {
+                        const chainSize = pathChainFor(activePlot.id).length;
+                        setDeleteConfirmState({
+                          isOpen: true,
+                          plotsToDelete: plots.filter((p) => pathChainFor(activePlot.id).includes(p.id)),
+                          message: `Delete this pathway (${chainSize} node${chainSize === 1 ? '' : 's'}) and its routing connections?`,
+                        });
+                        setDeletePlotsConfirmWord('');
+                        setPlotContextMenu(null);
+                      }}
+                      className="w-full bg-amber-500 hover:bg-amber-600 text-white font-bold py-2 rounded-xl text-xs text-center transition-all cursor-pointer shadow-xs flex items-center justify-center gap-1.5"
+                    >
+                      <Unlink size={14} className="w-3.5 h-3.5" />
+                      <span>Delete Pathway</span>
+                    </button>
+
+                    {/* Node-level graph editing: connect this node to another,
+                        and remove just this node without guessing a reconnect. */}
+                    <button
+                      onClick={() => {
+                        setPlotContextMenu(null);
+                        ws.setPlaceMode();
+                        ws.setActivePlacementTool('point');
+                        changePathMode('connect');
+                        void clickPathNodeToConnect(activePlot.id);
+                      }}
+                      className="w-full bg-teal-600 hover:bg-teal-700 text-white font-bold py-2 rounded-xl text-xs text-center transition-all cursor-pointer shadow-xs flex items-center justify-center gap-1.5"
+                    >
+                      <Share2 size={14} className="w-3.5 h-3.5" />
+                      <span>Connect Nodes…</span>
+                    </button>
+
+                    <button
+                      onClick={() => {
+                        setPlotContextMenu(null);
+                        void deletePathNode(activePlot.id, false);
+                      }}
+                      className="w-full bg-red-600 hover:bg-red-700 text-white font-bold py-2 rounded-xl text-xs text-center transition-all cursor-pointer shadow-xs flex items-center justify-center gap-1.5"
+                    >
+                      <Trash2 size={14} className="w-3.5 h-3.5" />
+                      <span>
+                        Delete Node ({neighborsOf(activePlot.id, pathEdges).length} segment
+                        {neighborsOf(activePlot.id, pathEdges).length === 1 ? '' : 's'})
+                      </span>
+                    </button>
+
+                    {degreeOf(activePlot.id, pathEdges) === 2 && (
+                      <button
+                        onClick={() => {
+                          setPlotContextMenu(null);
+                          void deletePathNode(activePlot.id, true);
+                        }}
+                        className="w-full bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold py-2 rounded-xl text-xs text-center transition-all cursor-pointer shadow-xs flex items-center justify-center gap-1.5"
+                      >
+                        <Link2 size={14} className="w-3.5 h-3.5" />
+                        <span>Delete Node &amp; Connect Neighbours</span>
+                      </button>
+                    )}
+                  </>
+                )}
 
                 <button
                   onClick={() => {

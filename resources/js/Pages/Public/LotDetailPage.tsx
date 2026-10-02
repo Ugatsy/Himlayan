@@ -178,17 +178,21 @@ export const LotDetailPage: React.FC<{ plotId?: string }> = ({ plotId }) => {
                                             Brgy. Curifang, Solano, Nueva Vizcaya
                                         </p>
                                     </div>
-                                    <button
-                                        onClick={() =>
-                                            router.visit(
-                                                `/map?toNode=${plot.nearest_path_node_id || 'node-1'}`,
-                                            )
-                                        }
-                                        className="bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold px-6 py-3 rounded-full flex items-center justify-center gap-2 transition-all cursor-pointer shadow-md"
-                                    >
-                                        <Navigation className="w-4 h-4" />
-                                        <span>Get Directions via Pathfinding</span>
-                                    </button>
+{/* Route to the lot's own coordinates: the map
+                                            resolves the nearest walkway node itself, so
+                                            this link works even before an engineer has
+                                            assigned `nearest_path_node_id`. */}
+                                        <button
+                                            onClick={() =>
+                                                router.visit(
+                                                    `/map?cemeteryId=${encodeURIComponent(plot.cemetery_id ?? '')}&toLat=${plot.lat}&toLng=${plot.lng}`,
+                                                )
+                                            }
+                                            className="bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold px-6 py-3 rounded-full flex items-center justify-center gap-2 transition-all cursor-pointer shadow-md"
+                                        >
+                                            <Navigation className="w-4 h-4" />
+                                            <span>Get Directions via Pathfinding</span>
+                                        </button>
                                 </div>
                             </div>
                         </div>

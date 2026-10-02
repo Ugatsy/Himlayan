@@ -20,6 +20,7 @@ import {
   Unlock,
 } from 'lucide-react';
 import { MapContainer, TileLayer, Polygon, Marker, useMap, useMapEvents } from 'react-leaflet';
+import { DEFAULT_MAP_CENTER } from '@/constants/geo';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 
@@ -124,7 +125,8 @@ const CadPreviewBoxes: React.FC<{
   );
 };
 
-const DEFAULT_CENTER: [number, number] = [14.671, 121.0415];
+/** Default pin for a new cemetery — the shared map origin, not a second copy. */
+const DEFAULT_CENTER: [number, number] = DEFAULT_MAP_CENTER;
 
 export default function EngineerHomeScreen() {
   return <EngineerHomeScreenInner />;

@@ -357,9 +357,21 @@ Route::post('contracts/{contract}/renewal-reminder', [ContractController::class,
         Route::delete('border-nodes/{borderNode}', [BorderNodeController::class, 'destroy'])->middleware('feature_for_role:map_editor')->where('borderNode', '[^/]+');
 
         Route::post('path-nodes', [PathNodeController::class, 'store'])->middleware('feature_for_role:map_editor');
+        // Bulk chain endpoints are declared before the {pathNode} wildcard so
+        // the literal segment always wins (route matching is first-match-wins).
+        Route::post('path-nodes/bulk', [PathNodeController::class, 'bulkStore'])->middleware('feature_for_role:map_editor');
+        Route::put('path-nodes/bulk', [PathNodeController::class, 'bulkUpdate'])->middleware('feature_for_role:map_editor');
+        Route::delete('path-nodes/bulk', [PathNodeController::class, 'bulkDestroy'])->middleware('feature_for_role:map_editor');
         Route::put('path-nodes/{pathNode}', [PathNodeController::class, 'update'])->middleware('feature_for_role:map_editor')->where('pathNode', '[^/]+');
         Route::delete('path-nodes/{pathNode}', [PathNodeController::class, 'destroy'])->middleware('feature_for_role:map_editor')->where('pathNode', '[^/]+');
 
+        // Replace-all sync (the editor's reconciliation write) plus the
+        // single-edge graph operations the path editor performs. `split` is
+        // declared before it can ever be shadowed, and both are plain node-pair
+        // edges, so A* traverses them with no special casing.
+        Route::post('path-connections', [PathNodeController::class, 'connect'])->middleware('feature_for_role:map_editor');
+        Route::delete('path-connections', [PathNodeController::class, 'disconnect'])->middleware('feature_for_role:map_editor');
+        Route::post('path-connections/split', [PathNodeController::class, 'split'])->middleware('feature_for_role:map_editor');
         Route::post('path-connections/sync', [PathNodeController::class, 'syncConnections'])->middleware('feature_for_role:map_editor');
 
         // Reference image CRUD

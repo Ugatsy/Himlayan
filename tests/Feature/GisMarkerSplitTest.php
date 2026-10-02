@@ -192,7 +192,7 @@ class GisMarkerSplitTest extends TestCase
 
         // Deleting the path node removes its connections too.
         $this->actingAs($admin)
-            ->deleteJson('/api/path-nodes/'.$pathId)
+            ->deleteJson('/api/path-nodes/'.$pathId.'?cemetery_id=default-himlayan')
             ->assertOk();
 
         $this->assertDatabaseMissing('path_nodes', ['id' => $pathId]);

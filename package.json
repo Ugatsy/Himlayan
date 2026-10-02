@@ -6,7 +6,7 @@
         "build": "vite build",
         "dev": "vite",
         "typecheck": "tsc --noEmit",
-        "lint": "eslint resources/js/Pages/Engineer/EngineerWorkspacePage.tsx resources/js/Pages/Public/MemorialMapPage.tsx resources/js/Pages/Public/LotDetailPage.tsx resources/js/constants/geo.ts --max-warnings 0"
+        "lint": "eslint resources/js/Pages/Engineer/EngineerWorkspacePage.tsx resources/js/Pages/Public/MemorialMapPage.tsx resources/js/Pages/Public/LotDetailPage.tsx resources/js/constants/geo.ts resources/js/lib/pathNetwork.ts resources/js/lib/gisApi.ts --max-warnings 0"
     },
     "dependencies": {
         "@headlessui/react": "^2.2.10",

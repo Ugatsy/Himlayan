@@ -335,9 +335,9 @@ The bottom toolbar contains only creation tools (keys 1-7). Select and Pan are i
 | `1` | Standard | `single` | `A` | 1 | 85,000 | Single burial plot |
 | `2` | Apartment | `apartment` | `C` | 8 | 60,000 | Multi-tier burial lot |
 | `3` | Ground | `family` | `B` | 4 | 35,000 | Family ground lot |
-| `4` | Block | `block` | Auto-named | 100 | 0 | Block boundary zone (drag-to-create) |
-| `5` | Entrance | `entrance` | `ENT` | 1 | 0 | Entrance gate node |
-| `6` | Point | `path` | `D` | 1 | 15,000 | Pathfinding waypoint |
+| `4` | Entrance | `entrance` | `ENT` | 1 | 0 | Entrance gate node |
+| `5` | Path | `path` | — | — | — | Draws a connected walkway chain (not a single waypoint) |
+| `6` | Block | `block` | Auto-named | 100 | 0 | Block boundary zone (click-to-draw polygon) |
 | `7` | Border | `border` | `E` | 1 | 20,000 | Cemetery perimeter node |
 
 ### How Placement Works
@@ -357,14 +357,120 @@ The bottom toolbar contains only creation tools (keys 1-7). Select and Pan are i
 - Same as clicking, except the drop position becomes the plot's lat/lng.
 - Blocks can also be created via drag marquee.
 
-### Path/Entrance Snapping
+### Path Drawing & Snapping
 
-When placing a path or entrance node:
+The **Path tool (key `5`)** is a map-editing tool, not a waypoint placer. A "pathway" is
+not a database row: it is a **graph** over walkway nodes joined by routing edges, and it is
+the same network `PathfindingService` routes over on the public map.
 
-1. System checks all existing connection segments between path nodes.
-2. Projects the new point onto each segment.
-3. If the projection falls within 5%-95% of the segment AND the distance is < `PATH_SNAP_THRESHOLD` (0.003 degrees), the node is snapped.
-4. The existing connection is split: `A → B` becomes `A → newNode → B`.
+Nodes are **independent objects**. A node can exist on its own, be moved, be joined to any
+other node, or be deleted — it does not have to belong to the chain currently being drawn.
+An edge stores **no geometry**: it is a pair of node ids and is always drawn between those
+nodes' *current* coordinates, so moving a node automatically re-routes every incident edge.
+
+Path mode exposes four sub-modes (a segmented switch in the Path HUD — not a second
+toolbar, so the Path tool stays one tool with four gestures):
+
+| Sub-mode | Click | Result |
+|----------|-------|--------|
+| **Draw** | open map | appends a point to the walkway being drawn (original flow) |
+| **Node** | open map | drops a **standalone** node, ready to be connected later |
+| **Connect** | node A, then node B | persists a real `path_connections` edge between them |
+| **Insert** | an existing line | inserts a node at that point and splits the segment |
+
+#### Draw
+
+1. Activate Path mode — a HUD appears showing the staged point count with **Finish Path**
+   and **Cancel**.
+2. Click the map to append points. Each point snaps to:
+   - an existing walkway node within `PATH_NODE_SNAP_METERS` (2.5 m) — the node is reused,
+     so two pathways can meet without creating a duplicate dot;
+   - otherwise, an existing walkway segment within `PATH_SEGMENT_SNAP_METERS` (1.5 m) —
+     the point is projected exactly onto that segment, and on save the segment is split
+     into `A → new → B`.
+3. Snap tolerances are **real meters**, not degrees, so they behave identically at every
+   zoom level.
+4. Points closer than `PATH_MIN_SEGMENT_METERS` (1 m) to the previous point are rejected
+   with a message rather than persisted as a zero-length segment.
+5. `Enter` (or the HUD button) commits the **whole chain in one transaction** via
+   `POST /api/path-nodes/bulk`, so a half-saved pathway can never reach the database.
+   If the chain reused an existing node it is committed with `PUT /api/path-nodes/bulk`
+   instead, preserving that node's identity and any other pathway feeding into it.
+6. `Escape` (or Cancel) abandons the draft. Leaving Path mode or switching cemeteries
+   also abandons it.
+
+There is **no cap on how many nodes one pathway may contain**. The only limits are real
+ones — coordinate range, minimum segment length, endpoint ownership — so a long or highly
+branched walkway is never rejected for being "too big".
+
+#### Node
+
+Click anywhere valid to create a standalone node (`POST /api/path-nodes`). It is refused
+outside the cemetery boundary, and refused on top of an existing node (that would create a
+duplicate vertex with two coincident positions). Switch to **Connect** to join it to
+something.
+
+#### Connect
+
+1. Click the first node. It is selected (so its handle enlarges) and its existing edges are
+   highlighted.
+2. Click the second node. The edge is persisted via `POST /api/path-connections` as an
+   ordinary `path_connections` row, so A* traverses it with no special casing.
+3. Rejected — client-side first, then independently on the server:
+   - a node connected to itself;
+   - a pair that is already joined, **in either direction** (the graph is undirected, so
+     `A→B` and `B→A` are the same physical walkway);
+   - an endpoint that does not exist or belongs to another cemetery.
+4. `Escape` or re-clicking the source cancels.
+
+Right-click any walkway node → **Connect Nodes…** enters this sub-mode with that node
+already chosen as the source.
+
+#### Insert
+
+1. Hovering a walkway line shows a ghost marker labelled **Insert Node Here**, placed at
+   the **closest point on that segment**, not at the cursor.
+2. Clicking it calls `POST /api/path-connections/split`, which re-projects the point onto
+   the segment server-side and then, **in one transaction**, creates the vertex, deletes
+   the original `A→B` edge and creates `A→C` and `C→B`. The original edge is genuinely
+   gone, not hidden underneath the new segments.
+3. A split that would produce a segment shorter than 1 m (i.e. clicked on an endpoint) is
+   rejected rather than persisted as a zero-length walkway.
+4. After insertion the new node is a **free vertex**: dragging it anywhere moves only that
+   node, both segments follow it, and neither `A` nor `B` moves.
+
+The hit target is zoom-aware — authored in screen pixels (`PATHWAY_HIT_TOLERANCE_PX`) and
+converted to meters at the cursor's latitude — so the line is equally easy to hit at
+block-level zoom and at whole-park zoom. A fixed meter tolerance would be sub-pixel when
+zoomed out and would swallow the map when zoomed in.
+
+#### Editing a saved network
+
+| Action | Where | Persisted as |
+|--------|-------|--------------|
+| Move node | drag the node | `PUT /api/path-nodes/{id}` (edges follow; stored edge weights recomputed) |
+| Delete node | right-click → **Delete Node** | `DELETE /api/path-nodes/{id}?cemetery_id=…` — removes the node and **every** attached edge, in one transaction |
+| Delete node & bridge | right-click → **Delete Node & Connect Neighbours** (only when the node has exactly 2 neighbours) | as above, plus one new `A–C` edge |
+| Delete segment | click the line, then **Delete Segment** | `DELETE /api/path-connections` |
+
+An edge row id is **not** the identity of a walkway — the endpoint pair is. `sync`
+preserves the row (and therefore the id) of any pair that has not changed, so ids stay
+stable across editor saves and across collaborators. Both `split` and `disconnect` also
+accept the endpoint pair, and the editor sends both locators, so an edit never fails just
+because the network was rewritten since it was last read.
+
+| Select Pathway | right-click → **Select Pathway** | highlights the whole connected chain |
+| Delete Pathway | right-click → **Delete Pathway** | `DELETE /api/path-nodes/bulk` — the chain's nodes, routing edges and adjacency rows together |
+
+**Deleting a node never silently reconnects its neighbours.** Removing `B` from
+`A — B — C` leaves `A` and `C` as isolated nodes; bridging them is the separate, explicit
+"Delete Node & Connect Neighbours" action.
+
+`cemetery_id` is **required** to delete a node, so a bare node id can never remove a row
+from a park the caller did not name.
+
+The Path tool is intentionally **not drag-and-droppable**: a drop would strand an
+isolated node with no routing edges, which A* can never traverse.
 
 ### Border Auto-Connection
 
@@ -482,7 +588,30 @@ Plots scale differently by type:
 |------|-------------|-------|
 | Block | `2^(zoom - 16)` | Tracks geographic scale; maintains footprint when zooming |
 | Other plots | `1.22^(zoom - 16)` with clamp | Small enough to read, never oversized |
-| Path/Border/Entrance nodes | Max 20x20 px | Capped regardless of zoom |
+
+Walkway geometry is sized from its **real-world** extent via the Web Mercator ground
+resolution (`lib/pathNetwork.ts`), never from a fixed pixel size — a fixed size is what
+made a saved node look correct while editing and turn into an oversized screen disc after
+a save. Stroke width is derived the same way, from the walkway's own width.
+
+| Zoom | m/px | Path node Ø | Entrance Ø | Handle Ø | Line stroke | Situation |
+|------|------|-------------|------------|-----------|-------------|-----------|
+| 14 | 9.16 | 6 px | 10 px | 16 px | 1.8 px | whole-park view |
+| 16 | 2.29 | 6 px | 10 px | 16 px | 1.8 px | cemetery view (default) |
+| 18 | 0.57 | 6 px | 10 px | 16 px | 2.8 px | block-level |
+| 19 | 0.29 | 6.3 px | 16.8 px | 15.4 px | 4.2 px | working zoom for drawing |
+| 20 | 0.14 | 12.6 px | 18 px | 28 px | 4.2 px | plot-level |
+| 21 | 0.07 | 24 px | 18 px | 28 px | 4.2 px | maximum zoom |
+
+- **Saved node** — 0.9 m ground radius (clamped to 3–12 px radius).
+- **Active editing handle** — 2.2 m ground radius (clamped to 8–14 px radius), drawn only
+  while a node is selected or being dragged, so it is easy to grab without dominating the
+  map. Normal reads as a small dot, selected as a ringed handle.
+- **Walkway line** — 1.6 m ground width (clamped to 1.8–4.2 px), so a path is never a
+  thick screen-width band. Selection and the pending-connection highlight add 1.4 px.
+- **Line hit area** — an invisible 14 px polyline per segment, so a 2 px line stays easy
+  to click. It only accepts clicks in Select mode and in the Path tool's Insert sub-mode,
+  so it can never swallow a plot placement or a point being drawn.
 
 ---
 
@@ -917,6 +1046,11 @@ Every 8 seconds, the workspace fetches:
 | "Drag Connect" | Enter connection mode |
 | "Disconnect" | Remove all connections for this node |
 | "Delete Node" | Delete the node |
+| "Select Pathway" | Walkway nodes only — highlight the whole connected chain |
+| "Delete Pathway" | Walkway nodes only — remove the chain's nodes, edges and adjacency rows |
+| "Connect Nodes…" | Walkway nodes only — enter the Path tool's Connect sub-mode with this node as the source |
+| "Delete Node" | Walkway nodes only — remove this node and every edge attached to it, without reconnecting its neighbours |
+| "Delete Node & Connect Neighbours" | Walkway nodes with exactly 2 neighbours only — remove the node and bridge them |
 
 ### Regular Plot Context Menu (single/family/apartment)
 

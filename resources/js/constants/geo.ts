@@ -29,8 +29,30 @@ export const FOCUS_ZOOM_LEVEL = 17;
 /** Default zoom level when the map first loads. */
 export const DEFAULT_MAP_ZOOM = 16;
 
-/** Distance (degrees) under which a drawn point snaps to an existing path node. */
-export const PATH_SNAP_THRESHOLD = 0.003;
+/**
+ * Walkway snapping tolerances, in REAL METERS.
+ *
+ * The editor works at zoom 19-21 where one screen pixel is roughly 0.2 m, so a
+ * fixed *degree* threshold is meaningless across zooms. Everything path-related
+ * therefore snaps on a real-world distance, measured by lib/pathNetwork.ts
+ * (which projects locally to meters rather than converting via degrees here).
+ */
+
+/** A click within this distance of an existing walkway node reuses that node. */
+export const PATH_NODE_SNAP_METERS = 2.5;
+
+/**
+ * A click within this distance of an existing walkway segment splits it.
+ *
+ * Treated as a floor only: `lib/pathNetwork.ts` widens the real tolerance to at
+ * least `PATHWAY_HIT_TOLERANCE_PX` screen pixels, because hit testing is a
+ * screen-space concern and a fixed meter threshold becomes sub-pixel when the
+ * engineer zooms out to the whole cemetery.
+ */
+export const PATH_SEGMENT_SNAP_METERS = 1.5;
+
+/** Two consecutive draft points closer than this are a duplicate, not a segment. */
+export const PATH_MIN_SEGMENT_METERS = 1;
 
 /** Duration (seconds) of map.flyTo() animations. */
 export const FLY_DURATION_SECONDS = 0.4;

@@ -88,41 +88,53 @@ class HimlayanApiTest extends TestCase
     public function test_pathfinding_returns_astar_path(): void
     {
         $nodes = [
-            ['id' => 'node-gate-1', 'lat' => 16.5180, 'lng' => 121.1806, 'node_label' => 'Gate', 'node_type' => 'entrance', 'is_accessible' => true],
-            ['id' => 'node-1', 'lat' => 16.5181, 'lng' => 121.1807, 'node_label' => 'N1', 'node_type' => 'path', 'is_accessible' => true],
-            ['id' => 'node-12', 'lat' => 16.5190, 'lng' => 121.1820, 'node_label' => 'N12', 'node_type' => 'path', 'is_accessible' => true],
+            ['id' => 'node-gate-1', 'cemetery_id' => 'default-himlayan', 'lat' => 16.5180, 'lng' => 121.1806, 'node_label' => 'Gate', 'node_type' => 'entrance', 'is_accessible' => true],
+            ['id' => 'node-1', 'cemetery_id' => 'default-himlayan', 'lat' => 16.5181, 'lng' => 121.1807, 'node_label' => 'N1', 'node_type' => 'path', 'is_accessible' => true],
+            ['id' => 'node-12', 'cemetery_id' => 'default-himlayan', 'lat' => 16.5190, 'lng' => 121.1820, 'node_label' => 'N12', 'node_type' => 'path', 'is_accessible' => true],
         ];
         foreach ($nodes as $n) {
             \App\Models\PathNode::create($n);
         }
         \App\Models\PathConnection::create([
             'id' => 'pc-test-1',
+            'cemetery_id' => 'default-himlayan',
             'from_node_id' => 'node-gate-1',
             'to_node_id' => 'node-1',
             'distance_weight' => 150,
         ]);
         \App\Models\PathConnection::create([
             'id' => 'pc-test-2',
+            'cemetery_id' => 'default-himlayan',
             'from_node_id' => 'node-1',
             'to_node_id' => 'node-12',
             'distance_weight' => 200,
         ]);
 
-        $response = $this->getJson('/api/pathfinding/find-path?from=node-gate-1&to=node-12');
+        $response = $this->getJson('/api/pathfinding/find-path?cemetery_id=default-himlayan&from=node-gate-1&to=node-12');
 
         $response->assertOk()
             ->assertJsonPath('success', true)
+            ->assertJsonPath('data.reachable', true)
             ->assertJsonStructure([
                 'data' => [
                     'path' => [['nodeId', 'lat', 'lng', 'label', 'distanceFromPrevious']],
                     'totalDistance',
                     'nodesVisited',
+                    'reachable',
+                    'reason',
                 ],
             ]);
 
         $this->assertNotEmpty($response->json('data.path'));
         $this->assertSame('node-gate-1', $response->json('data.path.0.nodeId'));
         $this->assertSame('node-12', last($response->json('data.path'))['nodeId']);
+
+        // The route must follow the saved walkway (gate -> N1 -> N12), not a
+        // straight line between the two endpoints.
+        $this->assertSame(
+            ['node-gate-1', 'node-1', 'node-12'],
+            array_column($response->json('data.path'), 'nodeId'),
+        );
 
         $this->getJson('/api/pathfinding/find-path')
             ->assertStatus(400);
