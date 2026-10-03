@@ -184,9 +184,10 @@ class GisMarkerSplitTest extends TestCase
         $this->assertSame($entranceId, $connection->to_node_id);
         $this->assertGreaterThan(0, $connection->distance_weight);
 
-        // A* graph resolves through path_connections.
+        // A* graph resolves through path_connections. The cemetery scope is
+        // mandatory, so it names the park explicitly.
         $find = $this->actingAs($admin)
-            ->getJson('/api/pathfinding/find-path?from='.$pathId.'&to='.$entranceId)
+            ->getJson('/api/pathfinding/find-path?cemetery_id=default-himlayan&from='.$pathId.'&to='.$entranceId)
             ->assertOk();
         $this->assertSame($entranceId, $find->json('data.path.1.nodeId'));
 

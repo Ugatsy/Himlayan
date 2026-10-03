@@ -6,7 +6,9 @@ use App\Http\Controllers\Controller;
 use App\Models\PathConnection;
 use App\Models\PathNode;
 use App\Models\PlotConnection;
+use App\Services\CemeteryBoundaryService;
 use App\Services\PathfindingService;
+use App\Support\RequiresCemeteryScope;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -31,6 +33,7 @@ use Illuminate\Validation\ValidationException;
  */
 class PathNodeController extends Controller
 {
+    use RequiresCemeteryScope;
     /**
      * Coordinate bounds. Rejecting out-of-range values here is what keeps a
      * malformed click from becoming a node that A* can never route through.
@@ -44,22 +47,26 @@ class PathNodeController extends Controller
 
     public function index(Request $request): JsonResponse
     {
-        $query = PathNode::query();
-
-        if ($cemeteryId = $request->query('cemetery_id')) {
-            $query->where('cemetery_id', $cemeteryId);
+        $cemeteryId = $this->cemeteryIdOrFail($request);
+        if ($cemeteryId instanceof JsonResponse) {
+            return $cemeteryId;
         }
+
+        $query = PathNode::query()->where('cemetery_id', $cemeteryId);
+
         if ($nodeType = $request->query('node_type')) {
             $query->where('node_type', $nodeType);
         }
 
-        return response()->json(['success' => true, 'data' => $query->get()]);
+        return response()->json(['success' => true, 'data' => $query->orderBy('id')->get()]);
     }
 
-    public function store(Request $request): JsonResponse
+    public function store(Request $request, CemeteryBoundaryService $boundary): JsonResponse
     {
         try {
             $data = $request->validate($this->rulesForStore());
+
+            $this->assertInsideBoundary($boundary, $data['cemetery_id'], (float) $data['lat'], (float) $data['lng']);
 
             $node = PathNode::create([
                 'id' => 'pn-'.Str::uuid(),
@@ -85,7 +92,7 @@ class PathNodeController extends Controller
         return response()->json(['success' => true, 'data' => $node]);
     }
 
-    public function update(Request $request, string $id, PathfindingService $pathfinding): JsonResponse
+    public function update(Request $request, string $id, PathfindingService $pathfinding, CemeteryBoundaryService $boundary): JsonResponse
     {
         $node = PathNode::find($id);
 
@@ -104,6 +111,17 @@ class PathNodeController extends Controller
                 ]);
             }
             unset($data['cemetery_id']);
+
+            // A drag is the most likely way to end up outside the park, so the
+            // resulting position is checked before it is written.
+            if (isset($data['lat'], $data['lng'])) {
+                $this->assertInsideBoundary(
+                    $boundary,
+                    (string) $node->cemetery_id,
+                    (float) $data['lat'],
+                    (float) $data['lng'],
+                );
+            }
 
             $node->fill($data);
             $node->save();
@@ -162,10 +180,13 @@ class PathNodeController extends Controller
      */
     public function connections(Request $request): JsonResponse
     {
-        $cemeteryId = $request->query('cemetery_id');
+        $cemeteryId = $this->cemeteryIdOrFail($request);
+        if ($cemeteryId instanceof JsonResponse) {
+            return $cemeteryId;
+        }
 
         $connections = PathConnection::query()
-            ->when($cemeteryId, fn ($query) => $query->where('cemetery_id', $cemeteryId))
+            ->where('cemetery_id', $cemeteryId)
             ->orderBy('id')
             ->get()
             ->filter(fn (PathConnection $edge) => $edge->isScopedTo($cemeteryId))
@@ -319,7 +340,7 @@ class PathNodeController extends Controller
      * touch A or B, nor leave the old A→B edge behind — which is why nothing here
      * stores a straight-line geometry for the split to fall back to.
      */
-    public function split(Request $request, PathfindingService $pathfinding): JsonResponse
+    public function split(Request $request, PathfindingService $pathfinding, CemeteryBoundaryService $boundary): JsonResponse
     {
         try {
             $data = $request->validate([
@@ -409,6 +430,11 @@ class PathNodeController extends Controller
                 }
             }
 
+            // The new vertex lands on an existing segment, so it is inside the
+            // boundary whenever that segment is. Checked anyway because a legacy
+            // edge may predate boundary validation.
+            $this->assertInsideBoundary($boundary, $cemeteryId, $point['lat'], $point['lng']);
+
             $pathwayName = $edge->pathway_name;
 
             [$node, $edges] = DB::transaction(function () use ($from, $to, $point, $cemeteryId, $pathwayName, $data, $pathfinding) {
@@ -462,7 +488,7 @@ class PathNodeController extends Controller
      * ownership — so a long or highly branched walkway is never rejected for
      * being "too big". Request size is bounded by the web server instead.
      */
-    public function bulkStore(Request $request, PathfindingService $pathfinding): JsonResponse
+    public function bulkStore(Request $request, PathfindingService $pathfinding, CemeteryBoundaryService $boundary): JsonResponse
     {
         try {
             $data = $request->validate([
@@ -476,6 +502,7 @@ class PathNodeController extends Controller
             ]);
 
             $this->assertChainIsWalkable($data['nodes'], $pathfinding);
+            $this->assertChainInsideBoundary($boundary, $data['cemetery_id'], $data['nodes']);
         } catch (ValidationException $e) {
             return $this->validationFailed($e);
         } catch (\Throwable $e) {
@@ -529,7 +556,7 @@ class PathNodeController extends Controller
      * new, drop the ones that were removed, and rebuild the chain's edges.
      * Node ids are reused so editing never forks a second walkway.
      */
-    public function bulkUpdate(Request $request, PathfindingService $pathfinding): JsonResponse
+    public function bulkUpdate(Request $request, PathfindingService $pathfinding, CemeteryBoundaryService $boundary): JsonResponse
     {
         try {
             $data = $request->validate([
@@ -543,6 +570,7 @@ class PathNodeController extends Controller
             ]);
 
             $this->assertChainIsWalkable($data['nodes'], $pathfinding);
+            $this->assertChainInsideBoundary($boundary, $data['cemetery_id'], $data['nodes']);
 
             $reusedIds = array_values(array_filter(array_column($data['nodes'], 'id')));
             if ($reusedIds !== []) {
@@ -877,6 +905,56 @@ try {
             (float) $to->lat,
             (float) $to->lng,
         );
+    }
+
+    /**
+     * Refuse a walkway node that falls outside the cemetery claiming it.
+     *
+     * `cemetery_id` is the node's ownership; this is the separate geographic
+     * check, and it only fires when the cemetery actually has a boundary
+     * recorded. A cemetery with no boundary returns "unknown" and is allowed,
+     * so a new map can be laid out before its outline is finished.
+     *
+     * This catches a node dropped into another park's area by an import, a
+     * hand-crafted request, or a stale client — not a legitimate edit.
+     */
+    private function assertInsideBoundary(
+        CemeteryBoundaryService $boundary,
+        string $cemeteryId,
+        float $lat,
+        float $lng,
+        string $field = 'lat',
+    ): void {
+        if ($boundary->contains($cemeteryId, $lat, $lng) === false) {
+            throw ValidationException::withMessages([
+                $field => ['This position is outside the cemetery boundary. Place the node inside the map.'],
+            ]);
+        }
+    }
+
+    /**
+     * Boundary check for a whole chain, naming the offending point.
+     *
+     * @param  array<int, array{lat: mixed, lng: mixed}>  $points
+     */
+    private function assertChainInsideBoundary(
+        CemeteryBoundaryService $boundary,
+        string $cemeteryId,
+        array $points,
+    ): void {
+        if ($boundary->ring($cemeteryId) === null) {
+            return;
+        }
+
+        foreach ($points as $index => $point) {
+            $this->assertInsideBoundary(
+                $boundary,
+                $cemeteryId,
+                (float) $point['lat'],
+                (float) $point['lng'],
+                'nodes.'.$index.'.lat',
+            );
+        }
     }
 
     /**

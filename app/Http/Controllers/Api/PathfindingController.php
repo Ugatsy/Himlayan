@@ -6,42 +6,57 @@ use App\Http\Controllers\Controller;
 use App\Models\PathConnection;
 use App\Models\PathNode;
 use App\Services\PathfindingService;
+use App\Support\RequiresCemeteryScope;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
 /**
  * Read-only routing API over the saved walkway network.
  *
- * Every response is scoped to a cemetery so a route is never computed across
+ * Every response is scoped to one cemetery so a route is never computed across
  * two different parks, and an unreachable destination is reported as such
  * instead of being papered over with a straight line.
+ *
+ * The scope is mandatory rather than optional. With no `cemetery_id`,
+ * PathfindingService::graph(null) merges every cemetery into one adjacency map
+ * and nearestNodeId() snaps to the nearest node anywhere — so an unscoped
+ * request could both expose other parks' networks and route across a cemetery
+ * boundary. Failing loudly is the only safe reading of a missing scope.
  */
 class PathfindingController extends Controller
 {
+    use RequiresCemeteryScope;
     public function nodes(Request $request): JsonResponse
     {
-        $cemeteryId = $request->query('cemetery_id');
+        $cemeteryId = $this->cemeteryIdOrFail($request);
+        if ($cemeteryId instanceof JsonResponse) {
+            return $cemeteryId;
+        }
 
-        $nodes = PathNode::query()
-            ->when($cemeteryId, fn ($query) => $query->where('cemetery_id', $cemeteryId))
-            ->orderBy('id')
-            ->get();
+        $query = PathNode::query()->where('cemetery_id', $cemeteryId);
 
-        return response()->json(['success' => true, 'data' => $nodes]);
+        if ($nodeType = $request->query('node_type')) {
+            $query->where('node_type', $nodeType);
+        }
+
+        return response()->json(['success' => true, 'data' => $query->orderBy('id')->get()]);
     }
 
     public function edges(Request $request): JsonResponse
     {
-        $cemeteryId = $request->query('cemetery_id');
+        $cemeteryId = $this->cemeteryIdOrFail($request);
+        if ($cemeteryId instanceof JsonResponse) {
+            return $cemeteryId;
+        }
 
-        $edges = PathConnection::query()
-            ->when($cemeteryId, fn ($query) => $query->where('cemetery_id', $cemeteryId))
+        $connections = PathConnection::query()
+            ->where('cemetery_id', $cemeteryId)
             ->orderBy('id')
             ->get()
             ->filter(fn (PathConnection $edge) => $edge->isScopedTo($cemeteryId))
             ->values();
 
-        return response()->json(['success' => true, 'data' => $edges]);
+        return response()->json(['success' => true, 'data' => $connections]);
     }
 
     /**
@@ -68,8 +83,10 @@ class PathfindingController extends Controller
             ], 400);
         }
 
-        $cemeteryId = $request->query('cemetery_id');
-        $cemeteryId = $cemeteryId !== null ? (string) $cemeteryId : null;
+        $cemeteryId = $this->cemeteryIdOrFail($request);
+        if ($cemeteryId instanceof JsonResponse) {
+            return $cemeteryId;
+        }
 
         $fromId = $this->resolveEndpoint($service, (string) $from, $cemeteryId);
         $toId = $this->resolveEndpoint($service, (string) $to, $cemeteryId);
@@ -87,14 +104,25 @@ class PathfindingController extends Controller
         ]);
     }
 
-    /**
-     * Resolve an endpoint to a path node id, snapping `<id|>:lat,lng` onto
-     * the nearest walkable node of this cemetery.
+/**
+     * Resolve an endpoint to a path node id, snapping `<id|>:lat,lng` onto the
+     * nearest walkable node of this cemetery.
+     *
+     * `$cemeteryId` is always a real string here — the caller rejects an absent
+     * scope — so an explicit node id belonging to another park can never be
+     * accepted, and nearestNodeId() only ever considers this cemetery's nodes.
      */
-    private function resolveEndpoint(PathfindingService $service, string $endpoint, ?string $cemeteryId): ?string
+    private function resolveEndpoint(PathfindingService $service, string $endpoint, string $cemeteryId): ?string
     {
         if (! str_contains($endpoint, ':')) {
-            return $endpoint;
+            // A bare node id must belong to this cemetery. Returning it
+            // unchecked would let a caller route from another park's node.
+            return PathNode::query()
+                ->where('id', $endpoint)
+                ->where('cemetery_id', $cemeteryId)
+                ->exists()
+                ? $endpoint
+                : null;
         }
 
         [$hint, $coordinates] = explode(':', $endpoint, 2);
@@ -114,7 +142,7 @@ class PathfindingController extends Controller
         if ($hint !== '') {
             $exists = PathNode::query()
                 ->where('id', $hint)
-                ->when($cemeteryId, fn ($query) => $query->where('cemetery_id', $cemeteryId))
+                ->where('cemetery_id', $cemeteryId)
                 ->exists();
 
             if ($exists) {

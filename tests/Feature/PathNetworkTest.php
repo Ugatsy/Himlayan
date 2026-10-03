@@ -2,6 +2,8 @@
 
 namespace Tests\Feature;
 
+use App\Models\BorderNode;
+use App\Models\CemeteryMap;
 use App\Models\PathConnection;
 use App\Models\PathNode;
 use App\Models\PlotConnection;
@@ -486,15 +488,59 @@ class PathNetworkTest extends TestCase
         $this->assertArrayHasKey('pn-a-gate', $graph['nodes']);
         $this->assertArrayNotHasKey('pn-b-gate', $graph['nodes']);
 
-        // An endpoint belonging only to the other cemetery is not routable.
+        // A node id from the other park is refused outright, rather than
+        // accepted and then reported as unreachable: the endpoint is not part
+        // of the cemetery being viewed.
         $this->getJson('/api/pathfinding/find-path?cemetery_id='.self::CEMETERY.'&from=pn-a-gate&to=pn-b-end')
-            ->assertOk()
-            ->assertJsonPath('data.reachable', false);
+            ->assertStatus(422)
+            ->assertJsonPath('success', false);
+
+        // The same request without a scope is refused before any graph is built.
+        $this->getJson('/api/pathfinding/find-path?from=pn-a-gate&to=pn-b-end')
+            ->assertStatus(400)
+            ->assertJsonValidationErrors('cemetery_id');
 
         // And the other cemetery's own network still routes on its own.
         $this->getJson('/api/pathfinding/find-path?cemetery_id='.self::OTHER_CEMETERY.'&from=pn-b-gate&to=pn-b-end')
             ->assertOk()
             ->assertJsonPath('data.reachable', true);
+    }
+
+    public function test_a_coordinate_snaps_to_the_nearest_node_of_the_requested_cemetery_only(): void
+    {
+        // Park A: a gate far from the destination.
+        PathNode::create([
+            'id' => 'pn-snap-a', 'cemetery_id' => self::CEMETERY,
+            'lat' => 16.5000, 'lng' => 121.1000, 'node_label' => 'A gate',
+            'node_type' => 'entrance', 'is_accessible' => true,
+        ]);
+
+        // Park B: a node sitting exactly on the destination, so it is by far the
+        // closest node in the whole database. Requesting park A must still snap
+        // to park A's node, never to this one.
+        PathNode::create([
+            'id' => 'pn-snap-b', 'cemetery_id' => self::OTHER_CEMETERY,
+            'lat' => 16.5300, 'lng' => 121.1900, 'node_label' => 'B node',
+            'node_type' => 'path', 'is_accessible' => true,
+        ]);
+
+        $destination = ':16.5300,121.1900';
+
+        $inA = $this->getJson(
+            '/api/pathfinding/find-path?cemetery_id='.self::CEMETERY.'&from=:16.5000,121.1000&to='.$destination
+        )->assertOk();
+
+        $snappedTo = array_column($inA->json('data.path'), 'nodeId');
+        $this->assertContains('pn-snap-a', $snappedTo);
+        $this->assertNotContains('pn-snap-b', $snappedTo, 'Park B\'s closer node leaked into park A\'s route');
+
+        // The same destination under park B's scope reaches park B's node.
+        $inB = $this->getJson(
+            '/api/pathfinding/find-path?cemetery_id='.self::OTHER_CEMETERY.'&from=:16.5000,121.1000&to='.$destination
+        )->assertOk();
+
+        $this->assertContains('pn-snap-b', array_column($inB->json('data.path'), 'nodeId'));
+        $this->assertNotContains('pn-snap-a', array_column($inB->json('data.path'), 'nodeId'));
     }
 
     public function test_routing_from_a_coordinate_snaps_onto_the_nearest_node(): void
@@ -1418,6 +1464,330 @@ class PathNetworkTest extends TestCase
         $this->assertDatabaseMissing('path_connections', ['id' => 'pc-a-1']);
         $this->assertDatabaseHas('path_connections', ['id' => 'pc-a-2']);
         $this->assertSame(1, PathConnection::count());
+    }
+
+    // -----------------------------------------------------------------------
+    // Mandatory cemetery scope on walkway reads
+    //
+    // A path node belongs to a park through `cemetery_id`, a plain string with
+    // no foreign key. Nothing forces a caller to name one, so an omitted scope
+    // used to mean "every cemetery" — which both exposed other parks' networks
+    // and let A* build one graph out of several unrelated parks.
+    // -----------------------------------------------------------------------
+
+    /**
+     * Every walkway read that must be told which cemetery it is answering for.
+     *
+     * @return array<string, string>
+     */
+    private function unscopedWalkwayReads(): array
+    {
+        return [
+            'path-nodes' => '/api/path-nodes',
+            'path-connections' => '/api/path-connections',
+            'pathfinding nodes' => '/api/pathfinding/nodes',
+            'pathfinding edges' => '/api/pathfinding/edges',
+            'find-path' => '/api/pathfinding/find-path?from=pn-a-gate&to=pn-a-end',
+        ];
+    }
+
+    public function test_walkway_reads_refuse_a_missing_cemetery_scope(): void
+    {
+        foreach ($this->unscopedWalkwayReads() as $name => $url) {
+            $this->getJson($url)
+                ->assertStatus(400)
+                ->assertJsonPath('success', false)
+                ->assertJsonValidationErrors('cemetery_id');
+        }
+    }
+
+    /**
+     * An empty `?cemetery_id=` is a caller that forgot the value, not a request
+     * for everything, so it is refused the same way.
+     */
+    public function test_walkway_reads_refuse_an_empty_cemetery_scope(): void
+    {
+        foreach ($this->unscopedWalkwayReads() as $name => $url) {
+            $separator = str_contains($url, '?') ? '&' : '?';
+
+            $this->getJson($url.$separator.'cemetery_id=')
+                ->assertStatus(400)
+                ->assertJsonValidationErrors('cemetery_id');
+        }
+    }
+
+    public function test_an_unscoped_walkway_read_never_returns_another_cemeteries_data(): void
+    {
+        $this->seedChain(self::CEMETERY, 'a');
+        $this->seedChain(self::OTHER_CEMETERY, 'b');
+
+        foreach (['/api/path-nodes', '/api/path-connections', '/api/pathfinding/nodes', '/api/pathfinding/edges'] as $url) {
+            $this->getJson($url)->assertStatus(400);
+        }
+
+        // Scoped reads return exactly their own park and nothing else.
+        $nodes = $this->getJson('/api/path-nodes?cemetery_id='.self::CEMETERY)->assertOk()->json('data');
+        $this->assertNotEmpty($nodes);
+        foreach ($nodes as $node) {
+            $this->assertSame(self::CEMETERY, $node['cemetery_id']);
+        }
+
+        $edges = $this->getJson('/api/path-connections?cemetery_id='.self::CEMETERY)->assertOk()->json('data');
+        $this->assertNotEmpty($edges);
+        foreach ($edges as $edge) {
+            $this->assertSame(self::CEMETERY, $edge['cemetery_id']);
+        }
+    }
+
+    public function test_the_editor_style_scoped_reads_still_work(): void
+    {
+        [$gateId, $midId] = $this->seedChain(self::CEMETERY, 'a');
+        $this->seedChain(self::OTHER_CEMETERY, 'b');
+
+        // Exactly how the Engineer Workspace polls.
+        $nodes = $this->getJson('/api/path-nodes?cemetery_id='.self::CEMETERY)
+            ->assertOk()
+            ->json('data');
+
+        $this->assertContains($gateId, array_column($nodes, 'id'));
+        $this->assertContains($midId, array_column($nodes, 'id'));
+        $this->assertNotContains('pn-b-gate', array_column($nodes, 'id'));
+
+        $edges = $this->getJson('/api/path-connections?cemetery_id='.self::CEMETERY)
+            ->assertOk()
+            ->json('data');
+
+        $this->assertCount(2, $edges);
+        $this->assertNotContains('pc-b-1', array_column($edges, 'id'));
+    }
+
+    public function test_organisation_wide_endpoints_stay_unscoped(): void
+    {
+        $this->seedChain(self::CEMETERY, 'a');
+        $this->seedChain(self::OTHER_CEMETERY, 'b');
+
+        // Admin, reporting and RCC screens intentionally need a cross-cemetery
+        // view, so requiring a scope here would break them.
+        $this->getJson('/api/plots?limit=10000')->assertOk();
+        $this->getJson('/api/border-nodes')->assertOk();
+        $this->getJson('/api/blocks')->assertOk();
+        $this->getJson('/api/plot-connections')->assertOk();
+    }
+
+    // -----------------------------------------------------------------------
+    // Server-side boundary protection
+    //
+    // Ownership is `cemetery_id`; this is the separate geographic check that
+    // catches a node dropped into another park's area. It must never block a
+    // cemetery that simply has no outline yet.
+    // -----------------------------------------------------------------------
+
+    /**
+     * A square boundary ring, as an engineer would place four border nodes.
+     *
+     * @return array<int, array{lat: float, lng: float}>
+     */
+    private function squareRing(float $lat, float $lng, float $halfMetres = 40.0): array
+    {
+        $dLat = $halfMetres / 111320.0;
+        $dLng = $halfMetres / (111320.0 * cos(deg2rad($lat)));
+
+        return [
+            [$lat - $dLat, $lng - $dLng],
+            [$lat - $dLat, $lng + $dLng],
+            [$lat + $dLat, $lng + $dLng],
+            [$lat + $dLat, $lng - $dLng],
+        ];
+    }
+
+    /**
+     * @param  array<int, array{lat: float, lng: float}>  $ring
+     */
+    private function seedBoundary(string $cemeteryId, array $ring, string $prefix = 'b'): void
+    {
+        foreach ($ring as $index => [$lat, $lng]) {
+            BorderNode::create([
+                'id' => "bn-$prefix-$index",
+                'cemetery_id' => $cemeteryId,
+                'border_type' => 'cemetery_boundary',
+                'sequence' => $index,
+                'lat' => $lat,
+                'lng' => $lng,
+            ]);
+        }
+    }
+
+    public function test_a_path_node_cannot_be_created_outside_the_cemetery_boundary(): void
+    {
+        $admin = $this->superAdmin();
+        $this->seedBoundary(self::CEMETERY, $this->squareRing(16.5200, 121.1900));
+
+        // Well outside the ~80 m square.
+        $this->actingAs($admin)
+            ->postJson('/api/path-nodes', [
+                'cemetery_id' => self::CEMETERY,
+                'lat' => 16.5400,
+                'lng' => 121.1900,
+            ])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors('lat');
+
+        $this->assertSame(0, PathNode::count());
+
+        // Inside is accepted.
+        $this->actingAs($admin)
+            ->postJson('/api/path-nodes', [
+                'cemetery_id' => self::CEMETERY,
+                'lat' => 16.5200,
+                'lng' => 121.1900,
+            ])
+            ->assertOk();
+
+        $this->assertSame(1, PathNode::count());
+    }
+
+    public function test_a_path_node_cannot_be_moved_outside_the_cemetery_boundary(): void
+    {
+        $admin = $this->superAdmin();
+        $this->seedBoundary(self::CEMETERY, $this->squareRing(16.5200, 121.1900));
+
+        $nodeId = $this->actingAs($admin)->postJson('/api/path-nodes', [
+            'cemetery_id' => self::CEMETERY,
+            'lat' => 16.5200,
+            'lng' => 121.1900,
+        ])->json('data.id');
+
+        $this->actingAs($admin)
+            ->putJson('/api/path-nodes/'.$nodeId, ['lat' => 16.5400, 'lng' => 121.1900])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors('lat');
+
+        // The drag was refused, so the node never left the boundary.
+        $this->assertSame(16.520, (float) PathNode::find($nodeId)->lat);
+    }
+
+    public function test_a_bulk_pathway_cannot_be_drawn_outside_the_cemetery_boundary(): void
+    {
+        $admin = $this->superAdmin();
+        $this->seedBoundary(self::CEMETERY, $this->squareRing(16.5200, 121.1900));
+
+        $this->actingAs($admin)
+            ->postJson('/api/path-nodes/bulk', [
+                'cemetery_id' => self::CEMETERY,
+                'nodes' => [
+                    ['lat' => 16.5200, 'lng' => 121.1900],
+                    ['lat' => 16.5450, 'lng' => 121.1900],
+                ],
+            ])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors('nodes.1.lat');
+
+        // Nothing was written — the chain is rejected as a whole.
+        $this->assertSame(0, PathNode::count());
+        $this->assertSame(0, PathConnection::count());
+
+        // A chain entirely inside is fine.
+        $this->actingAs($admin)
+            ->postJson('/api/path-nodes/bulk', [
+                'cemetery_id' => self::CEMETERY,
+                'nodes' => [
+                    ['lat' => 16.5200, 'lng' => 121.1898],
+                    ['lat' => 16.5200, 'lng' => 121.1902],
+                ],
+            ])
+            ->assertCreated();
+
+        $this->assertSame(2, PathNode::count());
+    }
+
+    public function test_a_cemetery_without_a_recorded_boundary_still_accepts_nodes(): void
+    {
+        $admin = $this->superAdmin();
+
+        // No border nodes and no boundary_data: the boundary is unknown, not
+        // invalid, so a new map can be laid out before its outline is finished.
+        $this->actingAs($admin)
+            ->postJson('/api/path-nodes', [
+                'cemetery_id' => self::CEMETERY,
+                'lat' => 16.5200,
+                'lng' => 121.1900,
+            ])
+            ->assertOk();
+
+        $this->actingAs($admin)
+            ->postJson('/api/path-nodes/bulk', [
+                'cemetery_id' => self::CEMETERY,
+                'nodes' => [
+                    ['lat' => 16.5200, 'lng' => 121.1900],
+                    ['lat' => 16.5210, 'lng' => 121.1900],
+                ],
+            ])
+            ->assertCreated();
+
+        $this->assertSame(3, PathNode::count());
+    }
+
+    public function test_the_boundary_check_uses_the_maps_geojson_when_there_are_no_border_nodes(): void
+    {
+        $admin = $this->superAdmin();
+
+        CemeteryMap::create([
+            'id' => 'map-geo',
+            'cemetery_id' => self::CEMETERY,
+            'name' => 'GeoJSON boundary park',
+            // GeoJSON rings are [lng, lat].
+            'boundary_data' => [
+                'type' => 'FeatureCollection',
+                'features' => [[
+                    'type' => 'Feature',
+                    'properties' => [],
+                    'geometry' => [
+                        'type' => 'Polygon',
+                        'coordinates' => [[[121.1890, 16.5190], [121.1890, 16.5210], [121.1910, 16.5210], [121.1910, 16.5190]]],
+                    ],
+                ]],
+            ],
+        ]);
+
+        // Inside the GeoJSON ring.
+        $this->actingAs($admin)
+            ->postJson('/api/path-nodes', [
+                'cemetery_id' => self::CEMETERY,
+                'lat' => 16.5200,
+                'lng' => 121.1900,
+            ])
+            ->assertOk();
+
+        // Far outside it.
+        $this->actingAs($admin)
+            ->postJson('/api/path-nodes', [
+                'cemetery_id' => self::CEMETERY,
+                'lat' => 16.5400,
+                'lng' => 121.1900,
+            ])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors('lat');
+
+        $this->assertSame(1, PathNode::count());
+    }
+
+    public function test_a_boundary_only_applies_to_the_cemetery_that_owns_it(): void
+    {
+        $admin = $this->superAdmin();
+        $this->seedBoundary(self::CEMETERY, $this->squareRing(16.5200, 121.1900), 'a');
+
+        // Park B has no boundary of its own, so the same coordinate is fine
+        // there. A boundary is never applied across cemeteries.
+        $this->actingAs($admin)
+            ->postJson('/api/path-nodes', [
+                'cemetery_id' => self::OTHER_CEMETERY,
+                'lat' => 16.6000,
+                'lng' => 121.3000,
+            ])
+            ->assertOk();
+
+        $this->assertSame(1, PathNode::count());
+        $this->assertSame(self::OTHER_CEMETERY, PathNode::first()->cemetery_id);
     }
 
     // -----------------------------------------------------------------------

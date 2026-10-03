@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useMemo, useRef } from 'react';
+import React, { useCallback, useEffect, useState, useMemo, useRef } from 'react';
 import { usePage } from '@inertiajs/react';
 import { MapContainer, TileLayer, Marker, Popup, Polyline, Polygon, useMap, ZoomControl } from 'react-leaflet';
 import L from 'leaflet';
@@ -269,9 +269,9 @@ const fetchWalkwayRoute = async (
         return { ...EMPTY_ROUTE, reason: 'This cemetery has no pathways mapped yet.' };
     }
 
-    // Start at the cemetery's gate. `pathNodes` is already scoped to this
-    // cemetery by the caller, so the gate can never come from another park.
-    const gate = nearestWalkwayNode(destination, pathNodes, 'entrance');
+// Start at the cemetery's gate. `pathNodes` arrives scoped to this
+        // cemetery by the server, so the gate can never come from another park.
+        const gate = nearestWalkwayNode(destination, pathNodes, 'entrance');
     const start = gate ?? nearestWalkwayNode(destination, pathNodes);
 
     if (!start) {
@@ -552,31 +552,75 @@ export const MemorialMapPage: React.FC = () => {
     /** One-shot guard: pin the embed view to the cemetery border on first load. */
     const didInitialPinRef = useRef(false);
 
-    // Resolve cemetery boundary: the group of plots sharing the target's cemetery_id (or all plots).
-    const cemeteryPlots = useMemo(() => {
-        if (!selectedPlot) return plots;
-        return selectedPlot.cemetery_id
-            ? plots.filter((p) => p.cemetery_id === selectedPlot.cemetery_id)
-            : plots;
-    }, [plots, selectedPlot]);
+    /**
+     * The cemetery a plot belongs to — the single source of truth for "which
+     * park is on screen".
+     *
+     * A plot carries its own `cemetery_id`, and that is the record the public
+     * user actually selects (a grave found by searching a loved one's name), so
+     * the plot — not a manual cemetery choice — decides the active cemetery. The
+     * containing block is consulted only as a fallback for a plot that has no
+     * cemetery of its own, which older imported rows can look like.
+     */
+    const resolveActiveCemetery = useCallback(
+        (plot: Plot | null | undefined): string | null => {
+            if (!plot) return null;
+            if (plot.cemetery_id) return plot.cemetery_id;
 
-    // Resolve only the connections belonging to the selected plot's cemetery.
-    const cemeteryConnections = useMemo(() => {
-        if (!selectedPlot) return connections;
-        return selectedPlot.cemetery_id
-            ? connections.filter((c) => c.cemetery_id === selectedPlot.cemetery_id)
-            : connections;
-    }, [connections, selectedPlot]);
+            const block = plot.block_id ? blocks.find((b) => b.id === plot.block_id) : undefined;
+            return block?.cemetery_id || DEFAULT_CEMETERY_ID;
+        },
+        [blocks],
+    );
 
-    // Walkway network for the cemetery currently in view. Scoping here is what
-    // stops another park's gate being picked as the route origin and its
-    // pathways being drawn over this one.
+    /**
+     * Select a plot and make its cemetery the active one.
+     *
+     * Every path that changes `selectedPlot` goes through here, which is what
+     * guarantees the active cemetery always corresponds to the selected record
+     * — previously the public search set the plot but left the active cemetery
+     * stale, so the boundary highlight belonged to whichever park happened to be
+     * selected before.
+     */
+    const selectPlotInCemetery = useCallback(
+        (plot: Plot | null) => {
+            setSelectedPlot(plot);
+            setSelectedCemeteryKey(resolveActiveCemetery(plot));
+        },
+        [resolveActiveCemetery],
+    );
+
+    // The cemetery currently in view. Derived from the selected plot, so the
+    // public flow never asks the visitor to pick a cemetery: search a name, pick
+    // the person, and the record's own cemetery_id decides what is drawn.
+    //
+    // The explicit `selectedCemeteryKey` is only a fallback for when no plot is
+    // selected — that is the RCC embed's own cemetery navigation. Either way it
+    // resolves to one cemetery or null; it never widens to "every cemetery".
+    const activeCemeteryId = useMemo(
+        () => resolveActiveCemetery(selectedPlot) ?? selectedCemeteryKey,
+        [resolveActiveCemetery, selectedPlot, selectedCemeteryKey],
+    );
+
+    // Plots of the active cemetery only. With no active cemetery this is empty
+    // rather than every plot — an unresolved scope must never widen to "all".
+    const cemeteryPlots = useMemo(
+        () => (activeCemeteryId ? plots.filter((p) => p.cemetery_id === activeCemeteryId) : []),
+        [plots, activeCemeteryId],
+    );
+
+    // Lot adjacency for the active cemetery only, same rule.
+    const cemeteryConnections = useMemo(
+        () => (activeCemeteryId ? connections.filter((c) => c.cemetery_id === activeCemeteryId) : []),
+        [connections, activeCemeteryId],
+    );
+
+    // Walkway nodes for the active cemetery. These arrive already scoped from
+    // the server (see the cemetery-scoped loader below); the filter is a
+    // rendering guard, not the isolation boundary.
     const scopedPathNodes = useMemo(
-        () =>
-            selectedPlot?.cemetery_id
-                ? pathNodes.filter((node) => node.cemetery_id === selectedPlot.cemetery_id)
-                : pathNodes,
-        [pathNodes, selectedPlot],
+        () => (activeCemeteryId ? pathNodes.filter((node) => node.cemetery_id === activeCemeteryId) : []),
+        [pathNodes, activeCemeteryId],
     );
 
     const scopedPathNodeIds = useMemo(
@@ -584,13 +628,20 @@ export const MemorialMapPage: React.FC = () => {
         [scopedPathNodes],
     );
 
+    // An edge counts only when it is stamped with the active cemetery *and*
+    // both of its endpoints belong to it — belt and braces, since either check
+    // alone would trust one denormalised field.
     const scopedPathConnections = useMemo(
         () =>
-            pathConnections.filter(
-                (edge) =>
-                    scopedPathNodeIds.has(edge.from_node_id) && scopedPathNodeIds.has(edge.to_node_id),
-            ),
-        [pathConnections, scopedPathNodeIds],
+            activeCemeteryId
+                ? pathConnections.filter(
+                      (edge) =>
+                          edge.cemetery_id === activeCemeteryId &&
+                          scopedPathNodeIds.has(edge.from_node_id) &&
+                          scopedPathNodeIds.has(edge.to_node_id),
+                  )
+                : [],
+        [pathConnections, scopedPathNodeIds, activeCemeteryId],
     );
 
     const walkwayRuns = useMemo(
@@ -621,8 +672,10 @@ export const MemorialMapPage: React.FC = () => {
 
     // Walking route from the gate to the selected lot, computed by the server's
     // A* over the saved pathway network (the same rows the engineer edits).
+    // The scope is the resolved active cemetery, which is what the server
+    // requires — an unscoped request would be refused rather than widened.
     const [walkwayRoute, setWalkwayRoute] = useState<WalkwayRoute>(EMPTY_ROUTE);
-    const routeCemeteryId = selectedPlot?.cemetery_id || null;
+    const routeCemeteryId = activeCemeteryId;
     const targetLat = selectedPlot?.lat ?? null;
     const targetLng = selectedPlot?.lng ?? null;
 
@@ -669,32 +722,46 @@ export const MemorialMapPage: React.FC = () => {
         return () => document.removeEventListener('mousedown', handleClickOutside);
     }, []);
 
-    // Compute search suggestions dropdown list
-    const searchSuggestions = useMemo(() => {
-        const query = mapSearchQuery.trim().toLowerCase();
+    /**
+     * One deceased match for the "Find a loved one" search.
+     *
+     * Carries the whole `plot`, which is what preserves the cemetery: the
+     * deceased record itself has no `cemetery_id`, so the plot it is buried in is
+     * the only thing that knows which park this person belongs to.
+     */
+    interface DeceasedMatch {
+        id: string;
+        name: string;
+        plotNumber: string;
+        section: string;
+        type: 'deceased';
+        plot: Plot;
+        dateStr?: string;
+    }
+
+    /**
+     * Every deceased whose name contains `query`, across all cemeteries.
+     *
+     * Shared by the suggestion dropdown and the search submit so both see the
+     * same candidate set — previously the submit path stopped at the first hit,
+     * which silently picked an arbitrary cemetery when a name exists in two
+     * parks. A name is matched per plot, so two people with the same name in
+     * different cemeteries produce two separate, individually selectable results.
+     */
+    const findDeceasedMatches = useCallback((queryText: string, plotList: Plot[]): DeceasedMatch[] => {
+        const query = queryText.trim().toLowerCase();
         if (!query) return [];
 
-        interface SearchSuggestionItem {
-            id: string;
-            name: string;
-            plotNumber: string;
-            section: string;
-            type: 'deceased';
-            plot: Plot;
-            dateStr?: string;
-        }
-
-        const results: SearchSuggestionItem[] = [];
+        const results: DeceasedMatch[] = [];
         const seenPlotIds = new Set<string>();
 
-        // Search deceased_records via contracts → plots
-        plots.forEach((p) => {
-            const contracts = p.occupying_contracts ?? [];
-            for (const contract of contracts) {
-                const deceased = contract.deceased;
-                const fullName = deceased?.full_name;
+        plotList.forEach((p) => {
+            if (seenPlotIds.has(p.id)) return;
+
+            for (const contract of p.occupying_contracts ?? []) {
+                const fullName = contract.deceased?.full_name;
                 if (!fullName || !fullName.toLowerCase().includes(query)) continue;
-                if (seenPlotIds.has(p.id)) continue;
+
                 seenPlotIds.add(p.id);
                 results.push({
                     id: `plot-deceased-${p.id}-${contract.id}`,
@@ -709,8 +776,14 @@ export const MemorialMapPage: React.FC = () => {
             }
         });
 
-        return results.slice(0, 8);
-    }, [mapSearchQuery, plots]);
+        return results;
+    }, []);
+
+    // The suggestion dropdown reads the shared matcher.
+    const searchSuggestions = useMemo(
+        () => findDeceasedMatches(mapSearchQuery, plots).slice(0, 8),
+        [findDeceasedMatches, mapSearchQuery, plots],
+    );
 
 const handleSelectSuggestion = (suggestion: {
         name: string;
@@ -722,7 +795,9 @@ const handleSelectSuggestion = (suggestion: {
         setMapSearchQuery(suggestion.name);
         setIsDropdownOpen(false);
 
-        setSelectedPlot(suggestion.plot);
+        // Selecting a person also activates that person's cemetery, which is
+        // what scopes the walkway network and the boundary highlight.
+        selectPlotInCemetery(suggestion.plot);
         if (suggestion.type === 'deceased') {
             setSelectedDeceasedName(suggestion.name);
         } else {
@@ -791,14 +866,12 @@ const handleSelectSuggestion = (suggestion: {
 
     /** Sync the cemetery/block navigation to a plot's hierarchy without moving the map. */
     const syncNavToPlot = (plot: Plot) => {
-        const block = plot.block_id ? blocks.find((b) => b.id === plot.block_id) : undefined;
-        setSelectedCemeteryKey(block?.cemetery_id || plot.cemetery_id || DEFAULT_CEMETERY_ID);
+        selectPlotInCemetery(plot);
         setSelectedBlockId(plot.block_id ?? null);
     };
 
     const handleSelectPlotFromSearch = (plot: Plot) => {
         syncNavToPlot(plot);
-        setSelectedPlot(plot);
         setSelectedDeceasedName(null);
         setIsSidebarCollapsed(false);
         setFlyToBounds(null);
@@ -810,7 +883,6 @@ const handleSelectSuggestion = (suggestion: {
 
     const handleOpenPlotOnMap = (plot: Plot) => {
         syncNavToPlot(plot);
-        setSelectedPlot(plot);
         setSelectedDeceasedName(null);
         setIsSidebarCollapsed(false);
     };
@@ -907,7 +979,9 @@ const handleSelectSuggestion = (suggestion: {
     const showSidebar = Boolean(selectedPlot);
 
     const handleClearSelection = () => {
-        setSelectedPlot(null);
+        // Clearing the selection releases the active cemetery, which makes the
+        // scoped walkway list empty again rather than reverting to every park.
+        selectPlotInCemetery(null);
         setSelectedDeceasedName(null);
         setSearchFeedback(null);
         setMapSearchQuery('');
@@ -1075,16 +1149,17 @@ const handleSelectSuggestion = (suggestion: {
     useEffect(() => {
         const fetchData = async () => {
             try {
-                const [plotsRes, burialsRes, connRes, refImgRes, blocksRes, cemRes, pathNodesRes, pathConnsRes] = await Promise.all([
+                // The general map is loaded once, unscoped: plots, boundaries and
+                // reference material are intentionally cross-cemetery here.
+                // The walkway network is NOT in this batch — it is fetched per
+                // cemetery in the scoped effect below, once a cemetery is known.
+                const [plotsRes, burialsRes, connRes, refImgRes, blocksRes, cemRes] = await Promise.all([
                     window.axios.get('/api/plots', { params: { limit: 10000 } }),
                     window.axios.get('/api/burials').catch(() => ({ data: { success: false, data: [] } })),
                     window.axios.get('/api/plot-connections').catch(() => ({ data: { success: false, data: [] } })),
                     window.axios.get('/api/reference-images').catch(() => ({ data: { success: false, data: [] } })),
                     window.axios.get('/api/blocks').catch(() => ({ data: { success: false, data: [] } })),
                     window.axios.get('/api/cemetery-map').catch(() => ({ data: { success: false, data: [] } })),
-                    // Walkway network — the routing source of truth.
-                    window.axios.get('/api/path-nodes').catch(() => ({ data: { success: false, data: [] } })),
-                    window.axios.get('/api/path-connections').catch(() => ({ data: { success: false, data: [] } })),
                 ]);
 
                 const loadedPlots: Plot[] = plotsRes.data?.success ? plotsRes.data.data : [];
@@ -1093,10 +1168,6 @@ const handleSelectSuggestion = (suggestion: {
                 const loadedRefImages: ReferenceImage[] = refImgRes.data?.success ? refImgRes.data.data : [];
                 const loadedBlocks: MapBlockRow[] = blocksRes.data?.success ? blocksRes.data.data : [];
                 const loadedCemeteries: CemeteryMap[] = cemRes.data?.success ? cemRes.data.data : [];
-                const loadedPathNodes: PathNode[] = pathNodesRes.data?.success ? pathNodesRes.data.data : [];
-                const loadedPathConnections: PathConnectionRow[] = pathConnsRes.data?.success
-                    ? pathConnsRes.data.data
-                    : [];
 
                 setPlots(loadedPlots);
                 setBurials(loadedBurials);
@@ -1104,8 +1175,10 @@ const handleSelectSuggestion = (suggestion: {
                 setReferenceImages(loadedRefImages);
                 setBlocks(loadedBlocks);
                 setCemeteries(loadedCemeteries);
-                setPathNodes(loadedPathNodes);
-                setPathConnections(loadedPathConnections);
+                // Cleared so a previously viewed park's network is never left on
+                // screen while the next one loads.
+                setPathNodes([]);
+                setPathConnections([]);
 
                 // RCC embed: pin the initial view to the cemetery border
                 // (default cemetery first, else the first saved boundary).
@@ -1162,59 +1235,112 @@ const handleSelectSuggestion = (suggestion: {
         };
     }, [searchParams]);
 
-    const executeDeceasedSearch = async (
-        queryText: string,
-        plotList: Plot[] = plots,
-    ) => {
+    /**
+     * Walkway network for the active cemetery — and only for that cemetery.
+     *
+     * Previously this ran once on mount without a scope, which downloaded every
+     * park's nodes and edges and left the browser filtering them. The server now
+     * requires the scope, which is both the isolation boundary and a smaller
+     * payload.
+     *
+     * The trigger is the resolved active cemetery, so the visitor never chooses
+     * a cemetery: searching a name selects a plot, the plot's `cemetery_id`
+     * resolves, and this fetch follows. Switching parks — by picking a
+     * different person, or via the embed's cemetery navigation — swaps the
+     * network automatically.
+     */
+    useEffect(() => {
+        if (!activeCemeteryId) {
+            setPathNodes([]);
+            setPathConnections([]);
+            return;
+        }
+
+        let cancelled = false;
+
+        const loadScopedWalkways = async () => {
+            try {
+                const [nodesRes, connsRes] = await Promise.all([
+                    window.axios.get('/api/path-nodes', { params: { cemetery_id: activeCemeteryId } }),
+                    window.axios.get('/api/path-connections', { params: { cemetery_id: activeCemeteryId } }),
+                ]);
+
+                if (cancelled) return;
+
+                setPathNodes(nodesRes.data?.success ? (nodesRes.data.data as PathNode[]) : []);
+                setPathConnections(
+                    connsRes.data?.success ? (connsRes.data.data as PathConnectionRow[]) : [],
+                );
+            } catch (err) {
+                if (cancelled) return;
+                console.error('Error loading cemetery walkway network:', err);
+                setPathNodes([]);
+                setPathConnections([]);
+            }
+        };
+
+        loadScopedWalkways();
+
+        return () => {
+            cancelled = true;
+        };
+    }, [activeCemeteryId]);
+
+    /**
+     * Reveal one matched person: their cemetery becomes active, the map flies to
+     * the grave, and the scoped walkway network loads for their cemetery.
+     */
+    const revealDeceasedMatch = useCallback(
+        (match: DeceasedMatch) => {
+            selectPlotInCemetery(match.plot);
+            setSelectedDeceasedName(match.name);
+            setIsSidebarCollapsed(false);
+            setFlyToBounds(null);
+            setFlyToCenter([match.plot.lat || FALLBACK_PLOT_LAT, match.plot.lng || FALLBACK_PLOT_LNG]);
+            setFlyToZoom(25);
+        },
+        [selectPlotInCemetery],
+    );
+
+    const executeDeceasedSearch = async (queryText: string, plotList: Plot[] = plots) => {
         if (!queryText || !queryText.trim()) return;
-        const q = queryText.trim().toLowerCase();
         if (!isEmbedded) {
             await incrementMapUsageCount();
         }
 
-        let matchedPlot: Plot | undefined = undefined;
-        let deceasedInfo: string | null = null;
+        const matches = findDeceasedMatches(queryText, plotList);
 
-        // Search deceased_records via contracts → plots
-        for (const p of plotList) {
-            const contracts = p.occupying_contracts ?? [];
-            for (const contract of contracts) {
-                const fullName = contract.deceased?.full_name;
-                if (fullName && fullName.toLowerCase().includes(q)) {
-                    matchedPlot = p;
-                    deceasedInfo = fullName;
-                    break;
-                }
-            }
-            if (matchedPlot) break;
-        }
-
-        if (matchedPlot) {
-            setSelectedPlot(matchedPlot);
-            if (deceasedInfo) {
-                setSelectedDeceasedName(deceasedInfo);
-            } else {
-                setSelectedDeceasedName(null);
-            }
-            setIsSidebarCollapsed(false);
-            const pLat = matchedPlot.lat || FALLBACK_PLOT_LAT;
-            const pLng = matchedPlot.lng || FALLBACK_PLOT_LNG;
-
-            // Pan & Zoom directly to the exact grave coordinates with high detail zoom
-            setFlyToBounds(null);
-            setFlyToCenter([pLat, pLng]);
-            setFlyToZoom(25);
-
-            const nameDisplay = deceasedInfo ? `${deceasedInfo} ` : '';
-            setSearchFeedback(
-                `📍 Found ${nameDisplay}at Lot #${matchedPlot.plot_number} (Section ${matchedPlot.section})! Map zoomed to grave box & walking path calculated.`,
-            );
-        } else {
+        if (matches.length === 0) {
             setSearchFeedback(
                 `No grave or lot record found matching "${queryText}". Try searching for a first or last name.`,
             );
+            setTimeout(() => setSearchFeedback(null), 10000);
+            return;
         }
 
+        if (matches.length > 1) {
+            // The same name exists more than once — possibly in different
+            // cemeteries. Choosing arbitrarily would send the visitor to the
+            // wrong park, so surface the list and let them pick the person.
+            // The query stays in the box, which is what drives the dropdown.
+            setMapSearchQuery(queryText);
+            setIsDropdownOpen(true);
+
+            const cemeteryCount = new Set(matches.map((m) => m.plot.cemetery_id || 'unassigned')).size;
+            setSearchFeedback(
+                cemeteryCount > 1
+                    ? `${matches.length} people match "${queryText}" across ${cemeteryCount} cemeteries. Please choose the person you are looking for.`
+                    : `${matches.length} people match "${queryText}". Please choose the person you are looking for.`,
+            );
+            setTimeout(() => setSearchFeedback(null), 10000);
+            return;
+        }
+
+        const only = matches[0];
+        revealDeceasedMatch(only);
+        setSearchFeedback(
+            `📍 Found ${only.name} at Lot #${only.plotNumber} (Section ${only.section})! Map zoomed to grave box & walking path calculated.`,
+        );
         setTimeout(() => setSearchFeedback(null), 10000);
     };
 
@@ -1267,10 +1393,10 @@ const handleSelectSuggestion = (suggestion: {
             }
         });
 
-        setSelectedPlot(nearest);
+        selectPlotInCemetery(nearest);
         setFlyToCenter([nearest.lat as number, nearest.lng as number]);
         setFlyToZoom(FOCUS_ZOOM_LEVEL);
-    }, [deepLinkLat, deepLinkLng, plots, searchParams]);
+    }, [deepLinkLat, deepLinkLng, plots, searchParams, selectPlotInCemetery]);
 
     const defaultCenter: [number, number] = DEFAULT_MAP_CENTER;
 
