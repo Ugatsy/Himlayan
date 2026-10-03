@@ -39,6 +39,10 @@ return [
         'client_id' => env('GOOGLE_CLIENT_ID'),
         'client_secret' => env('GOOGLE_CLIENT_SECRET'),
         'redirect' => env('GOOGLE_REDIRECT_URI', '/auth/google/callback'),
+        // Separate callback for the profile "link Google account" flow. Leave
+        // null to derive it from the current request host; set it when the
+        // OAuth client should be pinned to a fixed URL instead.
+        'link_redirect' => env('GOOGLE_LINK_REDIRECT_URI'),
     ],
 
 ];

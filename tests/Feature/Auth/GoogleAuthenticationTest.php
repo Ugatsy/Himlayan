@@ -47,7 +47,29 @@ class GoogleAuthenticationTest extends TestCase
         self::assertStringStartsWith('https://accounts.google.com/', $location);
         self::assertStringContainsString('client_id=test-client-id', $location);
         self::assertStringContainsString('response_type=code', $location);
+        self::assertStringContainsString(
+            'redirect_uri='.urlencode('http://localhost/auth/google/callback'),
+            $location
+        );
         $response->assertSessionHas('state');
+    }
+
+    public function test_google_redirect_normalises_a_repeated_slash_from_app_url(): void
+    {
+        // APP_URL ending in "/" plus "/auth/google/callback" is the common
+        // misconfiguration; Google matches redirect URIs exactly, so the
+        // doubled slash would break an otherwise correct registration.
+        config(['services.google.redirect' => 'http://127.0.0.1:8000//auth/google/callback']);
+
+        $response = $this->get('/auth/google');
+
+        $location = (string) $response->headers->get('Location');
+
+        self::assertStringContainsString(
+            'redirect_uri='.urlencode('http://127.0.0.1:8000/auth/google/callback'),
+            $location
+        );
+        self::assertStringNotContainsString('8000%2F%2Fauth', $location);
     }
 
     public function test_google_redirect_fails_gracefully_when_oauth_is_not_configured(): void

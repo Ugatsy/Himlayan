@@ -91,6 +91,18 @@ The `Engineer/EngineerWorkspacePage.tsx`, `Public/MemorialMapPage.tsx`, `Public/
 - `feature:*` middleware `abort(404)` when the flag is **disabled** (explicit `'0'` row) in Settings. Missing rows are treated as enabled — see above. A page loading several `/api/*` calls in one `Promise.all` breaks entirely if any one 404s.
 - `feature:lots` was previously applied to the GET `/api/plots*` and `/api/burials` routes, which broke the Engineer home/workspace and the public map whenever the "Memorial Lots Catalog" toggle was off. Those API routes are **no longer flag-gated** — the flag only gates the public `/lots` pages (`routes/web.php:32-40`). Do not re-add `feature:lots` to those API routes.
 
+## Google OAuth gotchas (`redirect_uri_mismatch`)
+
+- Google rejects the request with `Error 400: redirect_uri_mismatch` **before it ever reaches this app** when the `redirect_uri` it receives isn't registered verbatim in the Google Cloud Console OAuth client. Two separate URIs are in play:
+  - sign-in → `GOOGLE_REDIRECT_URI` (`/auth/google/callback`)
+  - profile "link Google account" → `GOOGLE_LINK_REDIRECT_URI` (`/auth/google/link/callback`)
+  Both must be registered. `GOOGLE_LINK_REDIRECT_URI` is optional; when empty the link flow derives the URI from the current request host (`GoogleAuthController::linkRedirectUrl()`).
+- Socialite sends `redirect_uri` from `$provider->redirectUrl()` (the `services.google.redirect` config), **not** from `with([...])` — `with()` only merges extra query params (`prompt=select_account`). So a second callback route needs an explicit `->redirectUrl(route(...))` override, which is why `redirectToGoogleForLink()` has one. Without it the code lands on the login `callback()` and signs the user in instead of linking.
+- A dev tunnel hands out a **new hostname on every restart** (`*.devtunnels.ms`), which invalidates whatever you registered. Prefer a stable host, or re-register both URIs after each restart. To see the URI the app will actually send, read the `redirect_uri` query param on the `accounts.google.com` Location header in DevTools → Network.
+- Google matches `redirect_uri` **character-for-character**. A trailing slash on `APP_URL` is the classic trap: `APP_URL=http://127.0.0.1:8000/` + `/auth/google/callback` yields `http://127.0.0.1:8000//auth/google/callback`. `GoogleRedirectUri::normalize()` collapses repeated slashes (preserving a meaningful trailing slash) and is applied to both flows — never interpolate the callback path onto `APP_URL` by hand.
+- Google permits plain `http` only for loopback hosts (`localhost`, `127.0.0.1`, `[::1]`); anything else must be `https`.
+- Run `php artisan google-oauth:diagnose` (add `--json`) to print both URIs verbatim plus warnings for the usual causes. It exits non-zero only on real problems; ephemeral-tunnel and separate-link-URI findings are informational notes. Google blocks the request before it reaches Laravel, so nothing lands in the log — this command is the diagnostic.
+
 ## Browser verification (optional, used in this repo)
 
 Playwright core (headless, via Chrome) is at `/usr/local/lib/node_modules/n8n/node_modules/playwright-core`; Chrome is `/usr/bin/google-chrome`; throwaway scripts live in `/tmp/opencode/`. Note Playwright `text=` matching is case-insensitive/substring — assert modal presence via unique inputs (e.g. `input[placeholder="..."]`), not title text.

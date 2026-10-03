@@ -7,6 +7,7 @@ use App\Models\ActivityLog;
 use App\Models\SocialAccount;
 use App\Models\User;
 use App\Services\PostLoginRedirector;
+use App\Support\GoogleRedirectUri;
 use Illuminate\Auth\Events\Verified;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\RedirectResponse;
@@ -50,7 +51,9 @@ class GoogleAuthController extends Controller
             );
         }
 
-        return Socialite::driver(self::PROVIDER)->redirect();
+        return Socialite::driver(self::PROVIDER)
+            ->redirectUrl(GoogleRedirectUri::normalize(config('services.google.redirect')))
+            ->redirect();
     }
 
     /**
@@ -199,8 +202,30 @@ class GoogleAuthController extends Controller
         $request->session()->put('google_intent', 'link');
 
         return Socialite::driver(self::PROVIDER)
+            ->redirectUrl($this->linkRedirectUrl())
             ->with(['prompt' => 'select_account'])
             ->redirect();
+    }
+
+    /**
+     * Callback URL for the account-link flow.
+     *
+     * Google validates redirect_uri against the OAuth client's "Authorised
+     * redirect URIs" list, so the link flow needs its OWN registered URI —
+     * pointing it at the login callback would send the authorization code to
+     * callback() and sign the user in instead of linking.
+     *
+     * Defaults to the current request's host so an ephemeral dev hostname
+     * (Docker, a tunnel) works without extra configuration; set
+     * GOOGLE_LINK_REDIRECT_URI to pin it explicitly.
+     */
+    private function linkRedirectUrl(): string
+    {
+        $configured = config('services.google.link_redirect');
+
+        return filled($configured)
+            ? GoogleRedirectUri::normalize((string) $configured)
+            : route('google.link.callback');
     }
 
     /**

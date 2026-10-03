@@ -21,8 +21,49 @@ class LinkGoogleAccountTest extends TestCase
         config([
             'services.google.client_id' => 'test-client-id',
             'services.google.client_secret' => 'test-client-secret',
-            'services.google.redirect' => 'http://localhost/auth/google/link/callback',
+            // The login callback is the ONLY registered redirect by default; the
+            // link flow must override it rather than reuse this one.
+            'services.google.redirect' => 'http://localhost/auth/google/callback',
+            'services.google.link_redirect' => null,
         ]);
+    }
+
+    public function test_link_redirect_targets_the_link_callback_not_the_login_callback(): void
+    {
+        $user = User::factory()->create();
+
+        $response = $this->actingAs($user)->get('/auth/google/link');
+
+        $location = (string) $response->headers->get('Location');
+
+        $response->assertRedirect();
+        self::assertStringStartsWith('https://accounts.google.com/', $location);
+        self::assertStringContainsString(
+            'redirect_uri='.urlencode(route('google.link.callback')),
+            $location
+        );
+        self::assertStringNotContainsString(
+            urlencode((string) config('services.google.redirect')),
+            $location
+        );
+        self::assertStringContainsString('prompt=select_account', $location);
+    }
+
+    public function test_link_redirect_honours_an_explicit_link_redirect_uri(): void
+    {
+        config(['services.google.link_redirect' => 'https://himlayan.test/auth/google/link/callback']);
+
+        $user = User::factory()->create();
+
+        $response = $this->actingAs($user)->get('/auth/google/link');
+
+        $location = (string) $response->headers->get('Location');
+
+        $response->assertRedirect();
+        self::assertStringContainsString(
+            'redirect_uri='.urlencode('https://himlayan.test/auth/google/link/callback'),
+            $location
+        );
     }
 
     public function test_authenticated_user_can_link_google(): void

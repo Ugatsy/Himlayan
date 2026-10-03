@@ -49,8 +49,13 @@ services:
         value: ""
       - key: GOOGLE_CLIENT_SECRET
         value: ""
+      # Both of these must be registered verbatim as "Authorised redirect
+      # URIs" on the Google Cloud Console OAuth client, or sign-in fails with
+      # "Error 400: redirect_uri_mismatch".
       - key: GOOGLE_REDIRECT_URI
         value: https://himlayan-cemetery-management.onrender.com/auth/google/callback
+      - key: GOOGLE_LINK_REDIRECT_URI
+        value: https://himlayan-cemetery-management.onrender.com/auth/google/link/callback
       - key: LOG_CHANNEL
         value: stderr
     disk:
