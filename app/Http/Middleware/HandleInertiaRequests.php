@@ -32,10 +32,19 @@ class HandleInertiaRequests extends Middleware
     {
         $features = FeatureService::all();
 
+        $user = $request->user();
+
+        // Eager-load the linked identities so auth.user can expose the Google
+        // profile picture. Done here rather than inside the accessor so bulk
+        // user serialisation elsewhere never pays for an extra query.
+        if ($user !== null) {
+            $user->loadMissing('socialAccounts');
+        }
+
         return [
             ...parent::share($request),
             'auth' => [
-                'user' => $request->user(),
+                'user' => $user,
             ],
             'flash' => [
                 'status' => fn () => $request->session()->get('status'),

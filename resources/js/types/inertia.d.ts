@@ -12,7 +12,12 @@ export interface AuthUser {
     department?: string;
     phone?: string;
     address?: string;
+    /** Uploaded photo path on the public disk, if the user set one. */
     avatar?: string;
+    /** Google profile picture, when Google is linked. Display-only. */
+    google_avatar_url?: string | null;
+    /** Best available picture: uploaded photo first, then Google. */
+    display_avatar_url?: string | null;
 }
 
 interface SharedHimlayanPageProps {

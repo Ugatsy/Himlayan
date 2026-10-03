@@ -28,7 +28,7 @@ class User extends Authenticatable
 
     public $incrementing = false;
 
-    protected $appends = ['full_name'];
+    protected $appends = ['full_name', 'google_avatar_url', 'display_avatar_url'];
 
     public const ROLE_SUPER_ADMIN = 'super_admin';
 
@@ -80,6 +80,45 @@ class User extends Authenticatable
     public function getFullNameAttribute(): string
     {
         return $this->name;
+    }
+
+    /**
+     * Google profile picture for this account, when Google is linked.
+     *
+     * Display-only and never used for authorization. Returns null unless the
+     * relation is already loaded, so appending this to $appends can never
+     * introduce an N+1 on bulk serialisation (for example the admin
+     * user list). Callers that need it load the relation first — see
+     * HandleInertiaRequests, which eager-loads it for auth.user.
+     *
+     * The uploaded photo in `avatar` still wins in the UI: a file the person
+     * chose deliberately should not be replaced by whatever their provider
+     * currently serves.
+     */
+    public function getGoogleAvatarUrlAttribute(): ?string
+    {
+        if (! $this->relationLoaded('socialAccounts')) {
+            return null;
+        }
+
+        return $this->socialAccounts
+            ->firstWhere('provider', SocialAccount::PROVIDER_GOOGLE)
+            ?->googleAvatarUrl();
+    }
+
+    /**
+     * The best available profile image: the uploaded photo if there is one,
+     * otherwise the linked Google picture.
+     */
+    public function getDisplayAvatarUrlAttribute(): ?string
+    {
+        $uploaded = $this->avatar;
+
+        if (is_string($uploaded) && trim($uploaded) !== '') {
+            return $uploaded;
+        }
+
+        return $this->google_avatar_url;
     }
 
     public function isSuperAdmin(): bool

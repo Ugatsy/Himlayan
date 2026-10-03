@@ -1,12 +1,22 @@
 import { HTMLAttributes } from 'react';
+import type { ControlVariant } from './PrimaryButton';
+
+const styles: Record<ControlVariant, string> = {
+    legacy: 'text-sm text-red-600 ',
+    dashboard: 'mt-1.5 text-xs font-medium text-destructive ',
+};
 
 export default function InputError({
     message,
     className = '',
+    variant = 'legacy',
     ...props
-}: HTMLAttributes<HTMLParagraphElement> & { message?: string }) {
+}: HTMLAttributes<HTMLParagraphElement> & {
+    message?: string;
+    variant?: ControlVariant;
+}) {
     return message ? (
-        <p {...props} className={'text-sm text-red-600 ' + className}>
+        <p role="alert" {...props} className={styles[variant] + className}>
             {message}
         </p>
     ) : null;

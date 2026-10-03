@@ -141,10 +141,10 @@ const PinInput = forwardRef<PinInputHandle, PinInputProps>(function PinInput(
                     onKeyDown={(e) => handleKeyDown(index, e)}
                     onPaste={handlePaste}
                     onFocus={() => handleFocus(index)}
-                    className={`h-12 min-w-0 flex-1 rounded-xl border bg-slate-50 text-center text-base font-bold text-slate-900 transition-all focus:outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/50 ${
+                    className={`h-12 min-w-0 flex-1 rounded-md border bg-muted text-center text-base font-bold text-foreground focus:outline-none focus:border-primary focus:ring-2 focus:ring-ring/30 ${
                         invalid
-                            ? 'border-rose-300 bg-rose-50 ring-2 ring-rose-200'
-                            : 'border-slate-200'
+                            ? 'border-destructive bg-destructive/10 ring-2 ring-destructive/25'
+                            : 'border-border'
                     } ${disabled ? 'opacity-50 cursor-not-allowed' : ''}`}
                 />
             ))}

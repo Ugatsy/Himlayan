@@ -3,7 +3,6 @@ import InputLabel from '@/Components/InputLabel';
 import PrimaryButton from '@/Components/PrimaryButton';
 import TextInput from '@/Components/TextInput';
 import { firstErrorMessage, jsonRequest } from '@/lib/jsonRequest';
-import { Transition } from '@headlessui/react';
 import { FormEventHandler, useRef, useState } from 'react';
 import { Eye, EyeOff } from 'lucide-react';
 import PasswordPinModal from './PasswordPinModal';
@@ -110,11 +109,11 @@ export default function UpdatePasswordForm({
     return (
         <section id="update-password" className={className}>
             <header>
-                <h2 className="text-lg font-medium text-gray-900">
+                <h2 className="font-display text-sm font-bold text-foreground">
                     {hasPassword ? 'Update Password' : 'Set a Password'}
                 </h2>
 
-                <p className="mt-1 text-sm text-gray-600">
+                <p className="mt-1 text-sm text-muted-fg">
                     {hasPassword
                         ? 'Changes require a 6-digit confirmation PIN sent to your email (check spam if missing). Password changes sign out your other sessions.'
                         : 'Choose a long, random password. Password changes sign out your other sessions.'}
@@ -127,12 +126,14 @@ export default function UpdatePasswordForm({
                         <InputLabel
                             htmlFor="current_password"
                             value="Current Password"
+                            variant="dashboard"
                         />
 
                         <div className="relative mt-1">
                             <TextInput
                                 id="current_password"
                                 ref={currentPasswordInput}
+                                variant="dashboard"
                                 value={data.current_password}
                                 onChange={(e) =>
                                     setField('current_password', e.target.value)
@@ -148,7 +149,7 @@ export default function UpdatePasswordForm({
                                 onClick={() =>
                                     setShowCurrentPassword((v) => !v)
                                 }
-                                className="absolute inset-y-0 right-0 flex items-center pr-3 text-gray-400 hover:text-gray-600 cursor-pointer"
+                                className="absolute inset-y-0 right-0 flex items-center pr-3 text-muted-fg hover:text-foreground cursor-pointer"
                                 title={
                                     showCurrentPassword
                                         ? 'Hide password'
@@ -173,17 +174,19 @@ export default function UpdatePasswordForm({
                                 firstErrorMessage(errors, 'current_password') ??
                                 undefined
                             }
-                            className="mt-2"
+                            className=""
+                            variant="dashboard"
                         />
                     </div>
                 )}
 
                 <div>
-                    <InputLabel htmlFor="password" value="New Password" />
+                    <InputLabel htmlFor="password" value="New Password" variant="dashboard" />
 
                     <TextInput
                         id="password"
                         ref={passwordInput}
+                        variant="dashboard"
                         value={data.password}
                         onChange={(e) => setField('password', e.target.value)}
                         type="password"
@@ -193,7 +196,7 @@ export default function UpdatePasswordForm({
 
                     <InputError
                         message={firstErrorMessage(errors, 'password')}
-                        className="mt-2"
+                        variant="dashboard"
                     />
                 </div>
 
@@ -201,10 +204,12 @@ export default function UpdatePasswordForm({
                     <InputLabel
                         htmlFor="password_confirmation"
                         value="Confirm Password"
+                        variant="dashboard"
                     />
 
                     <TextInput
                         id="password_confirmation"
+                        variant="dashboard"
                         value={data.password_confirmation}
                         onChange={(e) =>
                             setField('password_confirmation', e.target.value)
@@ -219,24 +224,20 @@ export default function UpdatePasswordForm({
                             errors,
                             'password_confirmation',
                         )}
-                        className="mt-2"
+                        variant="dashboard"
                     />
                 </div>
 
                 <div className="flex items-center gap-4">
-                    <PrimaryButton disabled={processing}>
+                    <PrimaryButton disabled={processing} variant="dashboard">
                         {hasPassword ? 'Save' : 'Set password'}
                     </PrimaryButton>
 
-                    <Transition
-                        show={saved !== null}
-                        enter="transition ease-in-out"
-                        enterFrom="opacity-0"
-                        leave="transition ease-in-out"
-                        leaveTo="opacity-0"
-                    >
-                        <p className="text-sm text-gray-600">{saved}</p>
-                    </Transition>
+                    {saved !== null && (
+                        <p className="text-sm text-muted-fg" role="status">
+                            {saved}
+                        </p>
+                    )}
                 </div>
             </form>
 

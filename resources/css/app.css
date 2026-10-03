@@ -6,6 +6,40 @@
     --font-sans: 'Inter', ui-sans-serif, system-ui, sans-serif;
     --font-heading: 'Playfair Display', ui-serif, Georgia, serif;
     --font-body: 'Inter', ui-sans-serif, system-ui, sans-serif;
+
+    /* ── Dashboard interface ────────────────────────────────────────────
+     * Manrope/Sora are used by the authenticated dashboards, their
+     * sidebars and their headers only. The site-wide --font-sans and
+     * --font-heading above are deliberately left alone so the public
+     * pages keep their existing Playfair/Inter typography.
+     * ------------------------------------------------------------------- */
+    --font-display: 'Sora', ui-sans-serif, system-ui, sans-serif;
+    --font-interface: 'Manrope', ui-sans-serif, system-ui, sans-serif;
+
+    /* ── Dashboard palette ───────────────────────────────────────────────
+     * Blue/navy is brand chrome, gold is attention + active navigation,
+     * green is genuine success/completed, red is destructive.
+     *
+     * NOTE: these do NOT replace the emerald/slate scales. Emerald is
+     * still doing double duty as both brand and "completed" on the public
+     * pages and non-dashboard screens, so its meanings are remapped
+     * explicitly in the dashboard components rather than by swapping the
+     * underlying palette.
+     * ------------------------------------------------------------------- */
+    --color-primary: #0055A5;
+    --color-primary-dark: #003D77;
+    --color-primary-fg: #FFFFFF;
+    --color-secondary: #F2B21C;
+    --color-secondary-fg: #003B6F;
+    --color-background: #F7F9FC;
+    --color-foreground: #111827;
+    --color-card: #FFFFFF;
+    --color-muted: #EFF4F8;
+    --color-muted-fg: #6B7280;
+    --color-success: #1F9D6B;
+    --color-destructive: #DC2626;
+    --color-border: #E2E5EA;
+    --color-ring: #005499;
 }
 
 @layer base {
@@ -27,6 +61,42 @@
 
 .font-body {
     font-family: var(--font-body);
+}
+
+/* ── Dashboard scope ───────────────────────────────────────────────────
+ * Applied to the Admin/RCC layout wrappers and the two dashboard pages
+ * only. Confines Manrope/Sora and the navy/gold palette to authenticated
+ * dashboards; public pages keep their existing design and typography.
+ * --------------------------------------------------------------------- */
+.dashboard-scope {
+    font-family: var(--font-interface);
+    background-color: var(--color-background);
+    color: var(--color-foreground);
+}
+
+/* Sora for dashboard headings. Tailwind v4 already emits a `font-display`
+ * utility from the --font-display token; this rule keeps it working for
+ * the hand-authored class list inside the dashboard components. */
+.font-display {
+    font-family: var(--font-display);
+}
+
+/* ── Reduced motion ───────────────────────────────────────────────────
+ * A safety net for users whose OS requests reduced motion. This is NOT a
+ * substitute for removing unnecessary motion — the shell, sidebars and
+ * profile area are deliberately motion-free in the first place, and this
+ * only guarantees the rest of the app honours the preference too.
+ * --------------------------------------------------------------------- */
+@media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+        animation-duration: 0.01ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: 0.01ms !important;
+        transition-delay: 0ms !important;
+        scroll-behavior: auto !important;
+    }
 }
 
 /* Glassmorphism for Light Mode */

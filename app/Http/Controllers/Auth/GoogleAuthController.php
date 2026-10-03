@@ -15,6 +15,7 @@ use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Str;
 use Laravel\Socialite\Facades\Socialite;
 use Laravel\Socialite\Two\InvalidStateException;
+use Laravel\Socialite\Two\User as OAuth2User;
 
 /**
  * Google OAuth SSO for the login page.
@@ -139,7 +140,7 @@ class GoogleAuthController extends Controller
             );
         }
 
-        $user = $this->resolveExistingUser($request, $googleId, $email);
+        $user = $this->resolveExistingUser($request, $googleId, $email, $googleUser);
 
         if ($user instanceof RedirectResponse) {
             return $user; // rejection already audited
@@ -277,6 +278,9 @@ class GoogleAuthController extends Controller
         $authUser->socialAccounts()->create([
             'provider' => self::PROVIDER,
             'provider_id' => trim((string) $googleUser->getId()),
+            // Display-only profile picture, so the shell can fall back to it
+            // when the account has no uploaded photo.
+            'avatar_url' => $this->googleAvatarUrl($googleUser),
             'google_self_linked' => true,
         ]);
 
@@ -344,8 +348,12 @@ class GoogleAuthController extends Controller
      * Returns the existing User, or a RedirectResponse rejection when the
      * identity/email is unknown, unverified, or conflicts with a link.
      */
-    private function resolveExistingUser(Request $request, string $googleId, string $email): User|RedirectResponse
-    {
+    private function resolveExistingUser(
+        Request $request,
+        string $googleId,
+        string $email,
+        OAuth2User $googleUser
+    ): User|RedirectResponse {
         $account = SocialAccount::query()
             ->where('provider', self::PROVIDER)
             ->where('provider_id', $googleId)
@@ -397,6 +405,7 @@ class GoogleAuthController extends Controller
                 $user->socialAccounts()->create([
                     'provider' => self::PROVIDER,
                     'provider_id' => $googleId,
+                    'avatar_url' => $this->googleAvatarUrl($googleUser),
                     'google_self_linked' => false,
                 ]);
             } catch (UniqueConstraintViolationException) {
@@ -413,9 +422,54 @@ class GoogleAuthController extends Controller
             if ($user->auth_method === 'password') {
                 $user->forceFill(['auth_method' => 'both'])->save();
             }
+        } else {
+            // Already linked: refresh the display picture so a Google profile
+            // photo change is picked up on the next sign-in. Display-only, so a
+            // failure here must never block authentication.
+            $this->refreshGoogleAvatar($linked, $googleUser);
         }
 
         return $user;
+    }
+
+    /**
+     * Google's profile picture URL, or null when the provider returned none.
+     *
+     * Display-only. External URLs are only ever rendered in an <img>; the
+     * server never fetches or proxies them.
+     */
+    private function googleAvatarUrl(OAuth2User $googleUser): ?string
+    {
+        try {
+            $url = $googleUser->getAvatar();
+        } catch (\Throwable) {
+            return null;
+        }
+
+        if (! is_string($url) || trim($url) === '') {
+            return null;
+        }
+
+        // Only ever an https URL from the provider.
+        return str_starts_with($url, 'https://') ? $url : null;
+    }
+
+    /**
+     * Best-effort refresh of an existing link's picture. Never throws.
+     */
+    private function refreshGoogleAvatar(SocialAccount $linked, OAuth2User $googleUser): void
+    {
+        try {
+            $url = $this->googleAvatarUrl($googleUser);
+
+            if ($url === null || $linked->avatar_url === $url) {
+                return;
+            }
+
+            $linked->forceFill(['avatar_url' => $url])->save();
+        } catch (\Throwable $e) {
+            report($e);
+        }
     }
 
     /**

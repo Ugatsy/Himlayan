@@ -14,8 +14,8 @@ interface SignInMethodsProps {
 const badgeClass = (active: boolean): string =>
     `inline-flex rounded-full px-2 py-0.5 text-xs font-medium ${
         active
-            ? 'bg-green-100 text-green-800'
-            : 'bg-gray-100 text-gray-600'
+            ? 'bg-success/10 text-success'
+            : 'bg-muted text-muted-fg'
     }`;
 
 export default function SignInMethods({
@@ -27,9 +27,9 @@ export default function SignInMethods({
     lastPasswordChange,
 }: SignInMethodsProps) {
     const scrollToPasswordForm = () => {
-        document
-            .getElementById('update-password')
-            ?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        // Immediate scroll, not smooth. Animated scrolling is a known
+        // vestibular trigger and this account area is meant to stay calm.
+        document.getElementById('update-password')?.scrollIntoView();
     };
 
     const handleLinkGoogle = () => {
@@ -49,11 +49,11 @@ export default function SignInMethods({
     return (
         <section className={className}>
             <header>
-                <h2 className="text-lg font-medium text-gray-900">
+                <h2 className="font-display text-sm font-bold text-foreground">
                     Sign-In Methods
                 </h2>
 
-                <p className="mt-1 text-sm text-gray-600">
+                <p className="mt-1 text-sm text-muted-fg">
                     How you can sign in to your account. You currently sign in
                     with{' '}
                     {authMethod === 'both'
@@ -66,9 +66,9 @@ export default function SignInMethods({
             </header>
 
             <div className="mt-6 grid gap-6 sm:grid-cols-2">
-                <div className="rounded-lg border border-gray-200 p-4">
+                <div className="rounded-md border border-border p-4">
                     <div className="flex items-center justify-between">
-                        <h3 className="text-sm font-medium text-gray-900">
+                        <h3 className="text-sm font-medium text-foreground">
                             Password
                         </h3>
 
@@ -77,7 +77,7 @@ export default function SignInMethods({
                         </span>
                     </div>
 
-                    <p className="mt-2 text-sm text-gray-600">
+                    <p className="mt-2 text-sm text-muted-fg">
                         {hasPassword
                             ? lastPasswordChange
                                 ? `Last changed ${new Date(
@@ -88,7 +88,7 @@ export default function SignInMethods({
                     </p>
 
                     <div className="mt-4">
-                        <SecondaryButton onClick={scrollToPasswordForm}>
+                        <SecondaryButton onClick={scrollToPasswordForm} variant="dashboard">
                             {hasPassword
                                 ? 'Change password'
                                 : 'Set a password'}
@@ -96,9 +96,9 @@ export default function SignInMethods({
                     </div>
                 </div>
 
-                <div className="rounded-lg border border-gray-200 p-4">
+                <div className="rounded-md border border-border p-4">
                     <div className="flex items-center justify-between">
-                        <h3 className="text-sm font-medium text-gray-900">
+                        <h3 className="text-sm font-medium text-foreground">
                             Google
                         </h3>
 
@@ -107,7 +107,7 @@ export default function SignInMethods({
                         </span>
                     </div>
 
-                    <p className="mt-2 text-sm text-gray-600">
+                    <p className="mt-2 text-sm text-muted-fg">
                         {googleLinked
                             ? `Connected as ${googleEmail}`
                             : 'Not linked. Link Google to sign in with your Google account.'}
@@ -127,7 +127,7 @@ export default function SignInMethods({
                                 Unlink
                             </DangerButton>
                         ) : (
-                            <SecondaryButton onClick={handleLinkGoogle}>
+                            <SecondaryButton onClick={handleLinkGoogle} variant="dashboard">
                                 Link Google
                             </SecondaryButton>
                         )}

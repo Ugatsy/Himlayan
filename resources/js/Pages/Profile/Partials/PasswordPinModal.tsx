@@ -71,19 +71,19 @@ export default function PasswordPinModal({
     };
 
     return (
-        <Modal show={open} onClose={onClose} maxWidth="sm">
+        <Modal show={open} onClose={onClose} maxWidth="sm" motion="static">
             <div className="p-6">
-                <h2 className="text-lg font-medium text-gray-900">
+                <h2 className="font-display text-sm font-bold text-foreground">
                     Confirmation PIN
                 </h2>
 
-                <p className="mt-1 text-sm text-gray-600">
+                <p className="mt-1 text-sm text-muted-fg">
                     We emailed you a 6-digit PIN. Enter it to finish changing
                     your password. The PIN expires in 10 minutes.
                 </p>
 
                 <div className="mt-4">
-                    <span className="block text-sm font-medium text-gray-700">
+                    <span className="block text-sm font-medium text-foreground">
                         6-digit PIN
                     </span>
 
@@ -99,17 +99,18 @@ export default function PasswordPinModal({
                         />
                     </div>
 
-                    <InputError message={error} className="mt-2" />
+                    <InputError message={error} variant="dashboard" />
                 </div>
 
                 <div className="mt-6 flex justify-end gap-3">
-                    <SecondaryButton onClick={onClose} disabled={processing}>
+                    <SecondaryButton onClick={onClose} disabled={processing} variant="dashboard">
                         Cancel
                     </SecondaryButton>
 
                     <PrimaryButton
                         onClick={() => void submitPin(pin)}
                         disabled={processing || pin.length !== PIN_LENGTH}
+                        variant="dashboard"
                     >
                         Confirm
                     </PrimaryButton>

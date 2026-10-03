@@ -1,6 +1,6 @@
 import PinInput, { type PinInputHandle } from '@/Components/PinInput';
 import { firstErrorMessage, jsonRequest } from '@/lib/jsonRequest';
-import { Eye, EyeOff, Loader2 } from 'lucide-react';
+import { Eye, EyeOff } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 
 const PIN_TTL_MS = 10 * 60 * 1000;
@@ -181,23 +181,23 @@ export default function PasswordChangeSection({
         setError(null);
     };
 
-    const sectionClass = divider ? 'border-t border-slate-100 pt-4 space-y-3' : 'space-y-3';
+    const sectionClass = divider ? 'border-t border-border pt-4 space-y-3' : 'space-y-3';
     const inputClass =
-        'w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-500/50';
+        'w-full bg-muted border border-border rounded-md px-3 py-2.5 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-ring/40';
 
     if (step === 'pin') {
         return (
             <div className={sectionClass}>
-                <span className="block text-[11px] font-bold text-slate-600">
+                <span className="block text-[11px] font-bold text-muted-fg">
                     Confirm with your PIN
                 </span>
-                <p className="text-[10px] text-slate-400">
+                <p className="text-[10px] text-muted-fg">
                     {expired ? (
                         'This PIN has expired. Go back and send a new one.'
                     ) : (
                         <>
                             We emailed you a 6-digit PIN. It expires in{' '}
-                            <span className="font-bold text-slate-600">{countdown}</span>.
+                            <span className="font-bold text-muted-fg">{countdown}</span>.
                         </>
                     )}
                 </p>
@@ -215,7 +215,7 @@ export default function PasswordChangeSection({
                 {error && (
                     <div
                         role="alert"
-                        className="text-xs px-3.5 py-2.5 rounded-xl font-semibold bg-rose-50 border border-rose-100 text-rose-700"
+                        className="text-xs px-3.5 py-2.5 rounded-md font-semibold bg-destructive/10 border border-destructive/30 text-destructive"
                     >
                         {error}
                     </div>
@@ -226,7 +226,7 @@ export default function PasswordChangeSection({
                         type="button"
                         onClick={goBack}
                         disabled={submitting}
-                        className="flex-1 px-4 py-2.5 rounded-xl text-xs font-bold text-slate-600 border border-slate-200 hover:bg-slate-100 transition-colors cursor-pointer disabled:opacity-50"
+                        className="flex-1 px-4 py-2.5 rounded-md text-xs font-bold text-muted-fg border border-border hover:bg-muted cursor-pointer disabled:opacity-50"
                     >
                         Back
                     </button>
@@ -234,11 +234,11 @@ export default function PasswordChangeSection({
                         type="button"
                         onClick={() => void submitPin(pin)}
                         disabled={submitting || pin.length !== PIN_LENGTH || expired}
-                        className="flex-1 bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white font-bold py-2.5 rounded-xl text-xs transition-colors cursor-pointer flex items-center justify-center gap-2"
+                        className="flex-1 bg-primary hover:bg-primary-dark disabled:opacity-50 text-primary-fg font-bold py-2.5 rounded-md text-xs cursor-pointer flex items-center justify-center gap-2"
                     >
                         {submitting ? (
                             <>
-                                <Loader2 className="w-3.5 h-3.5 animate-spin" /> Confirming...
+                                Confirming...
                             </>
                         ) : (
                             'Confirm'
@@ -251,7 +251,7 @@ export default function PasswordChangeSection({
 
     return (
         <div className={sectionClass}>
-            <span className="block text-[11px] font-bold text-slate-600">
+            <span className="block text-[11px] font-bold text-muted-fg">
                 {hasPassword ? 'Change Password' : 'Set password'}
             </span>
 
@@ -269,7 +269,7 @@ export default function PasswordChangeSection({
                     <button
                         type="button"
                         onClick={() => setShowCurrent((v) => !v)}
-                        className="absolute inset-y-0 right-0 flex items-center pr-3 text-slate-400 hover:text-slate-600 cursor-pointer"
+                        className="absolute inset-y-0 right-0 flex items-center pr-3 text-muted-fg hover:text-foreground cursor-pointer"
                         title={showCurrent ? 'Hide password' : 'Show password'}
                         aria-label={showCurrent ? 'Hide password' : 'Show password'}
                     >
@@ -300,13 +300,13 @@ export default function PasswordChangeSection({
             {error && (
                 <div
                     role="alert"
-                    className="text-xs px-3.5 py-2.5 rounded-xl font-semibold bg-rose-50 border border-rose-100 text-rose-700"
+                    className="text-xs px-3.5 py-2.5 rounded-md font-semibold bg-destructive/10 border border-destructive/30 text-destructive"
                 >
                     {error}
                 </div>
             )}
             {success && (
-                <div className="text-xs px-3.5 py-2.5 rounded-xl font-semibold bg-emerald-50 border border-emerald-100 text-emerald-700">
+                <div className="text-xs px-3.5 py-2.5 rounded-md font-semibold bg-success/10 border border-success/30 text-success">
                     {success}
                 </div>
             )}
@@ -315,11 +315,11 @@ export default function PasswordChangeSection({
                 type="button"
                 onClick={() => void submitChange()}
                 disabled={submitting}
-                className="w-full bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white font-bold py-2.5 rounded-xl text-xs transition-colors cursor-pointer flex items-center justify-center gap-2"
+                className="w-full bg-primary hover:bg-primary-dark disabled:opacity-50 text-primary-fg font-bold py-2.5 rounded-md text-xs cursor-pointer flex items-center justify-center gap-2"
             >
                 {submitting ? (
                     <>
-                        <Loader2 className="w-3.5 h-3.5 animate-spin" /> Working...
+                        Working...
                     </>
                 ) : hasPassword ? (
                     'Continue'

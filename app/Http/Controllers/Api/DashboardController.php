@@ -3,7 +3,6 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
-use App\Models\ActivityLog;
 use App\Models\Burial;
 use App\Models\Contract;
 use App\Models\Inquiry;
@@ -11,6 +10,21 @@ use App\Models\Payment;
 use App\Models\Plot;
 use Illuminate\Http\JsonResponse;
 
+/**
+ * Legacy shared dashboard payload.
+ *
+ * Superseded by the role-separated endpoints:
+ *   GET /api/admin/dashboard  (role:super_admin)
+ *   GET /api/rcc/dashboard    (role:rcc)
+ *
+ * Retained only so existing consumers do not 404 mid-deploy. The route now
+ * carries an explicit `role:super_admin,rcc` gate. Previously it was gated by
+ * `feature_for_role:dashboard` alone, which resolved to
+ * Setting::get('role.{role}.dashboard', '1') — a fail-open default that is
+ * unseeded and unwritable for the engineer role, so any engineer session
+ * could read organisation-wide revenue and raw audit rows. Do not add
+ * consumers here; use the role-specific endpoints.
+ */
 class DashboardController extends Controller
 {
     public function show(): JsonResponse
@@ -39,7 +53,7 @@ class DashboardController extends Controller
                 'activeContracts' => Contract::whereNotIn('status', ['draft', 'cancelled'])->count(),
                 'completedBurials' => Burial::where('burial_status', 'completed')->count(),
                 'scheduledBurials' => Burial::where('burial_status', 'scheduled')->count(),
-                'recentActivity' => ActivityLog::orderByDesc('created_at')->limit(10)->get(),
+                'recentActivity' => \App\Models\ActivityLog::orderByDesc('created_at')->limit(10)->get(),
             ],
         ]);
     }

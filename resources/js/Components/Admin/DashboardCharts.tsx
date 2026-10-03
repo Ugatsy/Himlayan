@@ -9,74 +9,182 @@ import {
   XAxis,
   YAxis,
   Line,
+  CartesianGrid,
 } from 'recharts';
 
-interface DashboardChartsProps {
-  plotStatusData: { name: string; value: number; color: string }[];
-  monthlyRevenueData: { month: string; revenue: number }[];
+/**
+ * Dashboard chart primitives.
+ *
+ * Every value rendered here originates from the dashboard API — plot status
+ * counts come from Plot::whereAvailable/whereOccupied/whereFull (live
+ * contract relationships) and the collections series comes from a real
+ * GROUP-BY-free PHP aggregation over the payments table. Nothing is seeded,
+ * defaulted, or estimated; a month with no payments arrives as 0 and is drawn
+ * as 0.
+ */
+
+export interface PlotStatusSlice {
+    name: string;
+    value: number;
+    color: string;
 }
 
-export default function DashboardCharts({ plotStatusData, monthlyRevenueData }: DashboardChartsProps) {
-  return (
-    <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-      {/* Plot Status Pie Chart */}
-      <div className="bg-white border border-slate-200/80 rounded-2xl p-6 shadow-xs space-y-4 flex flex-col">
-        <h3 className="text-sm font-heading font-bold text-slate-900 shrink-0">Park Capacity Overview</h3>
-        <div className="h-48 flex-1">
-          <ResponsiveContainer width="100%" height="100%">
-            <PieChart>
-              <Pie
-                data={plotStatusData}
-                dataKey="value"
-                nameKey="name"
-                cx="50%"
-                cy="50%"
-                innerRadius={55}
-                outerRadius={80}
-                paddingAngle={5}
-                stroke="none"
-              >
-                {plotStatusData.map((entry, index) => (
-                  <Cell key={`cell-${index}`} fill={entry.color} />
-                ))}
-              </Pie>
-              <Tooltip
-                contentStyle={{ backgroundColor: '#ffffff', borderColor: '#e2e8f0', borderRadius: '12px', fontSize: '12px', color: '#0f172a', boxShadow: '0 4px 12px rgba(0,0,0,0.05)' }}
-                itemStyle={{ fontWeight: 600 }}
-              />
-            </PieChart>
-          </ResponsiveContainer>
-        </div>
-        <div className="grid grid-cols-2 gap-2 mt-4 shrink-0">
-          {plotStatusData.map((d, i) => (
-            <div key={i} className="flex items-center justify-between p-2 rounded-lg bg-slate-50 border border-slate-100">
-              <div className="flex items-center gap-2">
-                <div className="w-2.5 h-2.5 rounded-full" style={{ backgroundColor: d.color }} />
-                <span className="text-[10px] font-bold text-slate-600 uppercase tracking-wider">{d.name}</span>
-              </div>
-              <span className="text-xs font-bold text-slate-900">{d.value}</span>
+export interface CollectionPoint {
+    month: string;
+    label: string;
+    total: number;
+}
+
+interface PlotStatusChartProps {
+    data: PlotStatusSlice[];
+}
+
+interface CollectionsChartProps {
+    data: CollectionPoint[];
+}
+
+/** Reference palette, mirrored from resources/css/app.css @theme tokens. */
+const NAVY = '#0055A5';
+const GOLD = '#F2B21C';
+const GREEN = '#1F9D6B';
+const RED = '#DC2626';
+const MUTED_FG = '#6B7280';
+const BORDER = '#E2E5EA';
+const CARD = '#FFFFFF';
+const FOREGROUND = '#111827';
+const MUTED = '#EFF4F8';
+
+const TOOLTIP_STYLE = {
+    backgroundColor: CARD,
+    border: `1px solid ${BORDER}`,
+    borderRadius: '6px',
+    fontSize: '12px',
+    color: FOREGROUND,
+    boxShadow: '0 4px 12px rgba(0,0,0,0.06)',
+};
+
+export function PlotStatusChart({ data }: PlotStatusChartProps) {
+    const total = data.reduce((sum, slice) => sum + slice.value, 0);
+
+    return (
+        <div className="bg-card border border-border rounded-lg p-5 shadow-sm space-y-4 flex flex-col">
+            <div>
+                <h3 className="font-display text-sm font-bold text-foreground">Plot Availability</h3>
+                <p className="text-[11px] text-muted-fg mt-0.5">
+                    Derived from live contract records
+                </p>
             </div>
-          ))}
-        </div>
-      </div>
 
-      {/* Revenue Trend Line Chart */}
-      <div className="lg:col-span-2 bg-white border border-slate-200/80 rounded-2xl p-6 shadow-xs space-y-4">
-        <h3 className="text-sm font-heading font-bold text-slate-900">Revenue & Collection Projection (₱)</h3>
-        <div className="h-64">
-          <ResponsiveContainer width="100%" height="100%">
-            <LineChart data={monthlyRevenueData} margin={{ top: 10, right: 10, left: -20, bottom: 0 }}>
-              <XAxis dataKey="month" stroke="#94a3b8" fontSize={10} tickLine={false} axisLine={false} />
-              <YAxis stroke="#94a3b8" fontSize={10} tickLine={false} axisLine={false} tickFormatter={(val) => `₱${val/1000}k`} />
-              <Tooltip
-                contentStyle={{ backgroundColor: '#ffffff', borderColor: '#e2e8f0', borderRadius: '12px', fontSize: '12px', color: '#0f172a', boxShadow: '0 4px 12px rgba(0,0,0,0.05)' }}
-                formatter={(value) => [`₱${Number(value).toLocaleString()}`, 'Revenue']}
-              />
-              <Line type="monotone" dataKey="revenue" stroke="#059669" strokeWidth={3} dot={{ r: 4, fill: '#059669', strokeWidth: 2, stroke: '#fff' }} activeDot={{ r: 6 }} />
-            </LineChart>
-          </ResponsiveContainer>
+            {total === 0 ? (
+                <div className="flex-1 min-h-[192px] flex items-center justify-center border-2 border-dashed border-border rounded-md">
+                    <p className="text-xs text-muted-fg">No plots mapped yet</p>
+                </div>
+            ) : (
+                <>
+                    <div className="h-48 flex-1">
+                        <ResponsiveContainer width="100%" height="100%">
+                            <PieChart>
+                                <Pie
+                                    data={data}
+                                    dataKey="value"
+                                    nameKey="name"
+                                    cx="50%"
+                                    cy="50%"
+                                    innerRadius={55}
+                                    outerRadius={80}
+                                    paddingAngle={5}
+                                    stroke="none"
+                                >
+                                    {data.map((entry) => (
+                                        <Cell key={entry.name} fill={entry.color} />
+                                    ))}
+                                </Pie>
+                                <Tooltip contentStyle={TOOLTIP_STYLE} itemStyle={{ fontWeight: 600 }} />
+                            </PieChart>
+                        </ResponsiveContainer>
+                    </div>
+                    <div className="grid grid-cols-2 gap-2 mt-2 shrink-0">
+                        {data.map((slice) => (
+                            <div
+                                key={slice.name}
+                                className="flex items-center justify-between p-2 rounded-md bg-muted border border-border"
+                            >
+                                <div className="flex items-center gap-2">
+                                    <div
+                                        className="w-2.5 h-2.5 rounded-full shrink-0"
+                                        style={{ backgroundColor: slice.color }}
+                                    />
+                                    <span className="text-[10px] font-bold text-muted-fg uppercase tracking-wider">
+                                        {slice.name}
+                                    </span>
+                                </div>
+                                <span className="text-xs font-bold text-foreground">{slice.value}</span>
+                            </div>
+                        ))}
+                    </div>
+                </>
+            )}
         </div>
-      </div>
-    </div>
-  );
+    );
 }
+
+export function CollectionsChart({ data }: CollectionsChartProps) {
+    const hasCollections = data.some((point) => point.total > 0);
+
+    return (
+        <div className="lg:col-span-2 bg-card border border-border rounded-lg p-5 shadow-sm space-y-4">
+            <div>
+                <h3 className="font-display text-sm font-bold text-foreground">
+                    Collections — Last 12 Months
+                </h3>
+                <p className="text-[11px] text-muted-fg mt-0.5">
+                    Historical totals from recorded payments, not a forecast
+                </p>
+            </div>
+
+            <div className="h-64">
+                <ResponsiveContainer width="100%" height="100%">
+                    <LineChart data={data} margin={{ top: 10, right: 10, left: -16, bottom: 0 }}>
+                        <CartesianGrid stroke={BORDER} strokeDasharray="3 3" vertical={false} />
+                        <XAxis dataKey="label" stroke={MUTED_FG} fontSize={10} tickLine={false} axisLine={false} />
+                        <YAxis
+                            stroke={MUTED_FG}
+                            fontSize={10}
+                            tickLine={false}
+                            axisLine={false}
+                            tickFormatter={(value) => `₱${Number(value).toLocaleString()}`}
+                            width={72}
+                        />
+                        <Tooltip
+                            contentStyle={TOOLTIP_STYLE}
+                            formatter={(value, _name, item) => [
+                                `₱${Number(item.payload.total).toLocaleString()}`,
+                                'Collected',
+                            ]}
+                            labelFormatter={(_label, payload) => {
+                                const point = payload?.[0]?.payload as CollectionPoint | undefined;
+                                return point ? `${point.label} ${point.month}` : '';
+                            }}
+                        />
+                        <Line
+                            type="monotone"
+                            dataKey="total"
+                            stroke={NAVY}
+                            strokeWidth={3}
+                            dot={{ r: 4, fill: NAVY, strokeWidth: 2, stroke: CARD }}
+                            activeDot={{ r: 6 }}
+                        />
+                    </LineChart>
+                </ResponsiveContainer>
+            </div>
+
+            {!hasCollections && (
+                <p className="text-[11px] text-muted-fg text-center -mt-2">
+                    No payments recorded in the last 12 months.
+                </p>
+            )}
+        </div>
+    );
+}
+
+export { GOLD, GREEN, NAVY, RED };

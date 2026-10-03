@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\Api\AuditController;
+use App\Http\Controllers\Api\AdminDashboardController;
 use App\Http\Controllers\Api\BurialController;
 use App\Http\Controllers\Api\LotLedgerController;
 use App\Http\Controllers\Api\CemeteryMapController;
@@ -25,6 +26,7 @@ use App\Http\Controllers\Api\PlotController;
 use App\Http\Controllers\Api\ProfileController as ApiProfileController;
 use App\Http\Controllers\Api\ReferenceImageController;
 use App\Http\Controllers\Api\ReserveController;
+use App\Http\Controllers\Api\RccDashboardController;
 use App\Http\Controllers\Api\SecureAccountController;
 use App\Http\Controllers\Api\SettingsController;
 use App\Http\Controllers\Api\UserController;
@@ -240,7 +242,26 @@ Route::prefix('api')->middleware('web')->group(function () {
 
     // Authenticated endpoints
     Route::middleware('auth')->group(function () {
-        Route::get('dashboard', [DashboardController::class, 'show'])->middleware('feature_for_role:dashboard');
+        // Role-separated dashboard payloads. Authorization is enforced here,
+        // server-side: Admin figures (revenue, accounts, audit, config) are
+        // unreachable from an RCC session and vice versa.
+        //
+        // The RCC endpoint keeps feature_for_role:dashboard on top of the role
+        // gate so the Control Panel's "Dashboard" module toggle still switches
+        // it off — but the hard role check is what actually stops cross-role
+        // access. feature_for_role alone was never sufficient: it resolves to
+        // Setting::get('role.{role}.dashboard', '1'), which defaults to enabled
+        // and is unseeded/unwritable for the engineer role.
+        Route::get('admin/dashboard', [AdminDashboardController::class, 'show'])->middleware('role:super_admin');
+        Route::get('rcc/dashboard', [RccDashboardController::class, 'show'])
+            ->middleware(['role:rcc', 'feature_for_role:dashboard']);
+
+        // Legacy combined payload — kept only so existing consumers do not
+        // 404 mid-deploy. Explicitly gated to the two dashboard roles; it
+        // previously relied on a fail-open feature flag that let engineer
+        // sessions read organisation-wide revenue and audit rows.
+        Route::get('dashboard', [DashboardController::class, 'show'])->middleware('role:super_admin,rcc');
+
         Route::get('audit', [AuditController::class, 'index'])->middleware('feature_for_role:audit');
         Route::get('cemetery-sections', [CemeterySectionController::class, 'index'])->middleware('feature_for_role:records');
 

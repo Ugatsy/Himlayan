@@ -434,6 +434,54 @@ class Contract extends Model
     }
 
     /**
+     * Query-side mirror of {@see isRenewalUnlocked()}: the 10-year gate has
+     * passed (rows with no contract_date are legacy and never blocked).
+     *
+     * Kept here — next to the single-contract rule — so aggregate callers do
+     * not have to restate it.
+     *
+     * @param  \Illuminate\Database\Eloquent\Builder<static>  $query
+     */
+    public function scopeRenewalUnlocked($query): void
+    {
+        $query->where(function ($q) {
+            $q->whereNull('contract_date')
+                ->orWhere('contract_date', '<=', Carbon::now()->subYears(self::RENEWAL_YEARS));
+        });
+    }
+
+    /**
+     * Query-side mirror of ContractWorkspaceService::canRenew().
+     *
+     * A contract is renewable when the 10-year gate has passed AND either:
+     *   - it is a historical import cycle with a plot assigned
+     *     (import_batch_id set, workflow_reset_at still null — status is not
+     *     consulted on this branch, exactly as canRenew() does), or
+     *   - it is on a current workflow cycle and is approved or released.
+     *
+     * Cancelled contracts are never renewable.
+     *
+     * @param  \Illuminate\Database\Eloquent\Builder<static>  $query
+     */
+    public function scopeRenewable($query): void
+    {
+        $query->renewalUnlocked()
+            ->whereNotIn('status', [self::STATUS_CANCELLED])
+            ->where(function ($q) {
+                $q->where(function ($historical) {
+                    $historical->whereNotNull('import_batch_id')
+                        ->whereNull('workflow_reset_at')
+                        ->whereNotNull('plot_id');
+                })->orWhere(function ($current) {
+                    $current->where(function ($cycle) {
+                        $cycle->whereNull('import_batch_id')
+                            ->orWhereNotNull('workflow_reset_at');
+                    })->whereIn('status', [self::STATUS_APPROVED, self::STATUS_RELEASED]);
+                });
+            });
+    }
+
+    /**
      * Compute and persist the term_status based on commencement/expiration dates.
      *
      * Returns one of:
