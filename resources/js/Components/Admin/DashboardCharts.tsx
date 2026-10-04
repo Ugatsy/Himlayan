@@ -68,7 +68,7 @@ export function PlotStatusChart({ data }: PlotStatusChartProps) {
     const total = data.reduce((sum, slice) => sum + slice.value, 0);
 
     return (
-        <div className="bg-card border border-border rounded-lg p-5 shadow-sm space-y-4 flex flex-col">
+        <div className="bg-card border border-border rounded-lg p-4 lg:p-5 shadow-sm space-y-4 flex flex-col min-w-0">
             <div>
                 <h3 className="font-display text-sm font-bold text-foreground">Plot Availability</h3>
                 <p className="text-[11px] text-muted-fg mt-0.5">
@@ -82,7 +82,7 @@ export function PlotStatusChart({ data }: PlotStatusChartProps) {
                 </div>
             ) : (
                 <>
-                    <div className="h-48 flex-1">
+                    <div className="h-48 flex-1 min-w-0">
                         <ResponsiveContainer width="100%" height="100%">
                             <PieChart>
                                 <Pie
@@ -133,7 +133,7 @@ export function CollectionsChart({ data }: CollectionsChartProps) {
     const hasCollections = data.some((point) => point.total > 0);
 
     return (
-        <div className="lg:col-span-2 bg-card border border-border rounded-lg p-5 shadow-sm space-y-4">
+        <div className="lg:col-span-2 bg-card border border-border rounded-lg p-4 lg:p-5 shadow-sm space-y-4 min-w-0">
             <div>
                 <h3 className="font-display text-sm font-bold text-foreground">
                     Collections — Last 12 Months
@@ -143,7 +143,7 @@ export function CollectionsChart({ data }: CollectionsChartProps) {
                 </p>
             </div>
 
-            <div className="h-64">
+            <div className="h-64 min-w-0">
                 <ResponsiveContainer width="100%" height="100%">
                     <LineChart data={data} margin={{ top: 10, right: 10, left: -16, bottom: 0 }}>
                         <CartesianGrid stroke={BORDER} strokeDasharray="3 3" vertical={false} />

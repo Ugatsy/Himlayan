@@ -7,8 +7,6 @@ import {
     Users,
     ShieldAlert,
     Settings,
-    Menu,
-    X,
     Bell,
     PanelLeftClose,
     PanelLeftOpen,
@@ -30,11 +28,15 @@ interface AdminLayoutProps {
  * on the seal or logo, no transitions on account controls, and no automatic
  * focus anywhere. The avatar is the only account affordance — it opens
  * AccountMenu, which links to /profile and signs out.
+ *
+ * Responsive: below `lg` the sidebar is removed entirely and replaced by a
+ * fixed bottom navigation bar built from the same `navItems` array, so the
+ * route/icon definitions exist in exactly one place. At `lg` and above the
+ * sidebar is the only navigation and the bottom bar is not rendered.
  */
 export default function AdminLayout({ children }: AdminLayoutProps) {
     const { url, props } = usePage();
     const user = props.auth.user as AuthUser | null;
-    const [sidebarOpen, setSidebarOpen] = useState(false);
     const [collapsed, setCollapsed] = useState(false);
     const [notifications, setNotifications] = useState<UserNotification[]>([]);
     const [unreadCount, setUnreadCount] = useState(0);
@@ -123,17 +125,10 @@ export default function AdminLayout({ children }: AdminLayoutProps) {
 
     return (
         <div className="dashboard-scope h-screen overflow-hidden flex">
-            {sidebarOpen && (
-                <div
-                    onClick={() => setSidebarOpen(false)}
-                    className="fixed inset-0 bg-foreground/40 z-40 lg:hidden"
-                />
-            )}
-
             <aside
-                className={`fixed lg:static top-0 bottom-0 left-0 z-50 bg-primary text-primary-fg border-r border-primary-dark flex flex-col justify-between ${
-                    sidebarOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'
-                } ${collapsed ? 'w-20' : 'w-64'}`}
+                className={`hidden lg:flex lg:static top-0 bottom-0 left-0 z-50 bg-primary text-primary-fg border-r border-primary-dark flex-col justify-between ${
+                    collapsed ? 'w-20' : 'w-64'
+                }`}
             >
                 <div>
                     <div className={`p-4 border-b-4 border-secondary flex items-center gap-2 ${collapsed ? 'flex-col justify-center' : 'justify-between'}`}>
@@ -165,13 +160,6 @@ export default function AdminLayout({ children }: AdminLayoutProps) {
                             >
                                 {collapsed ? <PanelLeftOpen className="w-5 h-5" /> : <PanelLeftClose className="w-5 h-5" />}
                             </button>
-                            <button
-                                onClick={() => setSidebarOpen(false)}
-                                aria-label="Close navigation"
-                                className="lg:hidden text-primary-fg/60 hover:text-primary-fg"
-                            >
-                                <X className="w-5 h-5" />
-                            </button>
                         </div>
                     </div>
 
@@ -183,7 +171,6 @@ export default function AdminLayout({ children }: AdminLayoutProps) {
                                 <Link
                                     key={item.path}
                                     href={item.path}
-                                    onClick={() => setSidebarOpen(false)}
                                     title={collapsed ? item.name : undefined}
                                     className={`relative flex items-center gap-3 py-2.5 pr-3.5 text-xs font-medium ${
                                         collapsed ? 'justify-center pl-2' : 'pl-3.5'
@@ -228,17 +215,19 @@ export default function AdminLayout({ children }: AdminLayoutProps) {
             </aside>
 
             <div className="flex-1 flex flex-col min-w-0 min-h-0">
-                <header className="h-16 bg-card/95 border-b border-border px-6 flex items-center justify-between z-30 shrink-0">
-                    <div className="flex items-center gap-3">
-                        <button
-                            onClick={() => setSidebarOpen(true)}
-                            aria-label="Open navigation"
-                            className="lg:hidden p-2 rounded-md text-muted-fg hover:text-foreground hover:bg-muted"
-                        >
-                            <Menu className="w-5 h-5" />
-                        </button>
-                        <div className="leading-tight">
-                            <p className="text-[11px] text-muted-fg">
+                <header className="h-14 lg:h-16 bg-card/95 border-b border-border px-4 lg:px-6 flex items-center justify-between gap-2 z-30 shrink-0">
+                    <div className="flex items-center gap-2.5 lg:gap-3 min-w-0">
+                        {/* Brand mark — the sidebar logo is hidden below lg, so the
+                            header carries the identity on small screens. */}
+                        <Link href="/" aria-label="Himlayan home" className="lg:hidden shrink-0">
+                            <img
+                                src={solanoLguSealImg}
+                                alt="LGU Solano Seal"
+                                className="w-8 h-8 rounded-full object-cover border border-border shadow-sm"
+                            />
+                        </Link>
+                        <div className="leading-tight min-w-0">
+                            <p className="text-[11px] text-muted-fg truncate">
                                 {new Date().toLocaleDateString('en-PH', {
                                     weekday: 'long',
                                     month: 'long',
@@ -246,13 +235,13 @@ export default function AdminLayout({ children }: AdminLayoutProps) {
                                     year: 'numeric',
                                 })}
                             </p>
-                            <p className="font-display text-sm font-semibold text-foreground">
+                            <p className="font-display text-sm font-semibold text-foreground truncate">
                                 {roleContext}
                             </p>
                         </div>
                     </div>
 
-                    <div className="flex items-center gap-3">
+                    <div className="flex items-center gap-2 lg:gap-3 shrink-0">
                         <div className="relative">
                             <button
                                 onClick={() => setBellOpen((o) => !o)}
@@ -271,7 +260,7 @@ export default function AdminLayout({ children }: AdminLayoutProps) {
                             {bellOpen && (
                                 <>
                                     <div className="fixed inset-0 z-40" onClick={() => setBellOpen(false)} />
-                                    <div className="absolute right-0 mt-2 w-80 max-h-96 overflow-y-auto bg-card rounded-md shadow-lg border border-border z-50">
+                                    <div className="absolute right-0 mt-2 w-[min(20rem,calc(100vw-2rem))] max-h-96 overflow-y-auto bg-card rounded-md shadow-lg border border-border z-50">
                                         <div className="flex items-center justify-between px-4 py-3 border-b border-border sticky top-0 bg-card">
                                             <span className="text-sm font-bold text-foreground">Notifications</span>
                                             <button
@@ -314,10 +303,57 @@ export default function AdminLayout({ children }: AdminLayoutProps) {
                     </div>
                 </header>
 
-                <main className="flex-1 p-6 overflow-y-auto dashboard-scope">
+                {/* pb-24 clears the fixed bottom navigation bar below lg; at lg
+                    and above the sidebar is the navigation, so the padding
+                    returns to the normal value. overflow-x-hidden guarantees the
+                    page body never scrolls sideways — wide tables scroll inside
+                    their own container instead. */}
+                <main className="flex-1 px-4 py-4 pb-24 lg:px-6 lg:py-6 overflow-y-auto overflow-x-hidden dashboard-scope">
                     {children}
                 </main>
             </div>
+
+            {/* BOTTOM NAVIGATION — below lg only. Built from the same navItems
+                array as the sidebar so routes, icons and order cannot drift
+                apart. No profile block, no collapse button, no branding: the
+                header already shows the signed-in user on small screens. */}
+            <nav
+                aria-label="Admin sections"
+                style={{ paddingBottom: 'env(safe-area-inset-bottom)' }}
+                className="lg:hidden fixed inset-x-0 bottom-0 z-40 bg-card border-t border-border shadow-[0_-2px_10px_rgba(17,24,39,0.08)]"
+            >
+                <div className="grid grid-cols-5">
+                    {navItems.map((item) => {
+                        const Icon = item.icon;
+                        const isActive = currentPath === item.path;
+                        return (
+                            <Link
+                                key={item.path}
+                                href={item.path}
+                                aria-current={isActive ? 'page' : undefined}
+                                className={`relative flex min-h-12 flex-col items-center justify-center gap-1 px-1 py-2 text-[11px] font-medium leading-none transition-colors ${
+                                    isActive ? 'text-primary font-bold' : 'text-slate-500'
+                                }`}
+                            >
+                                <span
+                                    className={`flex items-center justify-center rounded-full px-3 py-1 ${
+                                        isActive ? 'bg-primary/10' : ''
+                                    }`}
+                                >
+                                    <Icon className="h-5 w-5 shrink-0" />
+                                </span>
+                                <span className="max-w-full truncate">{item.name}</span>
+                                <span
+                                    aria-hidden="true"
+                                    className={`absolute top-0 left-1/2 -translate-x-1/2 h-0.5 w-8 rounded-b ${
+                                        isActive ? 'bg-primary' : 'bg-transparent'
+                                    }`}
+                                />
+                            </Link>
+                        );
+                    })}
+                </div>
+            </nav>
         </div>
     );
 }

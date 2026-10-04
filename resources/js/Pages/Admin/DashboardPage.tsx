@@ -345,8 +345,8 @@ export default function DashboardPage() {
                 </div>
             </div>
 
-            {/* KPI cards */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            {/* KPI cards — 2 columns on phones, 4 from lg up */}
+            <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 lg:gap-4">
                 {kpis.map(({ label, value, detail, icon: Icon, attention }) => (
                     <div
                         key={label}
@@ -491,7 +491,7 @@ export default function DashboardPage() {
                 </div>
             </div>
 
-            {/* Charts */}
+            {/* Charts — single column below lg, 3-up from lg up */}
             <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
                 <CollectionsChart data={collections} />
                 <PlotStatusChart data={plotStatusData} />
