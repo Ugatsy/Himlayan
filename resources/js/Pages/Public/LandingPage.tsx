@@ -298,6 +298,84 @@ export const LandingPage: React.FC = () => {
             {/* Top Floating Navbar */}
             <Navbar />
 
+            {/* FLOATING "FIND A LOVED ONE" — pinned directly beneath the header so
+                it stays reachable through every section of this page. `top-14
+                sm:top-16` matches the Navbar's fixed h-14 / h-16 exactly, so the two
+                never overlap. Translucent with a backdrop blur, the same treatment
+                the header itself uses, so sections scrolling underneath stay legible.
+                Home-only: the map page renders its own bottom-anchored copy. */}
+            <div className="fixed inset-x-0 top-14 sm:top-16 z-40 px-4 pointer-events-none">
+                <div className="w-full max-w-xl mx-auto relative pointer-events-auto" ref={dropdownRef}>
+                    <motion.form
+                        onSubmit={handleSearchSubmit}
+                        initial={{ filter: 'blur(10px)', opacity: 0, y: -10 }}
+                        animate={{ filter: 'blur(0px)', opacity: 1, y: 0 }}
+                        transition={{ duration: 0.8, delay: 0.7 }}
+                        className="w-full bg-white/95 backdrop-blur-md rounded-full px-2 py-2 flex items-center gap-2 shadow-xl border border-slate-200/90"
+                    >
+                        <Search className="w-5 h-5 text-blue-800 ml-3 shrink-0" />
+                        <input
+                            type="text"
+                            value={searchQuery}
+                            onChange={(e) => {
+                                setSearchQuery(e.target.value);
+                                setIsDropdownOpen(true);
+                            }}
+                            onFocus={() => setIsDropdownOpen(true)}
+                            placeholder="Find a loved one (e.g. Maria, Santos)..."
+                            aria-label="Find a loved one"
+                            className="w-full bg-transparent text-slate-900 placeholder-slate-500 text-sm font-body focus:outline-none px-2 font-medium appearance-none border-none"
+                        />
+                        <button
+                            type="submit"
+                            aria-label="Search"
+                            className="bg-blue-700 hover:bg-blue-800 text-white rounded-full p-3 font-semibold shadow-md transition-transform hover:scale-105 shrink-0 cursor-pointer"
+                        >
+                            <ArrowRight className="w-4 h-4" />
+                        </button>
+                    </motion.form>
+
+                    {/* Auto-suggest Dropdown Filter */}
+                    {isDropdownOpen && searchQuery.trim() !== '' && (
+                        <div className="absolute left-0 right-0 top-full mt-2 bg-white border border-slate-200/90 rounded-2xl shadow-2xl z-50 overflow-y-auto max-h-64 divide-y divide-slate-100 text-left animate-fadeIn">
+                            {searchSuggestions.length > 0 ? (
+                                searchSuggestions.map((item) => (
+                                    <button
+                                        key={item.id}
+                                        type="button"
+                                        onClick={() => handleSelectSuggestion(item.name)}
+                                        className="w-full px-4 py-3 hover:bg-blue-50/70 flex items-center justify-between transition-colors group cursor-pointer"
+                                    >
+                                        <div>
+                                            <div className="text-xs font-bold text-slate-900 group-hover:text-blue-800 flex items-center gap-2">
+                                                <span>{item.name}</span>
+                                                {item.type === 'deceased' && (
+                                                    <span className="text-[9px] bg-blue-100 text-blue-800 border border-blue-300 px-1.5 py-0.2 rounded font-semibold uppercase">
+                                                        Deceased
+                                                    </span>
+                                                )}
+                                            </div>
+                                            <div className="text-[11px] text-slate-500 mt-0.5 font-medium flex items-center gap-1">
+                                                <MapPin className="w-3 h-3 text-blue-600 inline shrink-0" />
+                                                <span>Lot {item.plotNumber}{item.section ? ` • Section ${item.section}` : ''}</span>
+                                            </div>
+                                        </div>
+                                        <div className="flex items-center gap-1 text-xs font-semibold text-blue-700 group-hover:text-blue-800">
+                                            <span>Locate on Map</span>
+                                            <ArrowRight className="w-3.5 h-3.5 transition-transform group-hover:translate-x-1" />
+                                        </div>
+                                    </button>
+                                ))
+                            ) : (
+                                <div className="p-4 text-center text-xs text-slate-500 italic">
+                                    No matching records found for "{searchQuery}". Try a first or last name like "Maria" or "Santos".
+                                </div>
+                            )}
+                        </div>
+                    )}
+                </div>
+            </div>
+
             {/* SECTION 1: HERO */}
             <section className="relative min-h-[90vh] sm:min-h-[100vh] w-full overflow-hidden bg-blue-950 flex flex-col items-center justify-start pt-56 sm:pt-64 md:pt-76 pb-16">
                 {/* Backdrop Image Layer */}
@@ -328,75 +406,6 @@ export const LandingPage: React.FC = () => {
                         directions, locate a loved one on the map, submit burial inquiries, and access
                         administrative records with dignity.
                     </motion.p>
-
-                    {/* Search Bar Pill with Dropdown Auto-Suggest */}
-                    <div className="w-full max-w-xl relative mb-8" ref={dropdownRef}>
-                        <motion.form
-                            onSubmit={handleSearchSubmit}
-                            initial={{ filter: 'blur(10px)', opacity: 0, y: 20 }}
-                            animate={{ filter: 'blur(0px)', opacity: 1, y: 0 }}
-                            transition={{ duration: 0.8, delay: 0.7 }}
-                            className="w-full bg-white/95 backdrop-blur-md rounded-full px-2 py-2 flex items-center gap-2 shadow-2xl border border-white/40"
-                        >
-                            <Search className="w-5 h-5 text-blue-800 ml-3 shrink-0" />
-                            <input
-                                type="text"
-                                value={searchQuery}
-                                onChange={(e) => {
-                                    setSearchQuery(e.target.value);
-                                    setIsDropdownOpen(true);
-                                }}
-                                onFocus={() => setIsDropdownOpen(true)}
-                                placeholder="Find a loved one (e.g. Maria, Santos)..."
-                                className="w-full bg-transparent text-slate-900 placeholder-slate-500 text-sm font-body focus:outline-none px-2 font-medium appearance-none border-none"
-                            />
-                            <button
-                                type="submit"
-                                className="bg-blue-700 hover:bg-blue-800 text-white rounded-full p-3 font-semibold shadow-md transition-transform hover:scale-105 shrink-0 cursor-pointer"
-                            >
-                                <ArrowRight className="w-4 h-4" />
-                            </button>
-                        </motion.form>
-
-                        {/* Auto-suggest Dropdown Filter */}
-                        {isDropdownOpen && searchQuery.trim() !== '' && (
-                            <div className="absolute left-0 right-0 top-full mt-2 bg-white border border-slate-200/90 rounded-2xl shadow-2xl z-50 overflow-y-auto max-h-64 divide-y divide-slate-100 text-left animate-fadeIn">
-                                {searchSuggestions.length > 0 ? (
-                                    searchSuggestions.map((item) => (
-                                        <button
-                                            key={item.id}
-                                            type="button"
-                                            onClick={() => handleSelectSuggestion(item.name)}
-                                            className="w-full px-4 py-3 hover:bg-blue-50/70 flex items-center justify-between transition-colors group cursor-pointer"
-                                        >
-                                            <div>
-                                                <div className="text-xs font-bold text-slate-900 group-hover:text-blue-800 flex items-center gap-2">
-                                                    <span>{item.name}</span>
-                                                    {item.type === 'deceased' && (
-                                                        <span className="text-[9px] bg-blue-100 text-blue-800 border border-blue-300 px-1.5 py-0.2 rounded font-semibold uppercase">
-                                                            Deceased
-                                                        </span>
-                                                    )}
-                                                </div>
-                                                <div className="text-[11px] text-slate-500 mt-0.5 font-medium flex items-center gap-1">
-                                                    <MapPin className="w-3 h-3 text-blue-600 inline shrink-0" />
-                                                    <span>Lot {item.plotNumber}{item.section ? ` • Section ${item.section}` : ''}</span>
-                                                </div>
-                                            </div>
-                                            <div className="flex items-center gap-1 text-xs font-semibold text-blue-700 group-hover:text-blue-800">
-                                                <span>Locate on Map</span>
-                                                <ArrowRight className="w-3.5 h-3.5 transition-transform group-hover:translate-x-1" />
-                                            </div>
-                                        </button>
-                                    ))
-                                ) : (
-                                    <div className="p-4 text-center text-xs text-slate-500 italic">
-                                        No matching records found for "{searchQuery}". Try a first or last name like "Maria" or "Santos".
-                                    </div>
-                                )}
-                            </div>
-                        )}
-                    </div>
 
                     {/* Quick Nav Pills */}
                     <motion.div
