@@ -185,14 +185,14 @@ export default function OccupancyReport({ filters, onFiltersChange, onClearFilte
       }
     >
       <div className="overflow-x-auto">
-        <table className="w-full text-left text-xs text-slate-600 border-collapse min-w-[900px]">
+        <table className="w-full text-left text-xs text-muted-fg border-collapse min-w-[900px]">
           <thead>
-            <tr className="bg-slate-900 text-white">
+            <tr className="bg-primary text-white">
               <th colSpan={9} className="p-3 text-center text-[11px] font-extrabold tracking-[0.2em] uppercase">
                 Plot Occupancy & Inventory
               </th>
             </tr>
-            <tr className="bg-slate-50 text-slate-500 uppercase text-[10px] tracking-wider border-b border-slate-200 font-bold">
+            <tr className="bg-muted text-muted-fg uppercase text-[10px] tracking-wider border-b border-border font-bold">
               <th className="p-3">No.</th>
               <th className="p-3">Plot</th>
               <th className="p-3">Section</th>
@@ -204,23 +204,23 @@ export default function OccupancyReport({ filters, onFiltersChange, onClearFilte
               <th className="p-3">Updated</th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-slate-100 font-semibold">
+          <tbody className="divide-y divide-border font-semibold">
             {rows.map((p, idx) => {
               const status = p.computed_status || p.status;
               return (
-                <tr key={p.id} className="hover:bg-slate-50/50">
-                  <td className="p-3 text-slate-400 font-mono">{(currentPage - 1) * PAGE_SIZE + idx + 1}</td>
-                  <td className="p-3 text-emerald-700 font-bold">{p.plot_number}</td>
+                <tr key={p.id} className="hover:bg-muted/50">
+                  <td className="p-3 text-muted-fg font-mono">{(currentPage - 1) * PAGE_SIZE + idx + 1}</td>
+                  <td className="p-3 text-primary font-bold">{p.plot_number}</td>
                   <td className="p-3">{p.section}</td>
                   <td className="p-3">{p.lot_type}</td>
                   <td className="p-3">
                     <span
                       className={`px-2 py-0.5 rounded-md text-[10px] font-extrabold border ${
                         status === 'available'
-                          ? 'bg-emerald-50 text-emerald-800 border-emerald-100'
+                          ? 'bg-success/10 text-success border-success/25'
                           : status === 'occupied'
-                            ? 'bg-amber-50 text-amber-800 border-amber-100'
-                            : 'bg-rose-50 text-rose-800 border-rose-100'
+                            ? 'bg-secondary/10 text-secondary-fg border-secondary/30'
+                            : 'bg-destructive/10 text-destructive border-destructive/25'
                       }`}
                     >
                       {STATUS_LABELS[status] ?? status}
@@ -229,7 +229,7 @@ export default function OccupancyReport({ filters, onFiltersChange, onClearFilte
                   <td className="p-3">{p.capacity ?? '—'}</td>
                   <td className="p-3">{p.occupant_count ?? '—'}</td>
                   <td className="p-3">{p.remaining_capacity ?? '—'}</td>
-                  <td className="p-3 text-slate-500">{fmtDateShort(p.updated_at)}</td>
+                  <td className="p-3 text-muted-fg">{fmtDateShort(p.updated_at)}</td>
                 </tr>
               );
             })}

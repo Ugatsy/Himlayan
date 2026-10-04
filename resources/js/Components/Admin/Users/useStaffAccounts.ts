@@ -318,6 +318,43 @@ export function useStaffAccounts() {
         }
     };
 
+    /**
+     * Reads back the link of the invite that is already valid and puts it on the
+     * clipboard — the fallback whenever the inbox is not a dependable channel
+     * (the message went to Spam, SMTP bounced, or the invite link host is only
+     * reachable from this machine). Read-only: it never mints a new token, so it
+     * cannot invalidate a link already sitting in the invitee's inbox.
+     */
+    const copyInviteLink = async (target: User) => {
+        try {
+            const res = await window.axios.get(`/api/users/${target.id}/invite-url`);
+            const url = res.data?.data?.invite_url as string | undefined;
+
+            if (!res.data?.success || !url) {
+                showToast('error', res.data?.error || 'No valid invite link to copy.');
+                return;
+            }
+
+            try {
+                await navigator.clipboard.writeText(url);
+            } catch {
+                showToast('error', 'Could not access the clipboard — the link is in the console.');
+                console.info(`Invite link for ${target.email}: ${url}`);
+                return;
+            }
+
+            showToast(
+                res.data.data.locally_reachable === true ? 'warning' : 'success',
+                res.data.data.locally_reachable === true
+                    ? 'Link copied, but it points at this machine — the invitee cannot open it. Set INVITE_BASE_URL to your public host.'
+                    : `Invite link copied for ${target.email}.`,
+            );
+        } catch (err) {
+            console.error('Error reading invite link:', err);
+            showToast('error', apiError(err, 'Failed to read the invite link.'));
+        }
+    };
+
     const revokeInvites = async (target: User) => {
         try {
             const res = await window.axios.delete(`/api/users/${target.id}/invites`);
@@ -385,6 +422,7 @@ export function useStaffAccounts() {
         confirmDelete,
         toggleSuspend,
         resendInvite,
+        copyInviteLink,
         revokeInvites,
         dismissToast,
     };

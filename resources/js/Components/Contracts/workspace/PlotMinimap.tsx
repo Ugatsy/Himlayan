@@ -141,14 +141,14 @@ export default function PlotMinimap({ plot, height = '180px' }: PlotMinimapProps
 
   if (!plot.lat || !plot.lng) {
     return (
-      <div className="bg-slate-100 rounded-xl border border-slate-200 flex items-center justify-center" style={{ height }}>
-        <p className="text-[10px] text-slate-400 font-medium">No coordinates available</p>
+      <div className="bg-muted rounded-md border border-border flex items-center justify-center" style={{ height }}>
+        <p className="text-[10px] text-muted-fg font-medium">No coordinates available</p>
       </div>
     );
   }
 
   return (
-    <div className="rounded-xl overflow-hidden border border-slate-200" style={{ height }}>
+    <div className="rounded-md overflow-hidden border border-border" style={{ height }}>
       <MapContainer
         center={center}
         zoom={19}

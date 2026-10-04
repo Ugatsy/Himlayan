@@ -9,7 +9,7 @@ interface FieldProps {
 export function Field({ id, label, children }: FieldProps) {
   return (
     <div className="min-w-[120px]">
-      <label htmlFor={id} className="block text-[10px] font-bold uppercase text-slate-500 mb-1">
+      <label htmlFor={id} className="block text-[10px] font-bold uppercase text-muted-fg mb-1">
         {label}
       </label>
       {children}
@@ -18,7 +18,7 @@ export function Field({ id, label, children }: FieldProps) {
 }
 
 export const inputCls =
-  'w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-500/20';
+  'w-full bg-muted border border-border rounded-md px-3 py-2 text-xs text-foreground focus:outline-none focus:ring-2 focus:ring-2 focus:ring-ring/30';
 
 export function SelectField({
   id,

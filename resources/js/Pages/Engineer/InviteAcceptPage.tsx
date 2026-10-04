@@ -95,15 +95,15 @@ export default function InviteAcceptPage({ inviteToken }: { inviteToken: string 
                     initial={{ opacity: 0, y: 16, scale: 0.98 }}
                     animate={{ opacity: 1, y: 0, scale: 1 }}
                     transition={{ duration: 0.35 }}
-                    className="w-full max-w-lg bg-white rounded-3xl shadow-2xl border border-white/10 overflow-hidden"
+                    className="w-full max-w-lg bg-card rounded-lg shadow-xl border border-white/10 overflow-hidden"
                 >
                     <div className="bg-gradient-to-r from-emerald-600 to-teal-700 px-6 py-5 text-white">
                         <div className="flex items-center gap-3">
-                            <div className="w-11 h-11 rounded-2xl bg-white/15 flex items-center justify-center shrink-0">
+                            <div className="w-11 h-11 rounded-lg bg-card/15 flex items-center justify-center shrink-0">
                                 <UserPlus className="w-5 h-5" />
                             </div>
                             <div>
-                                <h1 className="font-heading font-bold text-lg leading-tight">Workspace Invite</h1>
+                                <h1 className="font-display font-bold text-lg leading-tight">Workspace Invite</h1>
                                 <p className="text-[11px] text-emerald-100 font-medium flex items-center gap-1">
                                     <Sparkles className="w-3 h-3" />
                                     Collaborative cemetery editing
@@ -117,7 +117,7 @@ export default function InviteAcceptPage({ inviteToken }: { inviteToken: string 
                             <div className="py-10 text-center text-slate-400 text-xs">Checking invite...</div>
                         ) : error && !preview ? (
                             <div className="text-center py-8">
-                                <div className="w-14 h-14 mx-auto rounded-2xl bg-rose-100 text-rose-600 flex items-center justify-center mb-3">
+                                <div className="w-14 h-14 mx-auto rounded-lg bg-rose-100 text-rose-600 flex items-center justify-center mb-3">
                                     <UserPlus className="w-6 h-6" />
                                 </div>
                                 <p className="text-sm font-bold text-slate-800">{error}</p>
@@ -130,7 +130,7 @@ export default function InviteAcceptPage({ inviteToken }: { inviteToken: string 
                             </div>
                         ) : (
                             <>
-                                <div className="flex items-center gap-3 p-3.5 rounded-2xl bg-slate-50 border border-slate-200">
+                                <div className="flex items-center gap-3 p-3.5 rounded-lg bg-slate-50 border border-slate-200">
                                     <div className="w-10 h-10 rounded-xl bg-emerald-100 text-emerald-700 flex items-center justify-center shrink-0">
                                         <MapPin className="w-5 h-5" />
                                     </div>
@@ -138,7 +138,7 @@ export default function InviteAcceptPage({ inviteToken }: { inviteToken: string 
                                         <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
                                             You're invited to edit
                                         </div>
-                                        <div className="font-heading font-bold text-slate-900 truncate">{cemeteryName}</div>
+                                        <div className="font-display font-bold text-slate-900 truncate">{cemeteryName}</div>
                                     </div>
                                 </div>
 
@@ -150,7 +150,7 @@ export default function InviteAcceptPage({ inviteToken }: { inviteToken: string 
                                     </div>
                                 ) : user ? (
                                     <div className="mt-5 space-y-4">
-                                        <div className="flex items-center gap-3 p-3 rounded-2xl bg-purple-50 border border-purple-100">
+                                        <div className="flex items-center gap-3 p-3 rounded-lg bg-purple-50 border border-purple-100">
                                             <div className="w-10 h-10 rounded-full bg-gradient-to-tr from-purple-500 to-indigo-500 flex items-center justify-center text-white font-bold text-sm shrink-0">
                                                 {user.full_name?.charAt(0) || 'E'}
                                             </div>
@@ -171,7 +171,7 @@ export default function InviteAcceptPage({ inviteToken }: { inviteToken: string 
                                         <button
                                             onClick={handleAccept}
                                             disabled={accepting}
-                                            className="w-full py-3 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl font-bold text-xs flex items-center justify-center gap-2 shadow-md transition-all cursor-pointer active:scale-95 disabled:opacity-50"
+                                            className="w-full py-3 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl font-bold text-xs flex items-center justify-center gap-2 shadow-md transition-all cursor-pointer disabled:opacity-50"
                                         >
                                             <ShieldCheck className="w-4 h-4" />
                                             {accepting ? 'Accepting invite...' : `Accept Invite & Open ${cemeteryName}`}
@@ -195,7 +195,7 @@ export default function InviteAcceptPage({ inviteToken }: { inviteToken: string 
                                         </p>
                                         <button
                                             onClick={() => router.visit('/login', { preserveState: false })}
-                                            className="w-full py-3 bg-slate-900 hover:bg-black text-white rounded-xl font-bold text-xs flex items-center justify-center gap-2 shadow-md transition-all cursor-pointer active:scale-95"
+                                            className="w-full py-3 bg-slate-900 hover:bg-black text-white rounded-xl font-bold text-xs flex items-center justify-center gap-2 shadow-md transition-all cursor-pointer "
                                         >
                                             <LogIn className="w-4 h-4" />
                                             Log In to Accept

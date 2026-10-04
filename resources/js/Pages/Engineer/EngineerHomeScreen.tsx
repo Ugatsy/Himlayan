@@ -470,7 +470,7 @@ const EngineerHomeScreenInner: React.FC = () => {
   );
 
   return (
-    <div className="min-h-screen bg-white font-body text-slate-900 flex flex-col relative selection:bg-emerald-500 selection:text-white">
+    <div className="min-h-screen bg-card font-body text-slate-900 flex flex-col relative selection:bg-emerald-500 selection:text-white">
       {/* Top Header Navigation - Exact same style as Cemetery Map Editing screen */}
       <Navbar onLogout={() => setShowLogoutModal(true)} />
 
@@ -489,7 +489,7 @@ const EngineerHomeScreenInner: React.FC = () => {
                 Logged in as <strong className="text-slate-800">{user?.full_name || 'Cemetery Engineer'}</strong>
               </span>
             </div>
-            <h1 className="text-2xl sm:text-3xl font-heading font-extrabold text-slate-900 tracking-tight italic">
+            <h1 className="text-2xl sm:text-3xl font-display font-extrabold text-slate-900 tracking-tight italic">
               Cemetery GIS Workspaces
             </h1>
             <p className="text-xs text-slate-500 mt-1 max-w-2xl leading-relaxed">
@@ -525,17 +525,17 @@ const EngineerHomeScreenInner: React.FC = () => {
               setMiniMapZoom(16);
               setShowAddModal(true);
             }}
-            className="group relative bg-slate-50/70 hover:bg-emerald-50/30 border-2 border-dashed border-slate-300 hover:border-emerald-500 rounded-2xl p-4 sm:p-6 flex flex-col items-center justify-center min-h-[220px] sm:min-h-[240px] text-center transition-all cursor-pointer shadow-xs hover:shadow-lg hover:shadow-emerald-500/5 overflow-hidden"
+            className="group relative bg-slate-50/70 hover:bg-emerald-50/30 border-2 border-dashed border-slate-300 hover:border-emerald-500 rounded-lg p-4 sm:p-6 flex flex-col items-center justify-center min-h-[220px] sm:min-h-[240px] text-center transition-all cursor-pointer shadow-xs hover:shadow-lg hover:shadow-emerald-500/5 overflow-hidden"
           >
             {/* Top Label */}
             <div className="mb-3">
-              <span className="font-heading font-extrabold text-slate-800 text-sm sm:text-base tracking-wide group-hover:text-emerald-700 transition-colors">
+              <span className="font-display font-extrabold text-slate-800 text-sm sm:text-base tracking-wide group-hover:text-emerald-700 transition-colors">
                 Add a cemetery
               </span>
             </div>
 
             {/* Center Gradient Green Plus Icon */}
-            <div className="w-12 h-12 sm:w-14 sm:h-14 rounded-2xl bg-gradient-to-br from-emerald-500 via-emerald-600 to-teal-700 text-white flex items-center justify-center shadow-md shadow-emerald-500/30 group-hover:scale-110 group-hover:shadow-lg transition-all duration-300">
+            <div className="w-12 h-12 sm:w-14 sm:h-14 rounded-lg bg-gradient-to-br from-emerald-500 via-emerald-600 to-teal-700 text-white flex items-center justify-center shadow-md shadow-emerald-500/30 group-hover:scale-110 group-hover:shadow-lg transition-all duration-300">
               <Plus className="w-7 h-7 sm:w-8 sm:h-8 stroke-[2.5]" />
             </div>
             <p className="text-[11px] text-slate-500 mt-3 group-hover:text-slate-700 font-medium">
@@ -553,7 +553,7 @@ const EngineerHomeScreenInner: React.FC = () => {
               <motion.div
                 key={cem.id}
                 whileHover={{ y: -3 }}
-                className="group bg-white border border-slate-200/90 hover:border-emerald-500 rounded-2xl overflow-hidden shadow-xs hover:shadow-xl transition-all flex flex-col relative min-h-[220px] sm:min-h-[240px]"
+                className="group bg-card border border-slate-200/90 hover:border-emerald-500 rounded-lg overflow-hidden shadow-xs hover:shadow-xl transition-all flex flex-col relative min-h-[220px] sm:min-h-[240px]"
               >
                 {/* Top Section: Cemetery Picture / Interactive Leaflet Map Preview */}
                 <div
@@ -611,7 +611,7 @@ const EngineerHomeScreenInner: React.FC = () => {
                           [cem.id]: viewMode === 'photo' ? 'map' : 'photo',
                         }))
                       }
-                      className="px-2 py-0.5 bg-white/90 hover:bg-white text-slate-800 text-[10px] font-bold rounded-full shadow-md backdrop-blur-md transition-all cursor-pointer flex items-center gap-1"
+                      className="px-2 py-0.5 bg-card/90 hover:bg-card text-slate-800 text-[10px] font-bold rounded-full shadow-md backdrop-blur-md transition-all cursor-pointer flex items-center gap-1"
                       title="Toggle Photo / GIS Map"
                     >
                       {viewMode === 'photo' ? (
@@ -638,7 +638,7 @@ const EngineerHomeScreenInner: React.FC = () => {
                         setEditImageInput(cem.imageUrl || '');
                         setShowEditModal(true);
                       }}
-                      className="p-1.5 bg-white/90 hover:bg-white text-slate-700 hover:text-emerald-700 rounded-full shadow-md backdrop-blur-md transition-all cursor-pointer"
+                      className="p-1.5 bg-card/90 hover:bg-card text-slate-700 hover:text-emerald-700 rounded-full shadow-md backdrop-blur-md transition-all cursor-pointer"
                       title="Edit Cemetery Details"
                     >
                       <Pencil className="w-3 h-3" />
@@ -649,7 +649,7 @@ const EngineerHomeScreenInner: React.FC = () => {
                         setDeleteCemeteryConfirmWord('');
                         setShowDeleteModal(true);
                       }}
-                      className="p-1.5 bg-white/90 hover:bg-white text-slate-700 hover:text-rose-600 rounded-full shadow-md backdrop-blur-md transition-all cursor-pointer"
+                      className="p-1.5 bg-card/90 hover:bg-card text-slate-700 hover:text-rose-600 rounded-full shadow-md backdrop-blur-md transition-all cursor-pointer"
                       title="Delete Cemetery"
                     >
                       <Trash2 className="w-3 h-3" />
@@ -676,7 +676,7 @@ const EngineerHomeScreenInner: React.FC = () => {
                   onClick={() => handleOpenCemeteryWorkspace(cem.id)}
                 >
                   <div>
-                    <h3 className="text-sm sm:text-base font-heading font-extrabold text-slate-900 group-hover:text-emerald-700 transition-colors line-clamp-1">
+                    <h3 className="text-sm sm:text-base font-display font-extrabold text-slate-900 group-hover:text-emerald-700 transition-colors line-clamp-1">
                       {cem.name}
                     </h3>
                   </div>
@@ -701,20 +701,20 @@ const EngineerHomeScreenInner: React.FC = () => {
       {/* Add Cemetery Modal */}
       <AnimatePresence>
         {showAddModal && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-sm animate-in fade-in overflow-y-auto">
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-sm overflow-y-auto">
             <motion.div
               initial={{ opacity: 0, scale: 0.95, y: 10 }}
               animate={{ opacity: 1, scale: 1, y: 0 }}
               exit={{ opacity: 0, scale: 0.95, y: 10 }}
-              className="bg-white rounded-3xl max-w-xl w-full p-5 sm:p-7 shadow-2xl border border-slate-100 relative font-body my-8"
+              className="bg-card rounded-lg max-w-xl w-full p-5 sm:p-7 shadow-xl border border-slate-100 relative font-body my-8"
             >
               <div className="flex items-center justify-between pb-3 mb-4 border-b border-slate-100">
                 <div className="flex items-center gap-3">
-                  <div className="w-9 h-9 rounded-2xl bg-gradient-to-br from-emerald-500 to-teal-600 text-white flex items-center justify-center shadow-md">
+                  <div className="w-9 h-9 rounded-lg bg-gradient-to-br from-emerald-500 to-teal-600 text-white flex items-center justify-center shadow-md">
                     <Plus className="w-5 h-5 stroke-[2.5]" />
                   </div>
                   <div>
-                    <h3 className="text-lg font-heading font-bold text-slate-900">Add a Cemetery</h3>
+                    <h3 className="text-lg font-display font-bold text-slate-900">Add a Cemetery</h3>
                     <p className="text-[11px] text-slate-500">Configure name, cover image, location & fixed GIS pin</p>
                   </div>
                 </div>
@@ -811,7 +811,7 @@ const EngineerHomeScreenInner: React.FC = () => {
 
                   {/* Autocomplete Location Suggestions Dropdown */}
                   {locationSuggestions.length > 0 && (
-                    <div className="absolute left-0 right-0 top-full mt-1 bg-white border border-slate-200 rounded-xl shadow-2xl z-[1000] max-h-48 overflow-y-auto divide-y divide-slate-100">
+                    <div className="absolute left-0 right-0 top-full mt-1 bg-card border border-slate-200 rounded-xl shadow-xl z-[1000] max-h-48 overflow-y-auto divide-y divide-slate-100">
                       {locationSuggestions.map((item, idx) => (
                         <div
                           key={idx}
@@ -862,7 +862,7 @@ const EngineerHomeScreenInner: React.FC = () => {
                   </div>
 
                   {/* Mini Map Container */}
-                  <div className="relative h-44 w-full rounded-2xl overflow-hidden border border-slate-200 shadow-inner bg-slate-100">
+                  <div className="relative h-44 w-full rounded-lg overflow-hidden border border-slate-200 shadow-inner bg-slate-100">
                     <MapContainer
                       center={selectedCoords || DEFAULT_CENTER}
                       zoom={16}
@@ -984,15 +984,15 @@ const EngineerHomeScreenInner: React.FC = () => {
       {/* Edit Cemetery Name / Picture / Details Modal */}
       <AnimatePresence>
         {showEditModal && editingCemetery && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-sm animate-in fade-in">
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-sm ">
             <motion.div
               initial={{ opacity: 0, scale: 0.95 }}
               animate={{ opacity: 1, scale: 1 }}
               exit={{ opacity: 0, scale: 0.95 }}
-              className="bg-white rounded-3xl max-w-md w-full p-6 shadow-2xl border border-slate-100 font-body"
+              className="bg-card rounded-lg max-w-md w-full p-6 shadow-xl border border-slate-100 font-body"
             >
               <div className="flex items-center justify-between pb-3 mb-4 border-b border-slate-100">
-                <h3 className="text-lg font-heading font-bold text-slate-900 flex items-center gap-2">
+                <h3 className="text-lg font-display font-bold text-slate-900 flex items-center gap-2">
                   <Pencil className="w-4 h-4 text-emerald-600" />
                   Edit Cemetery
                 </h3>
@@ -1072,17 +1072,17 @@ const EngineerHomeScreenInner: React.FC = () => {
       {/* Delete Confirmation Modal */}
       <AnimatePresence>
         {showDeleteModal && cemeteryToDelete && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-sm animate-in fade-in">
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-sm ">
             <motion.div
               initial={{ opacity: 0, scale: 0.95 }}
               animate={{ opacity: 1, scale: 1 }}
               exit={{ opacity: 0, scale: 0.95 }}
-              className="bg-white rounded-3xl max-w-sm w-full p-6 shadow-2xl border border-slate-100 font-body text-center"
+              className="bg-card rounded-lg max-w-sm w-full p-6 shadow-xl border border-slate-100 font-body text-center"
             >
               <div className="w-12 h-12 rounded-full bg-rose-100 text-rose-600 mx-auto flex items-center justify-center mb-4">
                 <Trash2 className="w-6 h-6" />
               </div>
-              <h3 className="text-lg font-heading font-bold text-slate-900 mb-2">
+              <h3 className="text-lg font-display font-bold text-slate-900 mb-2">
                 Delete "{cemeteryToDelete.name}"?
               </h3>
               <p className="text-xs text-slate-500 mb-6 leading-relaxed">
@@ -1098,7 +1098,7 @@ const EngineerHomeScreenInner: React.FC = () => {
                   onChange={(e) => setDeleteCemeteryConfirmWord(e.target.value)}
                   placeholder="Type DELETE"
                   autoComplete="off"
-                  className="w-full bg-slate-50 border border-slate-300 rounded-xl px-3.5 py-2.5 text-xs text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-rose-500 focus:bg-white transition-all"
+                  className="w-full bg-slate-50 border border-slate-300 rounded-xl px-3.5 py-2.5 text-xs text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-rose-500 focus:bg-card transition-all"
                 />
               </div>
               <div className="flex items-center justify-center gap-3">
@@ -1127,14 +1127,14 @@ const EngineerHomeScreenInner: React.FC = () => {
       {/* Logout Prompt Modal */}
       <AnimatePresence>
         {showLogoutModal && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-sm animate-in fade-in">
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-sm ">
             <motion.div
               initial={{ opacity: 0, scale: 0.95 }}
               animate={{ opacity: 1, scale: 1 }}
               exit={{ opacity: 0, scale: 0.95 }}
-              className="bg-white rounded-3xl max-w-sm w-full p-6 shadow-2xl border border-slate-100 font-body text-center"
+              className="bg-card rounded-lg max-w-sm w-full p-6 shadow-xl border border-slate-100 font-body text-center"
             >
-              <h3 className="text-lg font-heading font-bold text-slate-900 mb-2">Confirm Logout</h3>
+              <h3 className="text-lg font-display font-bold text-slate-900 mb-2">Confirm Logout</h3>
               <p className="text-xs text-slate-500 mb-6">Are you sure you want to sign out of the engineer portal?</p>
               <div className="flex items-center justify-center gap-3">
                 <button

@@ -23,32 +23,32 @@ import RenewalPanel from '@/Components/Contracts/RenewalPanel';
 import NextActionBadge from '@/Components/Contracts/NextActionBadge';
 
 const CONTRACT_STATUS_BADGE: Record<string, { label: string; className: string }> = {
-  draft: { label: 'Draft', className: 'bg-slate-100 text-slate-600 border border-slate-300' },
+  draft: { label: 'Draft', className: 'bg-muted text-muted-fg border border-border' },
   permit_issued: { label: 'Permit Issued', className: 'bg-violet-50 text-violet-700 border border-violet-200' },
   rental_computed: { label: 'Rental Computed', className: 'bg-sky-50 text-sky-700 border border-sky-200' },
-  paid: { label: 'Paid', className: 'bg-emerald-50 text-emerald-700 border border-emerald-200' },
-  pending_approval: { label: 'Pending Approval', className: 'bg-amber-50 text-amber-700 border border-amber-200' },
-  approved: { label: 'Approved', className: 'bg-blue-50 text-blue-700 border border-blue-200' },
-  released: { label: 'Released', className: 'bg-emerald-50 text-emerald-700 border border-emerald-200' },
-  cancelled: { label: 'Cancelled', className: 'bg-rose-50 text-rose-700 border border-rose-200' },
-  for_plot_assignment: { label: 'For Plot Assignment', className: 'bg-amber-50 text-amber-700 border border-amber-200' },
+  paid: { label: 'Paid', className: 'bg-success/10 text-success border-success/25' },
+  pending_approval: { label: 'Pending Approval', className: 'bg-secondary/10 text-secondary-fg border border-secondary/40' },
+  approved: { label: 'Approved', className: 'bg-primary/10 text-primary border border-primary/25' },
+  released: { label: 'Released', className: 'bg-success/10 text-success border-success/25' },
+  cancelled: { label: 'Cancelled', className: 'bg-destructive/10 text-destructive border border-destructive/25' },
+  for_plot_assignment: { label: 'For Plot Assignment', className: 'bg-secondary/10 text-secondary-fg border border-secondary/40' },
 };
 
 const TERM_STATUS_CONFIG: Record<string, { label: string; className: string }> = {
-  active: { label: 'Active', className: 'bg-emerald-50 text-emerald-700 border border-emerald-200' },
-  expiring_soon: { label: 'Expiring Soon', className: 'bg-amber-50 text-amber-700 border border-amber-200' },
-  expired: { label: 'Expired', className: 'bg-rose-50 text-rose-700 border border-rose-200' },
-  renewed: { label: 'Renewed', className: 'bg-blue-50 text-blue-700 border border-blue-200' },
+  active: { label: 'Active', className: 'bg-success/10 text-success border-success/25' },
+  expiring_soon: { label: 'Expiring Soon', className: 'bg-secondary/10 text-secondary-fg border border-secondary/40' },
+  expired: { label: 'Expired', className: 'bg-destructive/10 text-destructive border border-destructive/25' },
+  renewed: { label: 'Renewed', className: 'bg-primary/10 text-primary border border-primary/25' },
 };
 
 type RenewalFilterKey = 'all' | 'expiring' | 'expired' | 'ready' | 'locked' | 'unreminded' | 'noemail';
 
 const RENEWAL_FILTER_CONFIG: { key: RenewalFilterKey; label: string; color: string; bg: string; border: string }[] = [
-  { key: 'all', label: 'All', color: 'text-slate-700', bg: 'bg-slate-100', border: 'border-slate-300' },
-  { key: 'expiring', label: 'Expiring Soon', color: 'text-amber-700', bg: 'bg-amber-50', border: 'border-amber-200' },
-  { key: 'expired', label: 'Expired', color: 'text-rose-700', bg: 'bg-rose-50', border: 'border-rose-200' },
-  { key: 'ready', label: 'Ready to Renew', color: 'text-emerald-700', bg: 'bg-emerald-50', border: 'border-emerald-200' },
-  { key: 'locked', label: 'Locked', color: 'text-blue-700', bg: 'bg-blue-50', border: 'border-blue-200' },
+  { key: 'all', label: 'All', color: 'text-foreground', bg: 'bg-muted', border: 'border-border' },
+  { key: 'expiring', label: 'Expiring Soon', color: 'text-secondary-fg', bg: 'bg-secondary/10', border: 'border-secondary/40' },
+  { key: 'expired', label: 'Expired', color: 'text-destructive', bg: 'bg-destructive/10', border: 'border-destructive/25' },
+  { key: 'ready', label: 'Ready to Renew', color: 'text-primary', bg: 'bg-success/10', border: 'border-primary/25' },
+  { key: 'locked', label: 'Locked', color: 'text-primary', bg: 'bg-primary/10', border: 'border-primary/25' },
   { key: 'unreminded', label: 'Not Yet Reminded', color: 'text-sky-700', bg: 'bg-sky-50', border: 'border-sky-200' },
   { key: 'noemail', label: 'No Email on File', color: 'text-violet-700', bg: 'bg-violet-50', border: 'border-violet-200' },
 ];
@@ -235,15 +235,15 @@ export default function ContractsPage() {
   }, [contracts]);
 
   const STATUS_TAB_CONFIG: Record<string, { label: string; color: string; bg: string; border: string }> = {
-    all: { label: 'All', color: 'text-slate-700', bg: 'bg-slate-100', border: 'border-slate-300' },
-    inquiry: { label: 'Inquiry', color: 'text-blue-700', bg: 'bg-blue-50', border: 'border-blue-200' },
-    contract: { label: 'Contract', color: 'text-slate-700', bg: 'bg-slate-100', border: 'border-slate-300' },
+    all: { label: 'All', color: 'text-foreground', bg: 'bg-muted', border: 'border-border' },
+    inquiry: { label: 'Inquiry', color: 'text-primary', bg: 'bg-primary/10', border: 'border-primary/25' },
+    contract: { label: 'Contract', color: 'text-foreground', bg: 'bg-muted', border: 'border-border' },
     plot: { label: 'Plot', color: 'text-violet-700', bg: 'bg-violet-50', border: 'border-violet-200' },
-    payment: { label: 'Payment', color: 'text-amber-700', bg: 'bg-amber-50', border: 'border-amber-200' },
+    payment: { label: 'Payment', color: 'text-secondary-fg', bg: 'bg-secondary/10', border: 'border-secondary/40' },
     print: { label: 'Print', color: 'text-sky-700', bg: 'bg-sky-50', border: 'border-sky-200' },
-    approval: { label: 'Approval', color: 'text-emerald-700', bg: 'bg-emerald-50', border: 'border-emerald-200' },
-    release: { label: 'Release', color: 'text-emerald-800', bg: 'bg-emerald-100', border: 'border-emerald-300' },
-    cancelled: { label: 'Cancelled', color: 'text-rose-700', bg: 'bg-rose-50', border: 'border-rose-200' },
+    approval: { label: 'Approval', color: 'text-primary', bg: 'bg-success/10', border: 'border-primary/25' },
+    release: { label: 'Release', color: 'text-primary', bg: 'bg-primary/10', border: 'border-primary/30' },
+    cancelled: { label: 'Cancelled', color: 'text-destructive', bg: 'bg-destructive/10', border: 'border-destructive/25' },
   };
 
   const handleContractUpdated = (updated: Contract) => {
@@ -269,10 +269,10 @@ export default function ContractsPage() {
               <button
                 key={key}
                 onClick={() => setActiveTab(key)}
-                className={`px-4 py-2.5 rounded-xl text-xs font-bold border transition-all cursor-pointer flex items-center gap-2 ${
+                className={`px-4 py-2.5 rounded-md text-xs font-bold border cursor-pointer flex items-center gap-2 ${
                   isActive
-                    ? 'bg-emerald-600 text-white border-emerald-600 shadow-sm'
-                    : 'bg-white border-slate-200 text-slate-500 hover:border-slate-300'
+                    ? 'bg-primary text-white border-primary shadow-sm'
+                    : 'bg-card border-border text-muted-fg hover:border-border'
                 }`}
               >
                 <Icon className="w-4 h-4" />
@@ -284,7 +284,7 @@ export default function ContractsPage() {
 
         <button
           onClick={() => setShowCreateModal(true)}
-          className="bg-emerald-600 hover:bg-emerald-500 text-white font-bold px-4 py-2 rounded-xl text-xs flex items-center gap-2 transition-all cursor-pointer shadow-sm active:scale-95 shrink-0"
+          className="bg-primary hover:bg-primary text-white font-bold px-4 py-2 rounded-md text-xs flex items-center gap-2 cursor-pointer shadow-sm shrink-0"
         >
           <Plus className="w-4 h-4" />
           <span>Create Contract</span>
@@ -294,19 +294,19 @@ export default function ContractsPage() {
       {(activeTab === 'contracts' || activeTab === 'renewal') && (
       <>
       {/* Search */}
-      <div className="bg-white border border-slate-200/80 rounded-3xl p-5 shadow-xs flex flex-col lg:flex-row items-center justify-between gap-4">
+      <div className="bg-card border border-border/80 rounded-md p-5 shadow-sm flex flex-col lg:flex-row items-center justify-between gap-4">
         <div className="relative flex-1 md:w-64">
-          <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
+          <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-fg" />
           <input
             type="text"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder="Search contract #, owner, phone, or plot..."
-            className="w-full pl-9 pr-4 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs focus:outline-none focus:border-emerald-600"
+            className="w-full pl-9 pr-4 py-2 bg-muted border border-border rounded-md text-xs focus:outline-none focus:border-primary"
           />
         </div>
         {activeTab === 'renewal' && (
-          <p className="text-xs text-slate-500 font-semibold">
+          <p className="text-xs text-muted-fg font-semibold">
             Contracts whose term expires soon or has already expired.
           </p>
         )}
@@ -321,10 +321,10 @@ export default function ContractsPage() {
             <button
               key={key}
               onClick={() => setRenewalFilter(key)}
-              className={`px-4 py-2 rounded-xl text-xs font-bold border transition-all cursor-pointer ${
+              className={`px-4 py-2 rounded-md text-xs font-bold border cursor-pointer ${
                 isActive
                   ? `${bg} ${color} ${border} shadow-sm`
-                  : 'bg-white border-slate-200 text-slate-500 hover:border-slate-300'
+                  : 'bg-card border-border text-muted-fg hover:border-border'
               }`}
             >
               {label}
@@ -344,10 +344,10 @@ export default function ContractsPage() {
             <button
               key={key}
               onClick={() => setStatusFilter(key)}
-              className={`px-4 py-2 rounded-xl text-xs font-bold border transition-all cursor-pointer ${
+              className={`px-4 py-2 rounded-md text-xs font-bold border cursor-pointer ${
                 isActive
                   ? `${cfg.bg} ${cfg.color} ${cfg.border} shadow-sm`
-                  : 'bg-white border-slate-200 text-slate-500 hover:border-slate-300'
+                  : 'bg-card border-border text-muted-fg hover:border-border'
               }`}
             >
               {cfg.label}
@@ -360,22 +360,22 @@ export default function ContractsPage() {
 
       {/* Main Table — Contracts module tab */}
       {activeTab === 'contracts' && (
-      <div className="bg-white border border-slate-200/80 rounded-3xl shadow-xs overflow-hidden">
+      <div className="bg-card border border-border/80 rounded-md shadow-sm overflow-hidden">
         {loading ? (
-          <div className="p-16 text-center text-slate-500 text-xs">
-            <div className="animate-spin w-5 h-5 border-2 border-emerald-700 border-t-transparent rounded-full mx-auto mb-3" />
-            <p className="font-semibold text-slate-400">Loading contracts...</p>
+          <div className="p-16 text-center text-muted-fg text-xs">
+            <div className="h-8 w-8 rounded-lg bg-muted mx-auto mb-3" />
+            <p className="font-semibold text-muted-fg">Loading contracts...</p>
           </div>
         ) : filtered.length === 0 ? (
-          <div className="p-16 text-center text-slate-400 text-xs space-y-2">
-            <FileText className="w-10 h-10 text-slate-200 mx-auto" />
-            <p className="font-bold text-slate-500">No contracts match the active criteria.</p>
+          <div className="p-16 text-center text-muted-fg text-xs space-y-2">
+            <FileText className="w-10 h-10 text-muted-fg/40 mx-auto" />
+            <p className="font-bold text-muted-fg">No contracts match the active criteria.</p>
           </div>
         ) : (
           <>
           <div className="hidden md:block overflow-x-auto">
-            <table className="w-full text-left text-xs text-slate-600 font-semibold">
-              <thead className="bg-slate-50 text-slate-500 uppercase text-[10px] tracking-wider border-b border-slate-200 font-bold">
+            <table className="w-full text-left text-xs text-muted-fg font-semibold">
+              <thead className="bg-muted text-muted-fg uppercase text-[10px] tracking-wider border-b border-border font-bold">
                 <tr>
                   <th className="p-4 pl-6">Status</th>
                   <th className="p-4">Person / Client</th>
@@ -386,48 +386,48 @@ export default function ContractsPage() {
                   <th className="p-4 text-right pr-6">Actions</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100">
+              <tbody className="divide-y divide-border">
                 {filtered.map((row) => {
                   if (row.source === 'inquiry') {
                     const inq = row.data;
                     const personName = inq.full_name || [inq.inquirer_last_name, inq.inquirer_first_name].filter(Boolean).join(', ') || 'N/A';
                     const deceasedName = [inq.deceased_last_name, inq.deceased_first_name].filter(Boolean).join(', ') || '—';
                     return (
-                      <tr key={`inq-${inq.id}`} className="hover:bg-slate-50/50 transition-colors">
+                      <tr key={`inq-${inq.id}`} className="hover:bg-muted/50 ">
                         <td className="p-4 pl-6">
-                          <span className="px-2.5 py-1 rounded-full text-[9px] font-extrabold uppercase tracking-wider border bg-blue-50 text-blue-700 border-blue-200">
+                          <span className="px-2.5 py-1 rounded-full text-[9px] font-extrabold uppercase tracking-wider border bg-primary/10 text-primary border-primary/25">
                             Inquiry
                           </span>
                         </td>
                         <td className="p-4">
-                          <div className="font-bold text-slate-900 text-sm">{personName}</div>
-                          <span className="text-[10px] text-slate-400 font-medium">{inq.contact_number}</span>
+                          <div className="font-bold text-foreground text-sm">{personName}</div>
+                          <span className="text-[10px] text-muted-fg font-medium">{inq.contact_number}</span>
                           {deceasedName !== '—' && (
-                            <span className="block text-[10px] text-slate-500 font-medium mt-0.5">Deceased: {deceasedName}</span>
+                            <span className="block text-[10px] text-muted-fg font-medium mt-0.5">Deceased: {deceasedName}</span>
                           )}
                         </td>
                         <td className="p-4">
-                          <div className="flex items-center gap-1.5 text-emerald-800">
+                          <div className="flex items-center gap-1.5 text-primary">
                             <MapPin className="w-3.5 h-3.5 shrink-0" />
                             <span className="font-bold">Lot #{inq.plot?.plot_number || '—'} (Sec {inq.plot?.section || '—'})</span>
                           </div>
                         </td>
                         <td className="p-4">
-                          <div className="text-slate-900 font-bold">₱{(inq.quoted_price ?? 0).toLocaleString()}</div>
-                          <div className="text-[10px] font-medium text-slate-500">{inq.lot_type || '—'} · {inq.lot_count || 1} lot(s)</div>
+                          <div className="text-foreground font-bold">₱{(inq.quoted_price ?? 0).toLocaleString()}</div>
+                          <div className="text-[10px] font-medium text-muted-fg">{inq.lot_type || '—'} · {inq.lot_count || 1} lot(s)</div>
                         </td>
-                        <td className="p-4 text-slate-800 text-xs">
+                        <td className="p-4 text-foreground text-xs">
                           {inq.inquiry_date ? new Date(inq.inquiry_date).toLocaleDateString('en-PH', { year: 'numeric', month: 'short', day: 'numeric' }) : '—'}
                         </td>
                         <td className="p-4">
-                          <span className="px-2 py-0.5 rounded-full text-[9px] font-extrabold uppercase tracking-wider border bg-blue-50 text-blue-700 border-blue-200">
+                          <span className="px-2 py-0.5 rounded-full text-[9px] font-extrabold uppercase tracking-wider border bg-primary/10 text-primary border-primary/25">
                             Convert to Contract
                           </span>
                         </td>
                         <td className="p-4 text-right pr-6 space-x-1.5 whitespace-nowrap">
                           <button
                             onClick={() => router.get('/rcc/contracts/create', { inquiry_id: inq.id })}
-                            className="p-1.5 bg-emerald-600 hover:bg-emerald-500 text-white rounded-lg transition-colors cursor-pointer inline-flex shadow-sm"
+                            className="p-1.5 bg-primary hover:bg-primary text-white rounded-md cursor-pointer inline-flex shadow-sm"
                             title="Create Contract from Inquiry"
                           >
                             <CheckCircle2 className="w-3.5 h-3.5" />
@@ -440,7 +440,7 @@ export default function ContractsPage() {
                                 fetchInquiries();
                               } catch { /* ignore */ }
                             }}
-                            className="p-1.5 bg-slate-50 hover:bg-rose-50 text-slate-600 hover:text-rose-700 rounded-lg transition-colors cursor-pointer inline-flex border border-slate-150"
+                            className="p-1.5 bg-muted hover:bg-destructive/10 text-muted-fg hover:text-destructive rounded-md cursor-pointer inline-flex border border-border"
                             title="Delete Inquiry"
                           >
                             <Trash2 className="w-3.5 h-3.5" />
@@ -455,43 +455,43 @@ export default function ContractsPage() {
                   return (
                     <tr
                       key={c.id}
-                      className="hover:bg-slate-50/50 transition-colors cursor-pointer"
+                      className="hover:bg-muted/50 cursor-pointer"
                       onClick={() => setOpenContractId(c.id)}
                     >
                       <td className="p-4 pl-6">
-                        <span className={`px-2.5 py-1 rounded-full text-[9px] font-extrabold uppercase tracking-wider border ${CONTRACT_STATUS_BADGE[c.status]?.className ?? 'bg-slate-100 text-slate-600 border-slate-300'}`}>
+                        <span className={`px-2.5 py-1 rounded-full text-[9px] font-extrabold uppercase tracking-wider border ${CONTRACT_STATUS_BADGE[c.status]?.className ?? 'bg-muted text-muted-fg border-border'}`}>
                           {CONTRACT_STATUS_BADGE[c.status]?.label ?? c.status}
                         </span>
-                        <span className="block text-[9px] font-mono text-slate-400 mt-0.5">{c.contract_number}</span>
+                        <span className="block text-[9px] font-mono text-muted-fg mt-0.5">{c.contract_number}</span>
                       </td>
                       <td className="p-4">
-                        <div className="font-bold text-slate-900 text-sm">{formatClientName(c.client) || 'N/A'}</div>
-                        <span className="text-[10px] text-slate-400 font-medium">{c.client?.contact_number}</span>
+                        <div className="font-bold text-foreground text-sm">{formatClientName(c.client) || 'N/A'}</div>
+                        <span className="text-[10px] text-muted-fg font-medium">{c.client?.contact_number}</span>
                       </td>
                       <td className="p-4">
-                        <div className="flex items-center gap-1.5 text-emerald-800">
+                        <div className="flex items-center gap-1.5 text-primary">
                           <MapPin className="w-3.5 h-3.5 shrink-0" />
                           {plotAssigned ? (
                             <span className="font-bold">Lot #{c.plot?.plot_number} (Sec {c.plot?.section})</span>
                           ) : (
-                            <span className="italic text-amber-600 font-medium">Not Assigned</span>
+                            <span className="italic text-secondary-fg font-medium">Not Assigned</span>
                           )}
                         </div>
                       </td>
                       <td className="p-4 space-y-0.5">
-                        <div className="text-slate-900 font-bold">₱{(c.total_amount || 0).toLocaleString()}</div>
-                        <div className="flex gap-2 text-[10px] font-medium text-slate-500">
-                          <span>Paid: <span className="font-bold text-emerald-700">₱{(c.amount_paid ?? 0).toLocaleString()}</span></span>
-                          <span>Bal: <span className="font-bold text-amber-700">₱{(c.balance_remaining ?? Math.max(0, (c.total_amount || 0) - (c.amount_paid ?? 0))).toLocaleString()}</span></span>
+                        <div className="text-foreground font-bold">₱{(c.total_amount || 0).toLocaleString()}</div>
+                        <div className="flex gap-2 text-[10px] font-medium text-muted-fg">
+                          <span>Paid: <span className="font-bold text-primary">₱{(c.amount_paid ?? 0).toLocaleString()}</span></span>
+                          <span>Bal: <span className="font-bold text-secondary-fg">₱{(c.balance_remaining ?? Math.max(0, (c.total_amount || 0) - (c.amount_paid ?? 0))).toLocaleString()}</span></span>
                         </div>
                       </td>
                       <td className="p-4 space-y-0.5">
                         {c.term_status && (
-                          <span className={`px-2 py-0.5 rounded text-[9px] font-extrabold uppercase tracking-wider border ${TERM_STATUS_CONFIG[c.term_status]?.className || 'bg-slate-100 text-slate-600 border-slate-200'}`}>
+                          <span className={`px-2 py-0.5 rounded text-[9px] font-extrabold uppercase tracking-wider border ${TERM_STATUS_CONFIG[c.term_status]?.className || 'bg-muted text-muted-fg border-border'}`}>
                             {TERM_STATUS_CONFIG[c.term_status]?.label ?? c.term_status}
                           </span>
                         )}
-                        <div className="text-[10px] text-slate-500 font-medium">
+                        <div className="text-[10px] text-muted-fg font-medium">
                           {c.commencement_date ? new Date(c.commencement_date as string).toLocaleDateString('en-PH', { month: 'short', year: 'numeric' }) : '—'}
                           {' → '}
                           {c.expiration_date ? new Date(c.expiration_date).toLocaleDateString('en-PH', { month: 'short', year: 'numeric' }) : '—'}
@@ -503,7 +503,7 @@ export default function ContractsPage() {
                       <td className="p-4 text-right pr-6 whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
                         <button
                           onClick={() => setOpenContractId(c.id)}
-                          className="bg-emerald-600 hover:bg-emerald-500 text-white font-bold px-3 py-1.5 rounded-lg text-[11px] transition-colors cursor-pointer shadow-sm"
+                          className="bg-primary hover:bg-primary text-white font-bold px-3 py-1.5 rounded-md text-[11px] cursor-pointer shadow-sm"
                         >
                           Open
                         </button>
@@ -516,7 +516,7 @@ export default function ContractsPage() {
           </div>
 
           {/* Mobile cards */}
-          <div className="md:hidden divide-y divide-slate-100">
+          <div className="md:hidden divide-y divide-border">
             {filtered.map((row) => {
               if (row.source === 'inquiry') {
                 const inq = row.data;
@@ -525,12 +525,12 @@ export default function ContractsPage() {
                   <div key={`inq-m-${inq.id}`} className="p-4 space-y-2">
                     <div className="flex items-start justify-between gap-2">
                       <div className="min-w-0">
-                        <span className="px-2 py-0.5 rounded-full text-[9px] font-extrabold uppercase tracking-wider border bg-blue-50 text-blue-700 border-blue-200 inline-block mb-1">Inquiry</span>
-                        <div className="font-bold text-slate-900 text-sm">{personName}</div>
+                        <span className="px-2 py-0.5 rounded-full text-[9px] font-extrabold uppercase tracking-wider border bg-primary/10 text-primary border-primary/25 inline-block mb-1">Inquiry</span>
+                        <div className="font-bold text-foreground text-sm">{personName}</div>
                       </div>
                     </div>
                     <div className="flex gap-2">
-                      <button onClick={() => router.get('/rcc/contracts/create', { inquiry_id: inq.id })} className="bg-emerald-600 hover:bg-emerald-500 text-white font-bold px-3 py-1.5 rounded-lg text-[11px]">Create Contract</button>
+                      <button onClick={() => router.get('/rcc/contracts/create', { inquiry_id: inq.id })} className="bg-primary hover:bg-primary text-white font-bold px-3 py-1.5 rounded-md text-[11px]">Create Contract</button>
                     </div>
                   </div>
                 );
@@ -543,8 +543,8 @@ export default function ContractsPage() {
                       <span className={`px-2 py-0.5 rounded-full text-[9px] font-extrabold uppercase tracking-wider border ${CONTRACT_STATUS_BADGE[c.status]?.className ?? ''}`}>
                         {CONTRACT_STATUS_BADGE[c.status]?.label ?? c.status}
                       </span>
-                      <span className="block text-[9px] font-mono text-slate-400 mt-0.5">{c.contract_number}</span>
-                      <div className="font-bold text-slate-900 text-sm mt-1">{formatClientName(c.client) || 'N/A'}</div>
+                      <span className="block text-[9px] font-mono text-muted-fg mt-0.5">{c.contract_number}</span>
+                      <div className="font-bold text-foreground text-sm mt-1">{formatClientName(c.client) || 'N/A'}</div>
                     </div>
                     <NextActionBadge nextAction={c.next_action ?? null} />
                   </div>
@@ -613,11 +613,11 @@ export default function ContractsPage() {
 
       {/* Toast */}
       {toast && (
-        <div className="fixed top-5 right-5 z-[60] flex items-center gap-2.5 bg-white border border-slate-200 rounded-xl px-4 py-3 shadow-2xl text-xs font-bold text-slate-800">
+        <div className="fixed top-5 right-5 z-[60] flex items-center gap-2.5 bg-card border border-border rounded-md px-4 py-3 shadow-2xl text-xs font-bold text-foreground">
           {toast.type === 'success' ? (
-            <CheckCircle2 className="w-4 h-4 text-emerald-600" />
+            <CheckCircle2 className="w-4 h-4 text-primary" />
           ) : (
-            <AlertTriangle className="w-4 h-4 text-rose-600" />
+            <AlertTriangle className="w-4 h-4 text-destructive" />
           )}
           <span>{toast.message}</span>
         </div>

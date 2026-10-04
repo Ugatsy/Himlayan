@@ -85,16 +85,16 @@ const formatPeso = (value: number): string =>
 
 const plotPopup = (plot: Plot): React.ReactNode => (
   <div className="text-[10px] leading-relaxed min-w-[140px]">
-    <p className="font-bold text-slate-900 text-xs">Lot #{plot.plot_number}</p>
-    <p className="text-slate-600 font-semibold">Section {plot.section || '—'}</p>
-    <p className="text-slate-600 font-semibold capitalize">
+    <p className="font-display font-bold text-foreground text-xs">Lot #{plot.plot_number}</p>
+    <p className="text-muted-fg font-semibold">Section {plot.section || '—'}</p>
+    <p className="text-muted-fg font-semibold capitalize">
       {plot.lot_kind ? `${plot.lot_kind} lot` : (plot.lot_type || 'lot')}
     </p>
-    <p className="text-slate-600 font-semibold">
+    <p className="text-muted-fg font-semibold">
       {(plot.actual_area_sqm ?? 0).toFixed(2)} sq m
     </p>
     {(plot.ordinance_price ?? plot.price) != null && (
-      <p className="font-bold text-emerald-700">{formatPeso(Number(plot.ordinance_price ?? plot.price))}</p>
+      <p className="font-bold text-primary">{formatPeso(Number(plot.ordinance_price ?? plot.price))}</p>
     )}
   </div>
 );
@@ -161,7 +161,7 @@ const FitBounds = ({ plots, trigger }: FitBoundsProps) => {
       plots.map((p) => [p.lat || FALLBACK_PLOT_LAT, p.lng || FALLBACK_PLOT_LNG] as [number, number]),
     );
     map.fitBounds(bounds, { padding: [30, 30], maxZoom: 21 });
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- intentional: refit on trigger/plots change
+    // Refits deliberately on the trigger/plots change only — not on every bounds.
   }, [plots, trigger]);
   return null;
 };
@@ -238,13 +238,13 @@ export default function MiniCemeteryMap({
   const isApartment = selectedPlot?.lot_view === 'apartment';
 
   return (
-    <div className="rounded-xl border border-slate-200 overflow-hidden relative" style={{ height }}>
-      <div className="absolute top-1.5 left-1.5 z-[1000] bg-white/90 backdrop-blur rounded-lg px-2 py-1 text-[9px] font-bold text-slate-600 flex items-center gap-2 shadow-sm">
+    <div className="rounded-md border border-border overflow-hidden relative" style={{ height }}>
+      <div className="absolute top-1.5 left-1.5 z-[1000] bg-card/90 backdrop-blur rounded-md px-2 py-1 text-[9px] font-bold text-muted-fg flex items-center gap-2 shadow-sm">
         <span className="flex items-center gap-1"><span className="inline-block w-2 h-2 rounded-sm" style={{ background: '#00c853' }} /> Available</span>
         <span className="flex items-center gap-1"><span className="inline-block w-2 h-2 rounded-sm" style={{ background: '#ff1744' }} /> Occupied</span>
         <span className="flex items-center gap-1"><span className="inline-block w-2 h-2 rounded-sm" style={{ background: '#f59e0b' }} /> Full</span>
-        <span className="flex items-center gap-1"><span className="inline-block w-2 h-2 rounded-sm border border-slate-400" style={{ background: 'transparent' }} />◇ Ground</span>
-        <span className="flex items-center gap-1"><span className="inline-block w-2 h-2 rounded-sm text-[6px] flex items-center justify-center font-bold text-slate-600" style={{ background: 'transparent' }}>#</span> Apartment</span>
+        <span className="flex items-center gap-1"><span className="inline-block w-2 h-2 rounded-sm border border-muted-fg" style={{ background: 'transparent' }} />◇ Ground</span>
+        <span className="flex items-center gap-1"><span className="inline-block w-2 h-2 rounded-sm text-[6px] flex items-center justify-center font-bold text-muted-fg" style={{ background: 'transparent' }}>#</span> Apartment</span>
       </div>
       <MapContainer
         center={selectedPlot ? [selectedPlot.lat || FALLBACK_PLOT_LAT, selectedPlot.lng || FALLBACK_PLOT_LNG] : DEFAULT_MAP_CENTER}
@@ -364,8 +364,8 @@ export default function MiniCemeteryMap({
 
       {/* Stack overlay panel for selected apartment plot */}
       {isApartment && selectedPlotStacks && selectedPlotStacks.length > 0 && (
-        <div className="absolute bottom-0 left-0 right-0 z-[1000] bg-white/95 backdrop-blur border-t border-slate-200 px-3 py-2">
-          <p className="text-[9px] font-bold text-slate-500 uppercase tracking-wider mb-1.5">
+        <div className="absolute bottom-0 left-0 right-0 z-[1000] bg-card/95 backdrop-blur border-t border-border px-3 py-2">
+          <p className="text-[9px] font-bold text-muted-fg uppercase tracking-wider mb-1.5">
             Stack Positions ({selectedPlotStacks.length})
           </p>
           <div className="flex flex-wrap gap-1.5">
@@ -378,16 +378,16 @@ export default function MiniCemeteryMap({
                   type="button"
                   disabled={!isAvailable && !isSelected}
                   onClick={() => onSelectStack?.(st)}
-                  className={`flex items-center gap-1 text-[9px] font-semibold px-2 py-0.5 rounded-full border transition-all ${
+                  className={`flex items-center gap-1 text-[9px] font-semibold px-2 py-0.5 rounded border ${
                     isSelected
-                      ? 'bg-emerald-600 border-emerald-700 text-white ring-2 ring-emerald-300'
+                      ? 'bg-primary border-primary-dark text-primary-fg ring-2 ring-primary/25'
                       : isAvailable
-                        ? 'bg-emerald-50 border-emerald-200 text-emerald-700 cursor-pointer hover:bg-emerald-100 hover:border-emerald-300'
-                        : 'bg-rose-50 border-rose-200 text-rose-700 cursor-not-allowed opacity-60'
+                        ? 'bg-success/10 border-success/25 text-success cursor-pointer hover:bg-success/20 hover:border-success/40'
+                        : 'bg-destructive/10 border-destructive/25 text-destructive cursor-not-allowed opacity-60'
                   }`}
                 >
                   <span className="font-bold">{st.stack_number}</span>
-                  <span className={isSelected ? 'text-emerald-200' : 'text-slate-400'}>·</span>
+                  <span className={isSelected ? 'text-primary-fg/70' : 'text-muted-fg'}>·</span>
                   <span>{st.space_number}</span>
                   <span>{isAvailable ? (isSelected ? '●' : '✓') : '✗'}</span>
                 </button>

@@ -16,20 +16,20 @@ export default function DocumentSection({ contract, stageState, onGenerate }: Do
       return (
         <div className="space-y-3">
           <div>
-            <p className="text-[11px] font-semibold text-slate-800">Cemetery Lot Rental Contract</p>
-            <p className="text-[10px] text-slate-500">Official MTO.F.004 form</p>
+            <p className="text-[11px] font-semibold text-foreground">Cemetery Lot Rental Contract</p>
+            <p className="text-[10px] text-muted-fg">Official MTO.F.004 form</p>
           </div>
           <div className="flex gap-2">
             <button
               onClick={() => window.open(`/api/contracts/${contract.id}/preview`, '_blank')}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-[11px] font-medium text-slate-700 transition-colors"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-muted hover:bg-border text-[11px] font-medium text-foreground "
             >
               <FileText className="w-3.5 h-3.5" />
               Print Preview
             </button>
             <button
               onClick={() => window.open(`/api/contracts/${contract.id}/print`, '_blank')}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-[11px] font-medium text-white transition-colors"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-primary hover:bg-primary text-[11px] font-medium text-white "
             >
               <Printer className="w-3.5 h-3.5" />
               Download PDF
@@ -43,8 +43,8 @@ export default function DocumentSection({ contract, stageState, onGenerate }: Do
       return (
         <div className="space-y-3">
           <div className="space-y-1">
-            <p className="text-[11px] font-semibold text-slate-800">Historical Contract</p>
-            <p className="text-[10px] text-slate-500">
+            <p className="text-[11px] font-semibold text-foreground">Historical Contract</p>
+            <p className="text-[10px] text-muted-fg">
               Legacy contract existed before import. Current system has no print-generation metadata.
             </p>
           </div>
@@ -52,14 +52,14 @@ export default function DocumentSection({ contract, stageState, onGenerate }: Do
             <div className="flex gap-2">
               <button
                 onClick={() => window.open(`/api/contracts/${contract.id}/preview`, '_blank')}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-[11px] font-medium text-slate-700 transition-colors"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-muted hover:bg-border text-[11px] font-medium text-foreground "
               >
                 <FileText className="w-3.5 h-3.5" />
                 Print Preview
               </button>
               <button
                 onClick={() => window.open(`/api/contracts/${contract.id}/print`, '_blank')}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-[11px] font-medium text-white transition-colors"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-primary hover:bg-primary text-[11px] font-medium text-white "
               >
                 <Printer className="w-3.5 h-3.5" />
                 Download PDF
@@ -74,15 +74,15 @@ export default function DocumentSection({ contract, stageState, onGenerate }: Do
       return (
         <div className="space-y-3">
           <div>
-            <p className="text-[11px] font-semibold text-slate-800">Contract document not yet generated</p>
-            <p className="text-[10px] text-slate-500">
+            <p className="text-[11px] font-semibold text-foreground">Contract document not yet generated</p>
+            <p className="text-[10px] text-muted-fg">
               Generate the printable contract and submit for approval.
             </p>
           </div>
           {onGenerate && (
             <button
               onClick={onGenerate}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-violet-600 hover:bg-violet-700 text-[11px] font-medium text-white transition-colors"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-primary hover:bg-primary-dark text-[11px] font-medium text-white "
             >
               <FileText className="w-3.5 h-3.5" />
               Generate Contract
@@ -94,8 +94,8 @@ export default function DocumentSection({ contract, stageState, onGenerate }: Do
 
     return (
       <div className="space-y-1">
-        <p className="text-[11px] font-semibold text-slate-800">Contract document not yet generated</p>
-        <p className="text-[10px] text-slate-500">
+        <p className="text-[11px] font-semibold text-foreground">Contract document not yet generated</p>
+        <p className="text-[10px] text-muted-fg">
           Document will be available after the contract is finalized and payment is confirmed.
         </p>
       </div>

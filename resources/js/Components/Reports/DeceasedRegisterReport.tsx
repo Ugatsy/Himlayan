@@ -208,14 +208,14 @@ export default function DeceasedRegisterReport({
         }
       >
         <div className="overflow-x-auto">
-          <table className="w-full text-left text-xs text-slate-600 min-w-[900px] border-collapse">
+          <table className="w-full text-left text-xs text-muted-fg min-w-[900px] border-collapse">
             <thead>
-              <tr className="bg-slate-900 text-white">
+              <tr className="bg-primary text-white">
                 <th colSpan={10} className="p-3 text-center text-[11px] font-extrabold tracking-[0.2em] uppercase">
                   Municipal Cemetery — Deceased Register
                 </th>
               </tr>
-              <tr className="bg-slate-50 text-slate-500 uppercase text-[10px] tracking-wider border-b border-slate-200 font-bold">
+              <tr className="bg-muted text-muted-fg uppercase text-[10px] tracking-wider border-b border-border font-bold">
                 <th className="p-3">No.</th>
                 <th className="p-3">Full name</th>
                 <th className="p-3">Gender</th>
@@ -229,30 +229,30 @@ export default function DeceasedRegisterReport({
                 </th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100 font-semibold">
+            <tbody className="divide-y divide-border font-semibold">
               {rows.map((r, idx) => (
-                <tr key={r.id} className="hover:bg-slate-50/50">
-                  <td className="p-3 text-slate-400 font-mono">{(currentPage - 1) * PAGE_SIZE + idx + 1}</td>
-                  <td className="p-3 text-slate-800 whitespace-nowrap">{composeName(r)}</td>
+                <tr key={r.id} className="hover:bg-muted/50">
+                  <td className="p-3 text-muted-fg font-mono">{(currentPage - 1) * PAGE_SIZE + idx + 1}</td>
+                  <td className="p-3 text-foreground whitespace-nowrap">{composeName(r)}</td>
                   <td className="p-3">{capitalizeGender(r.gender)}</td>
                   <td className="p-3">{fmtDateShort(r.date_of_birth)}</td>
                   <td className="p-3">{fmtDateShort(r.date_of_death)}</td>
-                  <td className="p-3 text-emerald-700 font-bold">{r.contract?.contract_number || '—'}</td>
+                  <td className="p-3 text-primary font-bold">{r.contract?.contract_number || '—'}</td>
                   <td className="p-3">{formatClientName(r.contract?.client) || '—'}</td>
                   <td className="p-3 whitespace-nowrap">
                     {r.contract?.plot ? (
-                      <span className="px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-800 text-[10px] font-extrabold border border-emerald-100">
+                      <span className="px-2 py-0.5 rounded-md bg-success/10 text-success text-[10px] font-extrabold border border-success/25">
                         Lot #{r.contract.plot.plot_number} (Sec {r.contract.plot.section})
                       </span>
                     ) : (
-                      <span className="text-slate-400">—</span>
+                      <span className="text-muted-fg">—</span>
                     )}
                   </td>
                   <td className="p-3" colSpan={2}>
                     <button
                       type="button"
                       onClick={() => setSelected(r)}
-                      className="p-1.5 bg-slate-50 hover:bg-slate-100 text-slate-600 rounded-lg border border-slate-150 cursor-pointer inline-flex"
+                      className="p-1.5 bg-muted hover:bg-muted text-muted-fg rounded-md border border-border cursor-pointer inline-flex"
                       title="View record details"
                     >
                       <Eye className="w-3.5 h-3.5" />
@@ -268,94 +268,94 @@ export default function DeceasedRegisterReport({
 
       {selected && (
         <div className="fixed inset-0 z-50 bg-black/40 backdrop-blur-sm flex items-center justify-center p-4 print:hidden">
-          <div className="bg-white border border-slate-200 rounded-3xl max-w-lg w-full p-6 space-y-4 text-slate-900 shadow-2xl relative overflow-hidden">
-            <div className="absolute top-0 left-0 right-0 h-1.5 bg-emerald-600" />
-            <div className="flex items-center justify-between border-b border-slate-100 pb-2">
-              <h3 className="text-lg font-heading italic font-bold text-slate-900">Deceased Record Card</h3>
-              <button type="button" onClick={() => setSelected(null)} className="p-1 hover:bg-slate-100 rounded-lg">
-                <X className="w-4 h-4 text-slate-400" />
+          <div className="bg-card border border-border rounded-md max-w-lg w-full p-6 space-y-4 text-foreground shadow-2xl relative overflow-hidden">
+            <div className="absolute top-0 left-0 right-0 h-1.5 bg-primary" />
+            <div className="flex items-center justify-between border-b border-border pb-2">
+              <h3 className="text-lg font-display italic font-bold text-foreground">Deceased Record Card</h3>
+              <button type="button" onClick={() => setSelected(null)} className="p-1 hover:bg-muted rounded-md">
+                <X className="w-4 h-4 text-muted-fg" />
               </button>
             </div>
             <div className="space-y-4 text-xs font-semibold">
-              <div className="flex items-center gap-3 bg-slate-50 p-3 rounded-2xl border border-slate-150">
-                <div className="w-10 h-10 rounded-xl bg-emerald-100 flex items-center justify-center text-emerald-800 font-extrabold text-sm uppercase">
+              <div className="flex items-center gap-3 bg-muted p-3 rounded-md border border-border">
+                <div className="w-10 h-10 rounded-md bg-primary/10 flex items-center justify-center text-primary font-extrabold text-sm uppercase">
                   {composeName(selected).substring(0, 2)}
                 </div>
                 <div>
-                  <div className="text-[10px] uppercase tracking-wider text-slate-400">Deceased Full Name</div>
-                  <div className="font-extrabold text-slate-900 text-sm mt-0.5">{composeName(selected)}</div>
+                  <div className="text-[10px] uppercase tracking-wider text-muted-fg">Deceased Full Name</div>
+                  <div className="font-extrabold text-foreground text-sm mt-0.5">{composeName(selected)}</div>
                 </div>
               </div>
               <div className="grid grid-cols-2 gap-3">
-                <div className="bg-slate-50 p-3 rounded-2xl border border-slate-150">
-                  <span className="text-slate-400 text-[10px] uppercase tracking-wider block">Gender</span>
-                  <span className="text-slate-800 block font-bold mt-1">{capitalizeGender(selected.gender)}</span>
+                <div className="bg-muted p-3 rounded-md border border-border">
+                  <span className="text-muted-fg text-[10px] uppercase tracking-wider block">Gender</span>
+                  <span className="text-foreground block font-bold mt-1">{capitalizeGender(selected.gender)}</span>
                 </div>
-                <div className="bg-slate-50 p-3 rounded-2xl border border-slate-150">
-                  <span className="text-slate-400 text-[10px] uppercase tracking-wider block">Date of Birth</span>
-                  <span className="text-slate-800 block font-bold mt-1">{fmtDateShort(selected.date_of_birth)}</span>
+                <div className="bg-muted p-3 rounded-md border border-border">
+                  <span className="text-muted-fg text-[10px] uppercase tracking-wider block">Date of Birth</span>
+                  <span className="text-foreground block font-bold mt-1">{fmtDateShort(selected.date_of_birth)}</span>
                 </div>
-                <div className="bg-slate-50 p-3 rounded-2xl border border-slate-150">
-                  <span className="text-slate-400 text-[10px] uppercase tracking-wider block">Date of Death</span>
-                  <span className="text-slate-800 block font-bold mt-1">{fmtDateShort(selected.date_of_death)}</span>
+                <div className="bg-muted p-3 rounded-md border border-border">
+                  <span className="text-muted-fg text-[10px] uppercase tracking-wider block">Date of Death</span>
+                  <span className="text-foreground block font-bold mt-1">{fmtDateShort(selected.date_of_death)}</span>
                 </div>
-                <div className="bg-slate-50 p-3 rounded-2xl border border-slate-150">
-                  <span className="text-slate-400 text-[10px] uppercase tracking-wider block">Record Created</span>
-                  <span className="text-slate-800 block font-bold mt-1">{fmtDateShort(selected.created_at)}</span>
+                <div className="bg-muted p-3 rounded-md border border-border">
+                  <span className="text-muted-fg text-[10px] uppercase tracking-wider block">Record Created</span>
+                  <span className="text-foreground block font-bold mt-1">{fmtDateShort(selected.created_at)}</span>
                 </div>
               </div>
               {selected.contract && (
-                <div className="bg-emerald-50/50 p-3.5 rounded-2xl border border-emerald-100 space-y-2">
-                  <span className="text-emerald-700 text-[10px] uppercase tracking-wider block font-bold flex items-center gap-1">
+                <div className="bg-success/5 p-3.5 rounded-md border border-success/25 space-y-2">
+                  <span className="text-primary text-[10px] uppercase tracking-wider block font-bold flex items-center gap-1">
                     <FileText className="w-3 h-3" /> Contract Information
                   </span>
                   <div className="grid grid-cols-2 gap-3">
                     <div>
-                      <span className="text-slate-400 text-[10px] uppercase tracking-wider block">Contract #</span>
-                      <span className="font-bold text-slate-800 block mt-0.5">
+                      <span className="text-muted-fg text-[10px] uppercase tracking-wider block">Contract #</span>
+                      <span className="font-bold text-foreground block mt-0.5">
                         {selected.contract.contract_number || 'N/A'}
                       </span>
                     </div>
                     {selected.contract.client && (
                       <div>
-                        <span className="text-slate-400 text-[10px] uppercase tracking-wider block">Client</span>
-                        <span className="font-bold text-slate-800 block mt-0.5">
+                        <span className="text-muted-fg text-[10px] uppercase tracking-wider block">Client</span>
+                        <span className="font-bold text-foreground block mt-0.5">
                           {formatClientName(selected.contract.client)}
                         </span>
                       </div>
                     )}
                   </div>
                   {selected.contract.plot && (
-                    <div className="pt-2 border-t border-emerald-200">
-                      <span className="text-slate-400 text-[10px] uppercase tracking-wider block flex items-center gap-1">
+                    <div className="pt-2 border-t border-primary/25">
+                      <span className="text-muted-fg text-[10px] uppercase tracking-wider block flex items-center gap-1">
                         <MapPin className="w-3 h-3" /> Plot
                       </span>
                       <div className="flex items-center gap-2 mt-1">
-                        <span className="px-2 py-0.5 rounded-md bg-emerald-100 text-emerald-800 text-[10px] font-extrabold">
+                        <span className="px-2 py-0.5 rounded-md bg-primary/10 text-primary text-[10px] font-extrabold">
                           Lot #{selected.contract.plot.plot_number}
                         </span>
-                        <span className="text-slate-600 font-medium">Section {selected.contract.plot.section}</span>
+                        <span className="text-muted-fg font-medium">Section {selected.contract.plot.section}</span>
                       </div>
                     </div>
                   )}
                 </div>
               )}
               {selected.inquiry && (
-                <div className="bg-sky-50/50 p-3 rounded-2xl border border-sky-100">
-                  <span className="text-sky-700 text-[10px] uppercase tracking-wider block font-bold flex items-center gap-1">
+                <div className="bg-muted/50 p-3 rounded-md border border-border">
+                  <span className="text-muted-fg text-[10px] uppercase tracking-wider block font-bold flex items-center gap-1">
                     <User className="w-3 h-3" /> Inquiry
                   </span>
-                  <span className="text-slate-800 font-bold block mt-1">{selected.inquiry.full_name || 'N/A'}</span>
+                  <span className="text-foreground font-bold block mt-1">{selected.inquiry.full_name || 'N/A'}</span>
                 </div>
               )}
-              <div className="flex items-center gap-2 text-[11px] text-slate-500 pt-1">
+              <div className="flex items-center gap-2 text-[11px] text-muted-fg pt-1">
                 <Users className="w-3.5 h-3.5" /> Source: deceased-records API
               </div>
             </div>
             <button
               type="button"
               onClick={() => setSelected(null)}
-              className="w-full bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold py-2.5 rounded-xl text-xs transition-colors cursor-pointer"
+              className="w-full bg-muted hover:bg-border text-foreground font-bold py-2.5 rounded-md text-xs cursor-pointer"
             >
               Close Record Detail
             </button>

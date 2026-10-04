@@ -9,14 +9,19 @@ import DeceasedRegisterReport from '@/Components/Reports/DeceasedRegisterReport'
 import ContractRegisterReport from '@/Components/Reports/ContractRegisterReport';
 import ImportContractsPanel from '@/Components/Reports/ImportContractsPanel';
 import {
-  CENTER_TABS,
-  REPORT_TABS,
-  emptyFilters,
-  isCenterTab,
-  isReportId,
-  type CenterTab,
-  type ReportFilterState,
-  type ReportId,
+    AdminPageHeader,
+    AdminPanel,
+    AdminSkeleton,
+} from '@/Components/Admin/AdminUi';
+import {
+    CENTER_TABS,
+    REPORT_TABS,
+    emptyFilters,
+    isCenterTab,
+    isReportId,
+    type CenterTab,
+    type ReportFilterState,
+    type ReportId,
 } from '@/Components/Reports/reportFilters';
 
 function readParam(key: string): string | null {
@@ -34,14 +39,20 @@ function writeParams(next: Record<string, string | null>): void {
   window.history.replaceState({}, '', `${window.location.pathname}${qs ? `?${qs}` : ''}`);
 }
 
+/** Top-level centre tabs — the active one is the solid navy pill. */
 const topTabCls = (active: boolean) =>
-  `px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${
-    active ? 'bg-slate-900 text-white' : 'text-slate-500 hover:bg-slate-100'
+  `px-4 py-2 rounded-md text-xs font-bold cursor-pointer ${
+    active
+      ? 'bg-primary text-primary-fg'
+      : 'text-muted-fg hover:text-foreground hover:bg-muted'
   }`;
 
+/** Report tabs sit one level deeper, so the active state is the gold underline. */
 const reportTabCls = (active: boolean) =>
-  `px-3 py-1.5 rounded-lg text-[11px] font-bold transition-all cursor-pointer whitespace-nowrap ${
-    active ? 'bg-emerald-600 text-white' : 'text-slate-600 hover:bg-slate-100'
+  `px-3 py-1.5 rounded text-[11px] font-bold cursor-pointer whitespace-nowrap border-b-2 ${
+    active
+      ? 'border-secondary text-foreground'
+      : 'border-transparent text-muted-fg hover:text-foreground'
   }`;
 
 /**
@@ -89,10 +100,12 @@ export default function ReportsPage() {
       return (
         <div className="space-y-3">
           <div>
-            <h2 className="text-lg font-heading italic font-bold text-slate-900">Import History</h2>
-            <p className="text-xs text-slate-500 mt-0.5">
-              Batch list, source file, created / skipped counts, errors, detail logs, and delete — single
-              implementation shared with the old Records page.
+            <h2 className="font-display text-base font-bold text-foreground">
+              Import History
+            </h2>
+            <p className="text-xs text-muted-fg mt-0.5">
+              Batch list, source file, created / skipped counts, errors, detail logs, and delete —
+              single implementation shared with the old Records page.
             </p>
           </div>
           <ImportBatchList showImportAction={false} />
@@ -127,25 +140,23 @@ export default function ReportsPage() {
 
   return (
     <div className="space-y-5">
-      <div>
-        <span className="text-xs font-bold uppercase tracking-widest text-emerald-700">Reports Center</span>
-        <h1 className="text-2xl font-heading italic font-bold text-slate-900 mt-0.5">Reports</h1>
-        <p className="text-xs text-slate-500 mt-0.5">
-          One workspace for analytics, registers, exports, and contract imports.
-        </p>
-      </div>
+      <AdminPageHeader
+        eyebrow="Reports Center"
+        title="Reports"
+        description="One workspace for analytics, registers, exports, and contract imports."
+      />
 
       {/* Top-level tabs */}
-      <div className="bg-white border border-slate-200/80 rounded-3xl p-1 shadow-xs inline-flex gap-1 flex-wrap">
+      <AdminPanel className="p-1 inline-flex gap-1 flex-wrap">
         {CENTER_TABS.map((t) => (
           <button key={t.id} type="button" onClick={() => handleTopTab(t.id)} className={topTabCls(topTab === t.id)}>
             {t.label}
           </button>
         ))}
-      </div>
+      </AdminPanel>
 
       {topTab === 'reports' && (
-        <div className="bg-white border border-slate-200/80 rounded-2xl p-2 shadow-xs inline-flex gap-1 flex-wrap">
+        <div className="border-b border-border inline-flex gap-1 flex-wrap">
           {REPORT_TABS.map((r) => (
             <button
               key={r.id}
@@ -159,16 +170,20 @@ export default function ReportsPage() {
         </div>
       )}
 
-      <Suspense
-        fallback={
-          <div className="p-16 text-center text-slate-500 text-xs">
-            <div className="animate-spin w-5 h-5 border-2 border-emerald-700 border-t-transparent rounded-full mx-auto mb-3" />
-            Loading…
-          </div>
-        }
-      >
+      <Suspense fallback={<ReportsSkeleton />}>
         {reportNode}
       </Suspense>
+    </div>
+  );
+}
+
+/** Static placeholder — no spinner, matching the dashboard's calm loading state. */
+function ReportsSkeleton() {
+  return (
+    <div className="space-y-3" aria-busy="true" aria-label="Loading report">
+      <p className="text-[11px] text-muted-fg">Loading…</p>
+      <AdminSkeleton className="h-24 w-full" />
+      <AdminSkeleton className="h-64 w-full" />
     </div>
   );
 }

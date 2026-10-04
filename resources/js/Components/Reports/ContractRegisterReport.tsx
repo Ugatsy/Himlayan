@@ -253,14 +253,14 @@ export default function ContractRegisterReport({ filters, onFiltersChange, onCle
       onExportExcel={async () => exportMtoContractsXlsx(filteredWithPayment)}
     >
       <div className="overflow-x-auto">
-        <table className="w-full text-left text-xs text-slate-600 min-w-[1100px] border-collapse">
+        <table className="w-full text-left text-xs text-muted-fg min-w-[1100px] border-collapse">
           <thead>
-            <tr className="bg-slate-900 text-white">
+            <tr className="bg-primary text-white">
               <th colSpan={TABLE_COL_COUNT} className="p-3 text-center text-[11px] font-extrabold tracking-[0.2em] uppercase">
                 Contract Register (Deed Contracts)
               </th>
             </tr>
-            <tr className="bg-slate-50 text-slate-500 uppercase text-[10px] tracking-wider border-b border-slate-200 font-bold">
+            <tr className="bg-muted text-muted-fg uppercase text-[10px] tracking-wider border-b border-border font-bold">
               <th className="p-3">No.</th>
               <th className="p-3">Contract #</th>
               <th className="p-3">Status</th>
@@ -277,13 +277,13 @@ export default function ContractRegisterReport({ filters, onFiltersChange, onCle
               <th className="p-3 text-right">Balance</th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-slate-100 font-semibold">
+          <tbody className="divide-y divide-border font-semibold">
             {pageRows.map((c, idx) => (
-              <tr key={c.id} className="hover:bg-slate-50/50">
-                <td className="p-3 text-slate-400 font-mono">{(currentPage - 1) * PAGE_SIZE + idx + 1}</td>
-                <td className="p-3 text-emerald-700 font-bold whitespace-nowrap">{c.contract_number || '—'}</td>
+              <tr key={c.id} className="hover:bg-muted/50">
+                <td className="p-3 text-muted-fg font-mono">{(currentPage - 1) * PAGE_SIZE + idx + 1}</td>
+                <td className="p-3 text-primary font-bold whitespace-nowrap">{c.contract_number || '—'}</td>
                 <td className="p-3">
-                  <span className="px-2 py-0.5 rounded-md bg-slate-50 border border-slate-200 text-[10px] font-extrabold uppercase">
+                  <span className="px-2 py-0.5 rounded-md bg-muted border border-border text-[10px] font-extrabold uppercase">
                     {STATUS_LABELS[c.status] ?? c.status}
                   </span>
                 </td>
@@ -293,13 +293,13 @@ export default function ContractRegisterReport({ filters, onFiltersChange, onCle
                 <td className="p-3">{c.plot?.section || '—'}</td>
                 <td className="p-3">{c.plot?.plot_number || '—'}</td>
                 <td className="p-3">{fmtDateShort(c.contract_date)}</td>
-                <td className="p-3 whitespace-nowrap text-slate-500">
+                <td className="p-3 whitespace-nowrap text-muted-fg">
                   {fmtDateShort(c.commencement_date)} → {fmtDateShort(c.expiration_date)}
                 </td>
                 <td className="p-3 font-mono">{c.or_number || '—'}</td>
                 <td className="p-3 text-right">{fmtPhp(c.total_amount)}</td>
-                <td className="p-3 text-right font-bold text-emerald-700">{fmtPhp(c.amount_paid)}</td>
-                <td className="p-3 text-right font-bold text-amber-700">{fmtPhp(c.balance_remaining)}</td>
+                <td className="p-3 text-right font-bold text-primary">{fmtPhp(c.amount_paid)}</td>
+                <td className="p-3 text-right font-bold text-secondary-fg">{fmtPhp(c.balance_remaining)}</td>
               </tr>
             ))}
           </tbody>

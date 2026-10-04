@@ -46,8 +46,8 @@ export default function RenewInformantFields({
   onRemove,
   removeDisabled,
 }: RenewInformantFieldsProps) {
-  const inputCls = 'bg-white border border-slate-200 rounded-lg px-3 py-2 text-xs focus:outline-none focus:border-blue-500 w-full';
-  const labelCls = 'text-[10px] font-bold text-slate-500 uppercase';
+  const inputCls = 'bg-card border border-border rounded-md px-3 py-2 text-xs focus:outline-none focus:border-primary w-full';
+  const labelCls = 'text-[10px] font-bold text-muted-fg uppercase';
 
   return (
     <div className="space-y-3 relative">
@@ -56,7 +56,7 @@ export default function RenewInformantFields({
           type="button"
           onClick={onRemove}
           disabled={removeDisabled}
-          className="absolute top-0 right-0 p-1 text-slate-400 hover:text-rose-500 hover:bg-rose-50 rounded-lg transition-colors cursor-pointer disabled:opacity-40"
+          className="absolute top-0 right-0 p-1 text-muted-fg hover:text-destructive hover:bg-destructive/10 rounded-md cursor-pointer disabled:opacity-40"
           title="Remove informant"
         >
           <span className="sr-only">Remove informant</span>

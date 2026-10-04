@@ -18,8 +18,8 @@ interface RenewExistingClientCardProps {
   onMunicipalityChange: (municipality: string) => void;
 }
 
-const labelCls = 'text-[10px] font-bold text-slate-500 uppercase';
-const valueCls = 'mt-0.5 text-xs font-medium text-slate-800 break-words';
+const labelCls = 'text-[10px] font-bold text-muted-fg uppercase';
+const valueCls = 'mt-0.5 text-xs font-medium text-foreground break-words';
 
 function ReadOnlyField({ label, value }: { label: string; value: string }) {
   return (
@@ -55,15 +55,15 @@ export default function RenewExistingClientCard({
   const emails = value.emails.filter((e) => e.trim()).join(', ');
 
   return (
-    <div className="bg-slate-50 border border-dashed border-slate-300 rounded-xl p-3 space-y-3">
+    <div className="bg-muted border border-dashed border-border rounded-md p-3 space-y-3">
       <div className="flex items-center justify-between gap-2">
-        <div className="text-[9px] uppercase tracking-wider font-bold text-slate-400">
+        <div className="text-[9px] uppercase tracking-wider font-bold text-muted-fg">
           Previous contract client
         </div>
         <button
           type="button"
           onClick={onToggleEditing}
-          className="flex items-center gap-1 text-[10px] font-bold text-blue-600 hover:text-blue-700 cursor-pointer px-2 py-1 rounded-lg hover:bg-blue-50 transition-colors shrink-0"
+          className="flex items-center gap-1 text-[10px] font-bold text-primary hover:text-primary cursor-pointer px-2 py-1 rounded-md hover:bg-primary/10 shrink-0"
         >
           {editing ? (
             <>

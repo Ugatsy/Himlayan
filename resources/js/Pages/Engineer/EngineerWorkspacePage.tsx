@@ -5648,14 +5648,14 @@ export default function EngineerWorkspacePage() {
       >
         {/* Connecting Mode Banner */}
         {connectingNodeId && (
-          <div className="absolute top-4 left-1/2 -translate-x-1/2 z-40 bg-teal-600 text-white px-5 py-2.5 rounded-2xl shadow-2xl flex items-center gap-3 text-xs font-bold animate-in fade-in slide-in-from-top-4 border border-teal-500/50">
+          <div className="absolute top-4 left-1/2 -translate-x-1/2 z-40 bg-teal-600 text-white px-5 py-2.5 rounded-lg shadow-xl flex items-center gap-3 text-xs font-bold border border-teal-500/50">
             <span className="flex items-center gap-2">
               <Share2 className="w-4 h-4 animate-spin" />
               <span>Connecting node #{plots.find((p) => p.id === connectingNodeId)?.plot_number}. Click another path node or plot box to connect.</span>
             </span>
             <button
               onClick={() => setConnectingNodeId(null)}
-              className="bg-white/20 hover:bg-white/30 text-white px-3 py-1 rounded-xl text-[11px] transition-colors cursor-pointer"
+              className="bg-card/20 hover:bg-card/30 text-white px-3 py-1 rounded-xl text-[11px] transition-colors cursor-pointer"
             >
               Cancel
             </button>
@@ -5669,7 +5669,7 @@ export default function EngineerWorkspacePage() {
             onMouseDown={(e) => e.stopPropagation()}
             onMouseUp={(e) => e.stopPropagation()}
             onClick={(e) => e.stopPropagation()}
-            className="absolute top-4 left-1/2 -translate-x-1/2 z-40 bg-teal-700/95 text-white px-4 py-2.5 rounded-2xl shadow-2xl border border-teal-400/60 flex flex-col items-center gap-2 text-xs font-bold max-w-[92vw]"
+            className="absolute top-4 left-1/2 -translate-x-1/2 z-40 bg-teal-700/95 text-white px-4 py-2.5 rounded-lg shadow-xl border border-teal-400/60 flex flex-col items-center gap-2 text-xs font-bold max-w-[92vw]"
           >
             <div className="flex items-center gap-2.5">
               <span className="w-2.5 h-2.5 rounded-full bg-teal-200 animate-pulse shrink-0" />
@@ -5683,7 +5683,7 @@ export default function EngineerWorkspacePage() {
                     className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition-colors cursor-pointer disabled:opacity-50 ${
                       pathMode === mode.id
                         ? 'bg-teal-400 text-teal-950'
-                        : 'text-teal-100 hover:bg-white/15'
+                        : 'text-teal-100 hover:bg-card/15'
                     }`}
                   >
                     {mode.label}
@@ -5716,7 +5716,7 @@ export default function EngineerWorkspacePage() {
                 <>
                   <button
                     onClick={cancelPathEditing}
-                    className="bg-white/15 hover:bg-white/25 text-white px-3 py-1.5 rounded-xl text-[11px] transition-colors cursor-pointer"
+                    className="bg-card/15 hover:bg-card/25 text-white px-3 py-1.5 rounded-xl text-[11px] transition-colors cursor-pointer"
                   >
                     Cancel
                   </button>
@@ -5733,7 +5733,7 @@ export default function EngineerWorkspacePage() {
               {(pathMode === 'connect' || pathMode === 'insert') && (
                 <button
                   onClick={cancelPathEditing}
-                  className="bg-white/15 hover:bg-white/25 text-white px-3 py-1.5 rounded-xl text-[11px] transition-colors cursor-pointer"
+                  className="bg-card/15 hover:bg-card/25 text-white px-3 py-1.5 rounded-xl text-[11px] transition-colors cursor-pointer"
                 >
                   Cancel
                 </button>
@@ -5772,7 +5772,7 @@ export default function EngineerWorkspacePage() {
             onMouseDown={(e) => e.stopPropagation()}
             onMouseUp={(e) => e.stopPropagation()}
             onClick={(e) => e.stopPropagation()}
-            className={`absolute top-4 left-1/2 -translate-x-1/2 z-40 px-4 py-2 rounded-2xl shadow-2xl border text-xs font-bold flex items-center gap-2 ${
+            className={`absolute top-4 left-1/2 -translate-x-1/2 z-40 px-4 py-2 rounded-lg shadow-xl border text-xs font-bold flex items-center gap-2 ${
               pathStatus.tone === 'error'
                 ? 'bg-red-700/95 border-red-400/60 text-white'
                 : 'bg-slate-900/95 border-teal-500/60 text-teal-200'
@@ -5797,7 +5797,7 @@ export default function EngineerWorkspacePage() {
             onMouseDown={(e) => e.stopPropagation()}
             onMouseUp={(e) => e.stopPropagation()}
             onClick={(e) => e.stopPropagation()}
-            className="absolute top-16 left-1/2 -translate-x-1/2 z-40 bg-slate-900/95 border border-red-500/60 text-slate-100 px-4 py-2 rounded-2xl shadow-2xl text-xs font-bold flex items-center gap-2"
+            className="absolute top-16 left-1/2 -translate-x-1/2 z-40 bg-slate-900/95 border border-red-500/60 text-slate-100 px-4 py-2 rounded-lg shadow-xl text-xs font-bold flex items-center gap-2"
           >
             <span>Walkway segment selected</span>
             <button
@@ -5830,7 +5830,7 @@ export default function EngineerWorkspacePage() {
               onClick={handleExportAllData}
               disabled={isTransferring}
               title="Download every plot, node, connection, and cemetery boundary as a JSON backup"
-              className="bg-slate-900/90 backdrop-blur-md hover:bg-slate-800 text-sky-300 font-bold text-xs py-2.5 px-3 rounded-xl shadow-xl flex items-center gap-2 border border-slate-700/80 transition-all cursor-pointer active:scale-95 disabled:opacity-50"
+              className="bg-slate-900/90 backdrop-blur-md hover:bg-slate-800 text-sky-300 font-bold text-xs py-2.5 px-3 rounded-xl shadow-xl flex items-center gap-2 border border-slate-700/80 transition-all cursor-pointer disabled:opacity-50"
             >
               <Download className="w-4 h-4 text-sky-400" />
               <span>{isTransferring ? 'Working…' : 'Export Data'}</span>
@@ -5839,7 +5839,7 @@ export default function EngineerWorkspacePage() {
               onClick={() => importFileInputRef.current?.click()}
               disabled={isTransferring}
               title="Restore plots, nodes, connections, and boundaries from a JSON backup"
-              className="bg-slate-900/90 backdrop-blur-md hover:bg-slate-800 text-amber-300 font-bold text-xs py-2.5 px-3 rounded-xl shadow-xl flex items-center gap-2 border border-slate-700/80 transition-all cursor-pointer active:scale-95 disabled:opacity-50"
+              className="bg-slate-900/90 backdrop-blur-md hover:bg-slate-800 text-amber-300 font-bold text-xs py-2.5 px-3 rounded-xl shadow-xl flex items-center gap-2 border border-slate-700/80 transition-all cursor-pointer disabled:opacity-50"
             >
               <Upload className="w-4 h-4 text-amber-400" />
               <span>{isTransferring ? 'Working…' : 'Import Data'}</span>
@@ -5866,7 +5866,7 @@ export default function EngineerWorkspacePage() {
               }}
               disabled={isUploadingRefImage}
               title="Upload a reference image (PNG/JPG/WebP) to trace over the map"
-              className="bg-slate-900/90 backdrop-blur-md hover:bg-slate-800 text-violet-300 font-bold text-xs py-2.5 px-4 rounded-xl shadow-xl flex items-center gap-2 border border-slate-700/80 transition-all cursor-pointer active:scale-95 disabled:opacity-50"
+              className="bg-slate-900/90 backdrop-blur-md hover:bg-slate-800 text-violet-300 font-bold text-xs py-2.5 px-4 rounded-xl shadow-xl flex items-center gap-2 border border-slate-700/80 transition-all cursor-pointer disabled:opacity-50"
             >
               <Image className="w-4 h-4 text-violet-400" />
               <span>{isUploadingRefImage ? 'Uploading…' : 'Add Reference Image'}</span>
@@ -5881,7 +5881,7 @@ export default function EngineerWorkspacePage() {
           className="absolute top-4 left-4 sm:left-8 z-30 flex flex-col gap-2 max-w-xs w-full overflow-y-auto max-h-[calc(100vh-2rem)]"
         >
           {/* Cemetery Tabs */}
-          <div className="bg-slate-900/90 backdrop-blur-md border border-slate-700/80 rounded-2xl p-3 shadow-2xl space-y-2 text-white">
+          <div className="bg-slate-900/90 backdrop-blur-md border border-slate-700/80 rounded-lg p-3 shadow-xl space-y-2 text-white">
             {/* Top Back Link */}
             <div className="flex items-center justify-between pb-2 border-b border-slate-800/80 px-1">
               <button
@@ -5915,7 +5915,7 @@ export default function EngineerWorkspacePage() {
                       }
                     }}
                     className={`w-full text-slate-900 rounded-full px-4 py-2.5 text-xs font-bold font-body flex items-center justify-between shadow-sm border transition-all cursor-pointer ${
-                      isActive ? 'bg-white border-emerald-500 ring-2 ring-emerald-500/30' : 'bg-slate-100 hover:bg-white border-slate-200 text-slate-700'
+                      isActive ? 'bg-card border-emerald-500 ring-2 ring-emerald-500/30' : 'bg-slate-100 hover:bg-card border-slate-200 text-slate-700'
                     }`}
                   >
                     <div className="flex items-center gap-2 truncate">
@@ -5967,7 +5967,7 @@ export default function EngineerWorkspacePage() {
                 setMiniMapZoom(DEFAULT_MAP_ZOOM);
                 setShowAddModal(true);
               }}
-              className="w-full text-slate-900 rounded-full px-4 py-2.5 text-xs font-bold font-body flex items-center justify-between shadow-sm border transition-all cursor-pointer bg-white border-emerald-500 ring-2 ring-emerald-500/30"
+              className="w-full text-slate-900 rounded-full px-4 py-2.5 text-xs font-bold font-body flex items-center justify-between shadow-sm border transition-all cursor-pointer bg-card border-emerald-500 ring-2 ring-emerald-500/30"
             >
               <span className="text-emerald-700 font-bold pl-1">Add new cemetery map</span>
               <div className="w-6 h-6 rounded-full bg-gradient-to-r from-emerald-500 to-teal-500 text-white flex items-center justify-center shadow-xs shrink-0">
@@ -7179,12 +7179,12 @@ ignoreMapClickRef={ignoreMapClickRef}
           className="absolute bottom-16 right-4 sm:right-8 z-30 flex flex-col items-end gap-3"
         >
           {/* Legend Box */}
-          <div className="bg-slate-900/95 backdrop-blur-md border border-slate-700/50 rounded-xl p-3 shadow-2xl w-56 sm:w-60 overflow-hidden text-white transition-all">
+          <div className="bg-slate-900/95 backdrop-blur-md border border-slate-700/50 rounded-xl p-3 shadow-xl w-56 sm:w-60 overflow-hidden text-white transition-all">
             <div
               onClick={() => setIsLegendOpen(!isLegendOpen)}
               className="px-1 py-2 flex items-center justify-between cursor-pointer hover:bg-slate-800 transition-colors border-b border-slate-700/50"
             >
-              <span className="font-heading text-base font-semibold text-white tracking-tight">
+              <span className="font-display text-base font-semibold text-white tracking-tight">
                 Legend:
               </span>
               {isLegendOpen ? (
@@ -7260,7 +7260,7 @@ ignoreMapClickRef={ignoreMapClickRef}
           </div>
 
           {/* Floating Tile Layer Selector */}
-          <div className="bg-slate-900/90 backdrop-blur-md border border-slate-700/80 rounded-2xl p-2.5 shadow-xl flex items-center gap-2 text-white">
+          <div className="bg-slate-900/90 backdrop-blur-md border border-slate-700/80 rounded-lg p-2.5 shadow-xl flex items-center gap-2 text-white">
             <Globe className="w-4 h-4 text-emerald-400 ml-1.5" />
             <span className="text-xs font-semibold text-slate-300 hidden sm:inline">Layer:</span>
             {(['osm', 'satellite', 'topo'] as TileProvider[]).map((layer) => (
@@ -7281,7 +7281,7 @@ ignoreMapClickRef={ignoreMapClickRef}
 
         {/* Please add border node instruction box (appears on top of the toolbar) */}
         {needsBorderNode && (
-          <div className="absolute bottom-28 left-1/2 -translate-x-1/2 z-30 bg-slate-900/95 text-white px-4 py-2 rounded-2xl shadow-2xl border border-emerald-500/50 flex items-center gap-2.5 text-xs font-bold animate-in fade-in slide-in-from-bottom-2 duration-200 pointer-events-none">
+          <div className="absolute bottom-28 left-1/2 -translate-x-1/2 z-30 bg-slate-900/95 text-white px-4 py-2 rounded-lg shadow-xl border border-emerald-500/50 flex items-center gap-2.5 text-xs font-bold pointer-events-none">
             <span className="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-ping shrink-0" />
             <span>Please add border node to a location</span>
           </div>
@@ -7292,7 +7292,7 @@ ignoreMapClickRef={ignoreMapClickRef}
           onMouseDown={(e) => e.stopPropagation()}
           onMouseUp={(e) => e.stopPropagation()}
           onClick={(e) => e.stopPropagation()}
-          className="absolute bottom-6 left-1/2 -translate-x-1/2 z-30 bg-white/95 backdrop-blur-md rounded-full shadow-[0_12px_36px_rgba(0,0,0,0.16)] border border-slate-200/90 px-6 py-2.5 flex items-center gap-4 transition-all group/toolbar"
+          className="absolute bottom-6 left-1/2 -translate-x-1/2 z-30 bg-card/95 backdrop-blur-md rounded-full shadow-[0_12px_36px_rgba(0,0,0,0.16)] border border-slate-200/90 px-6 py-2.5 flex items-center gap-4 transition-all group/toolbar"
         >
           {/* Draggable Helper Text */}
           <div className="absolute -top-8 left-1/2 -translate-x-1/2 bg-slate-900/95 text-[10px] text-white px-2.5 py-1 rounded-full opacity-0 group-hover/toolbar:opacity-100 transition-opacity duration-200 pointer-events-none whitespace-nowrap shadow-md font-semibold">
@@ -7497,7 +7497,7 @@ ignoreMapClickRef={ignoreMapClickRef}
             onMouseDown={(e) => e.stopPropagation()}
             onMouseUp={(e) => e.stopPropagation()}
             onClick={(e) => e.stopPropagation()}
-            className="absolute top-20 left-1/2 -translate-x-1/2 z-40 bg-red-600 text-white text-xs font-bold px-4 py-2 rounded-2xl shadow-2xl border border-red-400/60 animate-in fade-in slide-in-from-top-2 duration-200"
+            className="absolute top-20 left-1/2 -translate-x-1/2 z-40 bg-red-600 text-white text-xs font-bold px-4 py-2 rounded-lg shadow-xl border border-red-400/60"
           >
             {cadImportError}
             <button
@@ -7539,7 +7539,7 @@ ignoreMapClickRef={ignoreMapClickRef}
                 onClick={(e) => e.stopPropagation()}
                 onDoubleClick={(e) => e.stopPropagation()}
                 onContextMenu={(e) => e.preventDefault()}
-                className="fixed z-[9999] w-72 bg-white/95 backdrop-blur-md border border-slate-200/90 rounded-2xl shadow-2xl p-4 flex flex-col space-y-3.5 text-slate-900 transition-all animate-in fade-in zoom-in-95 duration-150"
+                className="fixed z-[9999] w-72 bg-card/95 backdrop-blur-md border border-slate-200/90 rounded-lg shadow-xl p-4 flex flex-col space-y-3.5 text-slate-900 transition-all duration-150"
                 style={{
                   top: `${blockTopPos}px`,
                   left: `${blockLeftPos}px`,
@@ -7551,7 +7551,7 @@ ignoreMapClickRef={ignoreMapClickRef}
                       className="w-3.5 h-3.5 rounded-sm border-2 border-dashed"
                       style={{ borderColor: activePlot.color || '#facc15', backgroundColor: `${activePlot.color || '#facc15'}40` }}
                     />
-                    <h3 className="font-heading font-bold text-sm text-slate-900">
+                    <h3 className="font-display font-bold text-sm text-slate-900">
                       Block Settings ({activePlot.plot_number})
                     </h3>
                   </div>
@@ -7648,7 +7648,7 @@ ignoreMapClickRef={ignoreMapClickRef}
                 onClick={(e) => e.stopPropagation()}
                 onDoubleClick={(e) => e.stopPropagation()}
                 onContextMenu={(e) => e.preventDefault()}
-                className="fixed z-[9999] w-60 bg-white/95 backdrop-blur-md border border-slate-200/90 rounded-2xl shadow-2xl p-3.5 flex flex-col space-y-3 text-slate-900 transition-all animate-in fade-in zoom-in-95 duration-150"
+                className="fixed z-[9999] w-60 bg-card/95 backdrop-blur-md border border-slate-200/90 rounded-lg shadow-xl p-3.5 flex flex-col space-y-3 text-slate-900 transition-all duration-150"
                 style={{
                   top: `${topPos}px`,
                   left: `${leftPos}px`,
@@ -7657,7 +7657,7 @@ ignoreMapClickRef={ignoreMapClickRef}
                 <div className="flex items-center justify-between border-b border-slate-100 pb-2">
                   <div className="flex items-center gap-2">
                     <div className="w-2.5 h-2.5 rounded-full bg-teal-500 animate-pulse" />
-                    <h3 className="font-heading font-bold text-xs text-slate-900 capitalize">
+                    <h3 className="font-display font-bold text-xs text-slate-900 capitalize">
                       {activePlot.lot_type} Node #{activePlot.plot_number}
                     </h3>
                   </div>
@@ -7684,7 +7684,7 @@ ignoreMapClickRef={ignoreMapClickRef}
                           updatePlotField(activePlot.id, { name: value || undefined });
                         }
                       }}
-                      className="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-xs text-slate-900 focus:outline-none focus:border-teal-600 focus:bg-white transition-all"
+                      className="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-xs text-slate-900 focus:outline-none focus:border-teal-600 focus:bg-card transition-all"
                     />
                     <p className="text-[10px] text-slate-400 mt-1">
                       Shown as the starting gate in the public map's pathfinding navigator.
@@ -7816,7 +7816,7 @@ ignoreMapClickRef={ignoreMapClickRef}
               onClick={(e) => e.stopPropagation()}
               onDoubleClick={(e) => e.stopPropagation()}
               onContextMenu={(e) => e.preventDefault()}
-              className="fixed z-[9999] w-80 bg-white/95 backdrop-blur-md border border-slate-200/90 rounded-2xl shadow-2xl p-4 flex flex-col space-y-3 text-slate-900 transition-all animate-in fade-in zoom-in-95 duration-150 max-h-[90vh] overflow-y-auto"
+              className="fixed z-[9999] w-80 bg-card/95 backdrop-blur-md border border-slate-200/90 rounded-lg shadow-xl p-4 flex flex-col space-y-3 text-slate-900 transition-all duration-150 max-h-[90vh] overflow-y-auto"
               style={{
                 top: `${topPos}px`,
                 left: `${leftPos}px`,
@@ -7825,7 +7825,7 @@ ignoreMapClickRef={ignoreMapClickRef}
               <div className="flex items-center justify-between border-b border-slate-100 pb-2.5">
                 <div className="flex items-center gap-2">
                   <div className={`w-2.5 h-2.5 rounded-full ${activePlot.computed_status === 'available' ? 'bg-emerald-500 animate-pulse' : activePlot.computed_status === 'full' ? 'bg-red-500' : 'bg-rose-500'}`} />
-                  <h3 className="font-heading font-bold text-sm text-slate-900">
+                  <h3 className="font-display font-bold text-sm text-slate-900">
                     Selected Lot #{activePlot.plot_number}
                   </h3>
                 </div>
@@ -7903,7 +7903,7 @@ ignoreMapClickRef={ignoreMapClickRef}
                       {linkedContracts.length === 0 ? (
                         <p className="text-[11px] text-slate-400 italic">No deceased records linked.</p>
                       ) : linkedContracts.map((c) => (
-                        <div key={c.id} className="bg-white border border-slate-200 rounded-lg p-2 space-y-1">
+                        <div key={c.id} className="bg-card border border-slate-200 rounded-lg p-2 space-y-1">
                           <div className="flex items-center justify-between gap-2">
                             <span className="flex items-center gap-1 font-bold text-[11px] text-slate-700">
                               <FileText className="w-3 h-3 text-slate-400" />
@@ -8048,12 +8048,12 @@ ignoreMapClickRef={ignoreMapClickRef}
             onMouseUp={(e) => e.stopPropagation()}
             onClick={(e) => e.stopPropagation()}
             onDoubleClick={(e) => e.stopPropagation()}
-            className="absolute top-4 right-4 sm:right-8 z-30 w-full max-w-xs bg-white/95 backdrop-blur-md border border-slate-200/90 rounded-2xl shadow-2xl p-4 flex flex-col space-y-3.5 text-slate-900 transition-all animate-in fade-in slide-in-from-top-2 duration-200"
+            className="absolute top-4 right-4 sm:right-8 z-30 w-full max-w-xs bg-card/95 backdrop-blur-md border border-slate-200/90 rounded-lg shadow-xl p-4 flex flex-col space-y-3.5 text-slate-900 transition-all duration-200"
           >
             <div className="flex items-center justify-between border-b border-slate-100 pb-2.5">
               <div className="flex items-center gap-2">
                 <div className="w-2.5 h-2.5 rounded-full bg-amber-500 animate-pulse" />
-                <h3 className="font-heading font-bold text-sm text-slate-900">
+                <h3 className="font-display font-bold text-sm text-slate-900">
                   Selection ({selectedPlots.length} items)
                 </h3>
               </div>
@@ -8102,15 +8102,15 @@ ignoreMapClickRef={ignoreMapClickRef}
             onMouseDown={(e) => e.stopPropagation()}
             onMouseUp={(e) => e.stopPropagation()}
             onClick={(e) => e.stopPropagation()}
-            className="fixed inset-0 z-[10000] bg-slate-950/70 backdrop-blur-sm flex items-center justify-center p-4 animate-in fade-in duration-150"
+            className="fixed inset-0 z-[10000] bg-slate-950/70 backdrop-blur-sm flex items-center justify-center p-4"
           >
-            <div className="bg-white rounded-3xl max-w-sm w-full p-6 shadow-2xl border border-slate-200 relative flex flex-col space-y-4 animate-in zoom-in-95 duration-150 text-slate-900">
+            <div className="bg-card rounded-lg max-w-sm w-full p-6 shadow-xl border border-slate-200 relative flex flex-col space-y-4 text-slate-900">
               <div className="flex items-center gap-3 border-b border-slate-100 pb-3">
-                <div className="w-10 h-10 rounded-2xl bg-rose-100 text-rose-600 flex items-center justify-center shrink-0">
+                <div className="w-10 h-10 rounded-lg bg-rose-100 text-rose-600 flex items-center justify-center shrink-0">
                   <Trash2 className="w-5 h-5" />
                 </div>
                 <div>
-                  <h3 className="font-heading font-bold text-base text-slate-900">
+                  <h3 className="font-display font-bold text-base text-slate-900">
                     Confirm Deletion
                   </h3>
                   <p className="text-xs text-slate-500 font-medium">
@@ -8128,7 +8128,7 @@ ignoreMapClickRef={ignoreMapClickRef}
                 {deleteConfirmState.plotsToDelete.map((p) => (
                   <span
                     key={p.id}
-                    className="bg-white text-slate-800 px-2 py-0.5 rounded text-[11px] font-mono font-bold border border-slate-200 shadow-2xs"
+                    className="bg-card text-slate-800 px-2 py-0.5 rounded text-[11px] font-mono font-bold border border-slate-200 shadow-2xs"
                   >
                     #{p.plot_number}
                   </span>
@@ -8144,7 +8144,7 @@ ignoreMapClickRef={ignoreMapClickRef}
                 onChange={(e) => setDeletePlotsConfirmWord(e.target.value)}
                 placeholder="Type DELETE"
                 autoComplete="off"
-                className="w-full bg-slate-50 border border-slate-300 rounded-xl px-3.5 py-2.5 text-xs text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-rose-500 focus:bg-white transition-all"
+                className="w-full bg-slate-50 border border-slate-300 rounded-xl px-3.5 py-2.5 text-xs text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-rose-500 focus:bg-card transition-all"
               />
 
               <div className="flex gap-2.5 pt-1">
@@ -8172,20 +8172,20 @@ ignoreMapClickRef={ignoreMapClickRef}
 
         {/* Add Another Cemetery Modal */}
         {showAddModal && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-sm animate-in fade-in overflow-y-auto">
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-sm overflow-y-auto">
             <motion.div
               initial={{ opacity: 0, scale: 0.95, y: 10 }}
               animate={{ opacity: 1, scale: 1, y: 0 }}
               exit={{ opacity: 0, scale: 0.95, y: 10 }}
-              className="bg-white rounded-3xl max-w-xl w-full p-5 sm:p-7 shadow-2xl border border-slate-100 relative font-body my-8"
+              className="bg-card rounded-lg max-w-xl w-full p-5 sm:p-7 shadow-xl border border-slate-100 relative font-body my-8"
             >
               <div className="flex items-center justify-between pb-3 mb-4 border-b border-slate-100">
                 <div className="flex items-center gap-3">
-                  <div className="w-9 h-9 rounded-2xl bg-gradient-to-br from-emerald-500 to-teal-600 text-white flex items-center justify-center shadow-md">
+                  <div className="w-9 h-9 rounded-lg bg-gradient-to-br from-emerald-500 to-teal-600 text-white flex items-center justify-center shadow-md">
                     <Plus className="w-5 h-5 stroke-[2.5]" />
                   </div>
                   <div>
-                    <h3 className="text-lg font-heading font-bold text-slate-900">Add a Cemetery</h3>
+                    <h3 className="text-lg font-display font-bold text-slate-900">Add a Cemetery</h3>
                     <p className="text-[11px] text-slate-500">Configure name, cover image, location & fixed GIS pin</p>
                   </div>
                 </div>
@@ -8282,7 +8282,7 @@ ignoreMapClickRef={ignoreMapClickRef}
 
                   {/* Autocomplete Location Suggestions Dropdown */}
                   {locationSuggestions.length > 0 && (
-                    <div className="absolute left-0 right-0 top-full mt-1 bg-white border border-slate-200 rounded-xl shadow-2xl z-[1000] max-h-48 overflow-y-auto divide-y divide-slate-100">
+                    <div className="absolute left-0 right-0 top-full mt-1 bg-card border border-slate-200 rounded-xl shadow-xl z-[1000] max-h-48 overflow-y-auto divide-y divide-slate-100">
                       {locationSuggestions.map((item, idx) => (
                         <div
                           key={idx}
@@ -8337,7 +8337,7 @@ ignoreMapClickRef={ignoreMapClickRef}
                   </div>
 
                   {/* Mini Map Container */}
-                  <div className="relative h-44 w-full rounded-2xl overflow-hidden border border-slate-200 shadow-inner bg-slate-100">
+                  <div className="relative h-44 w-full rounded-lg overflow-hidden border border-slate-200 shadow-inner bg-slate-100">
                     <MapContainer
                       center={selectedLocationCoords || DEFAULT_MAP_CENTER}
                       zoom={16}
@@ -8458,7 +8458,7 @@ ignoreMapClickRef={ignoreMapClickRef}
         {/* Delete Cemetery Confirmation Modal */}
         {showDeleteCemeteryPrompt && cemeteryToDelete && (
           <div className="fixed inset-0 z-50 bg-slate-950/70 backdrop-blur-sm flex items-center justify-center p-4">
-            <div className="bg-white rounded-3xl max-w-sm w-full p-6 shadow-2xl border border-slate-200 relative animate-in fade-in zoom-in-95 duration-200">
+            <div className="bg-card rounded-lg max-w-sm w-full p-6 shadow-xl border border-slate-200 relative">
               <button
                 onClick={() => {
                   setShowDeleteCemeteryPrompt(false);
@@ -8470,11 +8470,11 @@ ignoreMapClickRef={ignoreMapClickRef}
               </button>
 
               <div className="flex items-center gap-3 mb-4">
-                <div className="w-10 h-10 rounded-2xl bg-gradient-to-r from-rose-500 to-red-500 text-white flex items-center justify-center shadow-md">
+                <div className="w-10 h-10 rounded-lg bg-gradient-to-r from-rose-500 to-red-500 text-white flex items-center justify-center shadow-md">
                   <Trash2 className="w-5 h-5" />
                 </div>
                 <div>
-                  <h3 className="font-heading font-bold text-lg text-slate-900">
+                  <h3 className="font-display font-bold text-lg text-slate-900">
                     Delete Cemetery
                   </h3>
                   <p className="text-xs text-slate-500">
@@ -8498,7 +8498,7 @@ ignoreMapClickRef={ignoreMapClickRef}
                 onChange={(e) => setDeleteCemeteryConfirmWord(e.target.value)}
                 placeholder="Type DELETE"
                 autoComplete="off"
-                className="w-full bg-slate-50 border border-slate-300 rounded-xl px-3.5 py-2.5 text-xs text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-rose-500 focus:bg-white transition-all mb-4"
+                className="w-full bg-slate-50 border border-slate-300 rounded-xl px-3.5 py-2.5 text-xs text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-rose-500 focus:bg-card transition-all mb-4"
               />
 
               <div className="flex items-center justify-end gap-2 pt-3 border-t border-slate-100">
@@ -8528,7 +8528,7 @@ ignoreMapClickRef={ignoreMapClickRef}
         {/* Edit Cemetery Name Modal */}
         {showEditCemeteryModal && (
           <div className="fixed inset-0 z-50 bg-slate-950/70 backdrop-blur-sm flex items-center justify-center p-4">
-            <div className="bg-white rounded-3xl max-w-md w-full p-6 shadow-2xl border border-slate-200 relative animate-in fade-in zoom-in-95 duration-200">
+            <div className="bg-card rounded-lg max-w-md w-full p-6 shadow-xl border border-slate-200 relative">
               <button
                 onClick={() => setShowEditCemeteryModal(false)}
                 className="absolute top-4 right-4 p-2 text-slate-400 hover:text-slate-700 rounded-full hover:bg-slate-100 transition-colors cursor-pointer"
@@ -8537,11 +8537,11 @@ ignoreMapClickRef={ignoreMapClickRef}
               </button>
 
               <div className="flex items-center gap-3 mb-4">
-                <div className="w-10 h-10 rounded-2xl bg-gradient-to-r from-emerald-500 to-teal-500 text-white flex items-center justify-center shadow-md">
+                <div className="w-10 h-10 rounded-lg bg-gradient-to-r from-emerald-500 to-teal-500 text-white flex items-center justify-center shadow-md">
                   <Pencil className="w-5 h-5" />
                 </div>
                 <div>
-                  <h3 className="font-heading font-bold text-lg text-slate-900">
+                  <h3 className="font-display font-bold text-lg text-slate-900">
                     Edit Cemetery Name
                   </h3>
                   <p className="text-xs text-slate-500">
@@ -8559,7 +8559,7 @@ ignoreMapClickRef={ignoreMapClickRef}
                     type="text"
                     value={editCemeteryNameInput}
                     onChange={(e) => setEditCemeteryNameInput(e.target.value)}
-                    className="w-full bg-slate-50 border border-slate-300 rounded-xl px-3.5 py-2.5 text-slate-900 focus:outline-none focus:border-emerald-600 focus:bg-white transition-all text-xs"
+                    className="w-full bg-slate-50 border border-slate-300 rounded-xl px-3.5 py-2.5 text-slate-900 focus:outline-none focus:border-emerald-600 focus:bg-card transition-all text-xs"
                   />
                 </div>
               </div>
@@ -8587,7 +8587,7 @@ ignoreMapClickRef={ignoreMapClickRef}
         {/* Edit Cemetery Name Confirm Popup */}
         {showEditCemeteryConfirm && (
           <div className="fixed inset-0 z-[60] bg-slate-950/70 backdrop-blur-sm flex items-center justify-center p-4">
-            <div className="bg-white rounded-3xl max-w-sm w-full p-6 shadow-2xl border border-slate-200 relative animate-in fade-in zoom-in-95 duration-200">
+            <div className="bg-card rounded-lg max-w-sm w-full p-6 shadow-xl border border-slate-200 relative">
               <button
                 onClick={() => {
                   setShowEditCemeteryConfirm(false);
@@ -8600,11 +8600,11 @@ ignoreMapClickRef={ignoreMapClickRef}
               </button>
 
               <div className="flex items-center gap-3 mb-4">
-                <div className="w-10 h-10 rounded-2xl bg-gradient-to-r from-emerald-500 to-teal-500 text-white flex items-center justify-center shadow-md">
+                <div className="w-10 h-10 rounded-lg bg-gradient-to-r from-emerald-500 to-teal-500 text-white flex items-center justify-center shadow-md">
                   <Pencil className="w-5 h-5" />
                 </div>
                 <div>
-                  <h3 className="font-heading font-bold text-lg text-slate-900">
+                  <h3 className="font-display font-bold text-lg text-slate-900">
                     Confirm Update
                   </h3>
                   <p className="text-xs text-slate-500">
@@ -8628,7 +8628,7 @@ ignoreMapClickRef={ignoreMapClickRef}
                 onChange={(e) => setEditCemeteryConfirmWord(e.target.value)}
                 placeholder="Type UPDATE"
                 autoComplete="off"
-                className="w-full bg-slate-50 border border-slate-300 rounded-xl px-3.5 py-2.5 text-xs text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-emerald-600 focus:bg-white transition-all mb-4"
+                className="w-full bg-slate-50 border border-slate-300 rounded-xl px-3.5 py-2.5 text-xs text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-emerald-600 focus:bg-card transition-all mb-4"
               />
 
               <div className="flex items-center justify-end gap-2 pt-3 border-t border-slate-100">
@@ -8657,7 +8657,7 @@ ignoreMapClickRef={ignoreMapClickRef}
         {/* Enter Details Dialog Modal */}
         {editingPlotDetails && (
           <div className="fixed inset-0 z-50 bg-slate-950/75 backdrop-blur-sm flex items-center justify-center p-4">
-            <div className="bg-white rounded-3xl w-[95vw] max-w-[940px] h-fit max-h-[90vh] flex flex-col shadow-2xl border border-slate-200 relative animate-in fade-in zoom-in-95 duration-200">
+            <div className="bg-card rounded-lg w-[95vw] max-w-[940px] h-fit max-h-[90vh] flex flex-col shadow-xl border border-slate-200 relative">
               <button
                 onClick={() => setEditingPlotDetails(null)}
                 className="absolute top-4 right-4 p-2 text-slate-400 hover:text-slate-700 rounded-full hover:bg-slate-100 transition-colors cursor-pointer z-10"
@@ -8666,11 +8666,11 @@ ignoreMapClickRef={ignoreMapClickRef}
               </button>
 
               <div className="flex items-center gap-3 px-6 pt-5 pb-3 border-b border-slate-100 shrink-0">
-                <div className="w-10 h-10 rounded-2xl bg-emerald-50 text-emerald-700 flex items-center justify-center shadow-xs">
+                <div className="w-10 h-10 rounded-lg bg-emerald-50 text-emerald-700 flex items-center justify-center shadow-xs">
                   <Settings className="w-5 h-5 stroke-[2]" />
                 </div>
                 <div>
-                  <h3 className="font-heading font-bold text-base text-slate-900">
+                  <h3 className="font-display font-bold text-base text-slate-900">
                     Enter Lot Details
                   </h3>
                   <p className="text-xs text-slate-500 font-body">
@@ -8694,7 +8694,7 @@ ignoreMapClickRef={ignoreMapClickRef}
                         plot_number: e.target.value,
                       })
                     }
-                    className="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-slate-900 focus:outline-none focus:border-emerald-600 focus:bg-white transition-all"
+                    className="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-slate-900 focus:outline-none focus:border-emerald-600 focus:bg-card transition-all"
                   />
                 </div>
 
@@ -8711,7 +8711,7 @@ ignoreMapClickRef={ignoreMapClickRef}
                         section: e.target.value,
                       })
                     }
-                    className="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-slate-900 focus:outline-none focus:border-emerald-600 focus:bg-white transition-all"
+                    className="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-slate-900 focus:outline-none focus:border-emerald-600 focus:bg-card transition-all"
                   />
                 </div>
 
@@ -8730,7 +8730,7 @@ ignoreMapClickRef={ignoreMapClickRef}
                           name: e.target.value,
                         })
                       }
-                      className="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-slate-900 focus:outline-none focus:border-emerald-600 focus:bg-white transition-all"
+                      className="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-slate-900 focus:outline-none focus:border-emerald-600 focus:bg-card transition-all"
                     />
                     <p className="text-[10px] text-slate-400 mt-1">
                       Shown as the starting gate in the public map's pathfinding navigator.
@@ -8793,7 +8793,7 @@ ignoreMapClickRef={ignoreMapClickRef}
                         lot_view: view,
                       });
                     }}
-                    className="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-slate-900 focus:outline-none focus:border-emerald-600 focus:bg-white transition-all"
+                    className="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-slate-900 focus:outline-none focus:border-emerald-600 focus:bg-card transition-all"
                   >
                     <option value="single">Single Lawn</option>
                     <option value="ground">Ground</option>
@@ -8840,7 +8840,7 @@ ignoreMapClickRef={ignoreMapClickRef}
                               capacity: Number(e.target.value),
                             })
                           }
-                          className="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-slate-900 focus:outline-none focus:border-emerald-600 focus:bg-white transition-all"
+                          className="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-slate-900 focus:outline-none focus:border-emerald-600 focus:bg-card transition-all"
                         />
                         <p className="text-[10px] text-slate-400 mt-1">
                           Policy default 5–8. Current occupancy tracked against this cap.
@@ -8921,7 +8921,7 @@ ignoreMapClickRef={ignoreMapClickRef}
                           Deceased names are sourced from contracts and shown read-only. Existing space numbers are never regenerated.
                         </p>
 
-                        <div className="bg-white border border-emerald-200/80 rounded-xl divide-y divide-slate-100 max-h-56 overflow-y-auto">
+                        <div className="bg-card border border-emerald-200/80 rounded-xl divide-y divide-slate-100 max-h-56 overflow-y-auto">
                           {Array.from({ length: st.count }, (_, idx) => {
                             const spaceNo = st.spaceNumbers[idx]
                               ?? `${editingPlotDetails.plot_number}-${String(idx + 1).padStart(2, '0')}`;
@@ -9004,7 +9004,7 @@ ignoreMapClickRef={ignoreMapClickRef}
                       ) : (
                         <div className="space-y-2 max-h-52 overflow-y-auto pr-1">
                           {linkedContracts.map((c) => (
-                            <div key={c.id} className="bg-white border border-slate-200 rounded-lg p-2 space-y-1.5">
+                            <div key={c.id} className="bg-card border border-slate-200 rounded-lg p-2 space-y-1.5">
                               <div className="flex items-center justify-between gap-2">
                                 <span className="flex items-center gap-1 font-bold text-[11px] text-slate-700">
                                   <FileText className="w-3 h-3 text-slate-400" />
@@ -9066,7 +9066,7 @@ ignoreMapClickRef={ignoreMapClickRef}
                         onChange={(e) =>
                           setEditingPlotDetails({ ...editingPlotDetails, actual_width_m: e.target.value === '' ? undefined : Number(e.target.value) })
                         }
-                        className="w-full bg-white border border-slate-300 rounded-xl px-3 py-2 text-slate-900 focus:outline-none focus:border-emerald-600 transition-all"
+                        className="w-full bg-card border border-slate-300 rounded-xl px-3 py-2 text-slate-900 focus:outline-none focus:border-emerald-600 transition-all"
                       />
                     </div>
                     <div>
@@ -9080,7 +9080,7 @@ ignoreMapClickRef={ignoreMapClickRef}
                         onChange={(e) =>
                           setEditingPlotDetails({ ...editingPlotDetails, actual_length_m: e.target.value === '' ? undefined : Number(e.target.value) })
                         }
-                        className="w-full bg-white border border-slate-300 rounded-xl px-3 py-2 text-slate-900 focus:outline-none focus:border-emerald-600 transition-all"
+                        className="w-full bg-card border border-slate-300 rounded-xl px-3 py-2 text-slate-900 focus:outline-none focus:border-emerald-600 transition-all"
                       />
                     </div>
                     <div>
@@ -9091,7 +9091,7 @@ ignoreMapClickRef={ignoreMapClickRef}
                     </div>
                     <div>
                       <label className="block font-bold text-slate-700 mb-1">Ordinance Price</label>
-                      <div className={`w-full border rounded-xl px-3 py-2 font-bold ${editingPlotDetails.ordinance_price ? 'bg-white border-emerald-300 text-emerald-800' : 'bg-slate-100/80 border-slate-200 text-slate-500'}`}>
+                      <div className={`w-full border rounded-xl px-3 py-2 font-bold ${editingPlotDetails.ordinance_price ? 'bg-card border-emerald-300 text-emerald-800' : 'bg-slate-100/80 border-slate-200 text-slate-500'}`}>
                         {editingPlotDetails.ordinance_price ? `₱${Number(editingPlotDetails.ordinance_price).toLocaleString()}` : '—'}
                       </div>
                       {editingPlotDetails.lot_kind === 'family' && (
@@ -9154,13 +9154,13 @@ ignoreMapClickRef={ignoreMapClickRef}
                         notes: e.target.value,
                       })
                     }
-                    className="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-slate-900 focus:outline-none focus:border-emerald-600 focus:bg-white transition-all"
+                    className="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-slate-900 focus:outline-none focus:border-emerald-600 focus:bg-card transition-all"
                   />
                 </div>
               </div>
               </div>
 
-              <div className="flex items-center justify-end gap-2 px-6 py-4 border-t border-slate-100 shrink-0 bg-white rounded-b-3xl">
+              <div className="flex items-center justify-end gap-2 px-6 py-4 border-t border-slate-100 shrink-0 bg-card rounded-b-3xl">
                 <button
                   onClick={() => setEditingPlotDetails(null)}
                   className="px-4 py-2 rounded-xl text-xs font-semibold text-slate-600 hover:bg-slate-100 transition-colors cursor-pointer"

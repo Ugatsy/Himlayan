@@ -14,8 +14,8 @@ interface RenewDeceasedSectionProps {
   onChange: (next: RenewDeceasedFields) => void;
 }
 
-const inputCls = 'w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-xs text-slate-900 focus:outline-none focus:border-emerald-600';
-const labelCls = 'block text-[10px] font-semibold text-slate-600 mb-1';
+const inputCls = 'w-full bg-muted border border-border rounded-md px-3 py-2 text-xs text-foreground focus:outline-none focus:border-primary';
+const labelCls = 'block text-[10px] font-semibold text-muted-fg mb-1';
 
 /**
  * New Deceased section of the renew modal — field set, order (Last, First,
@@ -28,7 +28,7 @@ export default function RenewDeceasedSection({ value, onChange }: RenewDeceasedS
 
   return (
     <div>
-      <label className="block text-xs font-bold text-rose-600 mb-2 uppercase tracking-wider">
+      <label className="block text-xs font-bold text-destructive mb-2 uppercase tracking-wider">
         New Deceased Person *
       </label>
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">

@@ -34,49 +34,49 @@ export default function CreateContractModal({ inquiries, onClose, onCreated }: C
 
   return (
     <div className="fixed inset-0 z-50 bg-black/40 backdrop-blur-sm flex items-center justify-center p-4">
-      <div className="bg-white border border-slate-200 rounded-3xl max-w-lg w-full shadow-2xl relative overflow-hidden">
-        <div className="absolute top-0 left-0 right-0 h-1.5 bg-emerald-600" />
-        <div className="flex items-center justify-between px-6 py-4 border-b border-slate-100">
+      <div className="bg-card border border-border rounded-md max-w-lg w-full shadow-2xl relative overflow-hidden">
+        <div className="absolute top-0 left-0 right-0 h-1.5 bg-primary" />
+        <div className="flex items-center justify-between px-6 py-4 border-b border-border">
           <div>
-            <span className="text-[10px] font-bold uppercase tracking-widest text-emerald-700">New Contract</span>
-            <h3 className="text-base font-heading italic font-bold text-slate-900">Create Contract</h3>
+            <span className="text-[10px] font-bold uppercase tracking-widest text-primary">New Contract</span>
+            <h3 className="text-base font-display italic font-bold text-foreground">Create Contract</h3>
           </div>
-          <button onClick={onClose} className="p-1.5 hover:bg-slate-100 rounded-lg">
-            <X className="w-4 h-4 text-slate-400" />
+          <button onClick={onClose} className="p-1.5 hover:bg-muted rounded-md">
+            <X className="w-4 h-4 text-muted-fg" />
           </button>
         </div>
 
         <div className="p-6">
           {mode === 'choose' && (
             <div className="space-y-3">
-              <p className="text-xs text-slate-600 font-medium mb-4">How would you like to create this contract?</p>
+              <p className="text-xs text-muted-fg font-medium mb-4">How would you like to create this contract?</p>
 
               <button
                 onClick={handleWalkIn}
-                className="w-full p-4 bg-slate-50 hover:bg-emerald-50 border border-slate-200 hover:border-emerald-300 rounded-2xl text-left transition-all cursor-pointer group"
+                className="w-full p-4 bg-muted hover:bg-success/10 border border-border hover:border-success/30 rounded-md text-left cursor-pointer group"
               >
                 <div className="flex items-center gap-3">
-                  <div className="w-10 h-10 rounded-xl bg-emerald-100 group-hover:bg-emerald-200 flex items-center justify-center text-emerald-700 transition-colors">
+                  <div className="w-10 h-10 rounded-md bg-primary/10 group-hover:bg-primary/20 flex items-center justify-center text-primary ">
                     <User className="w-5 h-5" />
                   </div>
                   <div>
-                    <div className="text-sm font-bold text-slate-900">Walk-in</div>
-                    <div className="text-[11px] text-slate-500 font-medium">Create a new contract from scratch</div>
+                    <div className="text-sm font-bold text-foreground">Walk-in</div>
+                    <div className="text-[11px] text-muted-fg font-medium">Create a new contract from scratch</div>
                   </div>
                 </div>
               </button>
 
               <button
                 onClick={() => setMode('inquiry')}
-                className="w-full p-4 bg-slate-50 hover:bg-blue-50 border border-slate-200 hover:border-blue-300 rounded-2xl text-left transition-all cursor-pointer group"
+                className="w-full p-4 bg-muted hover:bg-primary/10 border border-border hover:border-primary/40 rounded-md text-left cursor-pointer group"
               >
                 <div className="flex items-center gap-3">
-                  <div className="w-10 h-10 rounded-xl bg-blue-100 group-hover:bg-blue-200 flex items-center justify-center text-blue-700 transition-colors">
+                  <div className="w-10 h-10 rounded-md bg-primary/10 group-hover:bg-primary/20 flex items-center justify-center text-primary ">
                     <FileText className="w-5 h-5" />
                   </div>
                   <div>
-                    <div className="text-sm font-bold text-slate-900">From Inquiry</div>
-                    <div className="text-[11px] text-slate-500 font-medium">Use an existing inquiry to pre-fill the contract</div>
+                    <div className="text-sm font-bold text-foreground">From Inquiry</div>
+                    <div className="text-[11px] text-muted-fg font-medium">Use an existing inquiry to pre-fill the contract</div>
                   </div>
                 </div>
               </button>
@@ -86,21 +86,21 @@ export default function CreateContractModal({ inquiries, onClose, onCreated }: C
           {mode === 'inquiry' && (
             <div className="space-y-4">
               <div className="relative">
-                <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
+                <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-fg" />
                 <input
                   type="text"
                   value={inquirySearch}
                   onChange={(e) => setInquirySearch(e.target.value)}
                   placeholder="Search by name, deceased, or contact..."
-                  className="w-full pl-9 pr-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs focus:outline-none focus:border-emerald-600"
+                  className="w-full pl-9 pr-4 py-2.5 bg-muted border border-border rounded-md text-xs focus:outline-none focus:border-primary"
                   autoFocus
                 />
               </div>
 
               <div className="max-h-[320px] overflow-y-auto space-y-2">
                 {filteredInquiries.length === 0 ? (
-                  <div className="text-center py-8 text-xs text-slate-400">
-                    <FileText className="w-8 h-8 text-slate-200 mx-auto mb-2" />
+                  <div className="text-center py-8 text-xs text-muted-fg">
+                    <FileText className="w-8 h-8 text-muted-fg/40 mx-auto mb-2" />
                     <p>No inquiries found.</p>
                   </div>
                 ) : (
@@ -112,23 +112,23 @@ export default function CreateContractModal({ inquiries, onClose, onCreated }: C
                       <button
                         key={inq.id}
                         onClick={() => setSelectedInquiry(isSelected ? null : inq)}
-                        className={`w-full p-3 rounded-xl border text-left transition-all cursor-pointer ${
+                        className={`w-full p-3 rounded-md border text-left cursor-pointer ${
                           isSelected
-                            ? 'bg-emerald-50 border-emerald-300 ring-1 ring-emerald-200'
-                            : 'bg-white border-slate-200 hover:bg-slate-50'
+                            ? 'bg-success/10 border-success/30 ring-1 ring-success/25'
+                            : 'bg-card border-border hover:bg-muted'
                         }`}
                       >
                         <div className="flex items-start justify-between gap-2">
                           <div className="min-w-0">
-                            <div className="text-xs font-bold text-slate-900 truncate">{name}</div>
+                            <div className="text-xs font-bold text-foreground truncate">{name}</div>
                             {deceased && (
-                              <div className="text-[10px] text-slate-500 font-medium mt-0.5">Deceased: {deceased}</div>
+                              <div className="text-[10px] text-muted-fg font-medium mt-0.5">Deceased: {deceased}</div>
                             )}
-                            <div className="text-[10px] text-slate-400 mt-0.5">
+                            <div className="text-[10px] text-muted-fg mt-0.5">
                               {inq.contact_number || '—'} · {inq.inquiry_date ? new Date(inq.inquiry_date).toLocaleDateString('en-PH', { month: 'short', day: 'numeric', year: 'numeric' }) : '—'}
                             </div>
                           </div>
-                          {isSelected && <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />}
+                          {isSelected && <CheckCircle2 className="w-4 h-4 text-primary shrink-0 mt-0.5" />}
                         </div>
                       </button>
                     );
@@ -136,17 +136,17 @@ export default function CreateContractModal({ inquiries, onClose, onCreated }: C
                 )}
               </div>
 
-              <div className="flex gap-3 pt-2 border-t border-slate-100">
+              <div className="flex gap-3 pt-2 border-t border-border">
                 <button
                   onClick={() => { setMode('choose'); setSelectedInquiry(null); setInquirySearch(''); }}
-                  className="flex-1 bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold py-2.5 rounded-xl text-xs transition-colors cursor-pointer"
+                  className="flex-1 bg-muted hover:bg-border text-foreground font-bold py-2.5 rounded-md text-xs cursor-pointer"
                 >
                   Back
                 </button>
                 <button
                   onClick={handleFromInquiry}
                   disabled={!selectedInquiry}
-                  className="flex-1 bg-emerald-600 hover:bg-emerald-500 text-white font-bold py-2.5 rounded-xl text-xs flex items-center justify-center gap-2 transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                  className="flex-1 bg-primary hover:bg-primary text-white font-bold py-2.5 rounded-md text-xs flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                 >
                   <CheckCircle2 className="w-4 h-4" /> Use Inquiry
                 </button>

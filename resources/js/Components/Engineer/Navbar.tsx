@@ -297,8 +297,8 @@ export const Navbar: React.FC<NavbarProps> = ({
       transition={{ duration: 0.6 }}
       className={`fixed top-0 left-0 right-0 z-50 px-4 sm:px-8 lg:px-16 py-2.5 transition-all duration-300 ${
         scrolled
-          ? 'bg-white/95 backdrop-blur-md shadow-md border-b border-slate-200 text-slate-900'
-          : 'bg-white/90 backdrop-blur-md border-b border-slate-200/80 text-slate-900'
+          ? 'bg-card/95 backdrop-blur-md shadow-md border-b border-slate-200 text-slate-900'
+          : 'bg-card/90 backdrop-blur-md border-b border-slate-200/80 text-slate-900'
       }`}
     >
       <div className="max-w-7xl mx-auto flex items-center justify-between relative">
@@ -373,7 +373,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                     disabled={!canUndo}
                     className={`p-2 rounded-full border transition-all cursor-pointer ${
                       canUndo
-                        ? 'bg-slate-100 hover:bg-slate-200 text-slate-800 border-slate-300 shadow-xs active:scale-95'
+                        ? 'bg-slate-100 hover:bg-slate-200 text-slate-800 border-slate-300 shadow-xs '
                         : 'bg-slate-50 text-slate-300 border-slate-200 cursor-not-allowed opacity-40'
                     }`}
                     title="Undo Action (Ctrl+Z)"
@@ -387,7 +387,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                     disabled={!canRedo}
                     className={`p-2 rounded-full border transition-all cursor-pointer ${
                       canRedo
-                        ? 'bg-slate-100 hover:bg-slate-200 text-slate-800 border-slate-300 shadow-xs active:scale-95'
+                        ? 'bg-slate-100 hover:bg-slate-200 text-slate-800 border-slate-300 shadow-xs '
                         : 'bg-slate-50 text-slate-300 border-slate-200 cursor-not-allowed opacity-40'
                     }`}
                     title="Redo Action (Ctrl+Y)"
@@ -399,7 +399,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                   <div className="relative">
                     <button
                       onClick={() => setShowNotifications(!showNotifications)}
-                      className="relative p-2 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-800 border border-slate-300 shadow-xs transition-all cursor-pointer active:scale-95 focus:outline-none"
+                      className="relative p-2 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-800 border border-slate-300 shadow-xs transition-all cursor-pointer focus:outline-none"
                       title="Engineer Notifications"
                     >
                       <Bell className="w-4 h-4 text-slate-700" />
@@ -418,7 +418,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                           animate={{ opacity: 1, y: 0, scale: 1 }}
                           exit={{ opacity: 0, y: 10, scale: 0.95 }}
                           transition={{ duration: 0.18 }}
-                          className="absolute right-0 top-12 w-80 sm:w-96 bg-white rounded-2xl shadow-2xl border border-slate-200 p-4 text-slate-900 z-50 font-body"
+                          className="absolute right-0 top-12 w-80 sm:w-96 bg-card rounded-lg shadow-xl border border-slate-200 p-4 text-slate-900 z-50 font-body"
                         >
                           <div className="flex items-center justify-between pb-3 border-b border-slate-100">
                             <div className="flex items-center gap-2">
@@ -426,7 +426,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                                 <Bell className="w-4 h-4" />
                               </div>
                               <div>
-                                <h4 className="font-heading font-bold text-slate-900 text-sm">Engineer Alerts</h4>
+                                <h4 className="font-display font-bold text-slate-900 text-sm">Engineer Alerts</h4>
                                 <p className="text-[11px] text-slate-500 font-medium">Inquiries, lot acquisitions & burials</p>
                               </div>
                             </div>
@@ -500,7 +500,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                 <div className="relative" ref={downloadMenuRef}>
                   <button
                     onClick={() => setShowDownloadMenu(!showDownloadMenu)}
-                    className="relative p-2 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-800 border border-slate-300 shadow-xs transition-all cursor-pointer active:scale-95 focus:outline-none"
+                    className="relative p-2 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-800 border border-slate-300 shadow-xs transition-all cursor-pointer focus:outline-none"
                     title="Download cemetery status (GeoJSON)"
                   >
                     <Download className="w-4 h-4 text-slate-700" />
@@ -513,7 +513,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                         animate={{ opacity: 1, y: 0, scale: 1 }}
                         exit={{ opacity: 0, y: 10, scale: 0.95 }}
                         transition={{ duration: 0.18 }}
-                        className="absolute right-0 top-12 w-72 bg-white rounded-2xl shadow-2xl border border-slate-200 p-4 text-slate-900 z-50 font-body"
+                        className="absolute right-0 top-12 w-72 bg-card rounded-lg shadow-xl border border-slate-200 p-4 text-slate-900 z-50 font-body"
                       >
                         <div className="flex items-center justify-between pb-3 border-b border-slate-100">
                           <div className="flex items-center gap-2">
@@ -521,7 +521,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                               <Download className="w-4 h-4" />
                             </div>
                             <div>
-                              <h4 className="font-heading font-bold text-slate-900 text-sm">Download Cemetery Status</h4>
+                              <h4 className="font-display font-bold text-slate-900 text-sm">Download Cemetery Status</h4>
                               <p className="text-[11px] text-slate-500 font-medium">Exports placed assets as GeoJSON</p>
                             </div>
                           </div>
@@ -547,8 +547,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                                     setShowDownloadMenu(false);
                                     onDownloadCemetery?.(cem.id);
                                   }}
-                                  className="bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold px-2.5 py-1.5 rounded-lg transition-all cursor-pointer flex items-center gap-1 shrink-0 active:scale-95"
-                                  title={`Download ${cem.name} status`}
+                                  className="bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold px-2.5 py-1.5 rounded-lg transition-all cursor-pointer flex items-center gap-1 shrink-0 " title={`Download ${cem.name} status`}
                                 >
                                   <Download className="w-3 h-3" />
                                   <span>Download</span>
@@ -607,12 +606,12 @@ export const Navbar: React.FC<NavbarProps> = ({
                         copyInviteLink();
                         setShowInviteModal(!showInviteModal);
                       }}
-                      className="relative w-10 h-10 rounded-full border-2 border-emerald-400 bg-emerald-600 hover:bg-emerald-500 text-white flex items-center justify-center shadow-lg hover:scale-110 hover:z-30 active:scale-95 transition-all cursor-pointer group shrink-0"
+                      className="relative w-10 h-10 rounded-full border-2 border-emerald-400 bg-emerald-600 hover:bg-emerald-500 text-white flex items-center justify-center shadow-lg hover:scale-110 hover:z-30 transition-all cursor-pointer group shrink-0"
                       title="Add Engineer / Copy Invite Link"
                     >
                       <Plus className="w-5 h-5 text-white stroke-[3] group-hover:rotate-90 transition-transform duration-300" />
                       {inviteCopied && (
-                        <span className="absolute -top-9 left-1/2 -translate-x-1/2 bg-slate-900 text-emerald-400 font-bold text-[10px] px-2.5 py-1 rounded-lg shadow-2xl border border-emerald-500/50 whitespace-nowrap animate-in fade-in zoom-in-95 z-50">
+                        <span className="absolute -top-9 left-1/2 -translate-x-1/2 bg-slate-900 text-emerald-400 font-bold text-[10px] px-2.5 py-1 rounded-lg shadow-xl border border-emerald-500/50 whitespace-nowrap z-50">
                           Copied Invite Link!
                         </span>
                       )}
@@ -626,7 +625,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                         animate={{ opacity: 1, y: 0, scale: 1 }}
                         exit={{ opacity: 0, y: 10, scale: 0.95 }}
                         transition={{ duration: 0.2 }}
-                        className="absolute right-0 top-14 w-88 sm:w-[410px] bg-white rounded-2xl shadow-2xl border border-purple-100 p-5 text-slate-900 z-50 font-body"
+                        className="absolute right-0 top-14 w-88 sm:w-[410px] bg-card rounded-lg shadow-xl border border-purple-100 p-5 text-slate-900 z-50 font-body"
                       >
                         <div className="flex items-center justify-between pb-3.5 border-b border-slate-100">
                           <div className="flex items-center gap-2.5">
@@ -634,7 +633,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                               <UserPlus className="w-5 h-5 text-purple-600" />
                             </div>
                             <div>
-                              <h3 className="font-heading font-bold text-slate-900 text-sm flex items-center gap-1.5">
+                              <h3 className="font-display font-bold text-slate-900 text-sm flex items-center gap-1.5">
                                 <span>Invite Engineer Co-Editor</span>
                                 <span className="bg-purple-100 text-purple-700 text-[10px] px-2 py-0.5 rounded-full font-bold">Live Sync</span>
                               </h3>
@@ -667,7 +666,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                             />
                             <button
                               onClick={copyInviteLink}
-                              className="bg-purple-600 hover:bg-purple-700 text-white font-bold text-xs py-2 px-3.5 rounded-xl shadow-sm flex items-center gap-1.5 transition-all cursor-pointer shrink-0 active:scale-95"
+                              className="bg-purple-600 hover:bg-purple-700 text-white font-bold text-xs py-2 px-3.5 rounded-xl shadow-sm flex items-center gap-1.5 transition-all cursor-pointer shrink-0 "
                             >
                               {inviteCopied ? <Check className="w-4 h-4 text-emerald-200" /> : <Copy className="w-4 h-4" />}
                               <span>{inviteCopied ? 'Copied!' : 'Copy Link'}</span>
@@ -687,12 +686,12 @@ export const Navbar: React.FC<NavbarProps> = ({
                               placeholder="e.g. engr.santos@solano.gov.ph"
                               value={inviteEmailInput}
                               onChange={(e) => setInviteEmailInput(e.target.value)}
-                              className="flex-1 bg-white border border-purple-200 rounded-xl px-3 py-1.5 text-xs text-slate-800 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-purple-400"
+                              className="flex-1 bg-card border border-purple-200 rounded-xl px-3 py-1.5 text-xs text-slate-800 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-purple-400"
                             />
                             <select
                               value={inviteRoleSelect}
                               onChange={(e) => setInviteRoleSelect(e.target.value as 'editor' | 'viewer')}
-                              className="bg-white border border-purple-200 text-xs font-bold text-slate-800 rounded-xl px-2 py-1.5 focus:outline-none"
+                              className="bg-card border border-purple-200 text-xs font-bold text-slate-800 rounded-xl px-2 py-1.5 focus:outline-none"
                             >
                               <option value="editor">Can Edit</option>
                               <option value="viewer">Can View</option>
@@ -745,7 +744,7 @@ export const Navbar: React.FC<NavbarProps> = ({
 
                             {/* Invited / Active Co-Engineers */}
                             {collaborators.map((c) => (
-                              <div key={c.id} className="flex items-center justify-between p-2 rounded-xl bg-white border border-slate-100 hover:border-purple-200 transition-colors text-xs">
+                              <div key={c.id} className="flex items-center justify-between p-2 rounded-xl bg-card border border-slate-100 hover:border-purple-200 transition-colors text-xs">
                                 <div className="flex items-center gap-2.5">
                                   <div className="relative w-8 h-8 rounded-full overflow-hidden border border-purple-400 shrink-0">
                                     {c.user?.avatar ? (
@@ -798,7 +797,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                       animate={{ opacity: 1, y: 0, scale: 1 }}
                       exit={{ opacity: 0, y: 10, scale: 0.95 }}
                       transition={{ duration: 0.2 }}
-                      className="absolute right-0 top-14 w-88 bg-white rounded-2xl shadow-2xl border border-slate-200 p-5 text-slate-900 z-50 font-body"
+                      className="absolute right-0 top-14 w-88 bg-card rounded-lg shadow-xl border border-slate-200 p-5 text-slate-900 z-50 font-body"
                     >
                       <div className="flex items-center gap-3.5 pb-4 border-b border-slate-100">
                         <div
@@ -824,7 +823,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                                 type="text"
                                 value={nameValue}
                                 onChange={(e) => setNameValue(e.target.value)}
-                                className="w-full px-2 py-1 text-xs border border-emerald-500 rounded-lg focus:outline-none focus:ring-1 focus:ring-emerald-500 bg-slate-50 font-heading font-bold"
+                                className="w-full px-2 py-1 text-xs border border-emerald-500 rounded-lg focus:outline-none focus:ring-1 focus:ring-emerald-500 bg-slate-50 font-display font-bold"
                                 autoFocus
                               />
                               <button
@@ -852,7 +851,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                             </div>
                           ) : (
                             <div className="flex items-center justify-between gap-2">
-                              <h4 className="font-heading font-bold text-slate-900 text-sm truncate">
+                              <h4 className="font-display font-bold text-slate-900 text-sm truncate">
                                 {user?.full_name || 'Cemetery Engineer'}
                               </h4>
                               <button
@@ -934,7 +933,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                         <Link
                           href={route('profile.edit')}
                           onClick={() => setShowProfileModal(false)}
-                          className="w-full py-1.5 px-3 bg-white hover:bg-slate-50 text-slate-700 rounded-xl font-medium text-xs transition-colors flex items-center justify-center gap-1.5 border border-slate-200"
+                          className="w-full py-1.5 px-3 bg-card hover:bg-slate-50 text-slate-700 rounded-xl font-medium text-xs transition-colors flex items-center justify-center gap-1.5 border border-slate-200"
                         >
                           <User className="w-3.5 h-3.5 text-slate-500" />
                           Edit Profile
@@ -1016,7 +1015,7 @@ export const Navbar: React.FC<NavbarProps> = ({
             initial={{ opacity: 0, y: 10, scale: 0.95 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
             transition={{ duration: 0.2 }}
-            className="bg-white rounded-2xl w-full max-w-md p-6 shadow-2xl"
+            className="bg-card rounded-lg w-full max-w-md p-6 shadow-xl"
             onClick={(e) => e.stopPropagation()}
             role="dialog"
             aria-modal="true"
@@ -1027,7 +1026,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                   <Lock className="w-4 h-4" />
                 </div>
                 <div>
-                  <h3 className="font-heading font-bold text-slate-900 text-sm">
+                  <h3 className="font-display font-bold text-slate-900 text-sm">
                     {user?.full_name || user?.name || 'Account security'}
                   </h3>
                   <p className="text-[11px] text-slate-500 font-medium">{user?.email}</p>

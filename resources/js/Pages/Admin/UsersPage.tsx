@@ -116,8 +116,9 @@ export default function UsersPage() {
                     onEdit={staff.openEdit}
                     onDelete={staff.openDelete}
                     onToggleSuspend={(u: User) => void staff.toggleSuspend(u)}
-                    onResendInvite={(u: User) => void staff.resendInvite(u)}
-                    onRevokeInvites={(u: User) => void staff.revokeInvites(u)}
+onResendInvite={(u: User) => void staff.resendInvite(u)}
+                onCopyInviteLink={(u: User) => void staff.copyInviteLink(u)}
+                onRevokeInvites={(u: User) => void staff.revokeInvites(u)}
                 />
             </AdminPanel>
 

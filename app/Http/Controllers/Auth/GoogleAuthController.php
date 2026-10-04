@@ -85,7 +85,13 @@ class GoogleAuthController extends Controller
         }
 
         try {
-            $googleUser = Socialite::driver(self::PROVIDER)->user();
+            // The token exchange must carry the exact redirect_uri the
+            // authorization request used, or Google answers with
+            // `redirect_uri_mismatch` — so normalise it here as well, not only
+            // on the outbound redirect.
+            $googleUser = Socialite::driver(self::PROVIDER)
+                ->redirectUrl(GoogleRedirectUri::normalize(config('services.google.redirect')))
+                ->user();
         } catch (InvalidStateException) {
             // Socialite validates the OAuth state against the session.
             return $this->reject(
@@ -103,7 +109,12 @@ class GoogleAuthController extends Controller
                 null,
                 null
             );
-        } catch (\Exception) {
+        } catch (\Exception $e) {
+            // Never let the reason reach the login form (an exception message
+            // can leak the redirect URI or client id), but it must reach the
+            // log — a bare "provider_error" with no trace is undiagnosable.
+            report($e);
+
             return $this->reject(
                 'GOOGLE_LOGIN_REJECTED',
                 'Could not complete Google sign-in right now. Please try again later.',
@@ -242,7 +253,9 @@ class GoogleAuthController extends Controller
         $request->session()->forget('google_intent');
 
         try {
-            $googleUser = Socialite::driver(self::PROVIDER)->user();
+            $googleUser = Socialite::driver(self::PROVIDER)
+                ->redirectUrl($this->linkRedirectUrl())
+                ->user();
         } catch (\Throwable $e) {
             // Covers InvalidStateException (stale/aborted OAuth state) and any
             // provider failure — never let a link attempt 500 the profile.

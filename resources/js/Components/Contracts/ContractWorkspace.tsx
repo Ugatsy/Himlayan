@@ -251,41 +251,41 @@ export default function ContractWorkspace({
   return (
     <div className="fixed inset-0 z-50 bg-black/40 backdrop-blur-sm flex items-stretch justify-end p-0">
       <div className="absolute inset-0" onClick={onClose} />
-      <div className="relative bg-white w-full max-w-3xl h-full overflow-y-auto shadow-2xl animate-in slide-in-from-right">
-        <div className="sticky top-0 z-10 bg-white/95 backdrop-blur border-b border-slate-200 px-6 py-3 flex items-center justify-between">
-          <span className="text-xs font-bold text-slate-500">Contract Workspace</span>
-          <button onClick={onClose} className="p-2 hover:bg-slate-100 rounded-xl">
-            <X className="w-5 h-5 text-slate-400" />
+      <div className="relative bg-card border border-border w-full max-w-3xl h-full overflow-y-auto rounded-lg shadow-xl">
+        <div className="sticky top-0 z-10 bg-card/95 backdrop-blur border-b border-border px-6 py-3 flex items-center justify-between">
+          <span className="text-xs font-bold text-muted-fg">Contract Workspace</span>
+          <button onClick={onClose} className="p-2 hover:bg-muted rounded-md">
+            <X className="w-5 h-5 text-muted-fg" />
           </button>
         </div>
 
         <ContractSummaryHeader contract={contract} workspace={workspace} />
 
         {isImported && (
-          <div className="mx-6 mt-4 bg-blue-50 border border-blue-200 rounded-xl p-3">
-            <p className="text-[10px] font-bold text-blue-700 uppercase tracking-wider">
+          <div className="mx-6 mt-4 bg-primary/10 border border-primary/25 rounded-md p-3">
+            <p className="text-[10px] font-bold text-primary uppercase tracking-wider">
               {isHistoricalCycle ? 'Legacy Import' : 'Legacy Import · Current Renewal Cycle'}
             </p>
-            {workspace?.import_source && <p className="text-[11px] text-blue-600 mt-1">Source: {workspace.import_source}</p>}
-            {workspace?.imported_by && <p className="text-[10px] text-blue-500 mt-0.5">Imported by: {workspace.imported_by}</p>}
+            {workspace?.import_source && <p className="text-[11px] text-primary mt-1">Source: {workspace.import_source}</p>}
+            {workspace?.imported_by && <p className="text-[10px] text-primary mt-0.5">Imported by: {workspace.imported_by}</p>}
           </div>
         )}
 
         {nextAction && (
-          <div className={`mx-6 mt-4 border rounded-2xl p-4 ${nextAction.color === 'slate' ? 'bg-slate-50 border-slate-200' : 'bg-amber-50 border-amber-200'}`}>
+          <div className={`mx-6 mt-4 border rounded-md p-4 ${nextAction.color === 'slate' ? 'bg-muted border-border' : 'bg-secondary/10 border-secondary/40'}`}>
             <div className="flex items-center justify-between gap-3">
               <div>
-                <span className="text-[9px] uppercase tracking-wider font-bold text-slate-500 block">Next Action Required</span>
-                <p className="text-sm font-bold text-slate-900">{nextAction.label}</p>
-                <p className="text-[10px] text-slate-500 mt-0.5">{nextAction.description}</p>
+                <span className="text-[9px] uppercase tracking-wider font-bold text-muted-fg block">Next Action Required</span>
+                <p className="text-sm font-bold text-foreground">{nextAction.label}</p>
+                <p className="text-[10px] text-muted-fg mt-0.5">{nextAction.description}</p>
               </div>
               <button onClick={() => handleNextAction(nextAction.key)}
-                className={`font-bold px-4 py-2 rounded-xl text-xs flex items-center gap-2 transition-colors cursor-pointer shrink-0 text-white ${
-                  nextAction.color === 'amber' ? 'bg-amber-600 hover:bg-amber-500'
-                  : nextAction.color === 'sky' ? 'bg-sky-600 hover:bg-sky-500'
-                  : nextAction.color === 'violet' ? 'bg-violet-600 hover:bg-violet-500'
-                  : nextAction.color === 'emerald' ? 'bg-emerald-600 hover:bg-emerald-500'
-                  : 'bg-slate-600 hover:bg-slate-500'
+                className={`font-bold px-4 py-2 rounded-md text-xs flex items-center gap-2 cursor-pointer shrink-0 text-white ${
+                  nextAction.color === 'amber' ? 'bg-secondary text-secondary-fg hover:bg-secondary/85'
+                  : nextAction.color === 'sky' ? 'bg-primary hover:bg-primary-dark'
+                  : nextAction.color === 'violet' ? 'bg-primary hover:bg-primary-dark'
+                  : nextAction.color === 'emerald' ? 'bg-success hover:bg-success/90'
+                  : 'bg-muted text-foreground hover:bg-border'
                 }`}>
                 {nextAction.label}
               </button>
@@ -295,15 +295,15 @@ export default function ContractWorkspace({
 
         {workspace?.document_email
           && (workspace.document_email.latest_status === 'failed' || !workspace.document_email.has_client_email) && (
-          <div className="mx-6 mt-4 bg-amber-50 border border-amber-200 rounded-xl p-3 flex items-start gap-2.5">
-            <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+          <div className="mx-6 mt-4 bg-secondary/10 border border-secondary/40 rounded-md p-3 flex items-start gap-2.5">
+            <AlertTriangle className="w-4 h-4 text-secondary-fg shrink-0 mt-0.5" />
             <div>
-              <p className="text-[10px] font-bold text-amber-700 uppercase tracking-wider">
+              <p className="text-[10px] font-bold text-secondary-fg uppercase tracking-wider">
                 {workspace.document_email.latest_status === 'failed'
                   ? 'Client email delivery failed'
                   : 'No client email on file'}
               </p>
-              <p className="text-[11px] text-amber-600 mt-0.5">
+              <p className="text-[11px] text-secondary-fg mt-0.5">
                 {workspace.document_email.latest_status === 'failed'
                   ? 'The contract is saved, but the PDF copy could not be emailed to the client. The contract itself is unaffected — verify the mail configuration before the client expects their copy.'
                   : 'The contract is saved, but no PDF copy is emailed because the client has no email address. Add one to the client record to enable automatic document emails.'}
@@ -324,11 +324,11 @@ export default function ContractWorkspace({
           <RenewalSection contract={contract} workspace={workspace} canRenew={workspace?.can_renew ?? false} onRenew={() => setShowRenewModal(true)} />
         </div>
 
-        <div className="sticky bottom-0 bg-white border-t border-slate-200 px-6 py-3 flex items-center justify-between">
-          <button onClick={() => setShowDeleteConfirm(true)} className="p-2 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition-colors cursor-pointer" title="Delete contract">
+        <div className="sticky bottom-0 bg-card border-t border-border px-6 py-3 flex items-center justify-between">
+          <button onClick={() => setShowDeleteConfirm(true)} className="p-2 text-muted-fg hover:text-destructive hover:bg-destructive/10 rounded-md cursor-pointer" title="Delete contract">
             <Trash2 className="w-4 h-4" />
           </button>
-          <button onClick={onClose} className="bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold px-4 py-2 rounded-lg text-[11px] transition-colors cursor-pointer">
+          <button onClick={onClose} className="bg-muted hover:bg-border text-foreground font-bold px-4 py-2 rounded-md text-[11px] cursor-pointer">
             Close
           </button>
         </div>
@@ -339,7 +339,7 @@ export default function ContractWorkspace({
           onRecorded={(updatedContract) => { void fetchPayments(); if (updatedContract) { setContract(updatedContract); void handleActionComplete(); } }} />
       )}
       {showPlotPicker && (
-        <Suspense fallback={<div className="fixed inset-0 z-50 bg-black/40 flex items-center justify-center"><div className="animate-spin w-6 h-6 border-2 border-emerald-700 border-t-transparent rounded-full" /></div>}>
+        <Suspense fallback={<div className="fixed inset-0 z-50 bg-foreground/40 flex items-center justify-center"><div className="h-8 w-8 rounded-lg bg-card" /></div>}>
           <PlotPickerModal show={showPlotPicker} onConfirm={handlePlotAssigned} onCancel={() => setShowPlotPicker(false)} />
         </Suspense>
       )}
@@ -354,25 +354,25 @@ export default function ContractWorkspace({
 
       {showDeleteConfirm && (
         <div className="fixed inset-0 z-[60] bg-black/40 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="bg-white border border-slate-200 rounded-3xl max-w-sm w-full p-6 space-y-4 shadow-2xl relative text-center">
-            <div className="w-12 h-12 bg-rose-50 rounded-full flex items-center justify-center mx-auto text-rose-600"><AlertTriangle className="w-6 h-6" /></div>
+          <div className="bg-card border border-border rounded-md max-w-sm w-full p-6 space-y-4 shadow-2xl relative text-center">
+            <div className="w-12 h-12 bg-destructive/10 rounded-full flex items-center justify-center mx-auto text-destructive"><AlertTriangle className="w-6 h-6" /></div>
             <div className="space-y-1">
-              <h3 className="text-base font-bold text-slate-900">Delete Contract?</h3>
-              <p className="text-xs text-slate-500 font-medium">This will permanently remove the contract record.</p>
+              <h3 className="text-base font-bold text-foreground">Delete Contract?</h3>
+              <p className="text-xs text-muted-fg font-medium">This will permanently remove the contract record.</p>
             </div>
             <div className="flex gap-2.5 pt-2">
-              <button onClick={() => setShowDeleteConfirm(false)} className="w-1/2 bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold py-2 rounded-xl text-xs">Cancel</button>
-              <button onClick={handleDelete} className="w-1/2 bg-rose-600 hover:bg-rose-500 text-white font-bold py-2 rounded-xl text-xs transition-all active:scale-95">Delete</button>
+              <button onClick={() => setShowDeleteConfirm(false)} className="w-1/2 bg-muted hover:bg-border text-foreground font-bold py-2 rounded-md text-xs">Cancel</button>
+              <button onClick={handleDelete} className="w-1/2 bg-destructive hover:bg-destructive text-white font-bold py-2 rounded-md text-xs ">Delete</button>
             </div>
           </div>
         </div>
       )}
 
       {toast && (
-        <div className={`fixed top-5 right-5 z-[70] flex items-center gap-2.5 bg-white border rounded-xl px-4 py-3 shadow-2xl text-xs font-bold ${toast.type === 'warning' ? 'border-amber-200 text-amber-800' : 'border-slate-200 text-slate-800'}`}>
+        <div className={`fixed top-5 right-5 z-[70] flex items-center gap-2.5 bg-card border rounded-md px-4 py-3 shadow-2xl text-xs font-bold ${toast.type === 'warning' ? 'border-secondary/40 text-secondary-fg' : 'border-border text-foreground'}`}>
           {toast.type === 'success'
-            ? <CheckCircle2 className="w-4 h-4 text-emerald-600" />
-            : <AlertTriangle className={`w-4 h-4 ${toast.type === 'warning' ? 'text-amber-600' : 'text-rose-600'}`} />}
+            ? <CheckCircle2 className="w-4 h-4 text-primary" />
+            : <AlertTriangle className={`w-4 h-4 ${toast.type === 'warning' ? 'text-secondary-fg' : 'text-destructive'}`} />}
           <span>{toast.message}</span>
         </div>
       )}

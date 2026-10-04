@@ -194,9 +194,9 @@ export default function FinancialLedgerReport({ filters, onFiltersChange, onClea
       onExportExcel={async () => exportMtoLedgerXlsx(filtered)}
     >
       <div className="overflow-x-auto">
-        <table className="w-full text-left text-xs text-slate-600 min-w-[1200px] border-collapse">
+        <table className="w-full text-left text-xs text-muted-fg min-w-[1200px] border-collapse">
           <thead>
-            <tr className="bg-slate-900 text-white">
+            <tr className="bg-primary text-white">
               <th colSpan={headers.length} className="p-3 text-center text-[11px] font-extrabold tracking-[0.2em] uppercase">
                 Municipal Cemetery — Lot Rental Ledger
                 <span className="ml-4 font-semibold tracking-normal normal-case opacity-80">
@@ -204,7 +204,7 @@ export default function FinancialLedgerReport({ filters, onFiltersChange, onClea
                 </span>
               </th>
             </tr>
-            <tr className="bg-slate-50 text-slate-500 uppercase text-[10px] tracking-wider border-b border-slate-200 font-bold">
+            <tr className="bg-muted text-muted-fg uppercase text-[10px] tracking-wider border-b border-border font-bold">
               <th className="p-3">No.</th>
               <th className="p-3">Ledger #</th>
               <th className="p-3">Deceased (old)</th>
@@ -220,18 +220,18 @@ export default function FinancialLedgerReport({ filters, onFiltersChange, onClea
               <th className="p-3">Remarks</th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-slate-100 font-semibold">
+          <tbody className="divide-y divide-border font-semibold">
             {rows.map((b, idx) => (
-              <tr key={b.id} className="hover:bg-slate-50/50">
-                <td className="p-3 text-slate-400 font-mono">{(currentPage - 1) * PAGE_SIZE + idx + 1}</td>
+              <tr key={b.id} className="hover:bg-muted/50">
+                <td className="p-3 text-muted-fg font-mono">{(currentPage - 1) * PAGE_SIZE + idx + 1}</td>
                 <td className="p-3 font-mono">{b.ledger_number || '—'}</td>
-                <td className="p-3 text-slate-800">{b.deceased_name || '—'}</td>
-                <td className="p-3 text-slate-500">{b.deceased_name_new || '—'}</td>
+                <td className="p-3 text-foreground">{b.deceased_name || '—'}</td>
+                <td className="p-3 text-muted-fg">{b.deceased_name_new || '—'}</td>
                 <td className="p-3">{sectionOf(b) || '—'}</td>
-                <td className="p-3 text-emerald-700 font-bold">{b.tomb_lot_no || '—'}</td>
+                <td className="p-3 text-primary font-bold">{b.tomb_lot_no || '—'}</td>
                 <td className="p-3">{fmtDateShort(b.date_paid)}</td>
                 <td className="p-3 font-mono">{b.receipt_number || '—'}</td>
-                <td className="p-3 text-right font-bold text-slate-800">{fmtPhp(b.amount_paid)}</td>
+                <td className="p-3 text-right font-bold text-foreground">{fmtPhp(b.amount_paid)}</td>
                 <td className="p-3">{b.term_begin || '—'}</td>
                 <td className="p-3">{b.term_end || '—'}</td>
                 <td className="p-3">{b.informant_name || '—'}</td>

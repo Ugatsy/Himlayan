@@ -278,6 +278,7 @@ Route::prefix('api')->middleware('web')->group(function () {
     Route::post('users/{user}/suspend', [UserController::class, 'suspend'])->middleware('role:super_admin')->where('user', '[^/]+');
     Route::post('users/{user}/reactivate', [UserController::class, 'reactivate'])->middleware('role:super_admin')->where('user', '[^/]+');
     Route::post('users/{user}/send-invite', [UserController::class, 'sendInvite'])->middleware('role:super_admin')->where('user', '[^/]+');
+    Route::get('users/{user}/invite-url', [UserController::class, 'inviteUrl'])->middleware('role:super_admin')->where('user', '[^/]+');
     Route::delete('users/{user}/invites', [UserController::class, 'revokeInvites'])->middleware('role:super_admin')->where('user', '[^/]+');
 
         Route::get('settings', [SettingsController::class, 'index'])->middleware('role:super_admin');

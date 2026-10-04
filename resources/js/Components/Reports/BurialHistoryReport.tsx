@@ -156,14 +156,14 @@ export default function BurialHistoryReport({ filters, onFiltersChange, onClearF
             onChange={(v) => onFiltersChange({ ...filters, plot: v })}
           />
           <div className="min-w-[120px]">
-            <label htmlFor="bur-status" className="block text-[10px] font-bold uppercase text-slate-500 mb-1">
+            <label htmlFor="bur-status" className="block text-[10px] font-bold uppercase text-muted-fg mb-1">
               Status
             </label>
             <select
               id="bur-status"
               value={filters.status}
               onChange={(e) => onFiltersChange({ ...filters, status: e.target.value })}
-              className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-500/20"
+              className="w-full bg-muted border border-border rounded-md px-3 py-2 text-xs text-foreground focus:outline-none focus:ring-2 focus:ring-2 focus:ring-ring/30"
             >
               <option value="all">All</option>
               <option value="scheduled">Scheduled</option>
@@ -184,14 +184,14 @@ export default function BurialHistoryReport({ filters, onFiltersChange, onClearF
       }
     >
       <div className="overflow-x-auto">
-        <table className="w-full text-left text-xs text-slate-600 min-w-[900px] border-collapse">
+        <table className="w-full text-left text-xs text-muted-fg min-w-[900px] border-collapse">
           <thead>
-            <tr className="bg-slate-900 text-white">
+            <tr className="bg-primary text-white">
               <th colSpan={headers.length} className="p-3 text-center text-[11px] font-extrabold tracking-[0.2em] uppercase">
                 Burial Services History
               </th>
             </tr>
-            <tr className="bg-slate-50 text-slate-500 uppercase text-[10px] tracking-wider border-b border-slate-200 font-bold">
+            <tr className="bg-muted text-muted-fg uppercase text-[10px] tracking-wider border-b border-border font-bold">
               <th className="p-3">No.</th>
               <th className="p-3">Burial date</th>
               <th className="p-3">Status</th>
@@ -204,28 +204,28 @@ export default function BurialHistoryReport({ filters, onFiltersChange, onClearF
               <th className="p-3">Notes</th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-slate-100 font-semibold">
+          <tbody className="divide-y divide-border font-semibold">
             {rows.map((b, idx) => (
-              <tr key={b.id} className="hover:bg-slate-50/50">
-                <td className="p-3 text-slate-400 font-mono">{(currentPage - 1) * PAGE_SIZE + idx + 1}</td>
+              <tr key={b.id} className="hover:bg-muted/50">
+                <td className="p-3 text-muted-fg font-mono">{(currentPage - 1) * PAGE_SIZE + idx + 1}</td>
                 <td className="p-3">{fmtDateShort(b.burial_date)}</td>
                 <td className="p-3">
                   <span
                     className={`px-2 py-0.5 rounded-md text-[10px] font-extrabold border ${
                       b.burial_status === 'completed'
-                        ? 'bg-emerald-50 text-emerald-800 border-emerald-100'
+                        ? 'bg-success/10 text-success border-success/25'
                         : b.burial_status === 'scheduled'
-                          ? 'bg-amber-50 text-amber-800 border-amber-100'
-                          : 'bg-slate-50 text-slate-600 border-slate-200'
+                          ? 'bg-secondary/10 text-secondary-fg border-secondary/30'
+                          : 'bg-muted text-muted-fg border-border'
                     }`}
                   >
                     {STATUS_LABELS[b.burial_status] ?? b.burial_status}
                   </span>
                 </td>
-                <td className="p-3 text-slate-800">{b.deceased_name || '—'}</td>
-                <td className="p-3 text-slate-500">{b.deceased_name_new || '—'}</td>
+                <td className="p-3 text-foreground">{b.deceased_name || '—'}</td>
+                <td className="p-3 text-muted-fg">{b.deceased_name_new || '—'}</td>
                 <td className="p-3">{sectionOf(b) || '—'}</td>
-                <td className="p-3 text-emerald-700 font-bold">{b.tomb_lot_no || b.plot?.plot_number || '—'}</td>
+                <td className="p-3 text-primary font-bold">{b.tomb_lot_no || b.plot?.plot_number || '—'}</td>
                 <td className="p-3 font-mono">{b.ledger_number || '—'}</td>
                 <td className="p-3 font-mono">{b.death_certificate_number || '—'}</td>
                 <td className="p-3 max-w-[180px] truncate italic" title={b.notes || ''}>

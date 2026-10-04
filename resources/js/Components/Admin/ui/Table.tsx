@@ -23,7 +23,8 @@ export function AdminTableHead({ children }: { children: ReactNode }) {
     );
 }
 
-export function AdminTh({ children, className = '' }: { children: ReactNode; className?: string }) {
+/** `children` is optional so a cell can act as an unlabelled spacer column. */
+export function AdminTh({ children, className = '' }: { children?: ReactNode; className?: string }) {
     return <th className={`px-5 py-3 font-bold whitespace-nowrap ${className}`}>{children}</th>;
 }
 
@@ -35,6 +36,19 @@ export function AdminTr({ children, className = '' }: { children: ReactNode; cla
     return <tr className={`hover:bg-muted/50 ${className}`}>{children}</tr>;
 }
 
-export function AdminTd({ children, className = '' }: { children: ReactNode; className?: string }) {
-    return <td className={`px-5 py-3 align-middle ${className}`}>{children}</td>;
+/** `title` carries the full value for cells whose text is truncated. */
+export function AdminTd({
+    children,
+    className = '',
+    title,
+}: {
+    children: ReactNode;
+    className?: string;
+    title?: string;
+}) {
+    return (
+        <td title={title} className={`px-5 py-3 align-middle ${className}`}>
+            {children}
+        </td>
+    );
 }

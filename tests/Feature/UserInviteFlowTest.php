@@ -6,6 +6,7 @@ use App\Mail\UserInviteMail;
 use App\Models\CemeteryCollaborator;
 use App\Models\User;
 use App\Models\UserInvite;
+use App\Support\InviteLink;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Mail;
@@ -293,6 +294,156 @@ class UserInviteFlowTest extends TestCase
                 ->component('Auth/SetPasswordFromInvite')
                 ->where('token', $invite->token)
                 ->where('email', 'fallthrough@himlayan.test'));
+    }
+
+    /**
+     * The link must be openable by the invitee. With APP_URL on a local address
+     * it is not, and Gmail jitters the whole message to Spam — so a pinned
+     * public host has to win over whatever the request host happens to be.
+     */
+    public function test_invite_link_uses_pinned_base_url_over_the_request_host(): void
+    {
+        Mail::fake();
+        config(['invite.base_url' => 'https://cemetery.himlayan.test/']);
+
+        $admin = $this->admin();
+        $user = $this->preAuthorizedUser();
+
+        $response = $this->actingAs($admin)
+            ->postJson("/api/users/{$user->id}/send-invite")
+            ->assertOk();
+
+        $token = UserInvite::sole()->token;
+
+        self::assertSame(
+            "https://cemetery.himlayan.test/invite/{$token}",
+            $response->json('invite_url'),
+        );
+
+        Mail::assertSent(UserInviteMail::class, function (UserInviteMail $mail) use ($token) {
+            return $mail->inviteUrl === "https://cemetery.himlayan.test/invite/{$token}";
+        });
+    }
+
+    /** A trailing slash on INVITE_BASE_URL must not double up the path. */
+    public function test_invite_base_url_tolerates_a_trailing_slash(): void
+    {
+        config(['invite.base_url' => 'https://cemetery.himlayan.test']);
+
+        self::assertSame(
+            'https://cemetery.himlayan.test/invite/abc',
+            InviteLink::for('abc'),
+        );
+    }
+
+    /** Unset INVITE_BASE_URL keeps the pre-existing APP_URL/request behaviour. */
+    public function test_invite_link_falls_back_to_the_normal_route(): void
+    {
+        config(['invite.base_url' => null]);
+
+        self::assertStringEndsWith('/invite/abc', InviteLink::for('abc'));
+    }
+
+    public function test_loopback_detection_flags_local_and_private_invite_hosts(): void
+    {
+        config(['invite.base_url' => null]);
+        self::assertTrue(InviteLink::pointsToLoopback(), 'test client host is loopback');
+
+        config(['invite.base_url' => 'http://127.0.0.1:8000']);
+        self::assertTrue(InviteLink::pointsToLoopback());
+
+        config(['invite.base_url' => 'http://192.168.1.10:8000']);
+        self::assertTrue(InviteLink::pointsToLoopback(), 'private LAN address is not public');
+
+        config(['invite.base_url' => 'https://cemetery.himlayan.test']);
+        self::assertFalse(InviteLink::pointsToLoopback());
+    }
+
+    /** Manual delivery: read back the live link without minting a new token. */
+    public function test_admin_can_read_the_live_invite_link_without_minting_a_new_one(): void
+    {
+        $admin = $this->admin();
+        $user = $this->preAuthorizedUser();
+        $invite = $this->makeInvite($user);
+
+        $this->actingAs($admin)
+            ->getJson("/api/users/{$user->id}/invite-url")
+            ->assertOk()
+            ->assertJsonPath('success', true)
+            ->assertJsonStructure(['success', 'data' => ['invite_url', 'expires_at', 'locally_reachable']]);
+
+        $response = $this->actingAs($admin)->getJson("/api/users/{$user->id}/invite-url");
+
+        self::assertStringContainsString($invite->token, $response->json('data.invite_url'));
+        self::assertSame(1, UserInvite::count(), 'reading a link must not issue a new invite');
+        self::assertNull($invite->fresh()->used_at, 'reading a link must not consume the invite');
+    }
+
+    public function test_reading_the_invite_link_reports_when_there_is_none(): void
+    {
+        $admin = $this->admin();
+        $user = $this->preAuthorizedUser();
+
+        $this->actingAs($admin)
+            ->getJson("/api/users/{$user->id}/invite-url")
+            ->assertNotFound()
+            ->assertJsonPath('success', false);
+    }
+
+    public function test_reading_the_invite_link_rejects_a_user_who_already_has_a_password(): void
+    {
+        $admin = $this->admin();
+        $user = User::factory()->create(['role' => 'rcc']);
+
+        $this->actingAs($admin)
+            ->getJson("/api/users/{$user->id}/invite-url")
+            ->assertStatus(409)
+            ->assertJsonPath('success', false);
+    }
+
+    /** The endpoint exposes a live password-set token, so it is super-admin only. */
+    public function test_reading_the_invite_link_is_restricted_to_super_admins(): void
+    {
+        $rcc = User::factory()->create(['role' => 'rcc']);
+        $user = $this->preAuthorizedUser();
+        $this->makeInvite($user);
+
+        $this->actingAs($rcc)
+            ->getJson("/api/users/{$user->id}/invite-url")
+            ->assertForbidden();
+    }
+
+    /** Transactional mail carries the headers Gmail expects of a bulk sender. */
+    public function test_invite_mail_advertises_a_reply_to_and_bulk_precedence(): void
+    {
+        config([
+            'invite.reply_to' => 'office@himlayan.test',
+            'invite.list_unsubscribe' => 'mailto:unsubscribe@himlayan.test',
+        ]);
+
+        $user = $this->preAuthorizedUser();
+        $mail = new UserInviteMail($user, 'https://cemetery.himlayan.test/invite/tok', now()->addDay());
+
+        $headers = $mail->headers();
+
+        self::assertSame('bulk', $headers->text['Precedence']);
+        self::assertSame('<mailto:unsubscribe@himlayan.test>', $headers->text['List-Unsubscribe']);
+        self::assertSame('List-Unsubscribe=One-Click', $headers->text['List-Unsubscribe-Post']);
+        self::assertSame('office@himlayan.test', $mail->envelope()->replyTo[0]->address);
+    }
+
+    public function test_invite_mail_omits_list_unsubscribe_when_unconfigured(): void
+    {
+        config(['invite.list_unsubscribe' => null, 'invite.reply_to' => null]);
+
+        $user = $this->preAuthorizedUser();
+        $mail = new UserInviteMail($user, 'https://cemetery.himlayan.test/invite/tok', now()->addDay());
+
+        self::assertArrayNotHasKey('List-Unsubscribe', $mail->headers()->text);
+        self::assertSame(
+            config('mail.from.address'),
+            $mail->envelope()->replyTo[0]->address,
+        );
     }
 
     private function admin(): User

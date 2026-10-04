@@ -139,7 +139,7 @@ export default function ContractForm({
     if (inquiry && origin === 'inquiry') {
       handlePickInquiry(inquiry);
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // Seeds the form from the incoming inquiry exactly once, on mount.
   }, []);
 
   // ── Nueva Vizcaya address data ──
@@ -280,7 +280,7 @@ export default function ContractForm({
   return (
     <>
       {toast && (
-        <div className={`fixed top-4 right-4 z-[100] px-4 py-3 rounded-xl shadow-lg text-xs font-bold transition-all ${toast.type === 'success' ? 'bg-emerald-600 text-white' : 'bg-rose-600 text-white'}`}>
+        <div className={`fixed top-4 right-4 z-[100] px-4 py-3 rounded-md shadow-lg text-xs font-bold ${toast.type === 'success' ? 'bg-primary text-white' : 'bg-destructive text-white'}`}>
           {toast.message}
         </div>
       )}
@@ -292,10 +292,10 @@ export default function ContractForm({
           {origin === 'inquiry' && (
             <div ref={inquiryContainerRef} className="mb-3">
               {inquiry ? (
-                <div className="bg-blue-50 border border-blue-200 rounded-xl px-3 py-2.5 flex items-center justify-between">
+                <div className="bg-primary/10 border border-primary/25 rounded-md px-3 py-2.5 flex items-center justify-between">
                   <div className="text-[11px]">
-                    <span className="text-blue-500 font-bold">Selected Inquiry:</span>{' '}
-                    <span className="font-bold text-blue-800">
+                    <span className="text-primary font-bold">Selected Inquiry:</span>{' '}
+                    <span className="font-bold text-primary">
                       {inquiry.full_name || [inquiry.inquirer_first_name, formatMiddleName(inquiry.inquirer_middle_initial), inquiry.inquirer_last_name].filter(Boolean).join(' ')}
                     </span>
                   </div>
@@ -320,42 +320,42 @@ export default function ContractForm({
                       setBornOnNew('');
                       setDiedOnNew('');
                     }}
-                    className="text-[10px] font-bold text-blue-600 hover:text-blue-800 cursor-pointer"
+                    className="text-[10px] font-bold text-primary hover:text-primary cursor-pointer"
                   >
                     Change
                   </button>
                 </div>
               ) : (
                 <div className="relative">
-                  <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
+                  <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-fg" />
                   <input
                     type="text"
                     value={inquirySearch}
                     onChange={(e) => { setInquirySearch(e.target.value); setInquiryDropdownOpen(true); }}
                     onFocus={() => setInquiryDropdownOpen(true)}
                     placeholder="Search inquiry to auto-fill (name, contact, or #)..."
-                    className="w-full pl-9 pr-4 py-2 bg-blue-50 border border-blue-200 rounded-xl text-xs focus:outline-none focus:border-emerald-600"
+                    className="w-full pl-9 pr-4 py-2 bg-primary/10 border border-primary/25 rounded-md text-xs focus:outline-none focus:border-primary"
                   />
                   {inquiryDropdownOpen && filteredInquiries.length > 0 && (
-                    <div className="absolute z-50 mt-1 w-full bg-white border border-slate-200 rounded-xl shadow-lg max-h-48 overflow-y-auto">
+                    <div className="absolute z-50 mt-1 w-full bg-card border border-border rounded-md shadow-lg max-h-48 overflow-y-auto">
                       {filteredInquiries.slice(0, 15).map((inq) => (
                         <button
                           key={inq.id}
                           type="button"
                           onMouseDown={(e) => { e.preventDefault(); handlePickInquiry(inq); }}
-                          className="w-full text-left px-3 py-2 text-[11px] hover:bg-emerald-50 border-b border-slate-100 last:border-0 cursor-pointer"
+                          className="w-full text-left px-3 py-2 text-[11px] hover:bg-success/10 border-b border-border last:border-0 cursor-pointer"
                         >
                           <span className="font-bold">#{inq.id.slice(-5)}</span>{' '}
                           <span className="font-semibold">
                             {inq.full_name || [inq.inquirer_last_name, inq.inquirer_first_name].filter(Boolean).join(', ')}
                           </span>
-                          <span className="text-slate-400 ml-2">{inq.contact_number || ''}</span>
+                          <span className="text-muted-fg ml-2">{inq.contact_number || ''}</span>
                         </button>
                       ))}
                     </div>
                   )}
                   {inquiryDropdownOpen && inquirySearch.trim() !== '' && filteredInquiries.length === 0 && (
-                    <div className="absolute z-50 mt-1 w-full bg-white border border-slate-200 rounded-xl shadow-lg px-3 py-2 text-[10px] text-slate-400 italic">
+                    <div className="absolute z-50 mt-1 w-full bg-card border border-border rounded-md shadow-lg px-3 py-2 text-[10px] text-muted-fg italic">
                       No inquiries found.
                     </div>
                   )}
@@ -364,23 +364,23 @@ export default function ContractForm({
             </div>
           )}
 
-          <div className="bg-slate-50 p-3.5 rounded-2xl border border-slate-150 space-y-3">
+          <div className="bg-muted p-3.5 rounded-md border border-border space-y-3">
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
               <div>
-                <label className="text-[10px] font-semibold text-slate-600 block mb-0.5">Last Name *</label>
-                <input type="text" required value={clientLastName} onChange={(e) => setClientLastName(e.target.value)} placeholder="Reyes" className="w-full bg-white border border-slate-200 rounded-lg px-2.5 py-1.5 text-xs focus:outline-none" />
+                <label className="text-[10px] font-semibold text-muted-fg block mb-0.5">Last Name *</label>
+                <input type="text" required value={clientLastName} onChange={(e) => setClientLastName(e.target.value)} placeholder="Reyes" className="w-full bg-card border border-border rounded-md px-2.5 py-1.5 text-xs focus:outline-none" />
               </div>
               <div>
-                <label className="text-[10px] font-semibold text-slate-600 block mb-0.5">First Name *</label>
-                <input type="text" required value={clientFirstName} onChange={(e) => setClientFirstName(e.target.value)} placeholder="Juanita" className="w-full bg-white border border-slate-200 rounded-lg px-2.5 py-1.5 text-xs focus:outline-none" />
+                <label className="text-[10px] font-semibold text-muted-fg block mb-0.5">First Name *</label>
+                <input type="text" required value={clientFirstName} onChange={(e) => setClientFirstName(e.target.value)} placeholder="Juanita" className="w-full bg-card border border-border rounded-md px-2.5 py-1.5 text-xs focus:outline-none" />
               </div>
               <div>
-                <label className="text-[10px] font-semibold text-slate-600 block mb-0.5">Middle Name</label>
-                <input type="text" value={clientMiddleInitial} onChange={(e) => setClientMiddleInitial(e.target.value)} placeholder="Cruz" maxLength={100} className="w-full bg-white border border-slate-200 rounded-lg px-2.5 py-1.5 text-xs focus:outline-none" />
+                <label className="text-[10px] font-semibold text-muted-fg block mb-0.5">Middle Name</label>
+                <input type="text" value={clientMiddleInitial} onChange={(e) => setClientMiddleInitial(e.target.value)} placeholder="Cruz" maxLength={100} className="w-full bg-card border border-border rounded-md px-2.5 py-1.5 text-xs focus:outline-none" />
               </div>
               <div>
-                <label className="text-[10px] font-semibold text-slate-600 block mb-0.5">Gender *</label>
-                <select required value={clientGender} onChange={(e) => setClientGender(e.target.value)} className="w-full bg-white border border-slate-200 rounded-lg px-2.5 py-1.5 text-xs focus:outline-none">
+                <label className="text-[10px] font-semibold text-muted-fg block mb-0.5">Gender *</label>
+                <select required value={clientGender} onChange={(e) => setClientGender(e.target.value)} className="w-full bg-card border border-border rounded-md px-2.5 py-1.5 text-xs focus:outline-none">
                   <option value="">Select</option>
                   <option value="male">Male</option>
                   <option value="female">Female</option>
@@ -389,21 +389,21 @@ export default function ContractForm({
             </div>
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
               <div>
-                <label className="text-[10px] font-semibold text-slate-600 block mb-0.5">Address No.</label>
-                <input type="text" value={clientAddressNo} onChange={(e) => setClientAddressNo(e.target.value)} placeholder="123" className="w-full bg-white border border-slate-200 rounded-lg px-2.5 py-1.5 text-xs focus:outline-none" />
+                <label className="text-[10px] font-semibold text-muted-fg block mb-0.5">Address No.</label>
+                <input type="text" value={clientAddressNo} onChange={(e) => setClientAddressNo(e.target.value)} placeholder="123" className="w-full bg-card border border-border rounded-md px-2.5 py-1.5 text-xs focus:outline-none" />
               </div>
               <div>
-                <label className="text-[10px] font-semibold text-slate-600 block mb-0.5">Street</label>
-                <input type="text" value={clientStreet} onChange={(e) => setClientStreet(e.target.value)} placeholder="Rizal St." className="w-full bg-white border border-slate-200 rounded-lg px-2.5 py-1.5 text-xs focus:outline-none" />
+                <label className="text-[10px] font-semibold text-muted-fg block mb-0.5">Street</label>
+                <input type="text" value={clientStreet} onChange={(e) => setClientStreet(e.target.value)} placeholder="Rizal St." className="w-full bg-card border border-border rounded-md px-2.5 py-1.5 text-xs focus:outline-none" />
               </div>
               <div>
-                <label className="text-[10px] font-semibold text-slate-600 block mb-0.5">Municipality *</label>
+                <label className="text-[10px] font-semibold text-muted-fg block mb-0.5">Municipality *</label>
                 <select
                   required
                   value={clientTown}
                   onChange={(e) => { setClientTown(e.target.value); setClientBarangay(''); }}
                   disabled={addressLoading}
-                  className="w-full bg-white border border-slate-200 rounded-lg px-2.5 py-1.5 text-xs focus:outline-none disabled:opacity-60"
+                  className="w-full bg-card border border-border rounded-md px-2.5 py-1.5 text-xs focus:outline-none disabled:opacity-60"
                 >
                   <option value="">{addressLoading ? 'Loading...' : 'Select'}</option>
                   {municipalities.map((m) => (
@@ -412,13 +412,13 @@ export default function ContractForm({
                 </select>
               </div>
               <div>
-                <label className="text-[10px] font-semibold text-slate-600 block mb-0.5">Barangay *</label>
+                <label className="text-[10px] font-semibold text-muted-fg block mb-0.5">Barangay *</label>
                 <select
                   required
                   value={clientBarangay}
                   onChange={(e) => setClientBarangay(e.target.value)}
                   disabled={!clientTown}
-                  className="w-full bg-white border border-slate-200 rounded-lg px-2.5 py-1.5 text-xs focus:outline-none disabled:opacity-60"
+                  className="w-full bg-card border border-border rounded-md px-2.5 py-1.5 text-xs focus:outline-none disabled:opacity-60"
                 >
                   <option value="">{!clientTown ? 'Select municipality first' : 'Select'}</option>
                   {barangays.map((b) => (
@@ -429,32 +429,32 @@ export default function ContractForm({
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
-                <label className="text-[10px] font-semibold text-slate-600 block mb-0.5">Contact Phone Number *</label>
+                <label className="text-[10px] font-semibold text-muted-fg block mb-0.5">Contact Phone Number *</label>
                 <div className="space-y-2">
                   {clientContactNumbers.map((num, index) => (
                     <div className="relative" key={index}>
-                      <Phone className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-2" />
-                      <input type="tel" inputMode="numeric" maxLength={11} pattern="[0-9]{11}" required={index === 0} value={num} onChange={(e) => updateClientContactNumber(index, e.target.value)} placeholder={index === 0 ? '09171234567' : 'Additional 11-digit number...'} className="w-full bg-white border border-slate-200 rounded-lg pl-8 pr-8 py-1.5 text-xs focus:outline-none" />
+                      <Phone className="w-3.5 h-3.5 text-muted-fg absolute left-2.5 top-2" />
+                      <input type="tel" inputMode="numeric" maxLength={11} pattern="[0-9]{11}" required={index === 0} value={num} onChange={(e) => updateClientContactNumber(index, e.target.value)} placeholder={index === 0 ? '09171234567' : 'Additional 11-digit number...'} className="w-full bg-card border border-border rounded-md pl-8 pr-8 py-1.5 text-xs focus:outline-none" />
                       {index !== clientContactNumbers.length - 1 || clientContactNumbers.length >= 3 ? (
-                        <button type="button" onClick={() => removeClientContactNumber(index)} className="absolute right-1.5 top-1 w-5 h-5 flex items-center justify-center rounded-full bg-rose-500 hover:bg-rose-600 text-white text-[10px] font-bold cursor-pointer">&times;</button>
+                        <button type="button" onClick={() => removeClientContactNumber(index)} className="absolute right-1.5 top-1 w-5 h-5 flex items-center justify-center rounded-full bg-destructive hover:bg-destructive text-white text-[10px] font-bold cursor-pointer">&times;</button>
                       ) : (
-                        <button type="button" onClick={addClientContactNumber} className="absolute right-1.5 top-1 w-5 h-5 flex items-center justify-center rounded-full bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold cursor-pointer">+</button>
+                        <button type="button" onClick={addClientContactNumber} className="absolute right-1.5 top-1 w-5 h-5 flex items-center justify-center rounded-full bg-primary hover:bg-primary text-white text-xs font-bold cursor-pointer">+</button>
                       )}
                     </div>
                   ))}
                 </div>
               </div>
               <div>
-                <label className="text-[10px] font-semibold text-slate-600 block mb-0.5">Email Address (Optional)</label>
+                <label className="text-[10px] font-semibold text-muted-fg block mb-0.5">Email Address (Optional)</label>
                 <div className="space-y-2">
                   {clientEmails.map((em, index) => (
                     <div className="relative" key={index}>
-                      <Mail className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-2" />
-                      <input type="email" value={em} onChange={(e) => updateClientEmail(index, e.target.value)} placeholder={index === 0 ? 'you@example.com' : 'Additional email...'} className="w-full bg-white border border-slate-200 rounded-lg pl-8 pr-8 py-1.5 text-xs focus:outline-none" />
+                      <Mail className="w-3.5 h-3.5 text-muted-fg absolute left-2.5 top-2" />
+                      <input type="email" value={em} onChange={(e) => updateClientEmail(index, e.target.value)} placeholder={index === 0 ? 'you@example.com' : 'Additional email...'} className="w-full bg-card border border-border rounded-md pl-8 pr-8 py-1.5 text-xs focus:outline-none" />
                       {index !== clientEmails.length - 1 || clientEmails.length >= 3 ? (
-                        <button type="button" onClick={() => removeClientEmail(index)} className="absolute right-1.5 top-1 w-5 h-5 flex items-center justify-center rounded-full bg-rose-500 hover:bg-rose-600 text-white text-[10px] font-bold cursor-pointer">&times;</button>
+                        <button type="button" onClick={() => removeClientEmail(index)} className="absolute right-1.5 top-1 w-5 h-5 flex items-center justify-center rounded-full bg-destructive hover:bg-destructive text-white text-[10px] font-bold cursor-pointer">&times;</button>
                       ) : (
-                        <button type="button" onClick={addClientEmail} className="absolute right-1.5 top-1 w-5 h-5 flex items-center justify-center rounded-full bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold cursor-pointer">+</button>
+                        <button type="button" onClick={addClientEmail} className="absolute right-1.5 top-1 w-5 h-5 flex items-center justify-center rounded-full bg-primary hover:bg-primary text-white text-xs font-bold cursor-pointer">+</button>
                       )}
                     </div>
                   ))}
@@ -468,20 +468,20 @@ export default function ContractForm({
         <ContractFormSection title="Deceased Record" description="Details of the deceased to be interred">
           <div className="grid grid-cols-4 gap-3 mb-3">
             <div>
-              <label className="block text-[11px] font-bold text-slate-600 mb-1">Last Name *</label>
-              <input type="text" required value={deceasedLastName} onChange={(e) => setDeceasedLastName(e.target.value)} placeholder="Last name" className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 focus:outline-none" />
+              <label className="block text-[11px] font-bold text-muted-fg mb-1">Last Name *</label>
+              <input type="text" required value={deceasedLastName} onChange={(e) => setDeceasedLastName(e.target.value)} placeholder="Last name" className="w-full bg-muted border border-border rounded-md px-3 py-2.5 focus:outline-none" />
             </div>
             <div>
-              <label className="block text-[11px] font-bold text-slate-600 mb-1">First Name *</label>
-              <input type="text" required value={deceasedFirstName} onChange={(e) => setDeceasedFirstName(e.target.value)} placeholder="First name" className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 focus:outline-none" />
+              <label className="block text-[11px] font-bold text-muted-fg mb-1">First Name *</label>
+              <input type="text" required value={deceasedFirstName} onChange={(e) => setDeceasedFirstName(e.target.value)} placeholder="First name" className="w-full bg-muted border border-border rounded-md px-3 py-2.5 focus:outline-none" />
             </div>
             <div>
-              <label className="block text-[11px] font-bold text-slate-600 mb-1">Middle Name</label>
-              <input type="text" value={deceasedMiddleInitial} onChange={(e) => setDeceasedMiddleInitial(e.target.value)} placeholder="Santos" maxLength={100} className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 focus:outline-none" />
+              <label className="block text-[11px] font-bold text-muted-fg mb-1">Middle Name</label>
+              <input type="text" value={deceasedMiddleInitial} onChange={(e) => setDeceasedMiddleInitial(e.target.value)} placeholder="Santos" maxLength={100} className="w-full bg-muted border border-border rounded-md px-3 py-2.5 focus:outline-none" />
             </div>
             <div>
-              <label className="block text-[11px] font-bold text-slate-600 mb-1">Gender</label>
-              <select value={deceasedGender} onChange={(e) => setDeceasedGender(e.target.value)} className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 focus:outline-none">
+              <label className="block text-[11px] font-bold text-muted-fg mb-1">Gender</label>
+              <select value={deceasedGender} onChange={(e) => setDeceasedGender(e.target.value)} className="w-full bg-muted border border-border rounded-md px-3 py-2.5 focus:outline-none">
                 <option value="">Select</option>
                 <option value="male">Male</option>
                 <option value="female">Female</option>
@@ -490,12 +490,12 @@ export default function ContractForm({
           </div>
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className="block text-[11px] font-bold text-slate-600 mb-1">Date of Birth</label>
-              <input type="date" value={bornOnNew} onChange={(e) => setBornOnNew(e.target.value)} className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 focus:outline-none" />
+              <label className="block text-[11px] font-bold text-muted-fg mb-1">Date of Birth</label>
+              <input type="date" value={bornOnNew} onChange={(e) => setBornOnNew(e.target.value)} className="w-full bg-muted border border-border rounded-md px-3 py-2.5 focus:outline-none" />
             </div>
             <div>
-              <label className="block text-[11px] font-bold text-slate-600 mb-1">Date Died *</label>
-              <input type="date" required value={diedOnNew} onChange={(e) => setDiedOnNew(e.target.value)} className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 focus:outline-none" />
+              <label className="block text-[11px] font-bold text-muted-fg mb-1">Date Died *</label>
+              <input type="date" required value={diedOnNew} onChange={(e) => setDiedOnNew(e.target.value)} className="w-full bg-muted border border-border rounded-md px-3 py-2.5 focus:outline-none" />
             </div>
           </div>
         </ContractFormSection>
@@ -504,8 +504,8 @@ export default function ContractForm({
         <ContractFormSection title="RCC Details" description="Preparer and collection information">
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className="block text-[10px] font-bold text-slate-500 mb-1">Preparer - Staff</label>
-              <select value={preparerChoice} onChange={(e) => { setPreparerChoice(e.target.value); if (e.target.value !== '__manual__') { const staff = rccStaff.find((s) => s.id === e.target.value); setPreparerName(staff?.name ?? ''); setPreparerTitle(staff?.title ?? ''); } else { setPreparerName(''); setPreparerTitle(''); } }} className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-900 cursor-pointer focus:outline-none">
+              <label className="block text-[10px] font-bold text-muted-fg mb-1">Preparer - Staff</label>
+              <select value={preparerChoice} onChange={(e) => { setPreparerChoice(e.target.value); if (e.target.value !== '__manual__') { const staff = rccStaff.find((s) => s.id === e.target.value); setPreparerName(staff?.name ?? ''); setPreparerTitle(staff?.title ?? ''); } else { setPreparerName(''); setPreparerTitle(''); } }} className="w-full bg-card border border-border rounded-md px-3 py-2 text-xs text-foreground cursor-pointer focus:outline-none">
                 <option value="__manual__">Other (type manually)</option>
                 {rccStaff.map((s) => (
                   <option key={s.id} value={s.id}>{s.name}</option>
@@ -513,23 +513,23 @@ export default function ContractForm({
               </select>
             </div>
             <div>
-              <label className="block text-[10px] font-bold text-slate-500 mb-1">Preparer Name</label>
-              <input type="text" value={preparerChoice === '__manual__' ? preparerName : (rccStaff.find((s) => s.id === preparerChoice)?.name ?? preparerName)} onChange={(e) => setPreparerName(e.target.value)} placeholder="Cashier / RCC name" className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs focus:outline-none" />
+              <label className="block text-[10px] font-bold text-muted-fg mb-1">Preparer Name</label>
+              <input type="text" value={preparerChoice === '__manual__' ? preparerName : (rccStaff.find((s) => s.id === preparerChoice)?.name ?? preparerName)} onChange={(e) => setPreparerName(e.target.value)} placeholder="Cashier / RCC name" className="w-full bg-card border border-border rounded-md px-3 py-2 text-xs focus:outline-none" />
             </div>
           </div>
           <div className="grid grid-cols-2 gap-3 mt-3">
             <div>
-              <label className="block text-[10px] font-bold text-slate-500 mb-1">Title</label>
-              <input type="text" value={preparerChoice === '__manual__' ? preparerTitle : (rccStaff.find((s) => s.id === preparerChoice)?.title ?? preparerTitle)} onChange={(e) => setPreparerTitle(e.target.value)} placeholder="Position / Title" className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs focus:outline-none" />
+              <label className="block text-[10px] font-bold text-muted-fg mb-1">Title</label>
+              <input type="text" value={preparerChoice === '__manual__' ? preparerTitle : (rccStaff.find((s) => s.id === preparerChoice)?.title ?? preparerTitle)} onChange={(e) => setPreparerTitle(e.target.value)} placeholder="Position / Title" className="w-full bg-card border border-border rounded-md px-3 py-2 text-xs focus:outline-none" />
             </div>
           </div>
         </ContractFormSection>
 
         <div className="flex gap-2.5 pt-2">
-          <button type="button" onClick={() => router.visit('/rcc/contracts')} className="w-1/3 bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold py-2.5 rounded-xl text-center cursor-pointer">
+          <button type="button" onClick={() => router.visit('/rcc/contracts')} className="w-1/3 bg-muted hover:bg-border text-foreground font-bold py-2.5 rounded-md text-center cursor-pointer">
             Cancel
           </button>
-          <button type="submit" disabled={submitting} className="flex-1 bg-emerald-700 hover:bg-emerald-600 text-white font-bold py-2.5 rounded-xl shadow-sm disabled:opacity-50">
+          <button type="submit" disabled={submitting} className="flex-1 bg-primary hover:bg-primary text-white font-bold py-2.5 rounded-md shadow-sm disabled:opacity-50">
             {submitting ? 'Creating...' : 'Create Draft'}
           </button>
         </div>

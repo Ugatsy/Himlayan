@@ -80,12 +80,12 @@ export default function RecordPaymentModal({ contract, onClose, onRecorded }: Re
   if (success) {
     return (
       <div className="fixed inset-0 z-50 bg-black/40 backdrop-blur-sm flex items-center justify-center p-4">
-        <div className="bg-white border border-slate-200 rounded-3xl max-w-sm w-full p-8 text-center shadow-2xl">
-          <div className="w-14 h-14 bg-emerald-100 rounded-full flex items-center justify-center mx-auto mb-4">
-            <CheckCircle2 className="w-7 h-7 text-emerald-600" />
+        <div className="bg-card border border-border rounded-md max-w-sm w-full p-8 text-center shadow-2xl">
+          <div className="w-14 h-14 bg-primary/10 rounded-full flex items-center justify-center mx-auto mb-4">
+            <CheckCircle2 className="w-7 h-7 text-primary" />
           </div>
-          <h3 className="text-lg font-heading font-bold text-slate-900">Payment Recorded</h3>
-          <p className="text-xs text-slate-500 mt-2">The payment has been successfully recorded.</p>
+          <h3 className="text-lg font-display font-bold text-foreground">Payment Recorded</h3>
+          <p className="text-xs text-muted-fg mt-2">The payment has been successfully recorded.</p>
         </div>
       </div>
     );
@@ -93,61 +93,61 @@ export default function RecordPaymentModal({ contract, onClose, onRecorded }: Re
 
   return (
     <div className="fixed inset-0 z-50 bg-black/40 backdrop-blur-sm flex items-center justify-center p-4">
-      <div className="bg-white border border-slate-200 rounded-3xl max-w-lg w-full shadow-2xl relative max-h-[90vh] overflow-y-auto">
-        <div className="absolute top-0 left-0 right-0 h-1.5 bg-emerald-600" />
-        <div className="flex items-center justify-between px-6 py-4 border-b border-slate-100">
+      <div className="bg-card border border-border rounded-md max-w-lg w-full shadow-2xl relative max-h-[90vh] overflow-y-auto">
+        <div className="absolute top-0 left-0 right-0 h-1.5 bg-primary" />
+        <div className="flex items-center justify-between px-6 py-4 border-b border-border">
           <div>
-            <span className="text-[10px] font-bold uppercase tracking-widest text-emerald-700">Record Payment</span>
-            <h3 className="text-base font-heading italic font-bold text-slate-900">
+            <span className="text-[10px] font-bold uppercase tracking-widest text-primary">Record Payment</span>
+            <h3 className="text-base font-display italic font-bold text-foreground">
               Contract #{contract.contract_number || contract.id.slice(-8)}
             </h3>
           </div>
-          <button onClick={onClose} className="p-1.5 hover:bg-slate-100 rounded-lg">
-            <X className="w-4 h-4 text-slate-400" />
+          <button onClick={onClose} className="p-1.5 hover:bg-muted rounded-md">
+            <X className="w-4 h-4 text-muted-fg" />
           </button>
         </div>
 
         <form onSubmit={handleSubmit} className="p-6 space-y-4 text-xs font-semibold">
           {/* Contract info + Balance summary */}
-          <div className="bg-slate-50 border border-slate-200 rounded-2xl p-4 space-y-3">
+          <div className="bg-muted border border-border rounded-md p-4 space-y-3">
             <div className="flex items-center justify-between">
               <div>
-                <span className="text-[9px] uppercase tracking-wider text-slate-400 font-bold block">Client</span>
-                <span className="text-sm font-heading font-bold text-slate-900">
+                <span className="text-[9px] uppercase tracking-wider text-muted-fg font-bold block">Client</span>
+                <span className="text-sm font-display font-bold text-foreground">
                   {formatClientName(contract.client) || '—'}
                 </span>
               </div>
               <div className="text-right">
-                <span className="text-[9px] uppercase tracking-wider text-slate-400 font-bold block">Status</span>
-                <span className="text-[10px] font-bold text-slate-700 uppercase">{contract.status?.replace(/_/g, ' ')}</span>
+                <span className="text-[9px] uppercase tracking-wider text-muted-fg font-bold block">Status</span>
+                <span className="text-[10px] font-bold text-foreground uppercase">{contract.status?.replace(/_/g, ' ')}</span>
               </div>
             </div>
-            <div className="grid grid-cols-3 gap-3 pt-1 border-t border-slate-200">
+            <div className="grid grid-cols-3 gap-3 pt-1 border-t border-border">
               <div>
-                <span className="text-[9px] uppercase tracking-wider text-slate-400 font-bold block">Plot Price</span>
-                <span className="text-sm font-heading font-bold text-slate-900">₱{effectiveTotal.toLocaleString()}</span>
+                <span className="text-[9px] uppercase tracking-wider text-muted-fg font-bold block">Plot Price</span>
+                <span className="text-sm font-display font-bold text-foreground">₱{effectiveTotal.toLocaleString()}</span>
               </div>
               <div>
-                <span className="text-[9px] uppercase tracking-wider text-slate-400 font-bold block">Fees</span>
-                <span className="text-sm font-heading font-bold text-amber-700">₱{(contract.additional_fees_total || 0).toLocaleString()}</span>
+                <span className="text-[9px] uppercase tracking-wider text-muted-fg font-bold block">Fees</span>
+                <span className="text-sm font-display font-bold text-secondary-fg">₱{(contract.additional_fees_total || 0).toLocaleString()}</span>
               </div>
               <div>
-                <span className="text-[9px] uppercase tracking-wider text-slate-400 font-bold block">Total Due</span>
-                <span className="text-sm font-heading font-bold text-slate-900">₱{(effectiveTotal + (contract.additional_fees_total || 0)).toLocaleString()}</span>
+                <span className="text-[9px] uppercase tracking-wider text-muted-fg font-bold block">Total Due</span>
+                <span className="text-sm font-display font-bold text-foreground">₱{(effectiveTotal + (contract.additional_fees_total || 0)).toLocaleString()}</span>
               </div>
               <div>
-                <span className="text-[9px] uppercase tracking-wider text-slate-400 font-bold block">Paid</span>
-                <span className="text-sm font-heading font-bold text-emerald-700">₱{(contract.amount_paid || 0).toLocaleString()}</span>
+                <span className="text-[9px] uppercase tracking-wider text-muted-fg font-bold block">Paid</span>
+                <span className="text-sm font-display font-bold text-primary">₱{(contract.amount_paid || 0).toLocaleString()}</span>
               </div>
               <div className="col-span-2">
-                <span className="text-[9px] uppercase tracking-wider text-slate-400 font-bold block">Balance</span>
-                <span className="text-sm font-heading font-bold text-amber-700">₱{balance.toLocaleString()}</span>
+                <span className="text-[9px] uppercase tracking-wider text-muted-fg font-bold block">Balance</span>
+                <span className="text-sm font-display font-bold text-secondary-fg">₱{balance.toLocaleString()}</span>
               </div>
             </div>
           </div>
 
           {error && (
-            <div className="bg-rose-50 border border-rose-200 text-rose-700 text-xs px-4 py-3 rounded-xl flex items-center gap-2">
+            <div className="bg-destructive/10 border border-destructive/25 text-destructive text-xs px-4 py-3 rounded-md flex items-center gap-2">
               <AlertTriangle className="w-4 h-4 shrink-0" />
               {error}
             </div>
@@ -155,7 +155,7 @@ export default function RecordPaymentModal({ contract, onClose, onRecorded }: Re
 
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className="block text-[11px] font-bold text-slate-600 mb-1">Amount (₱) *</label>
+              <label className="block text-[11px] font-bold text-muted-fg mb-1">Amount (₱) *</label>
               <input
                 type="number"
                 min="0.01"
@@ -165,43 +165,43 @@ export default function RecordPaymentModal({ contract, onClose, onRecorded }: Re
                 onChange={(e) => setAmount(e.target.value)}
                 placeholder="0.00"
                 required
-                className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 text-xs focus:outline-none focus:border-emerald-600"
+                className="w-full bg-muted border border-border rounded-md px-3 py-2.5 text-xs focus:outline-none focus:border-primary"
               />
               {amount && parseFloat(amount) > 0 && (
-                <p className="text-[9px] text-slate-400 mt-1">
+                <p className="text-[9px] text-muted-fg mt-1">
                   Remaining after: ₱{Math.max(0, balance - parseFloat(amount)).toLocaleString()}
                 </p>
               )}
             </div>
             <div>
-              <label className="block text-[11px] font-bold text-slate-600 mb-1">Payment Date *</label>
+              <label className="block text-[11px] font-bold text-muted-fg mb-1">Payment Date *</label>
               <input
                 type="date"
                 value={paymentDate}
                 onChange={(e) => setPaymentDate(e.target.value)}
                 required
-                className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 text-xs focus:outline-none focus:border-emerald-600"
+                className="w-full bg-muted border border-border rounded-md px-3 py-2.5 text-xs focus:outline-none focus:border-primary"
               />
             </div>
           </div>
 
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className="block text-[11px] font-bold text-slate-600 mb-1">OR Number</label>
+              <label className="block text-[11px] font-bold text-muted-fg mb-1">OR Number</label>
               <input
                 type="text"
                 value={receiptNumber}
                 onChange={(e) => setReceiptNumber(e.target.value)}
                 placeholder="e.g. OR-2026-00001"
-                className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 font-mono text-xs focus:outline-none focus:border-emerald-600"
+                className="w-full bg-muted border border-border rounded-md px-3 py-2.5 font-mono text-xs focus:outline-none focus:border-primary"
               />
             </div>
             <div>
-              <label className="block text-[11px] font-bold text-slate-600 mb-1">Payment Method</label>
+              <label className="block text-[11px] font-bold text-muted-fg mb-1">Payment Method</label>
               <select
                 value={paymentMethod}
                 onChange={(e) => setPaymentMethod(e.target.value)}
-                className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 text-xs focus:outline-none focus:border-emerald-600"
+                className="w-full bg-muted border border-border rounded-md px-3 py-2.5 text-xs focus:outline-none focus:border-primary"
               >
                 <option value="cash">Cash</option>
                 <option value="check">Check</option>
@@ -213,50 +213,50 @@ export default function RecordPaymentModal({ contract, onClose, onRecorded }: Re
           </div>
 
           <div>
-            <label className="block text-[11px] font-bold text-slate-600 mb-1">Notes</label>
+            <label className="block text-[11px] font-bold text-muted-fg mb-1">Notes</label>
             <input
               type="text"
               value={notes}
               onChange={(e) => setNotes(e.target.value)}
               placeholder="Optional notes"
-              className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 text-xs focus:outline-none focus:border-emerald-600"
+              className="w-full bg-muted border border-border rounded-md px-3 py-2.5 text-xs focus:outline-none focus:border-primary"
             />
           </div>
 
           {/* Add Fee Section */}
-          <div className="border border-amber-200 rounded-xl bg-amber-50/50">
+          <div className="border border-secondary/40 rounded-md bg-secondary/10/50">
             <button
               type="button"
               onClick={() => setShowAddFee(!showAddFee)}
-              className="w-full flex items-center justify-between px-4 py-2.5 text-[11px] font-bold text-amber-700 hover:bg-amber-100/50 transition-colors rounded-xl"
+              className="w-full flex items-center justify-between px-4 py-2.5 text-[11px] font-bold text-secondary-fg hover:bg-secondary/20/50 rounded-md"
             >
               <span className="inline-flex items-center gap-1.5">
                 <Plus className="w-3.5 h-3.5" /> Add Fee
               </span>
-              <span className="text-[9px] text-amber-500 font-medium">{showAddFee ? 'Collapse' : 'Expand'}</span>
+              <span className="text-[9px] text-secondary-fg font-medium">{showAddFee ? 'Collapse' : 'Expand'}</span>
             </button>
             {showAddFee && (
-              <div className="px-4 pb-4 space-y-3 border-t border-amber-200 pt-3">
+              <div className="px-4 pb-4 space-y-3 border-t border-secondary/40 pt-3">
                 <div>
-                  <label className="text-[10px] font-bold text-slate-500 uppercase">Fee Type</label>
+                  <label className="text-[10px] font-bold text-muted-fg uppercase">Fee Type</label>
                   <select value={feeType} onChange={(e) => setFeeType(e.target.value)}
-                    className="w-full mt-1 px-3 py-2 bg-white border border-slate-200 rounded-lg text-xs focus:outline-none focus:border-amber-500">
+                    className="w-full mt-1 px-3 py-2 bg-card border border-border rounded-md text-xs focus:outline-none focus:border-secondary">
                     <option value="penalty">Penalty</option><option value="surcharge">Surcharge</option><option value="adjustment">Adjustment</option><option value="other">Other</option>
                   </select>
                 </div>
                 <div>
-                  <label className="text-[10px] font-bold text-slate-500 uppercase">Amount (₱) *</label>
+                  <label className="text-[10px] font-bold text-muted-fg uppercase">Amount (₱) *</label>
                   <input type="number" min="0.01" step="0.01" value={feeAmount} onChange={(e) => setFeeAmount(e.target.value)} placeholder="0.00" required
-                    className="w-full mt-1 px-3 py-2 bg-white border border-slate-200 rounded-lg text-xs focus:outline-none focus:border-amber-500" />
+                    className="w-full mt-1 px-3 py-2 bg-card border border-border rounded-md text-xs focus:outline-none focus:border-secondary" />
                 </div>
                 <div>
-                  <label className="text-[10px] font-bold text-slate-500 uppercase">Description</label>
+                  <label className="text-[10px] font-bold text-muted-fg uppercase">Description</label>
                   <input type="text" value={feeDescription} onChange={(e) => setFeeDescription(e.target.value)} placeholder="Optional reason for this fee"
-                    className="w-full mt-1 px-3 py-2 bg-white border border-slate-200 rounded-lg text-xs focus:outline-none focus:border-amber-500" />
+                    className="w-full mt-1 px-3 py-2 bg-card border border-border rounded-md text-xs focus:outline-none focus:border-secondary" />
                 </div>
                 <button type="button" onClick={handleAddFee} disabled={feeSubmitting || !feeAmount || parseFloat(feeAmount) <= 0}
-                  className="w-full bg-amber-600 hover:bg-amber-500 text-white font-bold py-2 rounded-lg text-[11px] flex items-center justify-center gap-2 transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed">
-                  {feeSubmitting ? <div className="animate-spin w-3.5 h-3.5 border-2 border-white border-t-transparent rounded-full" /> : <DollarSign className="w-3.5 h-3.5" />}
+                  className="w-full bg-secondary hover:bg-secondary/85 text-white font-bold py-2 rounded-md text-[11px] flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed">
+                  {feeSubmitting ? <div className="w-3.5 h-3.5 rounded-sm bg-current opacity-60" /> : <DollarSign className="w-3.5 h-3.5" />}
                   {feeSubmitting ? 'Adding...' : 'Add Fee'}
                 </button>
               </div>
@@ -267,17 +267,17 @@ export default function RecordPaymentModal({ contract, onClose, onRecorded }: Re
             <button
               type="button"
               onClick={onClose}
-              className="flex-1 bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold py-2.5 rounded-xl text-xs transition-colors cursor-pointer"
+              className="flex-1 bg-muted hover:bg-border text-foreground font-bold py-2.5 rounded-md text-xs cursor-pointer"
             >
               Cancel
             </button>
             <button
               type="submit"
               disabled={submitting || !amount || parseFloat(amount) <= 0}
-              className="flex-1 bg-emerald-600 hover:bg-emerald-500 text-white font-bold py-2.5 rounded-xl text-xs flex items-center justify-center gap-2 transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+              className="flex-1 bg-primary hover:bg-primary text-white font-bold py-2.5 rounded-md text-xs flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
             >
               {submitting ? (
-                <div className="animate-spin w-4 h-4 border-2 border-white border-t-transparent rounded-full" />
+                <div className="w-4 h-4 rounded-sm bg-current opacity-60" />
               ) : (
                 <CreditCard className="w-4 h-4" />
               )}

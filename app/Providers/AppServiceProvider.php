@@ -9,6 +9,7 @@ use App\Models\Plot;
 use App\Observers\ContractObserver;
 use App\Observers\PlotObserver;
 use App\Services\PathfindingService;
+use App\Support\GoogleRedirectUri;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Middleware\TrustProxies;
 use Illuminate\Http\Request;
@@ -47,6 +48,7 @@ class AppServiceProvider extends ServiceProvider
         $this->configureTrustedProxies();
         $this->configureRateLimiting();
         $this->configureEmailObservability();
+        $this->normalizeGoogleRedirectUris();
     }
 
     /**
@@ -162,6 +164,34 @@ class AppServiceProvider extends ServiceProvider
         TrustProxies::withHeaders(
             Request::HEADER_X_FORWARDED_FOR | Request::HEADER_X_FORWARDED_PROTO,
         );
+    }
+
+    /**
+     * Normalise the Google OAuth redirect URIs once, at the config layer.
+     *
+     * Socialite reads `services.google.redirect` in TWO places: the outbound
+     * authorization request, and the token exchange on the callback. Google
+     * requires the `redirect_uri` on the token request to be identical to the
+     * one the authorization request carried, so normalising only at the call
+     * site that builds the redirect URL leaves the exchange sending the raw
+     * (possibly `//`-laden) value — which Google answers with
+     * `redirect_uri_mismatch`, surfacing as a bare provider error on the
+     * login page. Normalising the config fixes every consumer at once.
+     */
+    private function normalizeGoogleRedirectUris(): void
+    {
+        foreach (['redirect', 'link_redirect'] as $key) {
+            $configured = config("services.google.{$key}");
+
+            if (! filled($configured)) {
+                continue;
+            }
+
+            config()->set(
+                "services.google.{$key}",
+                GoogleRedirectUri::normalize((string) $configured)
+            );
+        }
     }
 
     /**

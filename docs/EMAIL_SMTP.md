@@ -260,6 +260,63 @@ the 502 message renders as-is.
    issuance in a catch → `USER_INVITE_SEND_FAILED` (defensive; mail failures
    themselves no longer throw).
 
+### 6.1 The link host is the whole ballgame (2026-10-04)
+
+An invite was reported as "not arriving". It arrived — `email_logs` showed
+`USER_INVITE` / `sent` / no error — but it landed in **Gmail's Spam folder**,
+and the reason is the link, not the transport.
+
+`issueInvite()` builds an absolute URL (`app/Support/InviteLink.php`). With
+`APP_URL=http://127.0.0.1:8000/` that produced:
+
+```
+http://127.0.0.1:8000/invite/<64-char token>
+```
+
+Two independent failures in one string:
+
+- **Unusable.** The invitee clicks "Set your password" and gets nothing — the
+  host is the sender's own loopback. Every symptom looks like "the feature is
+  broken".
+- **Junked.** Gmail weights a raw-IP, non-HTTPS link heavily. No DNS, no
+  SPF/DKIM alignment, no host reputation. It is one of the strongest spam
+  triggers there is, and it alone can push an otherwise perfect message into
+  Spam.
+
+**Fix — `INVITE_BASE_URL`.** `config/invite.php` pins the host that invite
+links are built from, independent of `APP_URL`:
+
+```dotenv
+INVITE_BASE_URL=https://cemetery.himlayan.test
+```
+
+`APP_URL` stays authoritative for everything else (session cookies, the Google
+OAuth redirect URIs registered in the Cloud console), so a dev box can keep
+`APP_URL=…127.0.0.1:8000` while invitees get a link they can actually open.
+`InviteLink::for()` joins it with `GoogleRedirectUri::join()`, so a trailing
+slash on the base cannot produce `/invite//token`.
+
+**Manual-delivery fallback.** `GET /api/users/{id}/invite-url`
+(`UserController::inviteUrl`) returns the live link for an account that already
+has a valid invite. It is deliberately **read-only** — it never mints a token,
+so it cannot invalidate a link already sitting in the invitee's inbox. The
+admin UI exposes it as **Copy link** next to **Resend**. When the host is
+loopback/private the copy toast says so explicitly, because copying a
+`127.0.0.1` link to someone else achieves nothing.
+
+**Spam hardening.** `UserInviteMail::headers()` adds `Precedence: bulk` (stops
+Gmail judging the message by interpersonal-reputation heuristics) and, when
+`INVITE_LIST_UNSUBSCRIBE` is set, `List-Unsubscribe` +
+`List-Unsubscribe-Post: One-Click` (mandatory of bulk senders by Gmail and
+Yahoo; its absence is itself a signal). `INVITE_REPLY_TO` routes replies to the
+office. These help — but **none of them rescue a raw-IP link**. Fix
+`INVITE_BASE_URL` first.
+
+```sql
+SELECT created_at, recipient, status, error_code
+FROM email_logs WHERE email_type = 'USER_INVITE' ORDER BY created_at DESC;
+```
+
 ```sql
 SELECT created_at, description FROM activity_logs
 WHERE action = 'USER_INVITE_MAIL_FAILED' ORDER BY created_at DESC LIMIT 10;

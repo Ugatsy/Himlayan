@@ -4,6 +4,7 @@ import {
     AlertTriangle,
     Ban,
     Eye,
+    Link2,
     Mail,
     Pencil,
     Trash2,
@@ -43,6 +44,7 @@ interface UserDirectoryTableProps {
     onDelete: (user: User) => void;
     onToggleSuspend: (user: User) => void;
     onResendInvite: (user: User) => void;
+    onCopyInviteLink: (user: User) => void;
     onRevokeInvites: (user: User) => void;
 }
 
@@ -62,6 +64,7 @@ export default function UserDirectoryTable({
     onDelete,
     onToggleSuspend,
     onResendInvite,
+    onCopyInviteLink,
     onRevokeInvites,
 }: UserDirectoryTableProps) {
     if (loading) {
@@ -152,14 +155,26 @@ export default function UserDirectoryTable({
                         <AdminTd>
                             <div className="flex items-center justify-end gap-1">
                                 {u.auth_method !== 'google' && !u.has_password && (
-                                    <AdminButton
-                                        onClick={() => onResendInvite(u)}
-                                        title="Resend invite"
-                                        icon={<Mail className="w-3 h-3" />}
-                                        className="px-2 py-1 text-[10px]"
-                                    >
-                                        Resend
-                                    </AdminButton>
+                                    <>
+                                        <AdminButton
+                                            onClick={() => onResendInvite(u)}
+                                            title="Resend invite"
+                                            icon={<Mail className="w-3 h-3" />}
+                                            className="px-2 py-1 text-[10px]"
+                                        >
+                                            Resend
+                                        </AdminButton>
+                                        {u.has_pending_invite && (
+                                            <AdminButton
+                                                onClick={() => onCopyInviteLink(u)}
+                                                title="Copy invite link"
+                                                icon={<Link2 className="w-3 h-3" />}
+                                                className="px-2 py-1 text-[10px]"
+                                            >
+                                                Copy link
+                                            </AdminButton>
+                                        )}
+                                    </>
                                 )}
                                 {u.has_pending_invite && (
                                     <AdminButton

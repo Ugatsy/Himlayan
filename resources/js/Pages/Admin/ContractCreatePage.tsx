@@ -68,47 +68,47 @@ export default function ContractCreatePage() {
     <RccLayout>
       <div className="w-full px-4 py-6 max-w-3xl mx-auto">
         {/* ── Page header ── */}
-        <div className="border-b border-slate-200 pb-4 mb-5">
+        <div className="border-b border-border pb-4 mb-5">
           <Link
             href="/rcc/contracts"
-            className="inline-flex items-center gap-1.5 text-xs font-bold text-slate-500 hover:text-slate-700 mb-3"
+            className="inline-flex items-center gap-1.5 text-xs font-bold text-muted-fg hover:text-foreground mb-3"
           >
             <ArrowLeft className="w-3.5 h-3.5" />
             Back to Contracts
           </Link>
           <div className="flex items-end justify-between gap-4">
             <div>
-              <h1 className="font-heading text-xl font-bold tracking-tight text-slate-900 italic sm:text-2xl">
+              <h1 className="font-display text-xl font-bold tracking-tight text-foreground italic sm:text-2xl">
                 Create New Contract
               </h1>
-              <p className="mt-1 text-[11px] text-slate-400 font-medium">
+              <p className="mt-1 text-[11px] text-muted-fg font-medium">
                 Fill in client and deceased details to create a contract draft.
                 Plot, payment, and approval are handled in the workspace.
               </p>
             </div>
-            <span className="shrink-0 rounded-full border border-slate-200 bg-slate-100 px-3 py-1 text-[10px] font-bold tracking-widest text-slate-500 uppercase">
+            <span className="shrink-0 rounded-full border border-border bg-muted px-3 py-1 text-[10px] font-bold tracking-widest text-muted-fg uppercase">
               Draft
             </span>
           </div>
 
           {/* ── Tab bar ── */}
-          <div className="mt-4 flex max-w-sm gap-1 bg-slate-100 rounded-xl p-1">
+          <div className="mt-4 flex max-w-sm gap-1 bg-muted rounded-md p-1">
             <button
               onClick={() => setActiveTab('walkin')}
-              className={`flex-1 px-4 py-2 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+              className={`flex-1 px-4 py-2 rounded-md text-xs font-bold cursor-pointer ${
                 activeTab === 'walkin'
-                  ? 'bg-white text-slate-900 shadow-sm'
-                  : 'text-slate-500 hover:text-slate-700'
+                  ? 'bg-card text-foreground shadow-sm'
+                  : 'text-muted-fg hover:text-foreground'
               }`}
             >
               Walk-in
             </button>
             <button
               onClick={() => setActiveTab('inquiry')}
-              className={`flex-1 px-4 py-2 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+              className={`flex-1 px-4 py-2 rounded-md text-xs font-bold cursor-pointer ${
                 activeTab === 'inquiry'
-                  ? 'bg-white text-slate-900 shadow-sm'
-                  : 'text-slate-500 hover:text-slate-700'
+                  ? 'bg-card text-foreground shadow-sm'
+                  : 'text-muted-fg hover:text-foreground'
               }`}
             >
               From Inquiry

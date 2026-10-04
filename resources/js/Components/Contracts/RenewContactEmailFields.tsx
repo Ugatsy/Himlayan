@@ -36,8 +36,8 @@ export default function RenewContactEmailFields({
   };
   const removeEmail = (index: number) => onEmailsChange(emails.filter((_, i) => i !== index));
 
-  const inputCls = 'w-full bg-slate-50 border border-slate-300 rounded-xl pl-9 pr-16 py-2 text-xs text-slate-900 focus:outline-none focus:border-emerald-600';
-  const labelCls = 'block text-xs font-semibold text-slate-700 mb-1';
+  const inputCls = 'w-full bg-muted border border-border rounded-md pl-9 pr-16 py-2 text-xs text-foreground focus:outline-none focus:border-primary';
+  const labelCls = 'block text-xs font-semibold text-foreground mb-1';
 
   return (
     <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -46,7 +46,7 @@ export default function RenewContactEmailFields({
         <div className="space-y-2">
           {contacts.map((num, index) => (
             <div className="relative" key={`contact-${index}`}>
-              <Phone className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
+              <Phone className="w-4 h-4 text-muted-fg absolute left-3 top-2.5" />
               <input
                 type="tel"
                 inputMode="numeric"
@@ -61,7 +61,7 @@ export default function RenewContactEmailFields({
                   type="button"
                   onClick={() => removeContact(index)}
                   title="Remove this phone number"
-                  className="absolute right-2 top-1.5 w-6 h-6 flex items-center justify-center rounded-full bg-rose-500 hover:bg-rose-600 text-white text-xs font-bold cursor-pointer"
+                  className="absolute right-2 top-1.5 w-6 h-6 flex items-center justify-center rounded-full bg-destructive hover:bg-destructive text-white text-xs font-bold cursor-pointer"
                 >
                   ×
                 </button>
@@ -70,7 +70,7 @@ export default function RenewContactEmailFields({
                   type="button"
                   onClick={addContact}
                   title="Add another phone number"
-                  className="absolute right-2 top-1.5 w-6 h-6 flex items-center justify-center rounded-full bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-bold cursor-pointer"
+                  className="absolute right-2 top-1.5 w-6 h-6 flex items-center justify-center rounded-full bg-primary hover:bg-primary text-white text-sm font-bold cursor-pointer"
                 >
                   +
                 </button>
@@ -85,7 +85,7 @@ export default function RenewContactEmailFields({
         <div className="space-y-2">
           {emails.map((em, index) => (
             <div className="relative" key={`email-${index}`}>
-              <Mail className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
+              <Mail className="w-4 h-4 text-muted-fg absolute left-3 top-2.5" />
               <input
                 type="email"
                 value={em}
@@ -98,7 +98,7 @@ export default function RenewContactEmailFields({
                   type="button"
                   onClick={() => removeEmail(index)}
                   title="Remove this email address"
-                  className="absolute right-2 top-1.5 w-6 h-6 flex items-center justify-center rounded-full bg-rose-500 hover:bg-rose-600 text-white text-xs font-bold cursor-pointer"
+                  className="absolute right-2 top-1.5 w-6 h-6 flex items-center justify-center rounded-full bg-destructive hover:bg-destructive text-white text-xs font-bold cursor-pointer"
                 >
                   ×
                 </button>
@@ -107,7 +107,7 @@ export default function RenewContactEmailFields({
                   type="button"
                   onClick={addEmail}
                   title="Add another email address"
-                  className="absolute right-2 top-1.5 w-6 h-6 flex items-center justify-center rounded-full bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-bold cursor-pointer"
+                  className="absolute right-2 top-1.5 w-6 h-6 flex items-center justify-center rounded-full bg-primary hover:bg-primary text-white text-sm font-bold cursor-pointer"
                 >
                   +
                 </button>

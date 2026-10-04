@@ -5,10 +5,10 @@ import { formatClientName } from '@/lib/clientFormat';
 import { formatDateOnly, parseDateOnly } from '@/lib/dateFormat';
 
 const TERM_STATUS_CONFIG: Record<string, { label: string; className: string }> = {
-    active: { label: 'Active', className: 'bg-emerald-50 text-emerald-700 border-emerald-200' },
-    expiring_soon: { label: 'Expiring Soon', className: 'bg-amber-50 text-amber-700 border-amber-200' },
-    expired: { label: 'Expired', className: 'bg-rose-50 text-rose-700 border-rose-200' },
-    renewed: { label: 'Renewed', className: 'bg-blue-50 text-blue-700 border-blue-200' },
+    active: { label: 'Active', className: 'bg-success/10 text-success border-success/25' },
+    expiring_soon: { label: 'Expiring Soon', className: 'bg-secondary/10 text-secondary-fg border-secondary/40' },
+    expired: { label: 'Expired', className: 'bg-destructive/10 text-destructive border-destructive/25' },
+    renewed: { label: 'Renewed', className: 'bg-primary/10 text-primary border-primary/25' },
 };
 
 const REMINDER_STAGE_LABEL: Record<string, string> = {
@@ -24,7 +24,7 @@ function RenewalEmailChip({ contract }: { contract: Contract }) {
 
     if (!notice) {
         return (
-            <span className={`${base} bg-slate-50 text-slate-400 border-slate-200`}>
+            <span className={`${base} bg-muted text-muted-fg border-border`}>
                 <Mail className="w-2.5 h-2.5" />
                 No email sent yet
             </span>
@@ -36,7 +36,7 @@ function RenewalEmailChip({ contract }: { contract: Contract }) {
 
     if (notice.status === 'failed') {
         return (
-            <span className={`${base} bg-rose-50 text-rose-700 border-rose-200`} title={`Last ${stage} reminder on ${sentAt} failed to send.`}>
+            <span className={`${base} bg-destructive/10 text-destructive border-destructive/25`} title={`Last ${stage} reminder on ${sentAt} failed to send.`}>
                 <Mail className="w-2.5 h-2.5" />
                 Email failed · {stage} · {sentAt}
             </span>
@@ -45,7 +45,7 @@ function RenewalEmailChip({ contract }: { contract: Contract }) {
 
     if (!notice.email_on_file) {
         return (
-            <span className={`${base} bg-amber-50 text-amber-700 border-amber-200`} title={`Reminder recorded on ${sentAt}, but the client has no email address on file — nothing was delivered.`}>
+            <span className={`${base} bg-secondary/10 text-secondary-fg border-secondary/40`} title={`Reminder recorded on ${sentAt}, but the client has no email address on file — nothing was delivered.`}>
                 <Mail className="w-2.5 h-2.5" />
                 No email on file · {stage} · {sentAt}
             </span>
@@ -53,7 +53,7 @@ function RenewalEmailChip({ contract }: { contract: Contract }) {
     }
 
     return (
-        <span className={`${base} bg-teal-50 text-teal-700 border-teal-200`} title={`The ${stage} reminder was emailed on ${sentAt}.`}>
+        <span className={`${base} bg-success/10 text-success border-success/25`} title={`The ${stage} reminder was emailed on ${sentAt}.`}>
             <MailCheck className="w-2.5 h-2.5" />
             Email sent · {stage} · {sentAt}
         </span>
@@ -70,9 +70,9 @@ function termCountdown(expirationDate?: string): { label: string; className: str
     if (!expires) {
         return {
             label: 'No expiration',
-            className: 'bg-slate-50 text-slate-500 border-slate-200',
+            className: 'bg-muted text-muted-fg border-border',
             days: null,
-            endClassName: 'text-slate-400',
+            endClassName: 'text-muted-fg',
         };
     }
 
@@ -83,32 +83,32 @@ function termCountdown(expirationDate?: string): { label: string; className: str
     if (days < 0) {
         return {
             label: `${-days} day${days === -1 ? '' : 's'} overdue`,
-            className: 'bg-rose-50 text-rose-700 border-rose-200',
+            className: 'bg-destructive/10 text-destructive border-destructive/25',
             days,
-            endClassName: 'text-rose-600 font-extrabold',
+            endClassName: 'text-destructive font-extrabold',
         };
     }
     if (days === 0) {
         return {
             label: 'Expires today',
-            className: 'bg-rose-50 text-rose-700 border-rose-200',
+            className: 'bg-destructive/10 text-destructive border-destructive/25',
             days,
-            endClassName: 'text-rose-600 font-extrabold',
+            endClassName: 'text-destructive font-extrabold',
         };
     }
     if (days <= 30) {
         return {
             label: `Expires in ${days} day${days === 1 ? '' : 's'}`,
-            className: 'bg-amber-50 text-amber-700 border-amber-200',
+            className: 'bg-secondary/10 text-secondary-fg border-secondary/40',
             days,
-            endClassName: 'text-amber-600 font-bold',
+            endClassName: 'text-secondary-fg font-bold',
         };
     }
     return {
         label: `${days} days remaining`,
-        className: 'bg-slate-50 text-slate-600 border-slate-200',
+        className: 'bg-muted text-muted-fg border-border',
         days,
-        endClassName: 'text-slate-700 font-semibold',
+        endClassName: 'text-foreground font-semibold',
     };
 }
 
@@ -137,20 +137,20 @@ function eligibilityBadge(action: RenewalAction) {
     switch (action.kind) {
         case 'renew':
             return (
-                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[9px] font-extrabold uppercase tracking-wider border bg-emerald-50 text-emerald-700 border-emerald-200">
+                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[9px] font-extrabold uppercase tracking-wider border bg-success/10 text-success border-success/25">
                     Ready to renew
                 </span>
             );
         case 'locked':
             return (
-                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[9px] font-extrabold uppercase tracking-wider border bg-slate-50 text-slate-500 border-slate-200" title="The 10-year ordinance gate has not opened yet.">
+                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[9px] font-extrabold uppercase tracking-wider border bg-muted text-muted-fg border-border" title="The 10-year ordinance gate has not opened yet.">
                     <Lock className="w-2.5 h-2.5" />
                     {action.label}
                 </span>
             );
         default:
             return (
-                <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[9px] font-extrabold uppercase tracking-wider border bg-amber-50 text-amber-700 border-amber-200" title="Finish the contract workflow (approved or released) before renewing.">
+                <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[9px] font-extrabold uppercase tracking-wider border bg-secondary/10 text-secondary-fg border-secondary/40" title="Finish the contract workflow (approved or released) before renewing.">
                     In contract workflow
                 </span>
             );
@@ -171,10 +171,10 @@ interface RenewalsTableProps {
 export default function RenewalsTable({ contracts, loading, emptyMessage, onOpen, onOpenContract }: RenewalsTableProps) {
     if (loading) {
         return (
-            <div className="bg-white border border-slate-200/80 rounded-3xl shadow-xs">
-                <div className="p-16 text-center text-slate-500 text-xs">
-                    <div className="animate-spin w-5 h-5 border-2 border-emerald-700 border-t-transparent rounded-full mx-auto mb-3" />
-                    <p className="font-semibold text-slate-400">Loading renewals...</p>
+            <div className="bg-card border border-border/80 rounded-md shadow-sm">
+                <div className="p-16 text-center text-muted-fg text-xs">
+                    <div className="h-8 w-8 rounded-lg bg-muted mx-auto mb-3" />
+                    <p className="font-semibold text-muted-fg">Loading renewals...</p>
                 </div>
             </div>
         );
@@ -182,10 +182,10 @@ export default function RenewalsTable({ contracts, loading, emptyMessage, onOpen
 
     if (contracts.length === 0) {
         return (
-            <div className="bg-white border border-slate-200/80 rounded-3xl shadow-xs">
-                <div className="p-16 text-center text-slate-400 text-xs space-y-2">
-                    <FileText className="w-10 h-10 text-slate-200 mx-auto" />
-                    <p className="font-bold text-slate-500">{emptyMessage ?? 'No contracts need renewal right now.'}</p>
+            <div className="bg-card border border-border/80 rounded-md shadow-sm">
+                <div className="p-16 text-center text-muted-fg text-xs space-y-2">
+                    <FileText className="w-10 h-10 text-muted-fg/40 mx-auto" />
+                    <p className="font-bold text-muted-fg">{emptyMessage ?? 'No contracts need renewal right now.'}</p>
                 </div>
             </div>
         );
@@ -198,7 +198,7 @@ export default function RenewalsTable({ contracts, loading, emptyMessage, onOpen
             return (
                 <button
                     onClick={(e) => { e.stopPropagation(); onOpen(c); }}
-                    className="bg-emerald-600 hover:bg-emerald-500 text-white font-bold px-3 py-1.5 rounded-lg text-[11px] transition-colors cursor-pointer shadow-sm"
+                    className="bg-primary hover:bg-primary text-white font-bold px-3 py-1.5 rounded-md text-[11px] cursor-pointer shadow-sm"
                 >
                     Process Renewal
                 </button>
@@ -210,7 +210,7 @@ export default function RenewalsTable({ contracts, loading, emptyMessage, onOpen
                 <button
                     disabled
                     title="The 10-year ordinance gate re-opens on this date."
-                    className="bg-slate-100 text-slate-400 font-bold px-3 py-1.5 rounded-lg text-[11px] border border-slate-200 cursor-not-allowed inline-flex items-center gap-1"
+                    className="bg-muted text-muted-fg font-bold px-3 py-1.5 rounded-md text-[11px] border border-border cursor-not-allowed inline-flex items-center gap-1"
                 >
                     <Lock className="w-3 h-3" />
                     {action.label}
@@ -221,7 +221,7 @@ export default function RenewalsTable({ contracts, loading, emptyMessage, onOpen
         return (
             <button
                 onClick={(e) => { e.stopPropagation(); onOpenContract(c); }}
-                className="bg-white hover:bg-slate-50 text-slate-600 font-bold px-3 py-1.5 rounded-lg text-[11px] border border-slate-200 transition-colors cursor-pointer shadow-sm"
+                className="bg-card hover:bg-muted text-muted-fg font-bold px-3 py-1.5 rounded-md text-[11px] border border-border cursor-pointer shadow-sm"
             >
                 Open Contract
             </button>
@@ -229,11 +229,11 @@ export default function RenewalsTable({ contracts, loading, emptyMessage, onOpen
     };
 
     return (
-        <div className="bg-white border border-slate-200/80 rounded-3xl shadow-xs overflow-hidden">
+        <div className="bg-card border border-border/80 rounded-md shadow-sm overflow-hidden">
             {/* Desktop table */}
             <div className="hidden md:block overflow-x-auto">
-                <table className="w-full text-left text-xs text-slate-600 font-semibold">
-                    <thead className="bg-slate-50 text-slate-500 uppercase text-[10px] tracking-wider border-b border-slate-200 font-bold">
+                <table className="w-full text-left text-xs text-muted-fg font-semibold">
+                    <thead className="bg-muted text-muted-fg uppercase text-[10px] tracking-wider border-b border-border font-bold">
                         <tr>
                             <th className="p-4 pl-6">Client / Plot</th>
                             <th className="p-4">Term</th>
@@ -243,7 +243,7 @@ export default function RenewalsTable({ contracts, loading, emptyMessage, onOpen
                             <th className="p-4 text-right pr-6">Action</th>
                         </tr>
                     </thead>
-                    <tbody className="divide-y divide-slate-100">
+                    <tbody className="divide-y divide-border">
                         {contracts.map((c) => {
                             const countdown = termCountdown(c.expiration_date);
                             const needsAttention = countdown.days !== null && countdown.days <= 0;
@@ -253,31 +253,31 @@ export default function RenewalsTable({ contracts, loading, emptyMessage, onOpen
                             return (
                                 <tr
                                     key={c.id}
-                                    className="hover:bg-slate-50/50 transition-colors cursor-pointer"
+                                    className="hover:bg-muted/50 cursor-pointer"
                                     onClick={() => onOpen(c)}
                                 >
                                     <td className="p-4 pl-6">
-                                        <div className="font-bold text-slate-900 text-sm">{formatClientName(c.client) || 'N/A'}</div>
-                                        <span className="block text-[9px] font-mono text-slate-400">{c.contract_number}</span>
-                                        <div className="flex items-center gap-1.5 text-emerald-800 mt-1">
+                                        <div className="font-bold text-foreground text-sm">{formatClientName(c.client) || 'N/A'}</div>
+                                        <span className="block text-[9px] font-mono text-muted-fg">{c.contract_number}</span>
+                                        <div className="flex items-center gap-1.5 text-primary mt-1">
                                             <MapPin className="w-3.5 h-3.5 shrink-0" />
                                             {plotAssigned ? (
                                                 <span className="font-bold text-[11px]">Lot #{c.plot?.plot_number} (Sec {c.plot?.section})</span>
                                             ) : (
-                                                <span className="italic text-amber-600 font-medium text-[11px]">Not Assigned</span>
+                                                <span className="italic text-secondary-fg font-medium text-[11px]">Not Assigned</span>
                                             )}
                                         </div>
                                     </td>
                                     <td className="p-4 space-y-1">
-                                        <span className={`inline-block px-2 py-0.5 rounded text-[9px] font-extrabold uppercase tracking-wider border ${TERM_STATUS_CONFIG[c.term_status ?? '']?.className || 'bg-slate-100 text-slate-600 border-slate-200'}`}>
+                                        <span className={`inline-block px-2 py-0.5 rounded text-[9px] font-extrabold uppercase tracking-wider border ${TERM_STATUS_CONFIG[c.term_status ?? '']?.className || 'bg-muted text-muted-fg border-border'}`}>
                                             {TERM_STATUS_CONFIG[c.term_status ?? '']?.label ?? c.term_status ?? '—'}
                                         </span>
                                         <div className="flex items-baseline gap-1.5 text-[10px]">
-                                            <span className="w-9 shrink-0 uppercase tracking-wider text-[9px] font-bold text-slate-400">Begins</span>
-                                            <span className="text-slate-600 font-semibold">{formatDateOnly(c.commencement_date)}</span>
+                                            <span className="w-9 shrink-0 uppercase tracking-wider text-[9px] font-bold text-muted-fg">Begins</span>
+                                            <span className="text-muted-fg font-semibold">{formatDateOnly(c.commencement_date)}</span>
                                         </div>
                                         <div className="flex items-baseline gap-1.5 text-[10px]">
-                                            <span className="w-9 shrink-0 uppercase tracking-wider text-[9px] font-bold text-slate-400">Ends</span>
+                                            <span className="w-9 shrink-0 uppercase tracking-wider text-[9px] font-bold text-muted-fg">Ends</span>
                                             <span className={countdown.endClassName}>{formatDateOnly(c.expiration_date)}</span>
                                         </div>
                                         <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded text-[9px] font-extrabold uppercase tracking-wider border ${countdown.className}`}>
@@ -286,10 +286,10 @@ export default function RenewalsTable({ contracts, loading, emptyMessage, onOpen
                                         </span>
                                     </td>
                                     <td className="p-4">
-                                        <div className="text-slate-900 font-bold">
+                                        <div className="text-foreground font-bold">
                                             {c.renewal_fee != null ? `₱${c.renewal_fee.toLocaleString('en-PH', { minimumFractionDigits: 2 })}` : '—'}
                                         </div>
-                                        <div className="text-[10px] font-medium text-slate-500">10-year ordinance term</div>
+                                        <div className="text-[10px] font-medium text-muted-fg">10-year ordinance term</div>
                                     </td>
                                     <td className="p-4">{eligibilityBadge(action)}</td>
                                     <td className="p-4"><RenewalEmailChip contract={c} /></td>
@@ -302,7 +302,7 @@ export default function RenewalsTable({ contracts, loading, emptyMessage, onOpen
             </div>
 
             {/* Mobile cards */}
-            <div className="md:hidden divide-y divide-slate-100">
+            <div className="md:hidden divide-y divide-border">
                 {contracts.map((c) => {
                     const countdown = termCountdown(c.expiration_date);
                     const needsAttention = countdown.days !== null && countdown.days <= 0;
@@ -312,9 +312,9 @@ export default function RenewalsTable({ contracts, loading, emptyMessage, onOpen
                         <div key={`m-${c.id}`} className="p-4 space-y-2 cursor-pointer" onClick={() => onOpen(c)}>
                             <div className="flex items-start justify-between gap-2">
                                 <div className="min-w-0">
-                                    <div className="font-bold text-slate-900 text-sm">{formatClientName(c.client) || 'N/A'}</div>
-                                    <span className="block text-[9px] font-mono text-slate-400">{c.contract_number}</span>
-                                    <div className="text-[11px] font-bold text-emerald-800 mt-0.5">
+                                    <div className="font-bold text-foreground text-sm">{formatClientName(c.client) || 'N/A'}</div>
+                                    <span className="block text-[9px] font-mono text-muted-fg">{c.contract_number}</span>
+                                    <div className="text-[11px] font-bold text-primary mt-0.5">
                                         Lot #{c.plot?.plot_number ?? '—'} (Sec {c.plot?.section ?? '—'})
                                     </div>
                                 </div>
@@ -325,18 +325,18 @@ export default function RenewalsTable({ contracts, loading, emptyMessage, onOpen
                             </div>
                             <div className="space-y-0.5 text-[10px]">
                                 <div className="flex items-baseline gap-1.5">
-                                    <span className="w-9 shrink-0 uppercase tracking-wider text-[9px] font-bold text-slate-400">Begins</span>
-                                    <span className="text-slate-600 font-semibold">{formatDateOnly(c.commencement_date)}</span>
+                                    <span className="w-9 shrink-0 uppercase tracking-wider text-[9px] font-bold text-muted-fg">Begins</span>
+                                    <span className="text-muted-fg font-semibold">{formatDateOnly(c.commencement_date)}</span>
                                 </div>
                                 <div className="flex items-baseline gap-1.5">
-                                    <span className="w-9 shrink-0 uppercase tracking-wider text-[9px] font-bold text-slate-400">Ends</span>
+                                    <span className="w-9 shrink-0 uppercase tracking-wider text-[9px] font-bold text-muted-fg">Ends</span>
                                     <span className={countdown.endClassName}>{formatDateOnly(c.expiration_date)}</span>
                                 </div>
                             </div>
                             <div className="flex items-center justify-between gap-2">
-                                <div className="text-slate-900 font-bold text-xs">
+                                <div className="text-foreground font-bold text-xs">
                                     {c.renewal_fee != null ? `₱${c.renewal_fee.toLocaleString('en-PH', { minimumFractionDigits: 2 })}` : '—'}
-                                    <span className="text-[10px] font-medium text-slate-500"> renewal fee</span>
+                                    <span className="text-[10px] font-medium text-muted-fg"> renewal fee</span>
                                 </div>
                                 {eligibilityBadge(action)}
                             </div>
@@ -345,7 +345,7 @@ export default function RenewalsTable({ contracts, loading, emptyMessage, onOpen
                                 {action.kind === 'renew' && (
                                     <button
                                         onClick={() => onOpen(c)}
-                                        className="w-full bg-emerald-600 hover:bg-emerald-500 text-white font-bold px-3 py-2 rounded-lg text-[11px] transition-colors cursor-pointer shadow-sm"
+                                        className="w-full bg-primary hover:bg-primary text-white font-bold px-3 py-2 rounded-md text-[11px] cursor-pointer shadow-sm"
                                     >
                                         Process Renewal
                                     </button>
@@ -353,7 +353,7 @@ export default function RenewalsTable({ contracts, loading, emptyMessage, onOpen
                                 {action.kind === 'locked' && (
                                     <button
                                         disabled
-                                        className="w-full bg-slate-100 text-slate-400 font-bold px-3 py-2 rounded-lg text-[11px] border border-slate-200 cursor-not-allowed inline-flex items-center justify-center gap-1"
+                                        className="w-full bg-muted text-muted-fg font-bold px-3 py-2 rounded-md text-[11px] border border-border cursor-not-allowed inline-flex items-center justify-center gap-1"
                                     >
                                         <Lock className="w-3 h-3" />
                                         {action.label}
@@ -362,7 +362,7 @@ export default function RenewalsTable({ contracts, loading, emptyMessage, onOpen
                                 {action.kind === 'workflow' && (
                                     <button
                                         onClick={() => onOpenContract(c)}
-                                        className="w-full bg-white hover:bg-slate-50 text-slate-600 font-bold px-3 py-2 rounded-lg text-[11px] border border-slate-200 transition-colors cursor-pointer shadow-sm"
+                                        className="w-full bg-card hover:bg-muted text-muted-fg font-bold px-3 py-2 rounded-md text-[11px] border border-border cursor-pointer shadow-sm"
                                     >
                                         Open Contract
                                     </button>

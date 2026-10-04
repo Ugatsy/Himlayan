@@ -127,14 +127,14 @@ export default function ContractStepper({
           <React.Fragment key={step.key}>
             <div className="flex items-center gap-1.5">
               <div
-                className={`w-6 h-6 rounded-full flex items-center justify-center text-[10px] font-bold border-2 transition-all shrink-0 ${
+                className={`w-6 h-6 rounded-full flex items-center justify-center text-[10px] font-bold border-2 shrink-0 ${
                   step.historical
-                    ? 'bg-slate-100 border-slate-400 text-slate-600'
+                    ? 'bg-muted border-muted-fg text-muted-fg'
                     : step.completed
-                      ? 'bg-emerald-600 border-emerald-600 text-white'
+                      ? 'bg-primary border-primary text-white'
                       : step.active
-                        ? 'bg-amber-50 border-amber-400 text-amber-700'
-                        : 'bg-slate-50 border-slate-200 text-slate-400'
+                        ? 'bg-secondary/10 border-secondary text-secondary-fg'
+                        : 'bg-muted border-border text-muted-fg'
                 }`}
                 title={step.historical ? `${step.label} (Historical)` : step.label}
               >
@@ -147,12 +147,12 @@ export default function ContractStepper({
               <span
                 className={`text-[10px] font-bold tracking-wide hidden sm:inline ${
                   step.historical
-                    ? 'text-slate-500'
+                    ? 'text-muted-fg'
                     : step.completed
-                      ? 'text-emerald-700'
+                      ? 'text-primary'
                       : step.active
-                        ? 'text-amber-700'
-                        : 'text-slate-400'
+                        ? 'text-secondary-fg'
+                        : 'text-muted-fg'
                 }`}
               >
                 {step.label}
@@ -167,8 +167,8 @@ export default function ContractStepper({
                       key={sub.label}
                       className={`text-[8px] font-bold px-1.5 py-0.5 rounded-full border ${
                         sub.completed
-                          ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
-                          : 'bg-slate-100 text-slate-500 border-slate-200'
+                          ? 'bg-success/10 text-success border-success/25'
+                          : 'bg-muted text-muted-fg border-border'
                       }`}
                     >
                       {sub.completed ? '✓' : ''} {sub.label}
@@ -180,7 +180,7 @@ export default function ContractStepper({
             {!isLast && (
               <div
                 className={`flex-1 h-0.5 mx-1 min-w-[12px] rounded ${
-                  step.completed || step.historical ? 'bg-emerald-400' : 'bg-slate-200'
+                  step.completed || step.historical ? 'bg-primary' : 'bg-border'
                 }`}
               />
             )}

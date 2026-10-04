@@ -11,6 +11,7 @@ use App\Models\SocialAccount;
 use App\Models\User;
 use App\Models\UserInvite;
 use App\Services\EmailDelivery;
+use App\Support\InviteLink;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
@@ -91,11 +92,13 @@ class UserController extends Controller
         );
 
         $inviteSent = false;
+        $inviteUrl = null;
 
         if (in_array($authMethod, ['password', 'both'], true)) {
             try {
                 $result = $this->issueInvite($user, $request);
                 $inviteSent = $result['mailed'];
+                $inviteUrl = $result['invite_url'];
             } catch (\Throwable $e) {
                 report($e);
                 ActivityLog::record('USER_INVITE_SEND_FAILED', 'Users', "Invite send failed for {$user->email}", $request, 'high');
@@ -105,6 +108,7 @@ class UserController extends Controller
 
         $payload = $this->presentOne($user);
         $payload['invite_sent'] = $inviteSent;
+        $payload['invite_url'] = $inviteUrl;
 
         return response()->json(['success' => true, 'data' => $payload], 201);
     }
@@ -279,6 +283,52 @@ class UserController extends Controller
     }
 
     /**
+     * The URL of the account's currently-valid invite, for manual delivery.
+     *
+     * Read-only on purpose: it never mints a new token, so it cannot invalidate
+     * a link that is already sitting in the invitee's inbox. This is the escape
+     * hatch whenever the email cannot be relied on — SMTP bounced, the message
+     * landed in Spam, or the link host is only reachable from this machine.
+     */
+    public function inviteUrl(Request $request, string $id): JsonResponse
+    {
+        $user = User::find($id);
+
+        if (! $user) {
+            return response()->json(['success' => false, 'error' => 'User not found'], 404);
+        }
+
+        if ($user->hasPassword()) {
+            return response()->json([
+                'success' => false,
+                'error' => 'This user has already set a password — no invite needed.',
+            ], 409);
+        }
+
+        $invite = $user->invites()
+            ->whereNull('used_at')
+            ->where('expires_at', '>', now())
+            ->orderByDesc('created_at')
+            ->first();
+
+        if (! $invite) {
+            return response()->json([
+                'success' => false,
+                'error' => 'No valid invite — use "Resend invite" to issue a new link.',
+            ], 404);
+        }
+
+        return response()->json([
+            'success' => true,
+            'data' => [
+                'invite_url' => InviteLink::for($invite->token),
+                'expires_at' => $invite->expires_at,
+                'locally_reachable' => InviteLink::pointsToLoopback(),
+            ],
+        ]);
+    }
+
+    /**
      * Invalidate every unused invite for a user (invite links stop working
      * immediately; already-redeemed invites are untouched).
      */
@@ -324,7 +374,7 @@ class UserController extends Controller
             'created_by_user_id' => Auth::id(),
         ]);
 
-        $inviteUrl = route('invite.show', ['token' => $token], absolute: true);
+        $inviteUrl = InviteLink::for($token);
 
         $log = EmailDelivery::send(
             EmailLog::TYPE_USER_INVITE,

@@ -75,7 +75,7 @@ const LayerManagementPanel: React.FC<LayerManagementPanelProps> = ({
 
   return (
     <div
-      className="bg-slate-900/95 backdrop-blur-md rounded-xl p-3 shadow-2xl border border-slate-700/50 w-full"
+      className="bg-slate-900/95 backdrop-blur-md rounded-xl p-3 shadow-xl border border-slate-700/50 w-full"
       onMouseDown={(e) => e.stopPropagation()}
       onMouseUp={(e) => e.stopPropagation()}
       onClick={(e) => e.stopPropagation()}

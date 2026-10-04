@@ -27,11 +27,11 @@ const iconMap: Record<string, React.ElementType> = {
  * current appearance.
  */
 const legacyColorMap: Record<string, string> = {
-  amber: 'bg-amber-50 text-amber-700 border-amber-200',
-  sky: 'bg-sky-50 text-sky-700 border-sky-200',
-  violet: 'bg-violet-50 text-violet-700 border-violet-200',
-  emerald: 'bg-emerald-50 text-emerald-700 border-emerald-200',
-  slate: 'bg-slate-50 text-slate-600 border-slate-200',
+  amber: 'bg-secondary/10 text-secondary-fg border-secondary/40',
+  sky: 'bg-primary/10 text-primary-dark border-primary/25',
+  violet: 'bg-primary/10 text-primary border-primary/25',
+  emerald: 'bg-success/10 text-success border-success/25',
+  slate: 'bg-muted text-muted-fg border-border',
 };
 
 /**

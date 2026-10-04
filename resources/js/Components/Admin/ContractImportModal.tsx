@@ -267,77 +267,77 @@ export default function ContractImportModal({ open, onClose, onImported }: Props
 
   return (
     <div className="fixed inset-0 z-50 bg-black/40 backdrop-blur-sm flex items-center justify-center p-4">
-      <div className="bg-white border border-slate-200 rounded-3xl max-w-lg w-full p-6 space-y-4 text-slate-900 shadow-2xl relative">
-        <div className="flex items-center justify-between border-b border-slate-100 pb-2">
-          <h3 className="text-lg font-heading italic font-bold text-slate-900">Import Deed Contracts</h3>
-          <button onClick={handleClose} className="p-1 hover:bg-slate-100 rounded-lg">
-            <X className="w-4 h-4 text-slate-400" />
+      <div className="bg-card border border-border rounded-md max-w-lg w-full p-6 space-y-4 text-foreground shadow-2xl relative">
+        <div className="flex items-center justify-between border-b border-border pb-2">
+          <h3 className="text-lg font-display italic font-bold text-foreground">Import Deed Contracts</h3>
+          <button onClick={handleClose} className="p-1 hover:bg-muted rounded-md">
+            <X className="w-4 h-4 text-muted-fg" />
           </button>
         </div>
 
-        <p className="text-xs text-slate-500 font-medium leading-relaxed">
+        <p className="text-xs text-muted-fg font-medium leading-relaxed">
           Upload an Excel spreadsheet (.xls, .xlsx) with legacy deed contract data.
           The system will auto-detect header columns.
         </p>
 
-        <div className="flex justify-between items-center bg-slate-50 p-3 rounded-xl border border-slate-200">
-          <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Starter Layout:</span>
+        <div className="flex justify-between items-center bg-muted p-3 rounded-md border border-border">
+          <span className="text-[10px] font-bold text-muted-fg uppercase tracking-wider">Starter Layout:</span>
           <button
             onClick={handleDownloadTemplate}
-            className="bg-white hover:bg-slate-100 border border-slate-200 px-3 py-1 rounded-lg text-[10px] font-bold text-emerald-700 inline-flex items-center gap-1.5 transition-colors cursor-pointer"
+            className="bg-card hover:bg-muted border border-border px-3 py-1 rounded-md text-[10px] font-bold text-primary inline-flex items-center gap-1.5 cursor-pointer"
           >
             <Download className="w-3.5 h-3.5" />
             <span>Starter CSV</span>
           </button>
         </div>
 
-        <div className="border-2 border-dashed border-slate-200 hover:border-emerald-600 bg-slate-50 hover:bg-emerald-50/5 rounded-2xl p-6 text-center cursor-pointer relative transition-all group">
+        <div className="border-2 border-dashed border-border hover:border-primary bg-muted hover:bg-success/10/5 rounded-md p-6 text-center cursor-pointer relative group">
           <input
             type="file"
             accept=".xls,.xlsx,.csv"
             onChange={handleFileChange}
             className="absolute inset-0 opacity-0 cursor-pointer"
           />
-          <FileSpreadsheet className="w-8 h-8 text-slate-300 group-hover:text-emerald-600 mx-auto mb-2 transition-colors" />
-          <span className="text-xs font-bold text-slate-700 block">Click or Drag & Drop Excel File</span>
-          <span className="text-[10px] text-slate-400 font-medium block mt-1">Accepts .xls, .xlsx, or .csv files</span>
+          <FileSpreadsheet className="w-8 h-8 text-muted-fg group-hover:text-primary mx-auto mb-2 " />
+          <span className="text-xs font-bold text-foreground block">Click or Drag & Drop Excel File</span>
+          <span className="text-[10px] text-muted-fg font-medium block mt-1">Accepts .xls, .xlsx, or .csv files</span>
         </div>
 
         {importError && (
-          <div className="p-3.5 bg-rose-50 border border-rose-150 rounded-2xl text-[11px] text-rose-700 font-bold flex items-center gap-2">
+          <div className="p-3.5 bg-destructive/10 border border-destructive/25 rounded-md text-[11px] text-destructive font-bold flex items-center gap-2">
             <AlertTriangle className="w-4 h-4 shrink-0" />
             <span>{importError}</span>
           </div>
         )}
 
         {importResult && (
-          <div className="p-3.5 bg-emerald-50 border border-emerald-200 rounded-2xl text-[11px] text-emerald-700 font-bold space-y-1">
+          <div className="p-3.5 bg-success/10 border border-primary/25 rounded-md text-[11px] text-primary font-bold space-y-1">
             <p className="flex items-center gap-2"><CheckCircle2 className="w-4 h-4 shrink-0" /> Import complete!</p>
             <p>{importResult.created} record(s) imported{importResult.skipped > 0 ? `, ${importResult.skipped} skipped` : ''}.</p>
-            {importResult.batch_id && <p className="font-mono text-[10px] text-emerald-600">Batch: {importResult.batch_id}</p>}
+            {importResult.batch_id && <p className="font-mono text-[10px] text-primary">Batch: {importResult.batch_id}</p>}
           </div>
         )}
 
         {importPreview.length > 0 && (
           <div className="space-y-2">
-            <span className="text-[10px] font-bold text-emerald-700 uppercase tracking-wider bg-emerald-50 px-2 py-0.5 rounded-md">
+            <span className="text-[10px] font-bold text-primary uppercase tracking-wider bg-success/10 px-2 py-0.5 rounded-md">
               Parsed {importPreview.length} deed contracts successfully
             </span>
-            <div className="max-h-32 overflow-y-auto border border-slate-200 rounded-xl bg-slate-50/50 p-1">
-              <table className="w-full text-left text-[10px] text-slate-500">
-                <thead className="bg-slate-100 text-slate-500 uppercase text-[8px] tracking-wider font-bold">
+            <div className="max-h-32 overflow-y-auto border border-border rounded-md bg-muted/50 p-1">
+              <table className="w-full text-left text-[10px] text-muted-fg">
+                <thead className="bg-muted text-muted-fg uppercase text-[8px] tracking-wider font-bold">
                   <tr>
                     <th className="p-2">Deceased</th>
                     <th className="p-2">Client Name</th>
                     <th className="p-2">Amount</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-200 font-medium">
+                <tbody className="divide-y divide-border font-medium">
                   {importPreview.slice(0, 4).map((row, index) => (
                     <tr key={index}>
-                      <td className="p-2 text-slate-800 font-bold">{String(row.deceased_name || row.contract_number)}</td>
+                      <td className="p-2 text-foreground font-bold">{String(row.deceased_name || row.contract_number)}</td>
                       <td className="p-2">{String(row.client_name || '—')}</td>
-                      <td className="p-2 text-emerald-700 font-bold">{row.total_amount ? `₱${Number(row.total_amount).toLocaleString()}` : '—'}</td>
+                      <td className="p-2 text-primary font-bold">{row.total_amount ? `₱${Number(row.total_amount).toLocaleString()}` : '—'}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -350,18 +350,18 @@ export default function ContractImportModal({ open, onClose, onImported }: Props
           <button
             type="button"
             onClick={handleClose}
-            className="w-1/3 bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold py-2.5 rounded-xl text-center cursor-pointer"
+            className="w-1/3 bg-muted hover:bg-border text-foreground font-bold py-2.5 rounded-md text-center cursor-pointer"
           >
             Cancel
           </button>
           <button
             disabled={importPreview.length === 0 || importLoading}
             onClick={handleConfirmImport}
-            className="flex-1 bg-emerald-700 hover:bg-emerald-600 disabled:bg-slate-100 text-white disabled:text-slate-400 font-bold py-2.5 rounded-xl text-xs text-center shadow-sm"
+            className="flex-1 bg-primary hover:bg-primary disabled:bg-muted text-white disabled:text-muted-fg font-bold py-2.5 rounded-md text-xs text-center shadow-sm"
           >
             {importLoading ? (
               <span className="flex items-center justify-center gap-2">
-                <Loader2 className="w-4 h-4 animate-spin" />
+                <Loader2 className="w-4 h-4" />
                 Importing Deeds...
               </span>
             ) : (
