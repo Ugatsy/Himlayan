@@ -10,8 +10,6 @@ import {
   ChevronDown,
   ChevronUp,
   Plus,
-  FlipHorizontal,
-  FlipVertical,
 } from 'lucide-react';
 import type { ReferenceImage } from '../../types';
 
@@ -145,31 +143,21 @@ const ReferenceImagesPanel: React.FC<ReferenceImagesPanelProps> = ({
                 {/* Expanded controls */}
                 {isExpanded && (
                   <div className="px-2 pb-2 space-y-2">
-                    {/* Opacity slider */}
-                    <div>
-                      <label className="text-[10px] text-primary-fg/60 font-medium">Opacity</label>
-                      <input
-                        type="range"
-                        min={0}
-                        max={100}
-                        value={Math.round(img.opacity ?? 50)}
-                        onChange={(e) => onUpdate(img.id, { opacity: Number(e.target.value) })}
-                        className="w-full h-1.5 mt-1 rounded-full appearance-none bg-primary-dark accent-violet-400 cursor-pointer"
-                      />
-                    </div>
-
-                    {/* Rotation */}
-                    <div>
-                      <label className="text-[10px] text-primary-fg/60 font-medium">Rotation {Math.round(img.rotation ?? 0)}°</label>
-                      <input
-                        type="range"
-                        min={0}
-                        max={360}
-                        value={Math.round(img.rotation ?? 0)}
-                        onChange={(e) => onUpdate(img.id, { rotation: Number(e.target.value) })}
-                        className="w-full h-1.5 mt-1 rounded-full appearance-none bg-primary-dark accent-violet-400 cursor-pointer"
-                      />
-                    </div>
+                    {/* Opacity slider — a locked image is not adjustable, so the
+                        control only exists while the layer is unlocked. */}
+                    {!img.locked && (
+                      <div>
+                        <label className="text-[10px] text-primary-fg/60 font-medium">Opacity</label>
+                        <input
+                          type="range"
+                          min={0}
+                          max={100}
+                          value={Math.round(img.opacity ?? 50)}
+                          onChange={(e) => onUpdate(img.id, { opacity: Number(e.target.value) })}
+                          className="w-full h-1.5 mt-1 rounded-full appearance-none bg-primary-dark accent-violet-400 cursor-pointer"
+                        />
+                      </div>
+                    )}
 
                     {/* Action buttons */}
                     <div className="flex gap-1 flex-wrap">
@@ -191,26 +179,6 @@ const ReferenceImagesPanel: React.FC<ReferenceImagesPanelProps> = ({
                       >
                         {img.visible ? <EyeOff size={10} /> : <Eye size={10} />}
                         {img.visible ? 'Hide' : 'Show'}
-                      </button>
-
-                      <button
-                        onClick={() => onUpdate(img.id, { flip_horizontal: !img.flip_horizontal })}
-                        className={`flex items-center gap-1 px-2 py-1 text-[10px] font-bold rounded transition-colors ${
-                          img.flip_horizontal ? 'bg-violet-600/40 text-violet-300' : 'bg-primary-fg/10 text-primary-fg/80 hover:bg-primary-fg/20'
-                        }`}
-                        title="Flip Horizontal"
-                      >
-                        <FlipHorizontal size={10} />
-                      </button>
-
-                      <button
-                        onClick={() => onUpdate(img.id, { flip_vertical: !img.flip_vertical })}
-                        className={`flex items-center gap-1 px-2 py-1 text-[10px] font-bold rounded transition-colors ${
-                          img.flip_vertical ? 'bg-violet-600/40 text-violet-300' : 'bg-primary-fg/10 text-primary-fg/80 hover:bg-primary-fg/20'
-                        }`}
-                        title="Flip Vertical"
-                      >
-                        <FlipVertical size={10} />
                       </button>
 
                       <button

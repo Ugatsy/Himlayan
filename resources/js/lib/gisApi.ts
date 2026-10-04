@@ -107,12 +107,27 @@ function blockPayload(plot: Plot): Record<string, unknown> {
   };
 }
 
+/**
+ * `sequence` is what makes the server able to rebuild the boundary loop.
+ *
+ * Border markers are numbered by placement order (`E-1`, `E-2`, …) and the
+ * editor sorts the boundary by exactly that number. Omitting `sequence` here
+ * left every stored marker at `0`, so the server fell back to a UUID tiebreak
+ * and could assemble a self-intersecting ring — which then read as "outside the
+ * cemetery" for almost every point. Send the same number the editor sorts by.
+ */
+function borderSequence(plot: Plot): number {
+  const match = /-(\d+)$/.exec(plot.plot_number || '');
+  return match ? parseInt(match[1], 10) : 0;
+}
+
 function borderNodePayload(plot: Plot): Record<string, unknown> {
   return {
     cemetery_id: plot.cemetery_id ?? null,
     section: plot.section || null,
     border_type: plot.section && plot.section !== 'A' ? 'section_border' : 'cemetery_boundary',
     label: plot.plot_number,
+    sequence: borderSequence(plot),
     lat: plot.lat ?? 0,
     lng: plot.lng ?? 0,
     width: plot.width ?? null,

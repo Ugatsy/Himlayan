@@ -69,7 +69,7 @@ class BorderNodeController extends Controller
                 'section' => isset($data['section']) ? strtoupper($data['section']) : null,
                 'border_type' => $data['border_type'] ?? 'section_border',
                 'label' => $data['label'] ?? null,
-                'sequence' => $data['sequence'] ?? 0,
+                'sequence' => $data['sequence'] ?? $this->nextSequence($data['cemetery_id'] ?? null),
                 'lat' => $data['lat'],
                 'lng' => $data['lng'],
                 'width' => $data['width'] ?? null,
@@ -154,5 +154,25 @@ class BorderNodeController extends Controller
         $node->delete();
 
         return response()->json(['success' => true, 'data' => $node]);
+    }
+
+    /**
+     * Next placement number for a cemetery's boundary markers.
+     *
+     * `sequence` is the order the boundary loop is walked in, so a marker saved
+     * without one must not land on 0 — that ties it with every other unsequenced
+     * marker and leaves the order up to an id sort, which can produce a
+     * self-intersecting outline. Appending is the only safe default: it puts the
+     * new marker on the end of the loop the existing markers already describe.
+     */
+    private function nextSequence(?string $cemeteryId): int
+    {
+        if ($cemeteryId === null || trim($cemeteryId) === '') {
+            return 0;
+        }
+
+        return (int) BorderNode::query()
+            ->where('cemetery_id', $cemeteryId)
+            ->max('sequence') + 1;
     }
 }

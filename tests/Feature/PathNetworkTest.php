@@ -8,6 +8,7 @@ use App\Models\PathConnection;
 use App\Models\PathNode;
 use App\Models\PlotConnection;
 use App\Models\User;
+use App\Services\CemeteryBoundaryService;
 use App\Services\PathfindingService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
@@ -167,6 +168,185 @@ class PathNetworkTest extends TestCase
             ])
             ->assertStatus(422)
             ->assertJsonValidationErrors('lng');
+    }
+
+    // -----------------------------------------------------------------------
+    // Boundary ring integrity
+    //
+    // Border markers used to be stored with every `sequence` at 0, so the ring
+    // was assembled in UUID order. That produced a self-intersecting outline
+    // whose "interior" was two small lobes, and every legitimate path node was
+    // then rejected as being outside the cemetery.
+    // -----------------------------------------------------------------------
+
+    /**
+     * A quadrilateral whose corners, in id order, cross over themselves.
+     *
+     * The four corners are listed in the order `sequence, id` returns them, so
+     * this is exactly the shape the service used to build.
+     *
+     * @return array<int, array{0: float, 1: float}>
+     */
+    private function bowTieCorners(): array
+    {
+        return [
+            [16.5184522, 121.2104227],
+            [16.5173673, 121.2076950],
+            [16.5162714, 121.2097495],
+            [16.5194402, 121.2085586],
+        ];
+    }
+
+    public function test_a_scrambled_border_ring_still_accepts_nodes_inside_the_park(): void
+    {
+        $admin = $this->superAdmin();
+
+        foreach ($this->bowTieCorners() as $index => [$lat, $lng]) {
+            BorderNode::create([
+                'id' => 'bn-'.($index + 1),
+                'cemetery_id' => self::CEMETERY,
+                // Every marker ties at 0, exactly as the editor used to save them.
+                'sequence' => 0,
+                'lat' => $lat,
+                'lng' => $lng,
+            ]);
+        }
+
+        // The centre of the park must read as inside, not outside.
+        $res = $this->actingAs($admin)
+            ->postJson('/api/path-nodes', [
+                'cemetery_id' => self::CEMETERY,
+                'lat' => 16.5178558,
+                'lng' => 121.2090588,
+            ]);
+
+        $res->assertOk();
+        $this->assertSame(1, PathNode::count());
+    }
+
+    public function test_a_scrambled_border_ring_still_accepts_a_whole_pathway(): void
+    {
+        $admin = $this->superAdmin();
+
+        foreach ($this->bowTieCorners() as $index => [$lat, $lng]) {
+            BorderNode::create([
+                'id' => 'bn-'.($index + 1),
+                'cemetery_id' => self::CEMETERY,
+                'sequence' => 0,
+                'lat' => $lat,
+                'lng' => $lng,
+            ]);
+        }
+
+        $res = $this->actingAs($admin)
+            ->postJson('/api/path-nodes/bulk', [
+                'cemetery_id' => self::CEMETERY,
+                'nodes' => [
+                    ['lat' => 16.5170636, 'lng' => 121.2083769],
+                    ['lat' => 16.5186480, 'lng' => 121.2097408],
+                ],
+            ]);
+
+        $res->assertCreated();
+        $this->assertSame(2, PathNode::count());
+        $this->assertSame(1, PathConnection::count());
+    }
+
+    public function test_a_node_genuinely_outside_the_boundary_is_still_rejected(): void
+    {
+        $admin = $this->superAdmin();
+
+        foreach ($this->bowTieCorners() as $index => [$lat, $lng]) {
+            BorderNode::create([
+                'id' => 'bn-'.($index + 1),
+                'cemetery_id' => self::CEMETERY,
+                'sequence' => 0,
+                'lat' => $lat,
+                'lng' => $lng,
+            ]);
+        }
+
+        // Well north-east of every corner.
+        $this->actingAs($admin)
+            ->postJson('/api/path-nodes', [
+                'cemetery_id' => self::CEMETERY,
+                'lat' => 16.5294402,
+                'lng' => 121.2204227,
+            ])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors('lat');
+
+        $this->assertSame(0, PathNode::count());
+    }
+
+    public function test_a_correctly_sequenced_border_ring_is_left_in_its_stored_order(): void
+    {
+        $corners = $this->bowTieCorners();
+        $service = app(CemeteryBoundaryService::class);
+
+        // The same four corners, walked as a real loop (north-west -> north-east
+        // -> south -> west). The repair must leave a valid ring alone.
+        $ordered = [$corners[3], $corners[0], $corners[2], $corners[1]];
+
+        foreach ($ordered as $index => [$lat, $lng]) {
+            BorderNode::create([
+                'id' => 'bn-'.($index + 1),
+                'cemetery_id' => self::CEMETERY,
+                'sequence' => $index,
+                'lat' => $lat,
+                'lng' => $lng,
+            ]);
+        }
+
+        $ring = $service->ring(self::CEMETERY);
+
+        $this->assertNotNull($ring);
+        $this->assertSame($ordered, $ring);
+    }
+
+    public function test_a_cemetery_without_a_boundary_still_accepts_a_node(): void
+    {
+        $admin = $this->superAdmin();
+
+        // No border markers recorded: the outline is unknown, not invalid, so a
+        // new map must still be layable before its border is finished.
+        $this->actingAs($admin)
+            ->postJson('/api/path-nodes', [
+                'cemetery_id' => self::CEMETERY,
+                'lat' => 16.5180,
+                'lng' => 121.1806,
+            ])
+            ->assertOk();
+    }
+
+    public function test_a_border_node_saved_without_a_sequence_is_appended_to_the_loop(): void
+    {
+        $admin = $this->superAdmin();
+
+        foreach ([0, 1, 2] as $index => $sequence) {
+            $this->actingAs($admin)->postJson('/api/border-nodes', [
+                'cemetery_id' => self::CEMETERY,
+                'border_type' => 'cemetery_boundary',
+                'sequence' => $sequence,
+                'lat' => 16.5180 + ($index * 0.0005),
+                'lng' => 121.1806,
+            ])->assertOk();
+        }
+
+        $this->actingAs($admin)
+            ->postJson('/api/border-nodes', [
+                'cemetery_id' => self::CEMETERY,
+                'border_type' => 'cemetery_boundary',
+                'lat' => 16.5195,
+                'lng' => 121.1806,
+            ])
+            ->assertOk();
+
+        $last = BorderNode::query()->orderByDesc('sequence')->first();
+
+        $this->assertNotNull($last);
+        // Appended, not tied at 0 — a tie would leave the order to an id sort.
+        $this->assertSame(3, (int) $last->sequence);
     }
 
     // -----------------------------------------------------------------------
