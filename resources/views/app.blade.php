@@ -6,6 +6,12 @@
              bar; the bar itself pads by env(safe-area-inset-bottom). --}}
         <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 
+        {{-- Favicon: the main Himlayan logo (resources/js/assets/images/himlayan.png).
+             Copied verbatim to public/favicon.png so it is served from the docroot
+             at a stable, unhashed path — Vite hashes only bundled assets, and a
+             hashed favicon URL would churn on every build. --}}
+        <link rel="icon" type="image/png" href="/favicon.png">
+
         <title inertia>{{ config('app.name', 'Laravel') }}</title>
 
         <!-- Google Fonts
