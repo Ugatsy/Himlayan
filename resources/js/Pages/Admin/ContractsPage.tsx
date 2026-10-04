@@ -24,8 +24,8 @@ import NextActionBadge from '@/Components/Contracts/NextActionBadge';
 
 const CONTRACT_STATUS_BADGE: Record<string, { label: string; className: string }> = {
   draft: { label: 'Draft', className: 'bg-muted text-muted-fg border border-border' },
-  permit_issued: { label: 'Permit Issued', className: 'bg-violet-50 text-violet-700 border border-violet-200' },
-  rental_computed: { label: 'Rental Computed', className: 'bg-sky-50 text-sky-700 border border-sky-200' },
+  permit_issued: { label: 'Permit Issued', className: 'bg-primary/10 text-primary border border-primary/25' },
+  rental_computed: { label: 'Rental Computed', className: 'bg-primary/10 text-primary-dark border border-primary/25' },
   paid: { label: 'Paid', className: 'bg-success/10 text-success border-success/25' },
   pending_approval: { label: 'Pending Approval', className: 'bg-secondary/10 text-secondary-fg border border-secondary/40' },
   approved: { label: 'Approved', className: 'bg-primary/10 text-primary border border-primary/25' },
@@ -47,10 +47,10 @@ const RENEWAL_FILTER_CONFIG: { key: RenewalFilterKey; label: string; color: stri
   { key: 'all', label: 'All', color: 'text-foreground', bg: 'bg-muted', border: 'border-border' },
   { key: 'expiring', label: 'Expiring Soon', color: 'text-secondary-fg', bg: 'bg-secondary/10', border: 'border-secondary/40' },
   { key: 'expired', label: 'Expired', color: 'text-destructive', bg: 'bg-destructive/10', border: 'border-destructive/25' },
-  { key: 'ready', label: 'Ready to Renew', color: 'text-primary', bg: 'bg-success/10', border: 'border-primary/25' },
+  { key: 'ready', label: 'Ready to Renew', color: 'text-success', bg: 'bg-success/10', border: 'border-success/25' },
   { key: 'locked', label: 'Locked', color: 'text-primary', bg: 'bg-primary/10', border: 'border-primary/25' },
-  { key: 'unreminded', label: 'Not Yet Reminded', color: 'text-sky-700', bg: 'bg-sky-50', border: 'border-sky-200' },
-  { key: 'noemail', label: 'No Email on File', color: 'text-violet-700', bg: 'bg-violet-50', border: 'border-violet-200' },
+  { key: 'unreminded', label: 'Not Yet Reminded', color: 'text-primary-dark', bg: 'bg-primary/10', border: 'border-primary/25' },
+  { key: 'noemail', label: 'No Email on File', color: 'text-secondary-fg', bg: 'bg-secondary/20', border: 'border-secondary/50' },
 ];
 
 /** Renewals module membership: non-cancelled, term expiring soon or already expired. */
@@ -238,10 +238,10 @@ export default function ContractsPage() {
     all: { label: 'All', color: 'text-foreground', bg: 'bg-muted', border: 'border-border' },
     inquiry: { label: 'Inquiry', color: 'text-primary', bg: 'bg-primary/10', border: 'border-primary/25' },
     contract: { label: 'Contract', color: 'text-foreground', bg: 'bg-muted', border: 'border-border' },
-    plot: { label: 'Plot', color: 'text-violet-700', bg: 'bg-violet-50', border: 'border-violet-200' },
+    plot: { label: 'Plot', color: 'text-primary-dark', bg: 'bg-primary/10', border: 'border-primary/25' },
     payment: { label: 'Payment', color: 'text-secondary-fg', bg: 'bg-secondary/10', border: 'border-secondary/40' },
-    print: { label: 'Print', color: 'text-sky-700', bg: 'bg-sky-50', border: 'border-sky-200' },
-    approval: { label: 'Approval', color: 'text-primary', bg: 'bg-success/10', border: 'border-primary/25' },
+    print: { label: 'Print', color: 'text-secondary-fg', bg: 'bg-secondary/20', border: 'border-secondary/50' },
+    approval: { label: 'Approval', color: 'text-success', bg: 'bg-success/10', border: 'border-success/25' },
     release: { label: 'Release', color: 'text-primary', bg: 'bg-primary/10', border: 'border-primary/30' },
     cancelled: { label: 'Cancelled', color: 'text-destructive', bg: 'bg-destructive/10', border: 'border-destructive/25' },
   };
