@@ -297,8 +297,8 @@ export const Navbar: React.FC<NavbarProps> = ({
       transition={{ duration: 0.6 }}
       className={`fixed top-0 left-0 right-0 z-50 px-4 sm:px-8 lg:px-16 py-2.5 transition-all duration-300 ${
         scrolled
-          ? 'bg-card/95 backdrop-blur-md shadow-md border-b border-slate-200 text-slate-900'
-          : 'bg-card/90 backdrop-blur-md border-b border-slate-200/80 text-slate-900'
+          ? 'bg-card/95 backdrop-blur-md shadow-md border-b border-border text-foreground'
+          : 'bg-card/90 backdrop-blur-md border-b border-border/80 text-foreground'
       }`}
     >
       <div className="max-w-7xl mx-auto flex items-center justify-between relative">
@@ -307,9 +307,9 @@ export const Navbar: React.FC<NavbarProps> = ({
           <img
             src={solanoLguSealImg}
             alt="LGU Solano Seal"
-            className="w-10 h-10 sm:w-11 sm:h-11 rounded-full object-cover shadow-sm border border-slate-200 group-hover:scale-105 transition-transform"
+            className="w-10 h-10 sm:w-11 sm:h-11 rounded-full object-cover shadow-sm border border-border group-hover:scale-105 transition-transform"
           />
-          <span className="text-slate-300 font-light text-lg sm:text-xl select-none px-0.5">|</span>
+          <span className="text-border font-light text-lg sm:text-xl select-none px-0.5">|</span>
           <div className="flex items-center">
             <img
               src={himlayanLogoOfficialImg}
@@ -319,8 +319,8 @@ export const Navbar: React.FC<NavbarProps> = ({
           </div>
           {user?.role === 'engineer' && currentPath === '/engineer/workspace' && (
             <>
-              <span className="text-slate-300 font-light text-lg sm:text-xl select-none px-1">|</span>
-              <span className="text-emerald-700 font-semibold tracking-widest uppercase text-[10px] sm:text-[11px] hidden md:inline-flex items-center whitespace-nowrap">
+              <span className="text-border font-light text-lg sm:text-xl select-none px-1">|</span>
+              <span className="text-primary font-semibold tracking-widest uppercase text-[10px] sm:text-[11px] hidden md:inline-flex items-center whitespace-nowrap">
                 Engineer Editing Workspace
               </span>
             </>
@@ -329,7 +329,7 @@ export const Navbar: React.FC<NavbarProps> = ({
 
         {/* Center Pill Nav - Perfectly Centered (Hidden for Engineer) */}
         {(!isAuthenticated || user?.role !== 'engineer') && currentPath !== '/engineer/workspace' && (
-          <div className="hidden md:flex items-center absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 bg-slate-100/90 rounded-full p-1 border border-slate-200 gap-1 shadow-inner">
+          <div className="hidden md:flex items-center absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 bg-muted/90 rounded-full p-1 border border-border gap-1 shadow-inner">
             {navLinks.map((link) => {
               const Icon = link.icon;
               const isActive = currentPath === link.path;
@@ -339,8 +339,8 @@ export const Navbar: React.FC<NavbarProps> = ({
                   href={link.path}
                   className={`flex items-center gap-1.5 px-4 py-2 rounded-full text-xs font-body font-semibold transition-all ${
                     isActive
-                      ? 'bg-emerald-700 text-white shadow-sm'
-                      : 'text-slate-600 hover:text-slate-900 hover:bg-slate-200/60'
+                      ? 'bg-primary text-primary-fg shadow-sm'
+                      : 'text-muted-fg hover:text-foreground hover:bg-muted'
                   }`}
                 >
                   <Icon className="w-3.5 h-3.5" />
@@ -373,8 +373,8 @@ export const Navbar: React.FC<NavbarProps> = ({
                     disabled={!canUndo}
                     className={`p-2 rounded-full border transition-all cursor-pointer ${
                       canUndo
-                        ? 'bg-slate-100 hover:bg-slate-200 text-slate-800 border-slate-300 shadow-xs '
-                        : 'bg-slate-50 text-slate-300 border-slate-200 cursor-not-allowed opacity-40'
+                        ? 'text-muted-fg hover:text-foreground hover:bg-muted border-transparent '
+                        : 'text-muted-fg border-transparent cursor-not-allowed opacity-40'
                     }`}
                     title="Undo Action (Ctrl+Z)"
                   >
@@ -387,8 +387,8 @@ export const Navbar: React.FC<NavbarProps> = ({
                     disabled={!canRedo}
                     className={`p-2 rounded-full border transition-all cursor-pointer ${
                       canRedo
-                        ? 'bg-slate-100 hover:bg-slate-200 text-slate-800 border-slate-300 shadow-xs '
-                        : 'bg-slate-50 text-slate-300 border-slate-200 cursor-not-allowed opacity-40'
+                        ? 'text-muted-fg hover:text-foreground hover:bg-muted border-transparent '
+                        : 'text-muted-fg border-transparent cursor-not-allowed opacity-40'
                     }`}
                     title="Redo Action (Ctrl+Y)"
                   >
@@ -399,12 +399,12 @@ export const Navbar: React.FC<NavbarProps> = ({
                   <div className="relative">
                     <button
                       onClick={() => setShowNotifications(!showNotifications)}
-                      className="relative p-2 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-800 border border-slate-300 shadow-xs transition-all cursor-pointer focus:outline-none"
-                      title="Engineer Notifications"
-                    >
-                      <Bell className="w-4 h-4 text-slate-700" />
-                      {unreadCount > 0 && (
-                        <span className="absolute -top-1 -right-1 w-4 h-4 bg-rose-600 text-white rounded-full text-[9px] font-bold flex items-center justify-center animate-pulse shadow-xs">
+className="relative p-2 rounded-full text-muted-fg hover:text-foreground hover:bg-muted border border-transparent transition-all cursor-pointer focus:outline-none"
+                    title="Engineer Notifications"
+                  >
+                    <Bell className="w-4 h-4" />
+                    {unreadCount > 0 && (
+                      <span className="absolute -top-1 -right-1 w-4 h-4 bg-destructive text-white rounded-full text-[9px] font-bold flex items-center justify-center animate-pulse shadow-xs">
                           {unreadCount}
                         </span>
                       )}
@@ -418,22 +418,22 @@ export const Navbar: React.FC<NavbarProps> = ({
                           animate={{ opacity: 1, y: 0, scale: 1 }}
                           exit={{ opacity: 0, y: 10, scale: 0.95 }}
                           transition={{ duration: 0.18 }}
-                          className="absolute right-0 top-12 w-80 sm:w-96 bg-card rounded-lg shadow-xl border border-slate-200 p-4 text-slate-900 z-50 font-body"
+                          className="absolute right-0 top-12 w-80 sm:w-96 bg-card rounded-lg shadow-xl border border-border p-4 text-foreground z-50 font-body"
                         >
-                          <div className="flex items-center justify-between pb-3 border-b border-slate-100">
+                          <div className="flex items-center justify-between pb-3 border-b border-border">
                             <div className="flex items-center gap-2">
                               <div className="w-8 h-8 rounded-xl bg-amber-100 text-amber-700 flex items-center justify-center shrink-0 font-bold">
                                 <Bell className="w-4 h-4" />
                               </div>
                               <div>
-                                <h4 className="font-display font-bold text-slate-900 text-sm">Engineer Alerts</h4>
-                                <p className="text-[11px] text-slate-500 font-medium">Inquiries, lot acquisitions & burials</p>
+                                <h4 className="font-display font-bold text-foreground text-sm">Engineer Alerts</h4>
+                                <p className="text-[11px] text-muted-fg font-medium">Inquiries, lot acquisitions & burials</p>
                               </div>
                             </div>
                             {unreadCount > 0 && (
                               <button
                                 onClick={handleMarkAllRead}
-                                className="text-[11px] font-bold text-emerald-700 hover:text-emerald-800 hover:underline cursor-pointer"
+                                className="text-[11px] font-bold text-primary hover:text-primary-dark hover:underline cursor-pointer"
                               >
                                 Mark all read
                               </button>
@@ -442,7 +442,7 @@ export const Navbar: React.FC<NavbarProps> = ({
 
                           <div className="max-h-80 overflow-y-auto py-2 space-y-2 pr-0.5">
                             {notifications.length === 0 ? (
-                              <div className="py-8 text-center text-slate-400 text-xs">
+                              <div className="py-8 text-center text-muted-fg text-xs">
                                 No notifications right now
                               </div>
                             ) : (
@@ -459,28 +459,28 @@ export const Navbar: React.FC<NavbarProps> = ({
                                   }}
                                   className={`p-3 rounded-xl border text-xs transition-all cursor-pointer relative ${
                                     notif.is_read
-                                      ? 'bg-slate-50/70 border-slate-100 text-slate-600'
-                                      : 'bg-emerald-50/60 border-emerald-200/80 text-slate-800 font-medium shadow-2xs'
+                                      ? 'bg-muted/70 border-border text-muted-fg'
+                                      : 'bg-emerald-50/60 border-emerald-200/80 text-foreground font-medium shadow-2xs'
                                   }`}
                                 >
                                   <div className="flex items-start justify-between gap-2">
-                                    <div className="flex items-center gap-1.5 font-bold text-slate-900 text-xs">
+                                    <div className="flex items-center gap-1.5 font-bold text-foreground text-xs">
                                       {notificationStyle(notif.type) === 'success' && <span className="w-2 h-2 rounded-full bg-emerald-500 shrink-0" />}
                                       {notificationStyle(notif.type) === 'schedule' && <span className="w-2 h-2 rounded-full bg-amber-500 shrink-0" />}
-                                      {notificationStyle(notif.type) === 'info' && <span className="w-2 h-2 rounded-full bg-blue-500 shrink-0" />}
-                                      {notificationStyle(notif.type) === 'system' && <span className="w-2 h-2 rounded-full bg-slate-400 shrink-0" />}
+                                      {notificationStyle(notif.type) === 'info' && <span className="w-2 h-2 rounded-full bg-primary shrink-0" />}
+                                      {notificationStyle(notif.type) === 'system' && <span className="w-2 h-2 rounded-full bg-muted-fg shrink-0" />}
                                       <span>{notif.title}</span>
                                     </div>
-                                    <span className="text-[10px] text-slate-400 font-mono shrink-0">{timeAgo(notif.created_at || notif.createdAt)}</span>
+                                    <span className="text-[10px] text-muted-fg font-mono shrink-0">{timeAgo(notif.created_at || notif.createdAt)}</span>
                                   </div>
-                                  <p className="mt-1 text-[11px] leading-relaxed text-slate-600">{notif.body}</p>
+                                  <p className="mt-1 text-[11px] leading-relaxed text-muted-fg">{notif.body}</p>
                                 </div>
                               ))
                             )}
                           </div>
 
                           {notifications.length > 0 && (
-                            <div className="pt-2 border-t border-slate-100 flex justify-end">
+                            <div className="pt-2 border-t border-border flex justify-end">
                               <button
                                 onClick={() => setNotifications([])}
                                 className="text-[11px] font-semibold text-rose-600 hover:text-rose-700 flex items-center gap-1 cursor-pointer"
@@ -500,10 +500,10 @@ export const Navbar: React.FC<NavbarProps> = ({
                 <div className="relative" ref={downloadMenuRef}>
                   <button
                     onClick={() => setShowDownloadMenu(!showDownloadMenu)}
-                    className="relative p-2 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-800 border border-slate-300 shadow-xs transition-all cursor-pointer focus:outline-none"
+                    className="relative p-2 rounded-full text-muted-fg hover:text-foreground hover:bg-muted border border-transparent transition-all cursor-pointer focus:outline-none"
                     title="Download cemetery status (GeoJSON)"
                   >
-                    <Download className="w-4 h-4 text-slate-700" />
+                    <Download className="w-4 h-4" />
                   </button>
 
                   <AnimatePresence>
@@ -513,41 +513,41 @@ export const Navbar: React.FC<NavbarProps> = ({
                         animate={{ opacity: 1, y: 0, scale: 1 }}
                         exit={{ opacity: 0, y: 10, scale: 0.95 }}
                         transition={{ duration: 0.18 }}
-                        className="absolute right-0 top-12 w-72 bg-card rounded-lg shadow-xl border border-slate-200 p-4 text-slate-900 z-50 font-body"
+                        className="absolute right-0 top-12 w-72 bg-card rounded-lg shadow-xl border border-border p-4 text-foreground z-50 font-body"
                       >
-                        <div className="flex items-center justify-between pb-3 border-b border-slate-100">
+                        <div className="flex items-center justify-between pb-3 border-b border-border">
                           <div className="flex items-center gap-2">
-                            <div className="w-8 h-8 rounded-xl bg-emerald-100 text-emerald-700 flex items-center justify-center shrink-0 font-bold">
+                            <div className="w-8 h-8 rounded-lg bg-primary/10 text-primary flex items-center justify-center shrink-0 font-bold">
                               <Download className="w-4 h-4" />
                             </div>
                             <div>
-                              <h4 className="font-display font-bold text-slate-900 text-sm">Download Cemetery Status</h4>
-                              <p className="text-[11px] text-slate-500 font-medium">Exports placed assets as GeoJSON</p>
+                              <h4 className="font-display font-bold text-foreground text-sm">Download Cemetery Status</h4>
+                              <p className="text-[11px] text-muted-fg font-medium">Exports placed assets as GeoJSON</p>
                             </div>
                           </div>
                         </div>
 
                         <div className="max-h-72 overflow-y-auto py-2 space-y-1.5 pr-0.5">
                           {cemeteries.length === 0 ? (
-                            <div className="py-6 text-center text-slate-400 text-xs">
+                            <div className="py-6 text-center text-muted-fg text-xs">
                               No cemeteries available yet
                             </div>
                           ) : (
                             cemeteries.map((cem) => (
                               <div
                                 key={cem.id}
-                                className="flex items-center justify-between gap-2 p-2.5 rounded-xl border border-slate-100 bg-slate-50/70 hover:bg-emerald-50/60 hover:border-emerald-200/70 transition-all"
+                                className="flex items-center justify-between gap-2 p-2.5 rounded-xl border border-border bg-muted/70 hover:bg-muted hover:border-border transition-all"
                               >
                                 <div className="flex items-center gap-2 min-w-0">
-                                  <MapIcon className="w-4 h-4 text-slate-400 shrink-0" />
-                                  <span className="text-xs font-semibold text-slate-700 truncate">{cem.name}</span>
+                                  <MapIcon className="w-4 h-4 text-muted-fg shrink-0" />
+                                  <span className="text-xs font-semibold text-muted-fg truncate">{cem.name}</span>
                                 </div>
                                 <button
                                   onClick={() => {
                                     setShowDownloadMenu(false);
                                     onDownloadCemetery?.(cem.id);
                                   }}
-                                  className="bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold px-2.5 py-1.5 rounded-lg transition-all cursor-pointer flex items-center gap-1 shrink-0 " title={`Download ${cem.name} status`}
+                                  className="bg-primary hover:bg-primary-dark text-white text-[11px] font-bold px-2.5 py-1.5 rounded-lg transition-all cursor-pointer flex items-center gap-1 shrink-0 " title={`Download ${cem.name} status`}
                                 >
                                   <Download className="w-3 h-3" />
                                   <span>Download</span>
@@ -566,36 +566,36 @@ export const Navbar: React.FC<NavbarProps> = ({
                   {/* 1st Picture: Owner / Inviter / Current User */}
                   <button
                     onClick={() => setShowProfileModal(!showProfileModal)}
-                    className="relative w-10 h-10 rounded-full p-[2.5px] bg-gradient-to-tr from-purple-500 via-pink-500 to-indigo-500 shadow-md hover:scale-110 hover:z-30 transition-all cursor-pointer focus:outline-none group shrink-0 z-20"
+                    className="relative w-10 h-10 rounded-full p-[2.5px] bg-primary shadow-md hover:scale-110 hover:z-30 transition-all cursor-pointer focus:outline-none group shrink-0 z-20"
                     title={`Owner: ${user?.full_name || 'Engineer'} (Click for account info)`}
                   >
-                    <div className="w-full h-full rounded-full overflow-hidden bg-slate-900 border border-slate-900">
+                    <div className="w-full h-full rounded-full overflow-hidden bg-primary border border-primary">
                       <img
                         src={currentAvatar}
                         alt={user?.full_name || 'Engineer'}
                         className="w-full h-full object-cover"
                       />
                     </div>
-                    <span className="absolute bottom-0 right-0 w-3 h-3 bg-emerald-500 border-2 border-slate-900 rounded-full animate-pulse"></span>
+                    <span className="absolute bottom-0 right-0 w-3 h-3 bg-emerald-500 border-2 border-primary rounded-full animate-pulse"></span>
                   </button>
 
                   {/* Active Co-Editor / Invited Avatars */}
                   {collaborators.filter((c) => c.status === 'accepted' && c.is_online).slice(0, 3).map((collab) => (
                     <div
                       key={collab.id}
-                      className="relative w-10 h-10 rounded-full p-[2px] bg-purple-500 shadow-md hover:scale-110 hover:z-30 transition-all cursor-pointer group shrink-0 z-10"
+                      className="relative w-10 h-10 rounded-full p-[2px] bg-primary shadow-md hover:scale-110 hover:z-30 transition-all cursor-pointer group shrink-0 z-10"
                       title={`${collab.user?.name || collab.email} (${collab.role === 'editor' ? 'Co-Editor' : 'Viewer'}) - Active Now`}
                     >
-                      <div className="w-full h-full rounded-full overflow-hidden bg-slate-900 border border-slate-900">
+                      <div className="w-full h-full rounded-full overflow-hidden bg-primary border border-primary">
                         {collab.user?.avatar ? (
                           <img src={collab.user.avatar} alt={collab.user.name} className="w-full h-full object-cover" />
                         ) : (
-                          <div className="w-full h-full bg-purple-600 flex items-center justify-center text-white text-sm font-bold">
+                          <div className="w-full h-full bg-primary flex items-center justify-center text-white text-sm font-bold">
                             {(collab.user?.name || collab.email || '?').charAt(0).toUpperCase()}
                           </div>
                         )}
                       </div>
-                      <span className="absolute bottom-0 right-0 w-2.5 h-2.5 bg-emerald-500 border border-slate-900 rounded-full"></span>
+                      <span className="absolute bottom-0 right-0 w-2.5 h-2.5 bg-emerald-500 border border-primary rounded-full"></span>
                     </div>
                   ))}
 
@@ -606,12 +606,12 @@ export const Navbar: React.FC<NavbarProps> = ({
                         copyInviteLink();
                         setShowInviteModal(!showInviteModal);
                       }}
-                      className="relative w-10 h-10 rounded-full border-2 border-emerald-400 bg-emerald-600 hover:bg-emerald-500 text-white flex items-center justify-center shadow-lg hover:scale-110 hover:z-30 transition-all cursor-pointer group shrink-0"
+                      className="relative w-10 h-10 rounded-full border-2 border-primary-dark bg-primary hover:bg-primary-dark text-white flex items-center justify-center shadow-lg hover:scale-110 hover:z-30 transition-all cursor-pointer group shrink-0"
                       title="Add Engineer / Copy Invite Link"
                     >
                       <Plus className="w-5 h-5 text-white stroke-[3] group-hover:rotate-90 transition-transform duration-300" />
                       {inviteCopied && (
-                        <span className="absolute -top-9 left-1/2 -translate-x-1/2 bg-slate-900 text-emerald-400 font-bold text-[10px] px-2.5 py-1 rounded-lg shadow-xl border border-emerald-500/50 whitespace-nowrap z-50">
+                        <span className="absolute -top-9 left-1/2 -translate-x-1/2 bg-primary text-primary-fg font-bold text-[10px] px-2.5 py-1 rounded-lg shadow-xl border border-primary-dark whitespace-nowrap z-50">
                           Copied Invite Link!
                         </span>
                       )}
@@ -625,24 +625,24 @@ export const Navbar: React.FC<NavbarProps> = ({
                         animate={{ opacity: 1, y: 0, scale: 1 }}
                         exit={{ opacity: 0, y: 10, scale: 0.95 }}
                         transition={{ duration: 0.2 }}
-                        className="absolute right-0 top-14 w-88 sm:w-[410px] bg-card rounded-lg shadow-xl border border-purple-100 p-5 text-slate-900 z-50 font-body"
+                        className="absolute right-0 top-14 w-88 sm:w-[410px] bg-card rounded-lg shadow-xl border border-border p-5 text-foreground z-50 font-body"
                       >
-                        <div className="flex items-center justify-between pb-3.5 border-b border-slate-100">
+                        <div className="flex items-center justify-between pb-3.5 border-b border-border">
                           <div className="flex items-center gap-2.5">
-                            <div className="w-9 h-9 rounded-xl bg-purple-100 text-purple-700 flex items-center justify-center font-bold shrink-0 shadow-2xs">
-                              <UserPlus className="w-5 h-5 text-purple-600" />
+                            <div className="w-9 h-9 rounded-lg bg-primary/10 text-primary flex items-center justify-center font-bold shrink-0 shadow-2xs">
+                              <UserPlus className="w-5 h-5 text-primary" />
                             </div>
                             <div>
-                              <h3 className="font-display font-bold text-slate-900 text-sm flex items-center gap-1.5">
+                              <h3 className="font-display font-bold text-foreground text-sm flex items-center gap-1.5">
                                 <span>Invite Engineer Co-Editor</span>
-                                <span className="bg-purple-100 text-purple-700 text-[10px] px-2 py-0.5 rounded-full font-bold">Live Sync</span>
+                                <span className="bg-primary/10 text-primary text-[10px] px-2 py-0.5 rounded-full font-bold">Live Sync</span>
                               </h3>
-                              <p className="text-[11px] text-slate-500 font-medium">Both of you can edit this cemetery map simultaneously</p>
+                              <p className="text-[11px] text-muted-fg font-medium">Both of you can edit this cemetery map simultaneously</p>
                             </div>
                           </div>
                           <button
                             onClick={() => setShowInviteModal(false)}
-                            className="p-1 rounded-lg hover:bg-slate-100 text-slate-400 hover:text-slate-700 cursor-pointer transition-colors"
+                            className="p-1 rounded-lg hover:bg-muted text-muted-fg hover:text-foreground cursor-pointer transition-colors"
                           >
                             <X className="w-4 h-4" />
                           </button>
@@ -650,9 +650,9 @@ export const Navbar: React.FC<NavbarProps> = ({
 
                         {/* Section 1: Copy Link Box */}
                         <div className="mt-4 space-y-2">
-                          <label className="text-[11px] font-bold text-slate-700 uppercase tracking-wider flex items-center justify-between">
-                            <span className="flex items-center gap-1 text-slate-600">
-                              <LinkIcon className="w-3.5 h-3.5 text-purple-600" />
+                          <label className="text-[11px] font-bold text-muted-fg uppercase tracking-wider flex items-center justify-between">
+                            <span className="flex items-center gap-1 text-muted-fg">
+                              <LinkIcon className="w-3.5 h-3.5 text-primary" />
                               Shared Workspace Invite Link
                             </span>
                             {inviteCopied && <span className="text-emerald-600 text-[10px] lowercase font-bold">✓ Copied to clipboard</span>}
@@ -662,11 +662,11 @@ export const Navbar: React.FC<NavbarProps> = ({
                               type="text"
                               readOnly
                               value={inviteLink || `${window.location.origin}/engineer/workspace?cemetery=${cemeteryId || 'default'}`}
-                              className="flex-1 bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs font-mono text-slate-700 focus:outline-none select-all truncate"
+                              className="flex-1 bg-card border border-border rounded-lg px-3 py-2 text-xs font-mono text-foreground focus:outline-none select-all truncate"
                             />
                             <button
                               onClick={copyInviteLink}
-                              className="bg-purple-600 hover:bg-purple-700 text-white font-bold text-xs py-2 px-3.5 rounded-xl shadow-sm flex items-center gap-1.5 transition-all cursor-pointer shrink-0 "
+                              className="bg-primary hover:bg-primary-dark text-white font-bold text-xs py-2 px-3.5 rounded-xl shadow-sm flex items-center gap-1.5 transition-all cursor-pointer shrink-0 "
                             >
                               {inviteCopied ? <Check className="w-4 h-4 text-emerald-200" /> : <Copy className="w-4 h-4" />}
                               <span>{inviteCopied ? 'Copied!' : 'Copy Link'}</span>
@@ -675,9 +675,9 @@ export const Navbar: React.FC<NavbarProps> = ({
                         </div>
 
                         {/* Section 2: Direct Email Invite */}
-                        <div className="mt-4 space-y-2 bg-purple-50/50 p-3 rounded-xl border border-purple-100">
-                          <label className="text-[11px] font-bold text-purple-950 uppercase tracking-wider flex items-center gap-1">
-                            <Mail className="w-3.5 h-3.5 text-purple-600" />
+                        <div className="mt-4 space-y-2 bg-muted/50 p-3 rounded-lg border border-border">
+                          <label className="text-[11px] font-bold text-foreground uppercase tracking-wider flex items-center gap-1">
+                            <Mail className="w-3.5 h-3.5 text-primary" />
                             Send Direct Email Invite
                           </label>
                           <div className="flex items-center gap-2">
@@ -686,19 +686,19 @@ export const Navbar: React.FC<NavbarProps> = ({
                               placeholder="e.g. engr.santos@solano.gov.ph"
                               value={inviteEmailInput}
                               onChange={(e) => setInviteEmailInput(e.target.value)}
-                              className="flex-1 bg-card border border-purple-200 rounded-xl px-3 py-1.5 text-xs text-slate-800 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-purple-400"
+                              className="flex-1 bg-card border border-border rounded-lg px-3 py-1.5 text-xs text-foreground placeholder-muted-fg focus:outline-none focus:ring-2 focus:ring-ring/30"
                             />
                             <select
                               value={inviteRoleSelect}
                               onChange={(e) => setInviteRoleSelect(e.target.value as 'editor' | 'viewer')}
-                              className="bg-card border border-purple-200 text-xs font-bold text-slate-800 rounded-xl px-2 py-1.5 focus:outline-none"
+                              className="bg-card border border-border text-xs font-bold text-foreground rounded-lg px-2 py-1.5 focus:outline-none"
                             >
                               <option value="editor">Can Edit</option>
                               <option value="viewer">Can View</option>
                             </select>
                             <button
                               onClick={sendEmailInvite}
-                              className="bg-slate-900 hover:bg-black text-white font-bold text-xs py-1.5 px-3 rounded-xl shadow-xs transition-colors cursor-pointer shrink-0"
+                              className="bg-primary hover:bg-primary-dark text-primary-fg font-bold text-xs py-1.5 px-3 rounded-xl shadow-xs transition-colors cursor-pointer shrink-0"
                             >
                               Send
                             </button>
@@ -719,34 +719,34 @@ export const Navbar: React.FC<NavbarProps> = ({
 
                         {/* Section 3: Active Collaborators List */}
                         <div className="mt-4 space-y-2">
-                          <div className="flex items-center justify-between text-[11px] font-bold text-slate-600 uppercase tracking-wider">
+                          <div className="flex items-center justify-between text-[11px] font-bold text-muted-fg uppercase tracking-wider">
                             <span>Current Workspace Members</span>
                             <span className="text-purple-700 font-mono text-[10px]">{collaborators.length + 1} Active</span>
                           </div>
                           <div className="max-h-48 overflow-y-auto space-y-2 pr-0.5">
                             {/* Primary Engineer (You) */}
-                            <div className="flex items-center justify-between p-2 rounded-xl bg-slate-50 border border-slate-100 text-xs">
+                            <div className="flex items-center justify-between p-2 rounded-xl bg-muted border border-border text-xs">
                               <div className="flex items-center gap-2.5">
                                 <div className="relative w-8 h-8 rounded-full overflow-hidden border border-emerald-500 shrink-0">
                                   <img src={currentAvatar} alt="You" className="w-full h-full object-cover" />
                                   <span className="absolute bottom-0 right-0 w-2 h-2 bg-emerald-500 rounded-full border border-white"></span>
                                 </div>
                                 <div>
-                                  <div className="font-bold text-slate-900 flex items-center gap-1">
+                                  <div className="font-bold text-foreground flex items-center gap-1">
                                     <span>{user?.full_name || 'Cemetery Engineer'}</span>
                                     <span className="text-[10px] text-emerald-700 bg-emerald-100 font-bold px-1.5 py-0.2 rounded-md">You</span>
                                   </div>
-                                  <div className="text-[10px] text-slate-500 truncate">{user?.email || 'engineer@solano.gov.ph'}</div>
+                                  <div className="text-[10px] text-muted-fg truncate">{user?.email || 'engineer@solano.gov.ph'}</div>
                                 </div>
                               </div>
-                              <span className="text-[10px] font-bold text-slate-500 bg-slate-200/70 px-2 py-0.5 rounded-full">Lead Owner</span>
+                              <span className="text-[10px] font-bold text-muted-fg bg-border/70 px-2 py-0.5 rounded-full">Lead Owner</span>
                             </div>
 
                             {/* Invited / Active Co-Engineers */}
                             {collaborators.map((c) => (
-                              <div key={c.id} className="flex items-center justify-between p-2 rounded-xl bg-card border border-slate-100 hover:border-purple-200 transition-colors text-xs">
+                              <div key={c.id} className="flex items-center justify-between p-2 rounded-xl bg-card border border-border hover:border-purple-200 transition-colors text-xs">
                                 <div className="flex items-center gap-2.5">
-                                  <div className="relative w-8 h-8 rounded-full overflow-hidden border border-purple-400 shrink-0">
+                                  <div className="relative w-8 h-8 rounded-full overflow-hidden border border-primary shrink-0">
                                     {c.user?.avatar ? (
                                       <img src={c.user.avatar} alt={c.user.name} className="w-full h-full object-cover" />
                                     ) : (
@@ -757,8 +757,8 @@ export const Navbar: React.FC<NavbarProps> = ({
                                     <span className={`absolute bottom-0 right-0 w-2 h-2 rounded-full border border-white ${c.status === 'accepted' && c.is_online ? 'bg-emerald-500' : 'bg-amber-400'}`}></span>
                                   </div>
                                   <div>
-                                    <div className="font-bold text-slate-900 capitalize">{c.user?.name || c.email || 'Pending invite'}</div>
-                                    <div className="text-[10px] text-slate-500 truncate">{c.email || 'No email - shared link'}</div>
+                                    <div className="font-bold text-foreground capitalize">{c.user?.name || c.email || 'Pending invite'}</div>
+                                    <div className="text-[10px] text-muted-fg truncate">{c.email || 'No email - shared link'}</div>
                                   </div>
                                 </div>
                                 <div className="flex items-center gap-1.5">
@@ -767,7 +767,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                                   </span>
                                   <button
                                     onClick={() => removeCollaborator(c.id)}
-                                    className="p-1 text-slate-300 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition-colors cursor-pointer"
+                                    className="p-1 text-muted-fg hover:text-rose-600 hover:bg-rose-50 rounded-lg transition-colors cursor-pointer"
                                     title="Remove access"
                                   >
                                     <Trash2 className="w-3.5 h-3.5" />
@@ -779,8 +779,8 @@ export const Navbar: React.FC<NavbarProps> = ({
                         </div>
 
                         {/* Footer Note */}
-                        <div className="mt-4 pt-3 border-t border-slate-100 flex items-center gap-2 text-[11px] text-slate-500 font-medium bg-slate-50/80 p-2.5 rounded-xl">
-                          <Sparkles className="w-4 h-4 text-purple-600 shrink-0" />
+                        <div className="mt-4 pt-3 border-t border-border flex items-center gap-2 text-[11px] text-muted-fg font-medium bg-muted/80 p-2.5 rounded-xl">
+                          <Sparkles className="w-4 h-4 text-primary shrink-0" />
                           <span>Co-engineers opening your invite link can view and edit plots in real time.</span>
                         </div>
                       </motion.div>
@@ -797,9 +797,9 @@ export const Navbar: React.FC<NavbarProps> = ({
                       animate={{ opacity: 1, y: 0, scale: 1 }}
                       exit={{ opacity: 0, y: 10, scale: 0.95 }}
                       transition={{ duration: 0.2 }}
-                      className="absolute right-0 top-14 w-88 bg-card rounded-lg shadow-xl border border-slate-200 p-5 text-slate-900 z-50 font-body"
+                      className="absolute right-0 top-14 w-88 bg-card rounded-lg shadow-xl border border-border p-5 text-foreground z-50 font-body"
                     >
-                      <div className="flex items-center gap-3.5 pb-4 border-b border-slate-100">
+                      <div className="flex items-center gap-3.5 pb-4 border-b border-border">
                         <div
                           className="relative w-14 h-14 rounded-full overflow-hidden border-2 border-emerald-600 shadow-md flex-shrink-0 cursor-pointer group"
                           onClick={() => fileInputRef.current?.click()}
@@ -823,7 +823,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                                 type="text"
                                 value={nameValue}
                                 onChange={(e) => setNameValue(e.target.value)}
-                                className="w-full px-2 py-1 text-xs border border-emerald-500 rounded-lg focus:outline-none focus:ring-1 focus:ring-emerald-500 bg-slate-50 font-display font-bold"
+                                className="w-full px-2 py-1 text-xs border border-emerald-500 rounded-lg focus:outline-none focus:ring-1 focus:ring-emerald-500 bg-muted font-display font-bold"
                                 autoFocus
                               />
                               <button
@@ -833,7 +833,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                                   }
                                   setIsEditingName(false);
                                 }}
-                                className="p-1 bg-emerald-600 hover:bg-emerald-700 text-white rounded-md shadow-sm"
+                                className="p-1 bg-primary hover:bg-primary-dark text-white rounded-md shadow-sm"
                                 title="Save"
                               >
                                 <Check className="w-3.5 h-3.5" />
@@ -843,7 +843,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                                   setNameValue(user?.full_name || 'Cemetery Engineer');
                                   setIsEditingName(false);
                                 }}
-                                className="p-1 bg-slate-200 hover:bg-slate-300 text-slate-700 rounded-md"
+                                className="p-1 bg-muted hover:bg-border text-muted-fg rounded-md"
                                 title="Cancel"
                               >
                                 <X className="w-3.5 h-3.5" />
@@ -851,12 +851,12 @@ export const Navbar: React.FC<NavbarProps> = ({
                             </div>
                           ) : (
                             <div className="flex items-center justify-between gap-2">
-                              <h4 className="font-display font-bold text-slate-900 text-sm truncate">
+                              <h4 className="font-display font-bold text-foreground text-sm truncate">
                                 {user?.full_name || 'Cemetery Engineer'}
                               </h4>
                               <button
                                 onClick={() => setIsEditingName(true)}
-                                className="p-1 text-slate-400 hover:text-emerald-700 hover:bg-emerald-50 rounded-md transition-colors flex-shrink-0"
+                                className="p-1 text-muted-fg hover:text-emerald-700 hover:bg-emerald-50 rounded-md transition-colors flex-shrink-0"
                                 title="Edit Name"
                               >
                                 <Pencil className="w-3.5 h-3.5" />
@@ -867,15 +867,15 @@ export const Navbar: React.FC<NavbarProps> = ({
                       </div>
 
                       <div className="py-3.5 space-y-3 text-xs">
-                        <div className="flex items-center justify-between gap-2 text-slate-600">
+                        <div className="flex items-center justify-between gap-2 text-muted-fg">
                           <div className="flex items-center gap-2.5 min-w-0 flex-1">
-                            <Mail className="w-4 h-4 text-slate-400 flex-shrink-0" />
+                            <Mail className="w-4 h-4 text-muted-fg flex-shrink-0" />
                             {isEditingEmail ? (
                               <input
                                 type="email"
                                 value={emailValue}
                                 onChange={(e) => setEmailValue(e.target.value)}
-                                className="w-full px-2 py-1 text-xs border border-emerald-500 rounded-lg focus:outline-none focus:ring-1 focus:ring-emerald-500 bg-slate-50"
+                                className="w-full px-2 py-1 text-xs border border-emerald-500 rounded-lg focus:outline-none focus:ring-1 focus:ring-emerald-500 bg-muted"
                                 autoFocus
                               />
                             ) : (
@@ -891,7 +891,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                                   }
                                   setIsEditingEmail(false);
                                 }}
-                                className="p-1 bg-emerald-600 hover:bg-emerald-700 text-white rounded-md shadow-sm"
+                                className="p-1 bg-primary hover:bg-primary-dark text-white rounded-md shadow-sm"
                                 title="Save"
                               >
                                 <Check className="w-3.5 h-3.5" />
@@ -901,7 +901,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                                   setEmailValue(user?.email || 'engineer@himlayan.solano.gov.ph');
                                   setIsEditingEmail(false);
                                 }}
-                                className="p-1 bg-slate-200 hover:bg-slate-300 text-slate-700 rounded-md"
+                                className="p-1 bg-muted hover:bg-border text-muted-fg rounded-md"
                                 title="Cancel"
                               >
                                 <X className="w-3.5 h-3.5" />
@@ -910,7 +910,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                           ) : (
                             <button
                               onClick={() => setIsEditingEmail(true)}
-                              className="p-1 text-slate-400 hover:text-emerald-700 hover:bg-emerald-50 rounded-md transition-colors flex-shrink-0"
+                              className="p-1 text-muted-fg hover:text-emerald-700 hover:bg-emerald-50 rounded-md transition-colors flex-shrink-0"
                               title="Edit Email"
                             >
                               <Pencil className="w-3.5 h-3.5" />
@@ -918,36 +918,36 @@ export const Navbar: React.FC<NavbarProps> = ({
                           )}
                         </div>
 
-                        <div className="flex items-center gap-2.5 text-slate-600">
-                          <Shield className="w-4 h-4 text-slate-400 flex-shrink-0" />
-                          <span>Role: <strong className="text-slate-900 capitalize">{user?.role || 'Engineer'}</strong></span>
+                        <div className="flex items-center gap-2.5 text-muted-fg">
+                          <Shield className="w-4 h-4 text-muted-fg flex-shrink-0" />
+                          <span>Role: <strong className="text-foreground capitalize">{user?.role || 'Engineer'}</strong></span>
                         </div>
-                        <div className="flex items-center gap-2.5 text-slate-600">
-                          <Wrench className="w-4 h-4 text-slate-400 flex-shrink-0" />
+                        <div className="flex items-center gap-2.5 text-muted-fg">
+                          <Wrench className="w-4 h-4 text-muted-fg flex-shrink-0" />
                           <span>Access: <strong className="text-emerald-700">Full GIS & Lot Management</strong></span>
                         </div>
                       </div>
 
                       {/* Profile & Password Links */}
-                      <div className="pt-3 border-t border-slate-100 space-y-2">
+                      <div className="pt-3 border-t border-border space-y-2">
                         <Link
                           href={route('profile.edit')}
                           onClick={() => setShowProfileModal(false)}
-                          className="w-full py-1.5 px-3 bg-card hover:bg-slate-50 text-slate-700 rounded-xl font-medium text-xs transition-colors flex items-center justify-center gap-1.5 border border-slate-200"
+                          className="w-full py-1.5 px-3 bg-card hover:bg-muted text-muted-fg rounded-lg font-medium text-xs transition-colors flex items-center justify-center gap-1.5 border border-border"
                         >
-                          <User className="w-3.5 h-3.5 text-slate-500" />
+                          <User className="w-3.5 h-3.5 text-muted-fg" />
                           Edit Profile
                         </Link>
                         <button
                           onClick={openPasswordModal}
-                          className="w-full py-1.5 px-3 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl font-medium text-xs transition-colors flex items-center justify-center gap-1.5 border border-slate-200"
+                          className="w-full py-1.5 px-3 bg-muted hover:bg-border text-muted-fg rounded-lg font-medium text-xs transition-colors flex items-center justify-center gap-1.5 border border-border"
                         >
-                          <Lock className="w-3.5 h-3.5 text-slate-500" />
+                          <Lock className="w-3.5 h-3.5 text-muted-fg" />
                           Change Password
                         </button>
                       </div>
 
-                      <div className="pt-3 mt-3 border-t border-slate-100">
+                      <div className="pt-3 mt-3 border-t border-border">
                         <button
                           onClick={() => {
                             setShowProfileModal(false);
@@ -957,7 +957,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                               router.post('/logout');
                             }
                           }}
-                          className="w-full py-2 bg-slate-900 hover:bg-black text-white rounded-xl font-semibold text-xs transition-colors flex items-center justify-center gap-1.5 shadow-sm cursor-pointer"
+                          className="w-full py-2 bg-primary hover:bg-primary-dark text-primary-fg rounded-xl font-semibold text-xs transition-colors flex items-center justify-center gap-1.5 shadow-sm cursor-pointer"
                         >
                           <LogOut className="w-3.5 h-3.5" />
                           Logout
@@ -975,9 +975,9 @@ export const Navbar: React.FC<NavbarProps> = ({
                       router.post('/logout');
                     }
                   }}
-                  className="bg-slate-900 hover:bg-slate-800 text-white rounded-full px-4 py-2 text-xs font-bold font-body flex items-center gap-1.5 shadow-sm transition-all cursor-pointer border border-slate-700"
+                  className="bg-primary hover:bg-primary-dark text-primary-fg rounded-full px-4 py-2 text-xs font-bold font-body flex items-center gap-1.5 shadow-sm transition-all cursor-pointer border border-transparent"
                 >
-                  <LogOut className="w-3.5 h-3.5 text-slate-300" />
+                  <LogOut className="w-3.5 h-3.5 text-primary-fg" />
                   <span>Logout</span>
                 </button>
               </div>
@@ -995,9 +995,9 @@ export const Navbar: React.FC<NavbarProps> = ({
           ) : (
             <Link
               href="/login"
-              className="bg-slate-900 hover:bg-slate-800 text-white rounded-full px-5 py-2.5 text-xs font-bold font-body flex items-center gap-2 shadow-sm transition-all hover:scale-105"
+              className="bg-primary hover:bg-primary-dark text-primary-fg rounded-full px-5 py-2.5 text-xs font-bold font-body flex items-center gap-2 shadow-sm transition-all hover:scale-105"
             >
-              <LogIn className="w-3.5 h-3.5 text-slate-300" />
+              <LogIn className="w-3.5 h-3.5 text-primary-fg" />
               <span>Login</span>
             </Link>
           )}
@@ -1007,7 +1007,7 @@ export const Navbar: React.FC<NavbarProps> = ({
 
       {showPasswordModal && (
         <div
-          className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-sm"
+          className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-foreground/40 backdrop-blur-sm"
           onClick={() => setShowPasswordModal(false)}
           role="presentation"
         >
@@ -1026,15 +1026,15 @@ export const Navbar: React.FC<NavbarProps> = ({
                   <Lock className="w-4 h-4" />
                 </div>
                 <div>
-                  <h3 className="font-display font-bold text-slate-900 text-sm">
+                  <h3 className="font-display font-bold text-foreground text-sm">
                     {user?.full_name || user?.name || 'Account security'}
                   </h3>
-                  <p className="text-[11px] text-slate-500 font-medium">{user?.email}</p>
+                  <p className="text-[11px] text-muted-fg font-medium">{user?.email}</p>
                 </div>
               </div>
               <button
                 onClick={() => setShowPasswordModal(false)}
-                className="p-1 rounded-lg hover:bg-slate-100 text-slate-400 hover:text-slate-700 cursor-pointer transition-colors"
+                className="p-1 rounded-lg hover:bg-muted text-muted-fg hover:text-foreground cursor-pointer transition-colors"
                 aria-label="Close"
               >
                 <X className="w-4 h-4" />

@@ -286,7 +286,9 @@ const useMapZoom = (map: L.Map | null) => {
   return zoom;
 };
 
-// Bottom-right lat/lng readout (black box, green text) shown to the left of the zoom control.
+// Bottom-right lat/lng readout shown to the left of the zoom control. Uses the
+// dashboard navy surface (`primary`) so it reads as application chrome rather
+// than as terminal output — same panel treatment as the Admin/RCC shells.
 const MapCoordsReadout: React.FC = () => {
   const map = useMap();
   const [coords, setCoords] = useState<[number, number]>([map.getCenter().lat, map.getCenter().lng]);
@@ -322,10 +324,10 @@ const MapCoordsReadout: React.FC = () => {
   }, [map]);
 
   return (
-    <div className="absolute z-[1000] bottom-4 right-4 sm:right-8 px-3 py-1.5 rounded-full bg-black text-emerald-400 text-[11px] font-mono font-bold border border-emerald-900/60 shadow-lg pointer-events-none select-none whitespace-nowrap">
-      <span className="text-emerald-500/80">Lat:</span> {coords[0].toFixed(5)}
-      <span className="text-emerald-500/80 ml-2">Lng:</span> {coords[1].toFixed(5)}
-      <span className="text-emerald-500/80 ml-2">Zoom:</span> {zoom}
+    <div className="absolute z-[1000] bottom-4 right-4 sm:right-8 px-3 py-1.5 rounded-full bg-primary text-primary-fg text-[11px] font-mono font-bold border border-primary-dark shadow-lg pointer-events-none select-none whitespace-nowrap">
+      <span className="text-primary-fg/70">Lat:</span> {coords[0].toFixed(5)}
+      <span className="text-primary-fg/70 ml-2">Lng:</span> {coords[1].toFixed(5)}
+      <span className="text-primary-fg/70 ml-2">Zoom:</span> {zoom}
     </div>
   );
 };
@@ -968,7 +970,7 @@ const PlotEditorOverlay: React.FC<{
             }}
             title="Rotate Lot"
           >
-            <RotateCw size={14} className="text-slate-700" />
+            <RotateCw size={14} className="text-foreground" />
           </div>
         )}
 
@@ -5625,7 +5627,7 @@ export default function EngineerWorkspacePage() {
   };
 
   return (
-    <div className="h-screen w-screen bg-slate-950 font-body text-slate-900 flex flex-col relative overflow-hidden">
+    <div className="h-screen w-screen bg-background font-body text-foreground flex flex-col relative overflow-hidden">
       {/* Top Header Navbar */}
       <Navbar
         onUndo={handleUndo}
@@ -5648,14 +5650,14 @@ export default function EngineerWorkspacePage() {
       >
         {/* Connecting Mode Banner */}
         {connectingNodeId && (
-          <div className="absolute top-4 left-1/2 -translate-x-1/2 z-40 bg-teal-600 text-white px-5 py-2.5 rounded-lg shadow-xl flex items-center gap-3 text-xs font-bold border border-teal-500/50">
+          <div className="absolute top-4 left-1/2 -translate-x-1/2 z-40 bg-primary text-primary-fg px-5 py-2.5 rounded-lg shadow-xl flex items-center gap-3 text-xs font-bold border border-primary-dark">
             <span className="flex items-center gap-2">
               <Share2 className="w-4 h-4 animate-spin" />
               <span>Connecting node #{plots.find((p) => p.id === connectingNodeId)?.plot_number}. Click another path node or plot box to connect.</span>
             </span>
             <button
               onClick={() => setConnectingNodeId(null)}
-              className="bg-card/20 hover:bg-card/30 text-white px-3 py-1 rounded-xl text-[11px] transition-colors cursor-pointer"
+              className="border border-primary-fg/20 bg-primary-fg/5 hover:bg-primary-fg/10 text-primary-fg px-3 py-1 rounded-xl text-[11px] transition-colors cursor-pointer"
             >
               Cancel
             </button>
@@ -5669,11 +5671,11 @@ export default function EngineerWorkspacePage() {
             onMouseDown={(e) => e.stopPropagation()}
             onMouseUp={(e) => e.stopPropagation()}
             onClick={(e) => e.stopPropagation()}
-            className="absolute top-4 left-1/2 -translate-x-1/2 z-40 bg-teal-700/95 text-white px-4 py-2.5 rounded-lg shadow-xl border border-teal-400/60 flex flex-col items-center gap-2 text-xs font-bold max-w-[92vw]"
+            className="absolute top-4 left-1/2 -translate-x-1/2 z-40 bg-primary text-primary-fg px-4 py-2.5 rounded-lg shadow-xl border border-primary-dark flex flex-col items-center gap-2 text-xs font-bold max-w-[92vw]"
           >
             <div className="flex items-center gap-2.5">
-              <span className="w-2.5 h-2.5 rounded-full bg-teal-200 animate-pulse shrink-0" />
-              <div className="flex items-center gap-1 rounded-xl bg-black/25 p-1">
+              <span className="w-2.5 h-2.5 rounded-full bg-secondary animate-pulse shrink-0" />
+              <div className="flex items-center gap-1 rounded-xl bg-primary-dark p-1">
                 {PATH_TOOL_MODES.map((mode) => (
                   <button
                     key={mode.id}
@@ -5682,8 +5684,8 @@ export default function EngineerWorkspacePage() {
                     title={mode.hint}
                     className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition-colors cursor-pointer disabled:opacity-50 ${
                       pathMode === mode.id
-                        ? 'bg-teal-400 text-teal-950'
-                        : 'text-teal-100 hover:bg-card/15'
+                        ? 'bg-secondary text-secondary-fg'
+                        : 'text-primary-fg/80 hover:bg-primary-fg/10'
                     }`}
                   >
                     {mode.label}
@@ -5707,7 +5709,7 @@ export default function EngineerWorkspacePage() {
               {pathMode === 'insert' && <span>hover a line, then click it to insert a node</span>}
             </div>
 
-            <div className="flex items-center gap-2 text-[11px] font-medium text-teal-100/90">
+            <div className="flex items-center gap-2 text-[11px] font-medium text-primary-fg/80">
               <span className="hidden sm:inline">
                 {PATH_TOOL_MODES.find((m) => m.id === pathMode)?.hint}
               </span>
@@ -5716,7 +5718,7 @@ export default function EngineerWorkspacePage() {
                 <>
                   <button
                     onClick={cancelPathEditing}
-                    className="bg-card/15 hover:bg-card/25 text-white px-3 py-1.5 rounded-xl text-[11px] transition-colors cursor-pointer"
+                    className="border border-primary-fg/20 bg-primary-fg/5 hover:bg-primary-fg/10 text-primary-fg px-3 py-1.5 rounded-xl text-[11px] transition-colors cursor-pointer"
                   >
                     Cancel
                   </button>
@@ -5733,7 +5735,7 @@ export default function EngineerWorkspacePage() {
               {(pathMode === 'connect' || pathMode === 'insert') && (
                 <button
                   onClick={cancelPathEditing}
-                  className="bg-card/15 hover:bg-card/25 text-white px-3 py-1.5 rounded-xl text-[11px] transition-colors cursor-pointer"
+                  className="border border-primary-fg/20 bg-primary-fg/5 hover:bg-primary-fg/10 text-primary-fg px-3 py-1.5 rounded-xl text-[11px] transition-colors cursor-pointer"
                 >
                   Cancel
                 </button>
@@ -5757,7 +5759,7 @@ export default function EngineerWorkspacePage() {
                 className={`px-3 py-1.5 rounded-xl text-[11px] font-semibold ${
                   pathStatus.tone === 'error'
                     ? 'bg-red-600/90 text-white'
-                    : 'bg-black/25 text-teal-100'
+                    : 'bg-primary-fg/10 text-primary-fg/90'
                 }`}
               >
                 {pathStatus.message}
@@ -5775,7 +5777,7 @@ export default function EngineerWorkspacePage() {
             className={`absolute top-4 left-1/2 -translate-x-1/2 z-40 px-4 py-2 rounded-lg shadow-xl border text-xs font-bold flex items-center gap-2 ${
               pathStatus.tone === 'error'
                 ? 'bg-red-700/95 border-red-400/60 text-white'
-                : 'bg-slate-900/95 border-teal-500/60 text-teal-200'
+                : 'bg-primary/95 border-primary-dark text-primary-fg'
             }`}
           >
             <span>{pathStatus.message}</span>
@@ -5797,7 +5799,7 @@ export default function EngineerWorkspacePage() {
             onMouseDown={(e) => e.stopPropagation()}
             onMouseUp={(e) => e.stopPropagation()}
             onClick={(e) => e.stopPropagation()}
-            className="absolute top-16 left-1/2 -translate-x-1/2 z-40 bg-slate-900/95 border border-red-500/60 text-slate-100 px-4 py-2 rounded-lg shadow-xl text-xs font-bold flex items-center gap-2"
+            className="absolute top-16 left-1/2 -translate-x-1/2 z-40 bg-primary/95 border border-primary-dark text-primary-fg px-4 py-2 rounded-lg shadow-xl text-xs font-bold flex items-center gap-2"
           >
             <span>Walkway segment selected</span>
             <button
@@ -5830,18 +5832,18 @@ export default function EngineerWorkspacePage() {
               onClick={handleExportAllData}
               disabled={isTransferring}
               title="Download every plot, node, connection, and cemetery boundary as a JSON backup"
-              className="bg-slate-900/90 backdrop-blur-md hover:bg-slate-800 text-sky-300 font-bold text-xs py-2.5 px-3 rounded-xl shadow-xl flex items-center gap-2 border border-slate-700/80 transition-all cursor-pointer disabled:opacity-50"
+              className="bg-primary/95 backdrop-blur-md hover:bg-primary-dark text-primary-fg font-bold text-xs py-2.5 px-3 rounded-xl shadow-xl flex items-center gap-2 border border-primary-dark transition-all cursor-pointer disabled:opacity-50"
             >
-              <Download className="w-4 h-4 text-sky-400" />
+              <Download className="w-4 h-4 text-primary-fg/80" />
               <span>{isTransferring ? 'Working…' : 'Export Data'}</span>
             </button>
             <button
               onClick={() => importFileInputRef.current?.click()}
               disabled={isTransferring}
               title="Restore plots, nodes, connections, and boundaries from a JSON backup"
-              className="bg-slate-900/90 backdrop-blur-md hover:bg-slate-800 text-amber-300 font-bold text-xs py-2.5 px-3 rounded-xl shadow-xl flex items-center gap-2 border border-slate-700/80 transition-all cursor-pointer disabled:opacity-50"
+              className="bg-primary/95 backdrop-blur-md hover:bg-primary-dark text-primary-fg font-bold text-xs py-2.5 px-3 rounded-xl shadow-xl flex items-center gap-2 border border-primary-dark transition-all cursor-pointer disabled:opacity-50"
             >
-              <Upload className="w-4 h-4 text-amber-400" />
+              <Upload className="w-4 h-4 text-secondary" />
               <span>{isTransferring ? 'Working…' : 'Import Data'}</span>
             </button>
             <input
@@ -5866,9 +5868,9 @@ export default function EngineerWorkspacePage() {
               }}
               disabled={isUploadingRefImage}
               title="Upload a reference image (PNG/JPG/WebP) to trace over the map"
-              className="bg-slate-900/90 backdrop-blur-md hover:bg-slate-800 text-violet-300 font-bold text-xs py-2.5 px-4 rounded-xl shadow-xl flex items-center gap-2 border border-slate-700/80 transition-all cursor-pointer disabled:opacity-50"
+              className="bg-primary/95 backdrop-blur-md hover:bg-primary-dark text-primary-fg font-bold text-xs py-2.5 px-4 rounded-xl shadow-xl flex items-center gap-2 border border-primary-dark transition-all cursor-pointer disabled:opacity-50"
             >
-              <Image className="w-4 h-4 text-violet-400" />
+              <Image className="w-4 h-4 text-violet-300" />
               <span>{isUploadingRefImage ? 'Uploading…' : 'Add Reference Image'}</span>
             </button>
           </div>
@@ -5881,17 +5883,17 @@ export default function EngineerWorkspacePage() {
           className="absolute top-4 left-4 sm:left-8 z-30 flex flex-col gap-2 max-w-xs w-full overflow-y-auto max-h-[calc(100vh-2rem)]"
         >
           {/* Cemetery Tabs */}
-          <div className="bg-slate-900/90 backdrop-blur-md border border-slate-700/80 rounded-lg p-3 shadow-xl space-y-2 text-white">
+          <div className="bg-primary/95 backdrop-blur-md border border-primary-dark rounded-lg p-3 shadow-xl space-y-2 text-primary-fg">
             {/* Top Back Link */}
-            <div className="flex items-center justify-between pb-2 border-b border-slate-800/80 px-1">
+            <div className="flex items-center justify-between pb-2 border-b border-primary-fg/15 px-1">
               <button
                 onClick={() => router.visit('/engineer')}
-                className="text-xs font-bold text-emerald-400 hover:text-emerald-300 flex items-center gap-1.5 transition-colors group/back cursor-pointer"
+                className="text-xs font-bold text-secondary hover:text-secondary/80 flex items-center gap-1.5 transition-colors group/back cursor-pointer"
               >
                 <ArrowLeft className="w-3.5 h-3.5 group-hover/back:-translate-x-1 transition-transform" />
                 <span>All Cemeteries</span>
               </button>
-              <span className="text-[10px] text-slate-400 font-mono">
+              <span className="text-[10px] text-primary-fg/60 font-mono">
                 {cemeteries.length} Total
               </span>
             </div>
@@ -5914,12 +5916,14 @@ export default function EngineerWorkspacePage() {
                         map.flyTo(cem.center, cem.zoom ?? DEFAULT_MAP_ZOOM, { duration: FLY_DURATION_SECONDS });
                       }
                     }}
-                    className={`w-full text-slate-900 rounded-full px-4 py-2.5 text-xs font-bold font-body flex items-center justify-between shadow-sm border transition-all cursor-pointer ${
-                      isActive ? 'bg-card border-emerald-500 ring-2 ring-emerald-500/30' : 'bg-slate-100 hover:bg-card border-slate-200 text-slate-700'
+                    className={`w-full text-foreground rounded-full px-4 py-2.5 text-xs font-bold font-body flex items-center justify-between shadow-sm border transition-all cursor-pointer ${
+                      isActive
+                        ? 'bg-primary text-primary-fg border-primary-dark'
+                        : 'bg-card text-foreground border-border hover:bg-muted hover:border-primary/40'
                     }`}
                   >
                     <div className="flex items-center gap-2 truncate">
-                      <span className={`w-2.5 h-2.5 rounded-full ${isActive ? 'bg-emerald-500 animate-pulse' : 'bg-slate-400'} shrink-0`} />
+                      <span className={`w-2.5 h-2.5 rounded-full ${isActive ? 'bg-secondary animate-pulse' : 'bg-muted-fg'} shrink-0`} />
                       <span className="truncate font-bold">{cem.name}</span>
                     </div>
                     <div className="flex items-center gap-1.5 shrink-0 ml-1.5" onClick={(e) => e.stopPropagation()}>
@@ -5934,7 +5938,7 @@ export default function EngineerWorkspacePage() {
                           setEditCemeteryNameInput(cem.name);
                           setShowEditCemeteryModal(true);
                         }}
-                        className="p-1 text-slate-400 hover:text-emerald-700 hover:bg-emerald-50 rounded-full transition-colors cursor-pointer"
+                        className="p-1 text-muted-fg hover:text-primary hover:bg-primary/10 rounded-full transition-colors cursor-pointer"
                         title="Edit Cemetery Name"
                       >
                         <Pencil className="w-3.5 h-3.5" />
@@ -5946,7 +5950,7 @@ export default function EngineerWorkspacePage() {
                           setDeleteCemeteryConfirmWord('');
                           setShowDeleteCemeteryPrompt(true);
                         }}
-                        className="p-1 text-slate-400 hover:text-red-600 hover:bg-red-50 rounded-full transition-colors cursor-pointer"
+                        className="p-1 text-muted-fg hover:text-destructive hover:bg-destructive/10 rounded-full transition-colors cursor-pointer"
                         title="Delete Cemetery"
                       >
                         <Trash2 className="w-3.5 h-3.5" />
@@ -5967,10 +5971,10 @@ export default function EngineerWorkspacePage() {
                 setMiniMapZoom(DEFAULT_MAP_ZOOM);
                 setShowAddModal(true);
               }}
-              className="w-full text-slate-900 rounded-full px-4 py-2.5 text-xs font-bold font-body flex items-center justify-between shadow-sm border transition-all cursor-pointer bg-card border-emerald-500 ring-2 ring-emerald-500/30"
+              className="w-full text-primary-fg rounded-full px-4 py-2.5 text-xs font-bold font-body flex items-center justify-between shadow-sm border transition-all cursor-pointer border border-primary-fg/20 bg-primary-fg/5 hover:bg-primary-fg/10"
             >
-              <span className="text-emerald-700 font-bold pl-1">Add new cemetery map</span>
-              <div className="w-6 h-6 rounded-full bg-gradient-to-r from-emerald-500 to-teal-500 text-white flex items-center justify-center shadow-xs shrink-0">
+              <span className="text-primary-fg font-bold pl-1">Add new cemetery map</span>
+              <div className="w-6 h-6 rounded-full bg-secondary text-secondary-fg flex items-center justify-center shadow-xs shrink-0">
                 <Plus className="w-3.5 h-3.5 stroke-[2.5]" />
               </div>
             </button>
@@ -7179,27 +7183,27 @@ ignoreMapClickRef={ignoreMapClickRef}
           className="absolute bottom-16 right-4 sm:right-8 z-30 flex flex-col items-end gap-3"
         >
           {/* Legend Box */}
-          <div className="bg-slate-900/95 backdrop-blur-md border border-slate-700/50 rounded-xl p-3 shadow-xl w-56 sm:w-60 overflow-hidden text-white transition-all">
+          <div className="bg-primary/95 backdrop-blur-md border border-primary-dark rounded-xl p-3 shadow-xl w-56 sm:w-60 overflow-hidden text-primary-fg transition-all">
             <div
               onClick={() => setIsLegendOpen(!isLegendOpen)}
-              className="px-1 py-2 flex items-center justify-between cursor-pointer hover:bg-slate-800 transition-colors border-b border-slate-700/50"
+              className="px-1 py-2 flex items-center justify-between cursor-pointer hover:bg-primary-fg/10 transition-colors border-b border-primary-fg/15"
             >
-              <span className="font-display text-base font-semibold text-white tracking-tight">
+              <span className="font-display text-base font-semibold text-primary-fg tracking-tight">
                 Legend:
               </span>
               {isLegendOpen ? (
-                <ChevronUp className="w-5 h-5 text-slate-300 stroke-[2.2]" />
+                <ChevronUp className="w-5 h-5 text-primary-fg/70 stroke-[2.2]" />
               ) : (
-                <ChevronDown className="w-5 h-5 text-slate-300 stroke-[2.2]" />
+                <ChevronDown className="w-5 h-5 text-primary-fg/70 stroke-[2.2]" />
               )}
             </div>
             {isLegendOpen && (
-              <div className="divide-y divide-slate-700/50 text-xs sm:text-sm font-body">
+              <div className="divide-y divide-primary-fg/15 text-xs sm:text-sm font-body">
                 {showAvailable && (
                   <div className="px-1 py-2.5 flex items-center justify-between">
                     <div className="flex items-center gap-2">
-                      <span className="text-slate-200 font-bold">•</span>
-                      <span className="text-slate-300 font-medium">Available</span>
+                      <span className="text-secondary font-bold">•</span>
+                      <span className="text-primary-fg/80 font-medium">Available</span>
                     </div>
                     <div className="w-4 h-5 bg-[#00c853] rounded-[2px] shadow-2xs" />
                   </div>
@@ -7207,32 +7211,32 @@ ignoreMapClickRef={ignoreMapClickRef}
                 {showOccupied && (
                   <div className="px-1 py-2.5 flex items-center justify-between">
                     <div className="flex items-center gap-2">
-                      <span className="text-slate-200 font-bold">•</span>
-                      <span className="text-slate-300 font-medium">Occupied</span>
+                      <span className="text-secondary font-bold">•</span>
+                      <span className="text-primary-fg/80 font-medium">Occupied</span>
                     </div>
                     <div className="w-4 h-5 bg-[#ff1744] rounded-[2px] shadow-2xs" />
                   </div>
                 )}
                 <div className="px-1 py-2.5 flex items-center justify-between">
                   <div className="flex items-center gap-2">
-                    <span className="text-slate-200 font-bold">•</span>
-                    <span className="text-slate-300 font-medium">Apartment Type</span>
+                    <span className="text-secondary font-bold">•</span>
+                    <span className="text-primary-fg/80 font-medium">Apartment Type</span>
                   </div>
-                  <div className="w-5 h-6 border-2 border-slate-300 rounded-[3px] bg-transparent flex items-center justify-center font-bold text-xs text-slate-200">2</div>
+                  <div className="w-5 h-6 border-2 border-primary-fg/70 rounded-[3px] bg-transparent flex items-center justify-center font-bold text-xs text-primary-fg">2</div>
                 </div>
                 <div className="px-1 py-2.5 flex items-center justify-between">
                   <div className="flex items-center gap-2">
-                    <span className="text-slate-200 font-bold">•</span>
-                    <span className="text-slate-300 font-medium">Ground Type</span>
+                    <span className="text-secondary font-bold">•</span>
+<span className="text-primary-fg/80 font-medium">Ground Type</span>
                   </div>
-                  <div className="w-5 h-6 border-2 border-slate-300 rounded-[3px] bg-transparent flex items-center justify-center">
-                    <div className="w-2.5 h-2.5 border-[1.5px] border-slate-300 rotate-45" />
+                  <div className="w-5 h-6 border-2 border-primary-fg/70 rounded-[3px] bg-transparent flex items-center justify-center">
+                    <div className="w-2.5 h-2.5 border-[1.5px] border-primary-fg/70 rotate-45" />
                   </div>
                 </div>
-                <div className="px-1 py-2 flex items-center justify-between bg-teal-900/20">
+                <div className="px-1 py-2 flex items-center justify-between bg-primary-fg/10">
                   <div className="flex items-center gap-2">
-                    <span className="text-slate-200 font-bold">•</span>
-                    <span className="text-slate-200 font-bold text-xs">Entrance Node</span>
+                    <span className="text-secondary font-bold">•</span>
+                    <span className="text-primary-fg font-bold text-xs">Entrance Node</span>
                   </div>
                   <div className="w-5 h-5 rounded-full border-2 border-amber-500 bg-teal-600 shadow-2xs flex items-center justify-center shrink-0">
                     <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="#ffffff" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
@@ -7243,15 +7247,15 @@ ignoreMapClickRef={ignoreMapClickRef}
                 </div>
                 <div className="px-1 py-2.5 flex items-center justify-between">
                   <div className="flex items-center gap-2">
-                    <span className="text-slate-200 font-bold">•</span>
-                    <span className="text-slate-300 font-medium">Path</span>
+                    <span className="text-secondary font-bold">•</span>
+                    <span className="text-primary-fg/80 font-medium">Path</span>
                   </div>
                   <div className="w-5 h-5 rounded-full border-2 border-teal-700 bg-teal-500 shadow-2xs" />
                 </div>
                 <div className="px-1 py-2.5 flex items-center justify-between">
                   <div className="flex items-center gap-2">
-                    <span className="text-slate-200 font-bold">•</span>
-                    <span className="text-slate-300 font-medium">Border</span>
+                    <span className="text-secondary font-bold">•</span>
+                    <span className="text-primary-fg/80 font-medium">Border</span>
                   </div>
                   <div className="w-5 h-5 rounded-full border-2 border-emerald-700 bg-emerald-500 shadow-2xs" />
                 </div>
@@ -7260,17 +7264,17 @@ ignoreMapClickRef={ignoreMapClickRef}
           </div>
 
           {/* Floating Tile Layer Selector */}
-          <div className="bg-slate-900/90 backdrop-blur-md border border-slate-700/80 rounded-lg p-2.5 shadow-xl flex items-center gap-2 text-white">
-            <Globe className="w-4 h-4 text-emerald-400 ml-1.5" />
-            <span className="text-xs font-semibold text-slate-300 hidden sm:inline">Layer:</span>
+          <div className="bg-primary/95 backdrop-blur-md border border-primary-dark rounded-lg p-2.5 shadow-xl flex items-center gap-2 text-primary-fg">
+            <Globe className="w-4 h-4 text-secondary ml-1.5" />
+            <span className="text-xs font-semibold text-primary-fg/80 hidden sm:inline">Layer:</span>
             {(['osm', 'satellite', 'topo'] as TileProvider[]).map((layer) => (
               <button
                 key={layer}
                 onClick={() => setActiveTile(layer)}
                 className={`px-3 py-1.5 rounded-xl text-xs font-semibold capitalize transition-all cursor-pointer ${
                   activeTile === layer
-                    ? 'bg-emerald-600 text-white shadow-sm'
-                    : 'bg-slate-800/80 text-slate-300 hover:bg-slate-700'
+                    ? 'bg-secondary text-secondary-fg shadow-sm'
+                    : 'bg-primary-fg/10 text-primary-fg/80 hover:bg-primary-fg/20'
                 }`}
               >
                 {layer}
@@ -7281,8 +7285,8 @@ ignoreMapClickRef={ignoreMapClickRef}
 
         {/* Please add border node instruction box (appears on top of the toolbar) */}
         {needsBorderNode && (
-          <div className="absolute bottom-28 left-1/2 -translate-x-1/2 z-30 bg-slate-900/95 text-white px-4 py-2 rounded-lg shadow-xl border border-emerald-500/50 flex items-center gap-2.5 text-xs font-bold pointer-events-none">
-            <span className="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-ping shrink-0" />
+          <div className="absolute bottom-28 left-1/2 -translate-x-1/2 z-30 bg-primary/95 text-primary-fg px-4 py-2 rounded-lg shadow-xl border border-secondary/40 flex items-center gap-2.5 text-xs font-bold pointer-events-none">
+            <span className="w-2.5 h-2.5 rounded-full bg-secondary animate-ping shrink-0" />
             <span>Please add border node to a location</span>
           </div>
         )}
@@ -7292,10 +7296,10 @@ ignoreMapClickRef={ignoreMapClickRef}
           onMouseDown={(e) => e.stopPropagation()}
           onMouseUp={(e) => e.stopPropagation()}
           onClick={(e) => e.stopPropagation()}
-          className="absolute bottom-6 left-1/2 -translate-x-1/2 z-30 bg-card/95 backdrop-blur-md rounded-full shadow-[0_12px_36px_rgba(0,0,0,0.16)] border border-slate-200/90 px-6 py-2.5 flex items-center gap-4 transition-all group/toolbar"
+          className="absolute bottom-6 left-1/2 -translate-x-1/2 z-30 bg-card/95 backdrop-blur-md rounded-full shadow-[0_12px_36px_rgba(0,0,0,0.16)] border border-border px-6 py-2.5 flex items-center gap-4 transition-all group/toolbar"
         >
           {/* Draggable Helper Text */}
-          <div className="absolute -top-8 left-1/2 -translate-x-1/2 bg-slate-900/95 text-[10px] text-white px-2.5 py-1 rounded-full opacity-0 group-hover/toolbar:opacity-100 transition-opacity duration-200 pointer-events-none whitespace-nowrap shadow-md font-semibold">
+          <div className="absolute -top-8 left-1/2 -translate-x-1/2 bg-primary text-primary-fg text-[10px] px-2.5 py-1 rounded-full opacity-0 group-hover/toolbar:opacity-100 transition-opacity duration-200 pointer-events-none whitespace-nowrap shadow-md font-semibold">
             Drag & drop or press [1-7] to equip tools | A=Select W=Pan
           </div>
 
@@ -7305,8 +7309,8 @@ ignoreMapClickRef={ignoreMapClickRef}
             title="Select (A)"
             className={`p-2 rounded-xl transition-all duration-200 flex items-center justify-center relative ${
               ws.mode === 'select'
-                ? 'bg-blue-100/90 shadow-sm scale-105 text-blue-700'
-                : 'hover:bg-slate-50/60 text-slate-600 opacity-80 hover:opacity-100'
+                ? 'bg-primary text-primary-fg shadow-sm scale-105'
+                : 'text-muted-fg hover:text-foreground hover:bg-muted opacity-80 hover:opacity-100'
             }`}
           >
             <MousePointer2 size={18} className="pointer-events-none" />
@@ -7318,15 +7322,15 @@ ignoreMapClickRef={ignoreMapClickRef}
             title="Pan (W)"
             className={`p-2 rounded-xl transition-all duration-200 flex items-center justify-center relative ${
               ws.mode === 'pan'
-                ? 'bg-amber-100/90 shadow-sm scale-105 text-amber-700'
-                : 'hover:bg-slate-50/60 text-slate-600 opacity-80 hover:opacity-100'
+                ? 'bg-primary text-primary-fg shadow-sm scale-105'
+                : 'text-muted-fg hover:text-foreground hover:bg-muted opacity-80 hover:opacity-100'
             }`}
           >
             <Hand size={18} className="pointer-events-none" />
           </button>
 
           {/* Vertical Divider */}
-          <div className="w-[1px] h-7 bg-slate-200/90" />
+          <div className="w-[1px] h-7 bg-border" />
 
           {/* Tool 1: Standard Plot (Rectangle Outline) */}
           {isToolEnabled('standard') && ws.isToolVisible('standard') && (
@@ -7337,12 +7341,12 @@ ignoreMapClickRef={ignoreMapClickRef}
               title="Standard Plot Tool (Shortcut: Key [1])"
                 className={`p-2 rounded-xl transition-all duration-200 flex items-center justify-center cursor-grab active:cursor-grabbing relative ${
                   ws.activePlacementTool === 'standard' && ws.mode === 'place'
-                    ? 'bg-slate-100/90 shadow-sm scale-105'
-                    : 'hover:bg-slate-50/60 opacity-80 hover:opacity-100'
+                    ? 'bg-primary text-primary-fg shadow-sm scale-105'
+                    : 'text-muted-fg hover:text-foreground hover:bg-muted opacity-80 hover:opacity-100'
                 }`}
             >
-              <div className="w-[18px] h-[30px] border-[1.5px] border-slate-800 rounded-[1.5px] bg-transparent pointer-events-none" />
-              <span className="absolute -bottom-1 -right-1 bg-slate-800 text-white font-mono text-[9px] font-extrabold px-1 rounded shadow-2xs border border-slate-700 pointer-events-none">
+              <div className="w-[18px] h-[30px] border-[1.5px] border-current rounded-[1.5px] bg-transparent pointer-events-none" />
+              <span className="absolute -bottom-1 -right-1 bg-foreground text-white font-mono text-[9px] font-extrabold px-1 rounded shadow-2xs border border-border pointer-events-none">
                 1
               </span>
             </button>
@@ -7357,16 +7361,16 @@ ignoreMapClickRef={ignoreMapClickRef}
               title="Apartment Type Plot Tool (Shortcut: Key [2])"
                 className={`p-2 rounded-xl transition-all duration-200 flex items-center justify-center cursor-grab active:cursor-grabbing relative ${
                   ws.activePlacementTool === 'apartment' && ws.mode === 'place'
-                    ? 'bg-slate-100/90 shadow-sm scale-105'
-                    : 'hover:bg-slate-50/60 opacity-80 hover:opacity-100'
+                    ? 'bg-primary text-primary-fg shadow-sm scale-105'
+                    : 'text-muted-fg hover:text-foreground hover:bg-muted opacity-80 hover:opacity-100'
                 }`}
             >
-              <div className="w-[18px] h-[30px] border-[1.5px] border-slate-800 rounded-[1.5px] bg-transparent p-[1.5px] flex items-center justify-center pointer-events-none">
-                <div className="w-full h-full border border-slate-800 rounded-[1px] flex items-center justify-center">
-                  <span className="font-sans font-extrabold text-[11px] text-slate-800 leading-none">2</span>
+              <div className="w-[18px] h-[30px] border-[1.5px] border-current rounded-[1.5px] bg-transparent p-[1.5px] flex items-center justify-center pointer-events-none">
+                <div className="w-full h-full border border-current rounded-[1px] flex items-center justify-center">
+                  <span className="font-sans font-extrabold text-[11px] text-current leading-none">2</span>
                 </div>
               </div>
-              <span className="absolute -bottom-1 -right-1 bg-slate-800 text-white font-mono text-[9px] font-extrabold px-1 rounded shadow-2xs border border-slate-700 pointer-events-none">
+              <span className="absolute -bottom-1 -right-1 bg-foreground text-white font-mono text-[9px] font-extrabold px-1 rounded shadow-2xs border border-border pointer-events-none">
                 2
               </span>
             </button>
@@ -7381,21 +7385,21 @@ ignoreMapClickRef={ignoreMapClickRef}
               title="Ground Type Plot Tool (Shortcut: Key [3])"
               className={`p-2 rounded-xl transition-all duration-200 flex items-center justify-center cursor-grab active:cursor-grabbing relative ${
                 ws.activePlacementTool === 'ground' && ws.mode === 'place'
-                  ? 'bg-slate-100/90 shadow-sm scale-105'
-                  : 'hover:bg-slate-50/60 opacity-80 hover:opacity-100'
+                  ? 'bg-primary text-primary-fg shadow-sm scale-105'
+                  : 'text-muted-fg hover:text-foreground hover:bg-muted opacity-80 hover:opacity-100'
               }`}
             >
-              <div className="w-[18px] h-[30px] border-[1.5px] border-slate-800 rounded-[1.5px] bg-transparent flex items-center justify-center pointer-events-none">
-                <div className="w-2.5 h-2.5 border-[1.5px] border-slate-800 rotate-45 bg-transparent" />
+              <div className="w-[18px] h-[30px] border-[1.5px] border-current rounded-[1.5px] bg-transparent flex items-center justify-center pointer-events-none">
+                <div className="w-2.5 h-2.5 border-[1.5px] border-current rotate-45 bg-transparent" />
               </div>
-              <span className="absolute -bottom-1 -right-1 bg-slate-800 text-white font-mono text-[9px] font-extrabold px-1 rounded shadow-2xs border border-slate-700 pointer-events-none">
+              <span className="absolute -bottom-1 -right-1 bg-foreground text-white font-mono text-[9px] font-extrabold px-1 rounded shadow-2xs border border-border pointer-events-none">
                 3
               </span>
             </button>
           )}
 
           {/* Vertical Divider — plots vs pathing */}
-          <div className="w-[1px] h-7 bg-slate-200/90" />
+          <div className="w-[1px] h-7 bg-border" />
 
           {/* Tool 4: Entrance Node Circle */}
           {isToolEnabled('entrance') && ws.isToolVisible('entrance') && (
@@ -7406,8 +7410,8 @@ ignoreMapClickRef={ignoreMapClickRef}
               title="Entrance Node Tool (Shortcut: Key [4])"
               className={`p-2 rounded-xl transition-all duration-200 flex items-center justify-center cursor-grab active:cursor-grabbing relative ${
                 ws.activePlacementTool === 'entrance' && ws.mode === 'place'
-                  ? 'bg-slate-100/90 shadow-sm scale-105'
-                  : 'hover:bg-slate-50/60 opacity-80 hover:opacity-100'
+                  ? 'bg-primary text-primary-fg shadow-sm scale-105'
+                  : 'text-muted-fg hover:text-foreground hover:bg-muted opacity-80 hover:opacity-100'
               }`}
             >
               <div className="w-6 h-6 border-2 border-[#0d9488] rounded-full bg-transparent flex items-center justify-center pointer-events-none shadow-[0_0_6px_rgba(13,148,136,0.6)]">
@@ -7415,7 +7419,7 @@ ignoreMapClickRef={ignoreMapClickRef}
                   <DoorOpen className="w-2.5 h-2.5 text-white pointer-events-none" />
                 </div>
               </div>
-              <span className="absolute -bottom-1 -right-1 bg-slate-800 text-white font-mono text-[9px] font-extrabold px-1 rounded shadow-2xs border border-slate-700 pointer-events-none">
+              <span className="absolute -bottom-1 -right-1 bg-foreground text-white font-mono text-[9px] font-extrabold px-1 rounded shadow-2xs border border-border pointer-events-none">
                 4
               </span>
             </button>
@@ -7431,21 +7435,21 @@ ignoreMapClickRef={ignoreMapClickRef}
               title="Path Tool — click the map to add points, Enter to finish (Shortcut: Key [5])"
               className={`p-2 rounded-xl transition-all duration-200 flex items-center justify-center cursor-pointer relative ${
                 ws.activePlacementTool === 'point' && ws.mode === 'place'
-                  ? 'bg-teal-100/90 ring-2 ring-teal-500 shadow-sm scale-105'
-                  : 'hover:bg-slate-50/60 opacity-80 hover:opacity-100'
+                  ? 'bg-primary text-primary-fg shadow-sm scale-105'
+                  : 'text-muted-fg hover:text-foreground hover:bg-muted opacity-80 hover:opacity-100'
               }`}
             >
-              <div className="w-6 h-6 border-[1.5px] border-slate-800 rounded-full bg-transparent flex items-center justify-center pointer-events-none">
+              <div className="w-6 h-6 border-[1.5px] border-current rounded-full bg-transparent flex items-center justify-center pointer-events-none">
                 <div className="w-3.5 h-3.5 rounded-full bg-[#009bb4]" />
               </div>
-              <span className="absolute -bottom-1 -right-1 bg-slate-800 text-white font-mono text-[9px] font-extrabold px-1 rounded shadow-2xs border border-slate-700 pointer-events-none">
+              <span className="absolute -bottom-1 -right-1 bg-foreground text-white font-mono text-[9px] font-extrabold px-1 rounded shadow-2xs border border-border pointer-events-none">
                 5
               </span>
             </button>
           )}
 
           {/* Vertical Divider — pathing vs polygon */}
-          <div className="w-[1px] h-7 bg-slate-200/90" />
+          <div className="w-[1px] h-7 bg-border" />
 
           {/* Tool 6: Block Border Tool (click to activate, then click map to draw polygon vertices) */}
           {isToolEnabled('block') && ws.isToolVisible('block') && (
@@ -7454,14 +7458,14 @@ ignoreMapClickRef={ignoreMapClickRef}
               title="Block Border Tool — click map to place polygon vertices (Shortcut: Key [6])"
               className={`p-2 rounded-xl transition-all duration-200 flex items-center justify-center cursor-pointer relative ${
                 ws.activePlacementTool === 'block' && ws.mode === 'place'
-                  ? 'bg-amber-100/90 ring-2 ring-amber-500 shadow-sm scale-105'
-                  : 'hover:bg-slate-50/60 opacity-80 hover:opacity-100'
+                  ? 'bg-primary text-primary-fg shadow-sm scale-105'
+                  : 'text-muted-fg hover:text-foreground hover:bg-muted opacity-80 hover:opacity-100'
               }`}
             >
               <div className="w-[28px] h-[22px] border-2 border-dashed border-amber-500 rounded-[3px] bg-amber-500/20 flex items-center justify-center font-mono font-black text-[9px] text-amber-700 pointer-events-none">
                 A-1
               </div>
-              <span className="absolute -bottom-1 -right-1 bg-slate-800 text-white font-mono text-[9px] font-extrabold px-1 rounded shadow-2xs border border-slate-700 pointer-events-none">
+              <span className="absolute -bottom-1 -right-1 bg-foreground text-white font-mono text-[9px] font-extrabold px-1 rounded shadow-2xs border border-border pointer-events-none">
                 6
               </span>
             </button>
@@ -7476,21 +7480,21 @@ ignoreMapClickRef={ignoreMapClickRef}
               title="Border Tool (Shortcut: Key [7])"
               className={`p-2 rounded-xl transition-all duration-200 flex items-center justify-center cursor-grab active:cursor-grabbing relative ${
                 ws.activePlacementTool === 'border' && ws.mode === 'place'
-                  ? 'bg-slate-100/90 shadow-sm scale-105'
-                  : 'hover:bg-slate-50/60 opacity-80 hover:opacity-100'
+                  ? 'bg-primary text-primary-fg shadow-sm scale-105'
+                  : 'text-muted-fg hover:text-foreground hover:bg-muted opacity-80 hover:opacity-100'
               }`}
             >
-              <div className="w-6 h-6 border-[1.5px] border-slate-800 rounded-full bg-transparent flex items-center justify-center pointer-events-none">
+              <div className="w-6 h-6 border-[1.5px] border-current rounded-full bg-transparent flex items-center justify-center pointer-events-none">
                 <div className="w-3.5 h-3.5 rounded-full bg-[#10b981]" />
               </div>
-              <span className="absolute -bottom-1 -right-1 bg-slate-800 text-white font-mono text-[9px] font-extrabold px-1 rounded shadow-2xs border border-slate-700 pointer-events-none">
+              <span className="absolute -bottom-1 -right-1 bg-foreground text-white font-mono text-[9px] font-extrabold px-1 rounded shadow-2xs border border-border pointer-events-none">
                 7
               </span>
             </button>
           )}
 
           {/* Vertical Divider */}
-          <div className="w-[1px] h-7 bg-slate-200/90 mx-1" />
+          <div className="w-[1px] h-7 bg-border mx-1" />
         </div>
         {cadImportError && (
           <div
@@ -7539,44 +7543,44 @@ ignoreMapClickRef={ignoreMapClickRef}
                 onClick={(e) => e.stopPropagation()}
                 onDoubleClick={(e) => e.stopPropagation()}
                 onContextMenu={(e) => e.preventDefault()}
-                className="fixed z-[9999] w-72 bg-card/95 backdrop-blur-md border border-slate-200/90 rounded-lg shadow-xl p-4 flex flex-col space-y-3.5 text-slate-900 transition-all duration-150"
+                className="fixed z-[9999] w-72 bg-card/95 backdrop-blur-md border border-border rounded-lg shadow-xl p-4 flex flex-col space-y-3.5 text-foreground transition-all duration-150"
                 style={{
                   top: `${blockTopPos}px`,
                   left: `${blockLeftPos}px`,
                 }}
               >
-                <div className="flex items-center justify-between border-b border-slate-100 pb-2">
+                <div className="flex items-center justify-between border-b border-border pb-2">
                   <div className="flex items-center gap-2">
                     <div
                       className="w-3.5 h-3.5 rounded-sm border-2 border-dashed"
                       style={{ borderColor: activePlot.color || '#facc15', backgroundColor: `${activePlot.color || '#facc15'}40` }}
                     />
-                    <h3 className="font-display font-bold text-sm text-slate-900">
+                    <h3 className="font-display font-bold text-sm text-foreground">
                       Block Settings ({activePlot.plot_number})
                     </h3>
                   </div>
                   <button
                     onClick={() => setPlotContextMenu(null)}
-                    className="p-1 rounded-lg hover:bg-slate-100 text-slate-400 hover:text-slate-700 cursor-pointer"
+                    className="p-1 rounded-lg hover:bg-muted text-muted-fg hover:text-foreground cursor-pointer"
                   >
                     <X className="w-4 h-4" />
                   </button>
                 </div>
 
                 <div className="space-y-1">
-                  <label className="text-[11px] font-bold text-slate-600 uppercase tracking-wider">Block Number / Name</label>
+                  <label className="text-[11px] font-bold text-muted-fg uppercase tracking-wider">Block Number / Name</label>
                   <input
                     type="text"
                     value={activePlot.plot_number}
                     onChange={(e) => renameBlock(activePlot.id, e.target.value)}
                     placeholder="e.g. A-1, B-2"
-                    className="w-full px-3 py-1.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold text-slate-900 focus:outline-none focus:ring-2 focus:ring-amber-500/50"
+                    className="w-full px-3 py-1.5 bg-muted border border-border rounded-xl text-xs font-bold text-foreground focus:outline-none focus:border-primary focus:ring-2 focus:ring-ring/30"
                   />
-                  <p className="text-[10px] text-slate-400 font-medium">Plots inside will adopt this block text.</p>
+                  <p className="text-[10px] text-muted-fg font-medium">Plots inside will adopt this block text.</p>
                 </div>
 
                 <div className="space-y-1.5">
-                  <label className="text-[11px] font-bold text-slate-600 uppercase tracking-wider">Block Color Accent</label>
+                  <label className="text-[11px] font-bold text-muted-fg uppercase tracking-wider">Block Color Accent</label>
                   <div className="flex items-center gap-1.5 flex-wrap">
                     {BLOCK_COLORS.map((c) => (
                       <button
@@ -7584,7 +7588,7 @@ ignoreMapClickRef={ignoreMapClickRef}
                         type="button"
                         onClick={() => updatePlotField(activePlot.id, { color: c })}
                         className={`w-6 h-6 rounded-full cursor-pointer transition-transform border-2 ${
-                          (activePlot.color || '#facc15') === c ? 'scale-110 border-slate-900 shadow-xs' : 'border-white hover:scale-105'
+                          (activePlot.color || '#facc15') === c ? 'scale-110 border-primary shadow-xs' : 'border-white hover:scale-105'
                         }`}
                         style={{ backgroundColor: c }}
                         title={`Select Color ${c}`}
@@ -7593,19 +7597,19 @@ ignoreMapClickRef={ignoreMapClickRef}
                   </div>
                 </div>
 
-                <div className="bg-slate-50 border border-slate-200 rounded-xl p-2.5 text-xs space-y-1">
-                  <div className="flex justify-between items-center text-slate-700 font-semibold">
+                <div className="bg-muted border border-border rounded-xl p-2.5 text-xs space-y-1">
+                  <div className="flex justify-between items-center text-foreground font-semibold">
                     <span>Polygon Vertices:</span>
-                    <span className="font-extrabold text-slate-900">{vertexCount}</span>
+                    <span className="font-extrabold text-foreground">{vertexCount}</span>
                   </div>
-                  <div className="flex justify-between items-center text-slate-700 font-semibold">
+                  <div className="flex justify-between items-center text-foreground font-semibold">
                     <span>Plots in Block:</span>
                     <span className="font-extrabold text-amber-900 px-2 py-0.5 bg-amber-200/80 rounded-full text-[11px]">
                       {plotsInside.length}
                     </span>
                   </div>
                   {assignedBorder && (
-                    <div className="flex justify-between items-center text-slate-700 font-semibold">
+                    <div className="flex justify-between items-center text-foreground font-semibold">
                       <span>Inside Border:</span>
                       <span className="font-extrabold text-emerald-700 text-[11px]">{assignedBorder.plot_number}</span>
                     </div>
@@ -7618,7 +7622,7 @@ ignoreMapClickRef={ignoreMapClickRef}
                       duplicatePlot(activePlot);
                       setPlotContextMenu(null);
                     }}
-                    className="flex-1 bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold py-2 rounded-xl text-xs transition-colors cursor-pointer flex items-center justify-center gap-1"
+                    className="flex-1 bg-muted hover:bg-border text-foreground font-bold py-2 rounded-xl text-xs transition-colors cursor-pointer flex items-center justify-center gap-1"
                   >
                     <Copy className="w-3.5 h-3.5" />
                     <span>Duplicate</span>
@@ -7648,22 +7652,22 @@ ignoreMapClickRef={ignoreMapClickRef}
                 onClick={(e) => e.stopPropagation()}
                 onDoubleClick={(e) => e.stopPropagation()}
                 onContextMenu={(e) => e.preventDefault()}
-                className="fixed z-[9999] w-60 bg-card/95 backdrop-blur-md border border-slate-200/90 rounded-lg shadow-xl p-3.5 flex flex-col space-y-3 text-slate-900 transition-all duration-150"
+                className="fixed z-[9999] w-60 bg-card/95 backdrop-blur-md border border-border rounded-lg shadow-xl p-3.5 flex flex-col space-y-3 text-foreground transition-all duration-150"
                 style={{
                   top: `${topPos}px`,
                   left: `${leftPos}px`,
                 }}
               >
-                <div className="flex items-center justify-between border-b border-slate-100 pb-2">
+                <div className="flex items-center justify-between border-b border-border pb-2">
                   <div className="flex items-center gap-2">
                     <div className="w-2.5 h-2.5 rounded-full bg-teal-500 animate-pulse" />
-                    <h3 className="font-display font-bold text-xs text-slate-900 capitalize">
+                    <h3 className="font-display font-bold text-xs text-foreground capitalize">
                       {activePlot.lot_type} Node #{activePlot.plot_number}
                     </h3>
                   </div>
                   <button
                     onClick={() => setPlotContextMenu(null)}
-                    className="p-1 rounded-lg hover:bg-slate-100 text-slate-400 hover:text-slate-700 cursor-pointer"
+                    className="p-1 rounded-lg hover:bg-muted text-muted-fg hover:text-foreground cursor-pointer"
                   >
                     <X className="w-3.5 h-3.5" />
                   </button>
@@ -7671,7 +7675,7 @@ ignoreMapClickRef={ignoreMapClickRef}
 
                 {activePlot.lot_type === 'entrance' && (
                   <div>
-                    <label className="block text-[11px] font-bold text-slate-600 mb-1">
+                    <label className="block text-[11px] font-bold text-muted-fg mb-1">
                       Gate Name
                     </label>
                     <input
@@ -7684,9 +7688,9 @@ ignoreMapClickRef={ignoreMapClickRef}
                           updatePlotField(activePlot.id, { name: value || undefined });
                         }
                       }}
-                      className="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-xs text-slate-900 focus:outline-none focus:border-teal-600 focus:bg-card transition-all"
+                      className="w-full bg-muted border border-border rounded-xl px-3 py-2 text-xs text-foreground focus:outline-none focus:border-primary focus:ring-2 focus:ring-ring/30 focus:bg-card transition-all"
                     />
-                    <p className="text-[10px] text-slate-400 mt-1">
+                    <p className="text-[10px] text-muted-fg mt-1">
                       Shown as the starting gate in the public map's pathfinding navigator.
                     </p>
                   </div>
@@ -7697,7 +7701,7 @@ ignoreMapClickRef={ignoreMapClickRef}
                     setConnectingNodeId(activePlot.id);
                     setPlotContextMenu(null);
                   }}
-                  className="w-full bg-teal-600 hover:bg-teal-700 text-white font-bold py-2 rounded-xl text-xs text-center transition-all cursor-pointer shadow-xs flex items-center justify-center gap-1.5"
+                  className="w-full bg-primary hover:bg-primary-dark text-primary-fg font-bold py-2 rounded-xl text-xs text-center transition-all cursor-pointer shadow-xs flex items-center justify-center gap-1.5"
                 >
                   <Share2 size={14} className="w-3.5 h-3.5" />
                   <span>Drag Connect</span>
@@ -7713,7 +7717,7 @@ ignoreMapClickRef={ignoreMapClickRef}
                         selectPathChain(activePlot.id);
                         setPlotContextMenu(null);
                       }}
-                      className="w-full bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold py-2 rounded-xl text-xs text-center transition-all cursor-pointer shadow-xs flex items-center justify-center gap-1.5"
+                      className="w-full bg-muted hover:bg-border text-foreground font-bold py-2 rounded-xl text-xs text-center transition-all cursor-pointer shadow-xs flex items-center justify-center gap-1.5"
                     >
                       <MapPin size={14} className="w-3.5 h-3.5" />
                       <span>Select Pathway ({pathChainFor(activePlot.id).length} nodes)</span>
@@ -7730,7 +7734,7 @@ ignoreMapClickRef={ignoreMapClickRef}
                         setDeletePlotsConfirmWord('');
                         setPlotContextMenu(null);
                       }}
-                      className="w-full bg-amber-500 hover:bg-amber-600 text-white font-bold py-2 rounded-xl text-xs text-center transition-all cursor-pointer shadow-xs flex items-center justify-center gap-1.5"
+                      className="w-full bg-secondary hover:bg-secondary/85 text-secondary-fg font-bold py-2 rounded-xl text-xs text-center transition-all cursor-pointer shadow-xs flex items-center justify-center gap-1.5"
                     >
                       <Unlink size={14} className="w-3.5 h-3.5" />
                       <span>Delete Pathway</span>
@@ -7746,7 +7750,7 @@ ignoreMapClickRef={ignoreMapClickRef}
                         changePathMode('connect');
                         void clickPathNodeToConnect(activePlot.id);
                       }}
-                      className="w-full bg-teal-600 hover:bg-teal-700 text-white font-bold py-2 rounded-xl text-xs text-center transition-all cursor-pointer shadow-xs flex items-center justify-center gap-1.5"
+                      className="w-full bg-primary hover:bg-primary-dark text-primary-fg font-bold py-2 rounded-xl text-xs text-center transition-all cursor-pointer shadow-xs flex items-center justify-center gap-1.5"
                     >
                       <Share2 size={14} className="w-3.5 h-3.5" />
                       <span>Connect Nodes…</span>
@@ -7772,7 +7776,7 @@ ignoreMapClickRef={ignoreMapClickRef}
                           setPlotContextMenu(null);
                           void deletePathNode(activePlot.id, true);
                         }}
-                        className="w-full bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold py-2 rounded-xl text-xs text-center transition-all cursor-pointer shadow-xs flex items-center justify-center gap-1.5"
+                        className="w-full bg-muted hover:bg-border text-foreground font-bold py-2 rounded-xl text-xs text-center transition-all cursor-pointer shadow-xs flex items-center justify-center gap-1.5"
                       >
                         <Link2 size={14} className="w-3.5 h-3.5" />
                         <span>Delete Node &amp; Connect Neighbours</span>
@@ -7786,7 +7790,7 @@ ignoreMapClickRef={ignoreMapClickRef}
                     setConnections((prev) => prev.filter((c) => c.fromId !== activePlot.id && c.toId !== activePlot.id));
                     setPlotContextMenu(null);
                   }}
-                  className="w-full bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold py-2 rounded-xl text-xs text-center transition-all cursor-pointer shadow-xs flex items-center justify-center gap-1.5"
+                  className="w-full bg-muted hover:bg-border text-foreground font-bold py-2 rounded-xl text-xs text-center transition-all cursor-pointer shadow-xs flex items-center justify-center gap-1.5"
                 >
                   <Unlink className="w-3.5 h-3.5" />
                   <span>Disconnect</span>
@@ -7816,22 +7820,22 @@ ignoreMapClickRef={ignoreMapClickRef}
               onClick={(e) => e.stopPropagation()}
               onDoubleClick={(e) => e.stopPropagation()}
               onContextMenu={(e) => e.preventDefault()}
-              className="fixed z-[9999] w-80 bg-card/95 backdrop-blur-md border border-slate-200/90 rounded-lg shadow-xl p-4 flex flex-col space-y-3 text-slate-900 transition-all duration-150 max-h-[90vh] overflow-y-auto"
+              className="fixed z-[9999] w-80 bg-card/95 backdrop-blur-md border border-border rounded-lg shadow-xl p-4 flex flex-col space-y-3 text-foreground transition-all duration-150 max-h-[90vh] overflow-y-auto"
               style={{
                 top: `${topPos}px`,
                 left: `${leftPos}px`,
               }}
             >
-              <div className="flex items-center justify-between border-b border-slate-100 pb-2.5">
+              <div className="flex items-center justify-between border-b border-border pb-2.5">
                 <div className="flex items-center gap-2">
                   <div className={`w-2.5 h-2.5 rounded-full ${activePlot.computed_status === 'available' ? 'bg-emerald-500 animate-pulse' : activePlot.computed_status === 'full' ? 'bg-red-500' : 'bg-rose-500'}`} />
-                  <h3 className="font-display font-bold text-sm text-slate-900">
+                  <h3 className="font-display font-bold text-sm text-foreground">
                     Selected Lot #{activePlot.plot_number}
                   </h3>
                 </div>
                 <button
                   onClick={() => setPlotContextMenu(null)}
-                  className="p-1 rounded-lg hover:bg-slate-100 text-slate-500 hover:text-slate-900 cursor-pointer transition-colors"
+                  className="p-1 rounded-lg hover:bg-muted text-muted-fg hover:text-foreground cursor-pointer transition-colors"
                 >
                   <X className="w-4 h-4" />
                 </button>
@@ -7843,11 +7847,11 @@ ignoreMapClickRef={ignoreMapClickRef}
                 const contractStatusColor = (s?: string) => {
                   if (s === 'approved' || s === 'released') return 'text-emerald-700';
                   if (s === 'pending_approval') return 'text-amber-600';
-                  return 'text-blue-600';
+                  return 'text-primary';
                 };
                 return (
-                  <div className="bg-slate-50 border border-slate-200/90 rounded-xl p-3 space-y-2 text-xs">
-                    <div className="flex items-center justify-between font-bold text-slate-800 border-b border-slate-200 pb-1.5">
+                  <div className="bg-muted border border-border rounded-xl p-3 space-y-2 text-xs">
+                    <div className="flex items-center justify-between font-bold text-foreground border-b border-border pb-1.5">
                       <span className="flex items-center gap-1.5">
                         <User className="w-4 h-4 text-emerald-600 shrink-0" />
                         <span>Occupants</span>
@@ -7858,8 +7862,8 @@ ignoreMapClickRef={ignoreMapClickRef}
                         const contract = o.contract_id ? contractMap.get(o.contract_id) : undefined;
                         return (
                           <div key={i} className="flex items-center gap-1 text-[11px]">
-                            <span className="text-slate-600">{i + 1}.</span>
-                            <span className={o.label === 'Available' ? 'text-slate-400 italic' : 'font-bold text-emerald-800'}>
+                            <span className="text-muted-fg">{i + 1}.</span>
+                            <span className={o.label === 'Available' ? 'text-muted-fg italic' : 'font-bold text-emerald-800'}>
                               {o.label}
                             </span>
                             {contract && (
@@ -7868,7 +7872,7 @@ ignoreMapClickRef={ignoreMapClickRef}
                               </span>
                             )}
                             {o.contract_number && !contract && (
-                              <span className="text-slate-400">(Contract #{o.contract_number})</span>
+                              <span className="text-muted-fg">(Contract #{o.contract_number})</span>
                             )}
                           </div>
                         );
@@ -7886,27 +7890,27 @@ ignoreMapClickRef={ignoreMapClickRef}
                 const contractStatusColor = (s?: string) => {
                   if (s === 'approved' || s === 'released') return 'bg-emerald-100 text-emerald-800';
                   if (s === 'pending_approval') return 'bg-amber-100 text-amber-800';
-                  if (s === 'cancelled') return 'bg-slate-100 text-slate-500';
-                  return 'bg-blue-100 text-blue-800';
+                  if (s === 'cancelled') return 'bg-muted text-muted-fg';
+                  return 'bg-primary/10 text-primary';
                 };
                 return (
-                  <div className="bg-slate-50 border border-slate-200/90 rounded-xl p-2.5 space-y-2 text-xs">
+                  <div className="bg-muted border border-border rounded-xl p-2.5 space-y-2 text-xs">
                     <div className="flex items-center justify-between">
-                      <span className="font-bold text-slate-800 text-[11px] uppercase tracking-wider flex items-center gap-1">
+                      <span className="font-bold text-foreground text-[11px] uppercase tracking-wider flex items-center gap-1">
                         <User className="w-3.5 h-3.5 text-emerald-600" />
                         <span>Contracts &amp; Deceased</span>
-                        <span className="text-[9px] font-normal text-slate-400 ml-1">({linkedContracts.length})</span>
+                        <span className="text-[9px] font-normal text-muted-fg ml-1">({linkedContracts.length})</span>
                       </span>
                     </div>
 
                     <div className="space-y-2 max-h-52 overflow-y-auto pr-1">
                       {linkedContracts.length === 0 ? (
-                        <p className="text-[11px] text-slate-400 italic">No deceased records linked.</p>
+                        <p className="text-[11px] text-muted-fg italic">No deceased records linked.</p>
                       ) : linkedContracts.map((c) => (
-                        <div key={c.id} className="bg-card border border-slate-200 rounded-lg p-2 space-y-1">
+                        <div key={c.id} className="bg-card border border-border rounded-lg p-2 space-y-1">
                           <div className="flex items-center justify-between gap-2">
-                            <span className="flex items-center gap-1 font-bold text-[11px] text-slate-700">
-                              <FileText className="w-3 h-3 text-slate-400" />
+                            <span className="flex items-center gap-1 font-bold text-[11px] text-foreground">
+                              <FileText className="w-3 h-3 text-muted-fg" />
                               {c.contract_number ?? c.id.slice(0, 8)}
                             </span>
                             <span className={`text-[9px] font-bold px-1.5 py-0.5 rounded-full ${contractStatusColor(c.status)}`}>
@@ -7917,14 +7921,14 @@ ignoreMapClickRef={ignoreMapClickRef}
                             <div className="pl-4 space-y-0.5">
                               <p className="font-semibold text-emerald-800 text-[11px]">{c.deceased.full_name || 'Unknown'}</p>
                               {formatDate(c.deceased.date_of_birth) && (
-                                <p className="text-[10px] text-slate-500">Born: {formatDate(c.deceased.date_of_birth)}</p>
+                                <p className="text-[10px] text-muted-fg">Born: {formatDate(c.deceased.date_of_birth)}</p>
                               )}
                               {formatDate(c.deceased.date_of_death) && (
-                                <p className="text-[10px] text-slate-500">Died: {formatDate(c.deceased.date_of_death)}</p>
+                                <p className="text-[10px] text-muted-fg">Died: {formatDate(c.deceased.date_of_death)}</p>
                               )}
                             </div>
                           ) : (
-                            <p className="pl-4 text-[10px] text-slate-400 italic">No deceased record</p>
+                            <p className="pl-4 text-[10px] text-muted-fg italic">No deceased record</p>
                           )}
                         </div>
                       ))}
@@ -7935,27 +7939,27 @@ ignoreMapClickRef={ignoreMapClickRef}
 
               <div className="space-y-2 text-xs">
                 <div className="flex justify-between items-center">
-                  <span className="text-slate-500 font-medium">Section:</span>
-                  <span className="font-semibold text-slate-900 bg-slate-100 px-2.5 py-0.5 rounded-full">{activePlot.section}</span>
+                  <span className="text-muted-fg font-medium">Section:</span>
+                  <span className="font-semibold text-foreground bg-muted px-2.5 py-0.5 rounded-full">{activePlot.section}</span>
                 </div>
                 <div className="flex justify-between items-center">
-                  <span className="text-slate-500 font-medium">Lot Type:</span>
-                  <span className="font-semibold text-slate-900 capitalize">{activePlot.lot_type}</span>
+                  <span className="text-muted-fg font-medium">Lot Type:</span>
+                  <span className="font-semibold text-foreground capitalize">{activePlot.lot_type}</span>
                 </div>
                 <div className="flex justify-between items-center">
-                  <span className="text-slate-500 font-medium">Capacity:</span>
-                  <span className="font-semibold text-slate-900">{activePlot.capacity} pax</span>
+                  <span className="text-muted-fg font-medium">Capacity:</span>
+                  <span className="font-semibold text-foreground">{activePlot.capacity} pax</span>
                 </div>
                 <div className="flex justify-between items-center">
-                  <span className="text-slate-500 font-medium">Price:</span>
-                  <span className="font-semibold text-slate-900">₱{Number(activePlot.price || 0).toLocaleString()}</span>
+                  <span className="text-muted-fg font-medium">Price:</span>
+                  <span className="font-semibold text-foreground">₱{Number(activePlot.price || 0).toLocaleString()}</span>
                 </div>
               </div>
 
               {/* Status (read-only — transitions are driven by RCC contracts/burials) */}
-              <div className="pt-1 border-t border-slate-100">
+              <div className="pt-1 border-t border-border">
                 <div className="flex justify-between items-center">
-                  <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Status</span>
+                  <span className="text-[10px] font-bold text-muted-fg uppercase tracking-wider">Status</span>
                   {(() => {
                     const cs = activePlot.computed_status;
                     return (
@@ -7974,8 +7978,8 @@ ignoreMapClickRef={ignoreMapClickRef}
               </div>
 
               {/* Quick Lot Type Control */}
-              <div className="pt-1 border-t border-slate-100">
-                <div className="text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1">
+              <div className="pt-1 border-t border-border">
+                <div className="text-[10px] font-bold text-muted-fg uppercase tracking-wider mb-1">
                   Type
                 </div>
                 <div className="grid grid-cols-2 gap-1.5">
@@ -7983,8 +7987,8 @@ ignoreMapClickRef={ignoreMapClickRef}
                     onClick={() => updatePlotField(activePlot.id, { lot_type: 'single' })}
                     className={`py-1 rounded-lg border text-[10px] font-semibold flex items-center justify-center gap-1 transition-all cursor-pointer ${
                       activePlot.lot_type === 'single'
-                        ? 'border-slate-900 bg-slate-100 text-slate-900 font-bold'
-                        : 'border-slate-200 hover:bg-slate-50 text-slate-600'
+                        ? 'border-primary bg-primary/10 text-primary font-bold'
+                        : 'border-border hover:bg-muted text-muted-fg'
                     }`}
                   >
                     <span className="w-2 h-2 rounded-sm bg-[#00c853]" />
@@ -7995,8 +7999,8 @@ ignoreMapClickRef={ignoreMapClickRef}
                     onClick={() => updatePlotField(activePlot.id, { lot_type: 'family' })}
                     className={`py-1 rounded-lg border text-[10px] font-semibold flex items-center justify-center gap-1 transition-all cursor-pointer ${
                       activePlot.lot_type === 'family'
-                        ? 'border-slate-900 bg-slate-100 text-slate-900 font-bold'
-                        : 'border-slate-200 hover:bg-slate-50 text-slate-600'
+                        ? 'border-primary bg-primary/10 text-primary font-bold'
+                        : 'border-border hover:bg-muted text-muted-fg'
                     }`}
                   >
                     <span className="w-2 h-2 rounded-sm bg-[#00c853]" />
@@ -8005,13 +8009,13 @@ ignoreMapClickRef={ignoreMapClickRef}
                 </div>
               </div>
 
-              <div className="pt-2 flex flex-wrap gap-1.5 border-t border-slate-100">
+              <div className="pt-2 flex flex-wrap gap-1.5 border-t border-border">
                 <button
                   onClick={() => {
                     duplicatePlot(activePlot);
                     setPlotContextMenu(null);
                   }}
-                  className="flex-1 bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold py-2 rounded-xl text-xs text-center transition-all cursor-pointer flex items-center justify-center gap-1"
+                  className="flex-1 bg-muted hover:bg-border text-foreground font-bold py-2 rounded-xl text-xs text-center transition-all cursor-pointer flex items-center justify-center gap-1"
                 >
                   <Copy className="w-3.5 h-3.5" />
                   <span>Duplicate</span>
@@ -8021,7 +8025,7 @@ ignoreMapClickRef={ignoreMapClickRef}
                     setEditingPlotDetails(activePlot);
                     setPlotContextMenu(null);
                   }}
-                  className="flex-1 bg-slate-900 hover:bg-slate-800 text-white font-bold py-2 rounded-xl text-xs text-center transition-all cursor-pointer"
+                  className="flex-1 bg-muted hover:bg-border text-foreground font-bold py-2 rounded-xl text-xs text-center transition-all cursor-pointer"
                 >
                   Edit Details
                 </button>
@@ -8048,28 +8052,28 @@ ignoreMapClickRef={ignoreMapClickRef}
             onMouseUp={(e) => e.stopPropagation()}
             onClick={(e) => e.stopPropagation()}
             onDoubleClick={(e) => e.stopPropagation()}
-            className="absolute top-4 right-4 sm:right-8 z-30 w-full max-w-xs bg-card/95 backdrop-blur-md border border-slate-200/90 rounded-lg shadow-xl p-4 flex flex-col space-y-3.5 text-slate-900 transition-all duration-200"
+            className="absolute top-4 right-4 sm:right-8 z-30 w-full max-w-xs bg-card/95 backdrop-blur-md border border-border rounded-lg shadow-xl p-4 flex flex-col space-y-3.5 text-foreground transition-all duration-200"
           >
-            <div className="flex items-center justify-between border-b border-slate-100 pb-2.5">
+            <div className="flex items-center justify-between border-b border-border pb-2.5">
               <div className="flex items-center gap-2">
                 <div className="w-2.5 h-2.5 rounded-full bg-amber-500 animate-pulse" />
-                <h3 className="font-display font-bold text-sm text-slate-900">
+                <h3 className="font-display font-bold text-sm text-foreground">
                   Selection ({selectedPlots.length} items)
                 </h3>
               </div>
               <button
                 onClick={() => setSelectedPlots([])}
-                className="p-1 rounded-lg hover:bg-slate-100 text-slate-500 hover:text-slate-900 cursor-pointer transition-colors"
+                className="p-1 rounded-lg hover:bg-muted text-muted-fg hover:text-foreground cursor-pointer transition-colors"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
-            <div className="text-xs text-slate-600 max-h-32 overflow-y-auto space-y-1.5 pr-1">
-              <p className="font-semibold text-slate-700">Selected Lots:</p>
+            <div className="text-xs text-muted-fg max-h-32 overflow-y-auto space-y-1.5 pr-1">
+              <p className="font-semibold text-foreground">Selected Lots:</p>
               <div className="flex flex-wrap gap-1.5">
                 {selectedPlots.map((p) => (
-                  <span key={p.id} className="bg-slate-100 text-slate-800 px-2 py-0.5 rounded text-[10px] font-mono font-bold border border-slate-200">
+                  <span key={p.id} className="bg-muted text-foreground px-2 py-0.5 rounded text-[10px] font-mono font-bold border border-border">
                     #{p.plot_number}
                   </span>
                 ))}
@@ -8088,7 +8092,7 @@ ignoreMapClickRef={ignoreMapClickRef}
               </div>
               <button
                 onClick={() => setSelectedPlots([])}
-                className="w-full bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold py-2 rounded-xl text-xs transition-colors cursor-pointer"
+                className="w-full bg-muted hover:bg-border text-foreground font-semibold py-2 rounded-xl text-xs transition-colors cursor-pointer"
               >
                 Clear Selection
               </button>
@@ -8102,40 +8106,40 @@ ignoreMapClickRef={ignoreMapClickRef}
             onMouseDown={(e) => e.stopPropagation()}
             onMouseUp={(e) => e.stopPropagation()}
             onClick={(e) => e.stopPropagation()}
-            className="fixed inset-0 z-[10000] bg-slate-950/70 backdrop-blur-sm flex items-center justify-center p-4"
+            className="fixed inset-0 z-[10000] bg-foreground/40 backdrop-blur-sm flex items-center justify-center p-4"
           >
-            <div className="bg-card rounded-lg max-w-sm w-full p-6 shadow-xl border border-slate-200 relative flex flex-col space-y-4 text-slate-900">
-              <div className="flex items-center gap-3 border-b border-slate-100 pb-3">
+            <div className="bg-card rounded-lg max-w-sm w-full p-6 shadow-xl border border-border relative flex flex-col space-y-4 text-foreground">
+              <div className="flex items-center gap-3 border-b border-border pb-3">
                 <div className="w-10 h-10 rounded-lg bg-rose-100 text-rose-600 flex items-center justify-center shrink-0">
                   <Trash2 className="w-5 h-5" />
                 </div>
                 <div>
-                  <h3 className="font-display font-bold text-base text-slate-900">
+                  <h3 className="font-display font-bold text-base text-foreground">
                     Confirm Deletion
                   </h3>
-                  <p className="text-xs text-slate-500 font-medium">
+                  <p className="text-xs text-muted-fg font-medium">
                     This action cannot be undone immediately.
                   </p>
                 </div>
               </div>
 
-              <p className="text-sm text-slate-700 font-semibold">
+              <p className="text-sm text-foreground font-semibold">
                 {deleteConfirmState.message}
               </p>
 
               {/* Lot Number Badges Preview */}
-              <div className="max-h-28 overflow-y-auto bg-slate-50 border border-slate-200/80 rounded-xl p-2.5 flex flex-wrap gap-1.5">
+              <div className="max-h-28 overflow-y-auto bg-muted border border-border/80 rounded-xl p-2.5 flex flex-wrap gap-1.5">
                 {deleteConfirmState.plotsToDelete.map((p) => (
                   <span
                     key={p.id}
-                    className="bg-card text-slate-800 px-2 py-0.5 rounded text-[11px] font-mono font-bold border border-slate-200 shadow-2xs"
+                    className="bg-card text-foreground px-2 py-0.5 rounded text-[11px] font-mono font-bold border border-border shadow-2xs"
                   >
                     #{p.plot_number}
                   </span>
                 ))}
               </div>
 
-              <label className="block text-[11px] font-semibold text-slate-600 mb-1.5">
+              <label className="block text-[11px] font-semibold text-muted-fg mb-1.5">
                 Type <span className="font-mono font-bold text-rose-600 select-none">DELETE</span> to confirm
               </label>
               <input
@@ -8144,7 +8148,7 @@ ignoreMapClickRef={ignoreMapClickRef}
                 onChange={(e) => setDeletePlotsConfirmWord(e.target.value)}
                 placeholder="Type DELETE"
                 autoComplete="off"
-                className="w-full bg-slate-50 border border-slate-300 rounded-xl px-3.5 py-2.5 text-xs text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-rose-500 focus:bg-card transition-all"
+                className="w-full bg-muted border border-border rounded-xl px-3.5 py-2.5 text-xs text-foreground placeholder:text-muted-fg focus:outline-none focus:border-rose-500 focus:bg-card transition-all"
               />
 
               <div className="flex gap-2.5 pt-1">
@@ -8153,7 +8157,7 @@ ignoreMapClickRef={ignoreMapClickRef}
                     setDeleteConfirmState(null);
                     setDeletePlotsConfirmWord('');
                   }}
-                  className="flex-1 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold py-2.5 rounded-xl text-xs transition-colors cursor-pointer"
+                  className="flex-1 bg-muted hover:bg-border text-foreground font-bold py-2.5 rounded-xl text-xs transition-colors cursor-pointer"
                 >
                   Cancel
                 </button>
@@ -8172,26 +8176,26 @@ ignoreMapClickRef={ignoreMapClickRef}
 
         {/* Add Another Cemetery Modal */}
         {showAddModal && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-sm overflow-y-auto">
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-foreground/40 backdrop-blur-sm overflow-y-auto">
             <motion.div
               initial={{ opacity: 0, scale: 0.95, y: 10 }}
               animate={{ opacity: 1, scale: 1, y: 0 }}
               exit={{ opacity: 0, scale: 0.95, y: 10 }}
-              className="bg-card rounded-lg max-w-xl w-full p-5 sm:p-7 shadow-xl border border-slate-100 relative font-body my-8"
+              className="bg-card rounded-lg max-w-xl w-full p-5 sm:p-7 shadow-xl border border-border relative font-body my-8"
             >
-              <div className="flex items-center justify-between pb-3 mb-4 border-b border-slate-100">
+              <div className="flex items-center justify-between pb-3 mb-4 border-b border-border">
                 <div className="flex items-center gap-3">
-                  <div className="w-9 h-9 rounded-lg bg-gradient-to-br from-emerald-500 to-teal-600 text-white flex items-center justify-center shadow-md">
+                  <div className="w-9 h-9 rounded-lg bg-primary/10 text-primary flex items-center justify-center shadow-md">
                     <Plus className="w-5 h-5 stroke-[2.5]" />
                   </div>
                   <div>
-                    <h3 className="text-lg font-display font-bold text-slate-900">Add a Cemetery</h3>
-                    <p className="text-[11px] text-slate-500">Configure name, cover image, location & fixed GIS pin</p>
+                    <h3 className="text-lg font-display font-bold text-foreground">Add a Cemetery</h3>
+                    <p className="text-[11px] text-muted-fg">Configure name, cover image, location & fixed GIS pin</p>
                   </div>
                 </div>
                 <button
                   onClick={() => setShowAddModal(false)}
-                  className="p-1.5 text-slate-400 hover:text-slate-600 rounded-full hover:bg-slate-100 transition-colors cursor-pointer"
+                  className="p-1.5 text-muted-fg hover:text-muted-fg rounded-full hover:bg-muted transition-colors cursor-pointer"
                 >
                   <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
                 </button>
@@ -8203,17 +8207,17 @@ ignoreMapClickRef={ignoreMapClickRef}
                   {/* Left 2 Cols: Cemetery Name Input */}
                   <div className="sm:col-span-2 space-y-3">
                     <div>
-                      <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-700 mb-1.5">
+                      <label className="block text-[11px] font-bold uppercase tracking-wider text-foreground mb-1.5">
                         Cemetery Name *
                       </label>
                       <div className="relative">
-                        <Building2 className="w-4 h-4 text-slate-400 absolute left-3 top-3" />
+                        <Building2 className="w-4 h-4 text-muted-fg absolute left-3 top-3" />
                         <input
                           type="text"
                           placeholder="e.g. Solano Memorial Park"
                           value={newCemeteryNameInput}
                           onChange={(e) => setNewCemeteryNameInput(e.target.value)}
-                          className="w-full bg-slate-50 border border-slate-200 rounded-xl pl-9 pr-3 py-2.5 text-xs text-slate-900 focus:outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20 font-bold"
+                          className="w-full bg-muted border border-border rounded-xl pl-9 pr-3 py-2.5 text-xs text-foreground focus:outline-none focus:border-primary focus:ring-2 focus:ring-ring/30 font-bold"
                           autoFocus
                         />
                       </div>
@@ -8222,7 +8226,7 @@ ignoreMapClickRef={ignoreMapClickRef}
 
                   {/* Right 1 Col: Picture Upload Box */}
                   <div className="sm:col-span-1">
-                    <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-700 mb-1.5">
+                    <label className="block text-[11px] font-bold uppercase tracking-wider text-foreground mb-1.5">
                       Cemetery Picture
                     </label>
                     <input
@@ -8244,13 +8248,13 @@ ignoreMapClickRef={ignoreMapClickRef}
                             referrerPolicy="no-referrer"
                             className="w-full h-full object-cover rounded-lg"
                           />
-                          <div className="absolute inset-0 bg-slate-950/40 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center text-white text-[10px] font-bold gap-1">
+                          <div className="absolute inset-0 bg-foreground/50 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center text-white text-[10px] font-bold gap-1">
                             <Upload className="w-3.5 h-3.5" />
                             <span>Change</span>
                           </div>
                         </>
                       ) : (
-                        <div className="text-center p-2 text-slate-500 group-hover:text-emerald-700">
+                        <div className="text-center p-2 text-muted-fg group-hover:text-emerald-700">
                           <Camera className="w-5 h-5 mx-auto mb-1 text-emerald-600" />
                           <span className="text-[10px] font-bold block">Upload Photo</span>
                         </div>
@@ -8261,11 +8265,11 @@ ignoreMapClickRef={ignoreMapClickRef}
 
                 {/* Location / Address Input */}
                 <div className="relative z-30">
-                  <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-700 mb-1.5">
+                  <label className="block text-[11px] font-bold uppercase tracking-wider text-foreground mb-1.5">
                     Location / Address Search
                   </label>
                   <div className="relative">
-                    <MapPin className="w-4 h-4 text-slate-400 absolute left-3 top-3" />
+                    <MapPin className="w-4 h-4 text-muted-fg absolute left-3 top-3" />
                     <input
                       type="text"
                       placeholder="Search barangay, municipality or location..."
@@ -8273,7 +8277,7 @@ ignoreMapClickRef={ignoreMapClickRef}
                       onChange={(e) => {
                         setNewLocationInput(e.target.value);
                       }}
-                      className="w-full bg-slate-50 border border-slate-200 rounded-xl pl-9 pr-9 py-2.5 text-xs text-slate-900 focus:outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20"
+                      className="w-full bg-muted border border-border rounded-xl pl-9 pr-9 py-2.5 text-xs text-foreground focus:outline-none focus:border-primary focus:ring-2 focus:ring-ring/30"
                     />
                     {isSearchingLocation && (
                       <Loader2 className="w-4 h-4 text-emerald-600 animate-spin absolute right-3 top-3" />
@@ -8282,7 +8286,7 @@ ignoreMapClickRef={ignoreMapClickRef}
 
                   {/* Autocomplete Location Suggestions Dropdown */}
                   {locationSuggestions.length > 0 && (
-                    <div className="absolute left-0 right-0 top-full mt-1 bg-card border border-slate-200 rounded-xl shadow-xl z-[1000] max-h-48 overflow-y-auto divide-y divide-slate-100">
+                    <div className="absolute left-0 right-0 top-full mt-1 bg-card border border-border rounded-xl shadow-xl z-[1000] max-h-48 overflow-y-auto divide-y divide-border">
                       {locationSuggestions.map((item, idx) => (
                         <div
                           key={idx}
@@ -8296,7 +8300,7 @@ ignoreMapClickRef={ignoreMapClickRef}
                             }
                             setLocationSuggestions([]);
                           }}
-                          className="p-2.5 text-xs text-slate-700 hover:bg-emerald-50 hover:text-emerald-900 cursor-pointer flex items-start gap-2"
+                          className="p-2.5 text-xs text-foreground hover:bg-muted hover:text-foreground cursor-pointer flex items-start gap-2"
                         >
                           <MapPin className="w-3.5 h-3.5 text-emerald-600 shrink-0 mt-0.5" />
                           <span className="line-clamp-2 text-[11px]">{item.display_name}</span>
@@ -8309,7 +8313,7 @@ ignoreMapClickRef={ignoreMapClickRef}
                 {/* Interactive Mini Map Box below Location Input */}
                 <div className="relative z-10">
                   <div className="flex items-center justify-between mb-1.5">
-                    <label className="text-[11px] font-bold uppercase tracking-wider text-slate-700 flex items-center gap-1">
+                    <label className="text-[11px] font-bold uppercase tracking-wider text-foreground flex items-center gap-1">
                       <Compass className="w-3.5 h-3.5 text-emerald-600" />
                       Set Target GIS Location Pin
                     </label>
@@ -8318,7 +8322,7 @@ ignoreMapClickRef={ignoreMapClickRef}
                       onClick={() => setIsLocationLocked(!isLocationLocked)}
                       className={`px-2.5 py-1 rounded-lg text-[10px] font-bold flex items-center gap-1 transition-all cursor-pointer ${
                         isLocationLocked
-                          ? 'bg-emerald-600 text-white shadow-xs'
+                          ? 'bg-primary text-primary-fg shadow-xs'
                           : 'bg-amber-100 text-amber-900 border border-amber-300 hover:bg-amber-200'
                       }`}
                     >
@@ -8337,7 +8341,7 @@ ignoreMapClickRef={ignoreMapClickRef}
                   </div>
 
                   {/* Mini Map Container */}
-                  <div className="relative h-44 w-full rounded-lg overflow-hidden border border-slate-200 shadow-inner bg-slate-100">
+                  <div className="relative h-44 w-full rounded-lg overflow-hidden border border-border shadow-inner bg-muted">
                     <MapContainer
                       center={selectedLocationCoords || DEFAULT_MAP_CENTER}
                       zoom={16}
@@ -8382,7 +8386,7 @@ ignoreMapClickRef={ignoreMapClickRef}
                     </div>
 
                     {/* Coords Footer Overlay */}
-                    <div className="absolute bottom-2 left-2 right-2 z-10 pointer-events-none flex items-center justify-between text-[10px] text-white bg-slate-950/70 backdrop-blur-md px-2.5 py-1 rounded-lg border border-slate-800">
+                    <div className="absolute bottom-2 left-2 right-2 z-10 pointer-events-none flex items-center justify-between text-[10px] text-white bg-foreground/40 backdrop-blur-md px-2.5 py-1 rounded-lg border border-primary-fg/20">
                       <span className="font-mono">
                         Lat: {selectedLocationCoords?.[0]?.toFixed(5) ?? DEFAULT_MAP_CENTER[0].toFixed(5)}, Lng: {selectedLocationCoords?.[1]?.toFixed(5) ?? DEFAULT_MAP_CENTER[1].toFixed(5)}
                       </span>
@@ -8400,7 +8404,7 @@ ignoreMapClickRef={ignoreMapClickRef}
                         }}
                         onError={(message) => setAddCemeteryCadError(message)}
                         label={
-                          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-emerald-600/90 hover:bg-emerald-700 text-white text-[10px] font-bold shadow-md border border-emerald-400/40 transition-colors">
+                          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-primary/90 hover:bg-primary-dark text-primary-fg text-[10px] font-bold shadow-md border border-primary-dark transition-colors">
                             <Upload className="w-3 h-3" />
                             Import Layout (DXF/CAD)
                           </span>
@@ -8433,11 +8437,11 @@ ignoreMapClickRef={ignoreMapClickRef}
                 </div>
               </div>
 
-              <div className="flex items-center justify-end gap-3 mt-6 pt-3 border-t border-slate-100">
+              <div className="flex items-center justify-end gap-3 mt-6 pt-3 border-t border-border">
                 <button
                   type="button"
                   onClick={() => setShowAddModal(false)}
-                  className="px-4 py-2 rounded-xl border border-slate-200 text-xs font-bold text-slate-600 hover:bg-slate-50 transition-colors cursor-pointer"
+                  className="px-4 py-2 rounded-xl border border-border text-xs font-bold text-muted-fg hover:bg-muted transition-colors cursor-pointer"
                 >
                   Cancel
                 </button>
@@ -8445,7 +8449,7 @@ ignoreMapClickRef={ignoreMapClickRef}
                   type="button"
                   onClick={handleAddNewCemetery}
                   disabled={!newCemeteryNameInput.trim()}
-                  className="px-5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold shadow-md shadow-emerald-600/20 transition-all cursor-pointer disabled:opacity-50 flex items-center gap-2"
+                  className="px-5 py-2 bg-primary hover:bg-primary-dark text-primary-fg rounded-xl text-xs font-bold shadow-md shadow-primary/20 transition-all cursor-pointer disabled:opacity-50 flex items-center gap-2"
                 >
                   <Plus className="w-4 h-4" />
                   <span>Create & Open GIS</span>
@@ -8457,39 +8461,39 @@ ignoreMapClickRef={ignoreMapClickRef}
 
         {/* Delete Cemetery Confirmation Modal */}
         {showDeleteCemeteryPrompt && cemeteryToDelete && (
-          <div className="fixed inset-0 z-50 bg-slate-950/70 backdrop-blur-sm flex items-center justify-center p-4">
-            <div className="bg-card rounded-lg max-w-sm w-full p-6 shadow-xl border border-slate-200 relative">
+          <div className="fixed inset-0 z-50 bg-foreground/40 backdrop-blur-sm flex items-center justify-center p-4">
+            <div className="bg-card rounded-lg max-w-sm w-full p-6 shadow-xl border border-border relative">
               <button
                 onClick={() => {
                   setShowDeleteCemeteryPrompt(false);
                   setCemeteryToDelete(null);
                 }}
-                className="absolute top-4 right-4 p-2 text-slate-400 hover:text-slate-700 rounded-full hover:bg-slate-100 transition-colors cursor-pointer"
+                className="absolute top-4 right-4 p-2 text-muted-fg hover:text-foreground rounded-full hover:bg-muted transition-colors cursor-pointer"
               >
                 <X className="w-5 h-5" />
               </button>
 
               <div className="flex items-center gap-3 mb-4">
-                <div className="w-10 h-10 rounded-lg bg-gradient-to-r from-rose-500 to-red-500 text-white flex items-center justify-center shadow-md">
+                <div className="w-10 h-10 rounded-lg bg-destructive/10 text-destructive flex items-center justify-center shadow-md">
                   <Trash2 className="w-5 h-5" />
                 </div>
                 <div>
-                  <h3 className="font-display font-bold text-lg text-slate-900">
+                  <h3 className="font-display font-bold text-lg text-foreground">
                     Delete Cemetery
                   </h3>
-                  <p className="text-xs text-slate-500">
+                  <p className="text-xs text-muted-fg">
                     This action cannot be undone.
                   </p>
                 </div>
               </div>
 
-              <p className="text-xs text-slate-700 mb-4 leading-relaxed">
+              <p className="text-xs text-foreground mb-4 leading-relaxed">
                 Are you sure you want to delete{' '}
-                <span className="font-bold text-slate-900">{cemeteryToDelete.name}</span>?
+                <span className="font-bold text-foreground">{cemeteryToDelete.name}</span>?
                 All plots, boundaries, and data tied to this cemetery map will be permanently removed.
               </p>
 
-              <label className="block text-[11px] font-semibold text-slate-600 mb-1.5">
+              <label className="block text-[11px] font-semibold text-muted-fg mb-1.5">
                 Type <span className="font-mono font-bold text-rose-600 select-none">DELETE</span> to confirm
               </label>
               <input
@@ -8498,17 +8502,17 @@ ignoreMapClickRef={ignoreMapClickRef}
                 onChange={(e) => setDeleteCemeteryConfirmWord(e.target.value)}
                 placeholder="Type DELETE"
                 autoComplete="off"
-                className="w-full bg-slate-50 border border-slate-300 rounded-xl px-3.5 py-2.5 text-xs text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-rose-500 focus:bg-card transition-all mb-4"
+                className="w-full bg-muted border border-border rounded-xl px-3.5 py-2.5 text-xs text-foreground placeholder:text-muted-fg focus:outline-none focus:border-rose-500 focus:bg-card transition-all mb-4"
               />
 
-              <div className="flex items-center justify-end gap-2 pt-3 border-t border-slate-100">
+              <div className="flex items-center justify-end gap-2 pt-3 border-t border-border">
                 <button
                   onClick={() => {
                     setShowDeleteCemeteryPrompt(false);
                     setDeleteCemeteryConfirmWord('');
                     setCemeteryToDelete(null);
                   }}
-                  className="px-4 py-2.5 rounded-full text-xs font-semibold text-slate-600 hover:bg-slate-100 transition-colors cursor-pointer"
+                  className="px-4 py-2.5 rounded-full text-xs font-semibold text-muted-fg hover:bg-muted transition-colors cursor-pointer"
                 >
                   Cancel
                 </button>
@@ -8527,24 +8531,24 @@ ignoreMapClickRef={ignoreMapClickRef}
 
         {/* Edit Cemetery Name Modal */}
         {showEditCemeteryModal && (
-          <div className="fixed inset-0 z-50 bg-slate-950/70 backdrop-blur-sm flex items-center justify-center p-4">
-            <div className="bg-card rounded-lg max-w-md w-full p-6 shadow-xl border border-slate-200 relative">
+          <div className="fixed inset-0 z-50 bg-foreground/40 backdrop-blur-sm flex items-center justify-center p-4">
+            <div className="bg-card rounded-lg max-w-md w-full p-6 shadow-xl border border-border relative">
               <button
                 onClick={() => setShowEditCemeteryModal(false)}
-                className="absolute top-4 right-4 p-2 text-slate-400 hover:text-slate-700 rounded-full hover:bg-slate-100 transition-colors cursor-pointer"
+                className="absolute top-4 right-4 p-2 text-muted-fg hover:text-foreground rounded-full hover:bg-muted transition-colors cursor-pointer"
               >
                 <X className="w-5 h-5" />
               </button>
 
               <div className="flex items-center gap-3 mb-4">
-                <div className="w-10 h-10 rounded-lg bg-gradient-to-r from-emerald-500 to-teal-500 text-white flex items-center justify-center shadow-md">
+                <div className="w-10 h-10 rounded-lg bg-primary/10 text-primary flex items-center justify-center shadow-md">
                   <Pencil className="w-5 h-5" />
                 </div>
                 <div>
-                  <h3 className="font-display font-bold text-lg text-slate-900">
+                  <h3 className="font-display font-bold text-lg text-foreground">
                     Edit Cemetery Name
                   </h3>
-                  <p className="text-xs text-slate-500">
+                  <p className="text-xs text-muted-fg">
                     Update the official name of this cemetery map.
                   </p>
                 </div>
@@ -8552,29 +8556,29 @@ ignoreMapClickRef={ignoreMapClickRef}
 
               <div className="space-y-4 text-xs my-4">
                 <div>
-                  <label className="block font-semibold text-slate-700 mb-1">
+                  <label className="block font-semibold text-foreground mb-1">
                     Cemetery Name *
                   </label>
                   <input
                     type="text"
                     value={editCemeteryNameInput}
                     onChange={(e) => setEditCemeteryNameInput(e.target.value)}
-                    className="w-full bg-slate-50 border border-slate-300 rounded-xl px-3.5 py-2.5 text-slate-900 focus:outline-none focus:border-emerald-600 focus:bg-card transition-all text-xs"
+                    className="w-full bg-muted border border-border rounded-xl px-3.5 py-2.5 text-foreground focus:outline-none focus:border-primary focus:ring-2 focus:ring-ring/30 focus:bg-card transition-all text-xs"
                   />
                 </div>
               </div>
 
-              <div className="flex items-center justify-end gap-2 pt-3 border-t border-slate-100">
+              <div className="flex items-center justify-end gap-2 pt-3 border-t border-border">
                 <button
                   onClick={() => setShowEditCemeteryModal(false)}
-                  className="px-4 py-2.5 rounded-full text-xs font-semibold text-slate-600 hover:bg-slate-100 transition-colors cursor-pointer"
+                  className="px-4 py-2.5 rounded-full text-xs font-semibold text-muted-fg hover:bg-muted transition-colors cursor-pointer"
                 >
                   Cancel
                 </button>
                 <button
                   onClick={handleUpdateCemeteryName}
                   disabled={!editCemeteryNameInput.trim()}
-                  className="px-5 py-2.5 rounded-full text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-700 shadow-sm transition-all cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed flex items-center gap-1.5"
+                  className="px-5 py-2.5 rounded-full text-xs font-bold text-primary-fg bg-primary hover:bg-primary-dark shadow-sm transition-all cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed flex items-center gap-1.5"
                 >
                   <CheckCircle2 className="w-4 h-4" />
                   <span>Save Changes</span>
@@ -8586,28 +8590,28 @@ ignoreMapClickRef={ignoreMapClickRef}
 
         {/* Edit Cemetery Name Confirm Popup */}
         {showEditCemeteryConfirm && (
-          <div className="fixed inset-0 z-[60] bg-slate-950/70 backdrop-blur-sm flex items-center justify-center p-4">
-            <div className="bg-card rounded-lg max-w-sm w-full p-6 shadow-xl border border-slate-200 relative">
+          <div className="fixed inset-0 z-[60] bg-foreground/40 backdrop-blur-sm flex items-center justify-center p-4">
+            <div className="bg-card rounded-lg max-w-sm w-full p-6 shadow-xl border border-border relative">
               <button
                 onClick={() => {
                   setShowEditCemeteryConfirm(false);
                   setEditCemeteryConfirmWord('');
                   setEditCemeteryConfirmError('');
                 }}
-                className="absolute top-4 right-4 p-2 text-slate-400 hover:text-slate-700 rounded-full hover:bg-slate-100 transition-colors cursor-pointer"
+                className="absolute top-4 right-4 p-2 text-muted-fg hover:text-foreground rounded-full hover:bg-muted transition-colors cursor-pointer"
               >
                 <X className="w-5 h-5" />
               </button>
 
               <div className="flex items-center gap-3 mb-4">
-                <div className="w-10 h-10 rounded-lg bg-gradient-to-r from-emerald-500 to-teal-500 text-white flex items-center justify-center shadow-md">
+                <div className="w-10 h-10 rounded-lg bg-primary/10 text-primary flex items-center justify-center shadow-md">
                   <Pencil className="w-5 h-5" />
                 </div>
                 <div>
-                  <h3 className="font-display font-bold text-lg text-slate-900">
+                  <h3 className="font-display font-bold text-lg text-foreground">
                     Confirm Update
                   </h3>
-                  <p className="text-xs text-slate-500">
+                  <p className="text-xs text-muted-fg">
                     Type UPDATE to save your changes.
                   </p>
                 </div>
@@ -8619,7 +8623,7 @@ ignoreMapClickRef={ignoreMapClickRef}
                 </div>
               )}
 
-              <label className="block text-[11px] font-semibold text-slate-600 mb-1.5">
+              <label className="block text-[11px] font-semibold text-muted-fg mb-1.5">
                 Please type <span className="font-mono font-bold text-emerald-700 select-none">UPDATE</span> to confirm
               </label>
               <input
@@ -8628,23 +8632,23 @@ ignoreMapClickRef={ignoreMapClickRef}
                 onChange={(e) => setEditCemeteryConfirmWord(e.target.value)}
                 placeholder="Type UPDATE"
                 autoComplete="off"
-                className="w-full bg-slate-50 border border-slate-300 rounded-xl px-3.5 py-2.5 text-xs text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-emerald-600 focus:bg-card transition-all mb-4"
+                className="w-full bg-muted border border-border rounded-xl px-3.5 py-2.5 text-xs text-foreground placeholder:text-muted-fg focus:outline-none focus:border-primary focus:ring-2 focus:ring-ring/30 focus:bg-card transition-all mb-4"
               />
 
-              <div className="flex items-center justify-end gap-2 pt-3 border-t border-slate-100">
+              <div className="flex items-center justify-end gap-2 pt-3 border-t border-border">
                 <button
                   onClick={() => {
                     setShowEditCemeteryConfirm(false);
                     setEditCemeteryConfirmWord('');
                     setEditCemeteryConfirmError('');
                   }}
-                  className="px-4 py-2.5 rounded-full text-xs font-semibold text-slate-600 hover:bg-slate-100 transition-colors cursor-pointer"
+                  className="px-4 py-2.5 rounded-full text-xs font-semibold text-muted-fg hover:bg-muted transition-colors cursor-pointer"
                 >
                   Cancel
                 </button>
                 <button
                   onClick={confirmUpdateCemeteryName}
-                  className="px-5 py-2.5 rounded-full text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-700 shadow-sm transition-all cursor-pointer flex items-center gap-1.5"
+                  className="px-5 py-2.5 rounded-full text-xs font-bold text-primary-fg bg-primary hover:bg-primary-dark shadow-sm transition-all cursor-pointer flex items-center gap-1.5"
                 >
                   <CheckCircle2 className="w-4 h-4" />
                   <span>Confirm Update</span>
@@ -8656,24 +8660,24 @@ ignoreMapClickRef={ignoreMapClickRef}
 
         {/* Enter Details Dialog Modal */}
         {editingPlotDetails && (
-          <div className="fixed inset-0 z-50 bg-slate-950/75 backdrop-blur-sm flex items-center justify-center p-4">
-            <div className="bg-card rounded-lg w-[95vw] max-w-[940px] h-fit max-h-[90vh] flex flex-col shadow-xl border border-slate-200 relative">
+          <div className="fixed inset-0 z-50 bg-foreground/50 backdrop-blur-sm flex items-center justify-center p-4">
+            <div className="bg-card rounded-lg w-[95vw] max-w-[940px] h-fit max-h-[90vh] flex flex-col shadow-xl border border-border relative">
               <button
                 onClick={() => setEditingPlotDetails(null)}
-                className="absolute top-4 right-4 p-2 text-slate-400 hover:text-slate-700 rounded-full hover:bg-slate-100 transition-colors cursor-pointer z-10"
+                className="absolute top-4 right-4 p-2 text-muted-fg hover:text-foreground rounded-full hover:bg-muted transition-colors cursor-pointer z-10"
               >
                 <X className="w-5 h-5" />
               </button>
 
-              <div className="flex items-center gap-3 px-6 pt-5 pb-3 border-b border-slate-100 shrink-0">
+              <div className="flex items-center gap-3 px-6 pt-5 pb-3 border-b border-border shrink-0">
                 <div className="w-10 h-10 rounded-lg bg-emerald-50 text-emerald-700 flex items-center justify-center shadow-xs">
                   <Settings className="w-5 h-5 stroke-[2]" />
                 </div>
                 <div>
-                  <h3 className="font-display font-bold text-base text-slate-900">
+                  <h3 className="font-display font-bold text-base text-foreground">
                     Enter Lot Details
                   </h3>
-                  <p className="text-xs text-slate-500 font-body">
+                  <p className="text-xs text-muted-fg font-body">
                     Update specifications, coordinates, capacity, and pricing.
                   </p>
                 </div>
@@ -8682,7 +8686,7 @@ ignoreMapClickRef={ignoreMapClickRef}
               <div className="flex-1 overflow-y-auto px-6 py-4">
               <div className="grid grid-cols-1 md:grid-cols-2 gap-x-5 gap-y-3.5 text-xs font-body">
                 <div>
-                  <label className="block font-bold text-slate-700 mb-1">
+                  <label className="block font-bold text-foreground mb-1">
                     Plot Number *
                   </label>
                   <input
@@ -8694,12 +8698,12 @@ ignoreMapClickRef={ignoreMapClickRef}
                         plot_number: e.target.value,
                       })
                     }
-                    className="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-slate-900 focus:outline-none focus:border-emerald-600 focus:bg-card transition-all"
+                    className="w-full bg-muted border border-border rounded-xl px-3 py-2 text-foreground focus:outline-none focus:border-primary focus:ring-2 focus:ring-ring/30 focus:bg-card transition-all"
                   />
                 </div>
 
                 <div>
-                  <label className="block font-bold text-slate-700 mb-1">
+                  <label className="block font-bold text-foreground mb-1">
                     Section
                   </label>
                   <input
@@ -8711,13 +8715,13 @@ ignoreMapClickRef={ignoreMapClickRef}
                         section: e.target.value,
                       })
                     }
-                    className="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-slate-900 focus:outline-none focus:border-emerald-600 focus:bg-card transition-all"
+                    className="w-full bg-muted border border-border rounded-xl px-3 py-2 text-foreground focus:outline-none focus:border-primary focus:ring-2 focus:ring-ring/30 focus:bg-card transition-all"
                   />
                 </div>
 
                 {editingPlotDetails.lot_type === 'entrance' && (
                   <div>
-                    <label className="block font-bold text-slate-700 mb-1">
+                    <label className="block font-bold text-foreground mb-1">
                       Gate Name
                     </label>
                     <input
@@ -8730,17 +8734,17 @@ ignoreMapClickRef={ignoreMapClickRef}
                           name: e.target.value,
                         })
                       }
-                      className="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-slate-900 focus:outline-none focus:border-emerald-600 focus:bg-card transition-all"
+                      className="w-full bg-muted border border-border rounded-xl px-3 py-2 text-foreground focus:outline-none focus:border-primary focus:ring-2 focus:ring-ring/30 focus:bg-card transition-all"
                     />
-                    <p className="text-[10px] text-slate-400 mt-1">
+                    <p className="text-[10px] text-muted-fg mt-1">
                       Shown as the starting gate in the public map's pathfinding navigator.
                     </p>
                   </div>
                 )}
 
                 <div>
-                  <label className="block font-bold text-slate-700 mb-1">
-                    Lot Kind <span className="font-normal text-slate-400">(business)</span>
+                  <label className="block font-bold text-foreground mb-1">
+                    Lot Kind <span className="font-normal text-muted-fg">(business)</span>
                   </label>
                   <div className="grid grid-cols-2 gap-1.5">
                     <button
@@ -8755,8 +8759,8 @@ ignoreMapClickRef={ignoreMapClickRef}
                       }
                       className={`py-2 rounded-xl border text-xs font-semibold flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
                         (editingPlotDetails.lot_kind || 'individual') === 'individual'
-                          ? 'border-slate-900 bg-slate-100 text-slate-900 font-bold'
-                          : 'border-slate-300 hover:bg-slate-50 text-slate-600'
+? 'border-primary bg-primary/10 text-primary font-bold'
+                : 'border-border hover:bg-muted text-muted-fg'
                       }`}
                     >
                       <span className="w-2 h-2 rounded-sm bg-[#00c853]" />
@@ -8769,8 +8773,8 @@ ignoreMapClickRef={ignoreMapClickRef}
                       }
                       className={`py-2 rounded-xl border text-xs font-semibold flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
                         editingPlotDetails.lot_kind === 'family'
-                          ? 'border-slate-900 bg-slate-100 text-slate-900 font-bold'
-                          : 'border-slate-300 hover:bg-slate-50 text-slate-600'
+? 'border-primary bg-primary/10 text-primary font-bold'
+                : 'border-border hover:bg-muted text-muted-fg'
                       }`}
                     >
                       <span className="w-2 h-2 rounded-sm bg-[#00c853]" />
@@ -8780,7 +8784,7 @@ ignoreMapClickRef={ignoreMapClickRef}
                 </div>
 
                 <div>
-                  <label className="block font-bold text-slate-700 mb-1">
+                  <label className="block font-bold text-foreground mb-1">
                     Lot View / Structure
                   </label>
                   <select
@@ -8793,7 +8797,7 @@ ignoreMapClickRef={ignoreMapClickRef}
                         lot_view: view,
                       });
                     }}
-                    className="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-slate-900 focus:outline-none focus:border-emerald-600 focus:bg-card transition-all"
+                    className="w-full bg-muted border border-border rounded-xl px-3 py-2 text-foreground focus:outline-none focus:border-primary focus:ring-2 focus:ring-ring/30 focus:bg-card transition-all"
                   >
                     <option value="single">Single Lawn</option>
                     <option value="ground">Ground</option>
@@ -8809,13 +8813,13 @@ ignoreMapClickRef={ignoreMapClickRef}
                     const total = st ? st.count * (st.caps[0] ?? 8) : null;
                     return (
                       <div className="md:col-span-2 grid grid-cols-3 gap-3">
-                        <div className="bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-center">
-                          <p className="text-[9px] uppercase tracking-wider text-slate-400 font-bold">Spaces</p>
-                          <p className="text-sm font-bold text-slate-900">{st?.count ?? '—'}</p>
+                        <div className="bg-muted border border-border rounded-xl px-3 py-2 text-center">
+                          <p className="text-[9px] uppercase tracking-wider text-muted-fg font-bold">Spaces</p>
+                          <p className="text-sm font-bold text-foreground">{st?.count ?? '—'}</p>
                         </div>
-                        <div className="bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-center">
-                          <p className="text-[9px] uppercase tracking-wider text-slate-400 font-bold">Cap / Stack</p>
-                          <p className="text-sm font-bold text-slate-900">{st?.caps[0] ?? 8}</p>
+                        <div className="bg-muted border border-border rounded-xl px-3 py-2 text-center">
+                          <p className="text-[9px] uppercase tracking-wider text-muted-fg font-bold">Cap / Stack</p>
+                          <p className="text-sm font-bold text-foreground">{st?.caps[0] ?? 8}</p>
                         </div>
                         <div className="bg-emerald-50 border border-emerald-200 rounded-xl px-3 py-2 text-center">
                           <p className="text-[9px] uppercase tracking-wider text-emerald-600 font-bold">Total Cap.</p>
@@ -8827,7 +8831,7 @@ ignoreMapClickRef={ignoreMapClickRef}
                   return (
                     <>
                       <div>
-                        <label className="block font-bold text-slate-700 mb-1">
+                        <label className="block font-bold text-foreground mb-1">
                           Capacity (Max Deceased)
                         </label>
                         <input
@@ -8840,21 +8844,21 @@ ignoreMapClickRef={ignoreMapClickRef}
                               capacity: Number(e.target.value),
                             })
                           }
-                          className="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-slate-900 focus:outline-none focus:border-emerald-600 focus:bg-card transition-all"
+                          className="w-full bg-muted border border-border rounded-xl px-3 py-2 text-foreground focus:outline-none focus:border-primary focus:ring-2 focus:ring-ring/30 focus:bg-card transition-all"
                         />
-                        <p className="text-[10px] text-slate-400 mt-1">
+                        <p className="text-[10px] text-muted-fg mt-1">
                           Policy default 5–8. Current occupancy tracked against this cap.
                         </p>
                       </div>
                       <div>
-                        <label className="block font-bold text-slate-700 mb-1">
+                        <label className="block font-bold text-foreground mb-1">
                           Current Occupants
                         </label>
                         <input
                           type="number"
                           value={editingPlotDetails.occupant_count ?? 0}
                           readOnly
-                          className="w-full bg-slate-100 border border-slate-300 rounded-xl px-3 py-2 text-slate-500 cursor-not-allowed"
+                          className="w-full bg-muted border border-border rounded-xl px-3 py-2 text-muted-fg cursor-not-allowed"
                         />
                       </div>
                     </>
@@ -8862,11 +8866,11 @@ ignoreMapClickRef={ignoreMapClickRef}
                 })()}
 
                 <div className="col-span-2">
-                  <label className="block font-bold text-slate-700 mb-1">
+                  <label className="block font-bold text-foreground mb-1">
                     Status
                   </label>
                   {/* Read-only — plot availability is driven by RCC contracts/burials, not the map editor */}
-                  <div className="flex items-center justify-between bg-slate-50 border border-slate-200 rounded-xl px-3 py-2">
+                  <div className="flex items-center justify-between bg-muted border border-border rounded-xl px-3 py-2">
                     {(() => {
                       const cs = editingPlotDetails.computed_status;
                       return (
@@ -8881,7 +8885,7 @@ ignoreMapClickRef={ignoreMapClickRef}
                         </span>
                       );
                     })()}
-                    <span className="text-[10px] text-slate-400">Managed by contracts &amp; burials</span>
+                    <span className="text-[10px] text-muted-fg">Managed by contracts &amp; burials</span>
                   </div>
                 </div>
 
@@ -8901,17 +8905,17 @@ ignoreMapClickRef={ignoreMapClickRef}
                           <span className="font-bold text-[11px] uppercase tracking-wider text-emerald-800 flex items-center gap-1">
                             <User className="w-3.5 h-3.5 text-emerald-600" />
                             Apartment Stack Positions
-                            <span className="text-[9px] font-normal text-slate-400 ml-1">(read-only)</span>
+                            <span className="text-[9px] font-normal text-muted-fg ml-1">(read-only)</span>
                           </span>
                           <div className="flex items-center gap-4">
-                            <span className="flex items-center gap-1.5 text-[10px] font-bold text-slate-600 uppercase">
+                            <span className="flex items-center gap-1.5 text-[10px] font-bold text-muted-fg uppercase">
                               Spaces / Stacks:
                               <span className="font-mono text-emerald-800 bg-emerald-100 px-1.5 py-0.5 rounded">{st.count}</span>
                             </span>
-                            <span className="flex items-center gap-1.5 text-[10px] font-bold text-slate-600 uppercase">
+                            <span className="flex items-center gap-1.5 text-[10px] font-bold text-muted-fg uppercase">
                               Capacity per Stack:
                               <span className="font-mono text-emerald-800 bg-emerald-100 px-1.5 py-0.5 rounded">{cap0}</span>
-                              <span className="normal-case font-medium text-slate-400">deceased</span>
+                              <span className="normal-case font-medium text-muted-fg">deceased</span>
                             </span>
                           </div>
                         </div>
@@ -8921,7 +8925,7 @@ ignoreMapClickRef={ignoreMapClickRef}
                           Deceased names are sourced from contracts and shown read-only. Existing space numbers are never regenerated.
                         </p>
 
-                        <div className="bg-card border border-emerald-200/80 rounded-xl divide-y divide-slate-100 max-h-56 overflow-y-auto">
+                        <div className="bg-card border border-emerald-200/80 rounded-xl divide-y divide-border max-h-56 overflow-y-auto">
                           {Array.from({ length: st.count }, (_, idx) => {
                             const spaceNo = st.spaceNumbers[idx]
                               ?? `${editingPlotDetails.plot_number}-${String(idx + 1).padStart(2, '0')}`;
@@ -8943,13 +8947,13 @@ ignoreMapClickRef={ignoreMapClickRef}
                                         </span>
                                       ))
                                     ) : (
-                                      <span className="text-[10px] text-slate-400 italic">No deceased assigned</span>
+                                      <span className="text-[10px] text-muted-fg italic">No deceased assigned</span>
                                     )}
                                     {occ >= cap && (
-                                      <span className="text-[9px] text-slate-400 italic">stack full</span>
+                                      <span className="text-[9px] text-muted-fg italic">stack full</span>
                                     )}
                                   </div>
-                                  <span className={`shrink-0 text-[10px] font-bold tabular-nums ${occ >= cap ? 'text-rose-600' : 'text-slate-500'}`}>
+                                  <span className={`shrink-0 text-[10px] font-bold tabular-nums ${occ >= cap ? 'text-rose-600' : 'text-muted-fg'}`}>
                                     {occ} / {cap}
                                   </span>
                                   {isOcc ? (
@@ -8959,7 +8963,7 @@ ignoreMapClickRef={ignoreMapClickRef}
                                   )}
                                 </div>
                                 {namesArr.some((n) => (n ?? '').trim() !== '') && (
-                                  <p className="pl-[6.5rem] text-[9px] text-slate-400 truncate" title={namesArr.filter((n) => n.trim() !== '').join(', ')}>
+                                  <p className="pl-[6.5rem] text-[9px] text-muted-fg truncate" title={namesArr.filter((n) => n.trim() !== '').join(', ')}>
                                     {namesArr.filter((n) => n.trim() !== '').join(', ')}
                                   </p>
                                 )}
@@ -8968,14 +8972,14 @@ ignoreMapClickRef={ignoreMapClickRef}
                           })}
                         </div>
 
-                        <div className="flex flex-wrap justify-between gap-x-6 gap-y-1 text-[10px] text-slate-500 pt-0.5">
+                        <div className="flex flex-wrap justify-between gap-x-6 gap-y-1 text-[10px] text-muted-fg pt-0.5">
                           {(() => {
                             const totalOccupied = st.names.reduce(
                               (sum, arr) => sum + (arr ?? []).filter((n) => n.trim() !== '').length, 0);
                             return (
                               <>
-                                <span>Total capacity: <b className="text-slate-700">{st.count * cap0}</b> deceased ({st.count} spaces × {cap0})</span>
-                                <span>Total occupied: <b className={totalOccupied > 0 ? 'text-rose-600' : 'text-slate-700'}>{totalOccupied}</b></span>
+                                <span>Total capacity: <b className="text-foreground">{st.count * cap0}</b> deceased ({st.count} spaces × {cap0})</span>
+                                <span>Total occupied: <b className={totalOccupied > 0 ? 'text-rose-600' : 'text-foreground'}>{totalOccupied}</b></span>
                               </>
                             );
                           })()}
@@ -8989,25 +8993,25 @@ ignoreMapClickRef={ignoreMapClickRef}
                   const contractStatusColor = (s?: string) => {
                     if (s === 'approved' || s === 'released') return 'bg-emerald-100 text-emerald-800';
                     if (s === 'pending_approval') return 'bg-amber-100 text-amber-800';
-                    if (s === 'cancelled') return 'bg-slate-100 text-slate-500';
-                    return 'bg-blue-100 text-blue-800';
+                    if (s === 'cancelled') return 'bg-muted text-muted-fg';
+                    return 'bg-primary/10 text-primary';
                   };
                   return (
-                    <div className="col-span-2 bg-slate-50 border border-slate-200/90 rounded-xl p-2.5 space-y-2 text-xs">
-                      <span className="font-bold text-slate-800 text-[11px] uppercase tracking-wider flex items-center gap-1">
+                    <div className="col-span-2 bg-muted border border-border rounded-xl p-2.5 space-y-2 text-xs">
+                      <span className="font-bold text-foreground text-[11px] uppercase tracking-wider flex items-center gap-1">
                         <User className="w-3.5 h-3.5 text-emerald-600" />
                         <span>Contracts &amp; Deceased Records</span>
-                        <span className="text-[9px] font-normal text-slate-400 ml-1">({linkedContracts.length})</span>
+                        <span className="text-[9px] font-normal text-muted-fg ml-1">({linkedContracts.length})</span>
                       </span>
                       {linkedContracts.length === 0 ? (
-                        <p className="text-[11px] text-slate-400 italic py-1">No contracts linked to this plot.</p>
+                        <p className="text-[11px] text-muted-fg italic py-1">No contracts linked to this plot.</p>
                       ) : (
                         <div className="space-y-2 max-h-52 overflow-y-auto pr-1">
                           {linkedContracts.map((c) => (
-                            <div key={c.id} className="bg-card border border-slate-200 rounded-lg p-2 space-y-1.5">
+                            <div key={c.id} className="bg-card border border-border rounded-lg p-2 space-y-1.5">
                               <div className="flex items-center justify-between gap-2">
-                                <span className="flex items-center gap-1 font-bold text-[11px] text-slate-700">
-                                  <FileText className="w-3 h-3 text-slate-400" />
+                                <span className="flex items-center gap-1 font-bold text-[11px] text-foreground">
+                                  <FileText className="w-3 h-3 text-muted-fg" />
                                   {c.contract_number ?? c.id.slice(0, 8)}
                                 </span>
                                 <span className={`text-[9px] font-bold px-1.5 py-0.5 rounded-full ${contractStatusColor(c.status)}`}>
@@ -9018,20 +9022,20 @@ ignoreMapClickRef={ignoreMapClickRef}
                                 <div className="pl-4 space-y-0.5">
                                   <p className="font-semibold text-emerald-800 text-[11px]">{c.deceased.full_name || 'Unknown'}</p>
                                   {formatDate(c.deceased.date_of_birth) && (
-                                    <p className="text-[10px] text-slate-500 flex items-center gap-1">
+                                    <p className="text-[10px] text-muted-fg flex items-center gap-1">
                                       <Calendar className="w-2.5 h-2.5" />
                                       Born: {formatDate(c.deceased.date_of_birth)}
                                     </p>
                                   )}
                                   {formatDate(c.deceased.date_of_death) && (
-                                    <p className="text-[10px] text-slate-500 flex items-center gap-1">
+                                    <p className="text-[10px] text-muted-fg flex items-center gap-1">
                                       <Calendar className="w-2.5 h-2.5" />
                                       Died: {formatDate(c.deceased.date_of_death)}
                                     </p>
                                   )}
                                 </div>
                               ) : (
-                                <p className="pl-4 text-[10px] text-slate-400 italic">No deceased record</p>
+                                <p className="pl-4 text-[10px] text-muted-fg italic">No deceased record</p>
                               )}
                             </div>
                           ))}
@@ -9056,7 +9060,7 @@ ignoreMapClickRef={ignoreMapClickRef}
                   </div>
                   <div className="grid grid-cols-2 md:grid-cols-4 gap-2.5 text-xs">
                     <div>
-                      <label className="block font-bold text-slate-700 mb-1">Width (m)</label>
+                      <label className="block font-bold text-foreground mb-1">Width (m)</label>
                       <input
                         type="number"
                         step="0.1"
@@ -9066,11 +9070,11 @@ ignoreMapClickRef={ignoreMapClickRef}
                         onChange={(e) =>
                           setEditingPlotDetails({ ...editingPlotDetails, actual_width_m: e.target.value === '' ? undefined : Number(e.target.value) })
                         }
-                        className="w-full bg-card border border-slate-300 rounded-xl px-3 py-2 text-slate-900 focus:outline-none focus:border-emerald-600 transition-all"
+                        className="w-full bg-card border border-border rounded-xl px-3 py-2 text-foreground focus:outline-none focus:border-primary focus:ring-2 focus:ring-ring/30 transition-all"
                       />
                     </div>
                     <div>
-                      <label className="block font-bold text-slate-700 mb-1">Length (m)</label>
+                      <label className="block font-bold text-foreground mb-1">Length (m)</label>
                       <input
                         type="number"
                         step="0.1"
@@ -9080,22 +9084,22 @@ ignoreMapClickRef={ignoreMapClickRef}
                         onChange={(e) =>
                           setEditingPlotDetails({ ...editingPlotDetails, actual_length_m: e.target.value === '' ? undefined : Number(e.target.value) })
                         }
-                        className="w-full bg-card border border-slate-300 rounded-xl px-3 py-2 text-slate-900 focus:outline-none focus:border-emerald-600 transition-all"
+                        className="w-full bg-card border border-border rounded-xl px-3 py-2 text-foreground focus:outline-none focus:border-primary focus:ring-2 focus:ring-ring/30 transition-all"
                       />
                     </div>
                     <div>
-                      <label className="block font-bold text-slate-700 mb-1">Area (sq m)</label>
-                      <div className="w-full bg-slate-100/80 border border-slate-200 rounded-xl px-3 py-2 text-slate-600 font-semibold">
+                      <label className="block font-bold text-foreground mb-1">Area (sq m)</label>
+                      <div className="w-full bg-muted/80 border border-border rounded-xl px-3 py-2 text-muted-fg font-semibold">
                         {editingPlotDetails.actual_area_sqm != null ? Number(editingPlotDetails.actual_area_sqm).toFixed(2) : '—'}
                       </div>
                     </div>
                     <div>
-                      <label className="block font-bold text-slate-700 mb-1">Ordinance Price</label>
-                      <div className={`w-full border rounded-xl px-3 py-2 font-bold ${editingPlotDetails.ordinance_price ? 'bg-card border-emerald-300 text-emerald-800' : 'bg-slate-100/80 border-slate-200 text-slate-500'}`}>
+                      <label className="block font-bold text-foreground mb-1">Ordinance Price</label>
+                      <div className={`w-full border rounded-xl px-3 py-2 font-bold ${editingPlotDetails.ordinance_price ? 'bg-card border-emerald-300 text-emerald-800' : 'bg-muted/80 border-border text-muted-fg'}`}>
                         {editingPlotDetails.ordinance_price ? `₱${Number(editingPlotDetails.ordinance_price).toLocaleString()}` : '—'}
                       </div>
                       {editingPlotDetails.lot_kind === 'family' && (
-                        <p className="text-[9px] text-slate-400 mt-1">Area × {ordinanceFees.contractYears} yrs × ₱{ordinanceFees.familyPerSqm}/sqm</p>
+                        <p className="text-[9px] text-muted-fg mt-1">Area × {ordinanceFees.contractYears} yrs × ₱{ordinanceFees.familyPerSqm}/sqm</p>
                       )}
                     </div>
                   </div>
@@ -9104,7 +9108,7 @@ ignoreMapClickRef={ignoreMapClickRef}
                   </p>
 
                   {editingPlotDetails.ordinance_reference && (
-                    <p className="text-[10px] text-slate-500 italic">Ordinance snapshot: ₱{(editingPlotDetails.ordinance_price ?? 0).toLocaleString()} — {editingPlotDetails.ordinance_reference}</p>
+                    <p className="text-[10px] text-muted-fg italic">Ordinance snapshot: ₱{(editingPlotDetails.ordinance_price ?? 0).toLocaleString()} — {editingPlotDetails.ordinance_reference}</p>
                   )}
 
                   <button
@@ -9134,14 +9138,14 @@ ignoreMapClickRef={ignoreMapClickRef}
                         setIsApplyingOrdinance(false);
                       }
                     }}
-                    className="w-full py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:bg-slate-300 text-white text-[11px] font-bold shadow-sm transition-colors cursor-pointer"
+                    className="w-full py-2 rounded-xl bg-primary hover:bg-primary-dark disabled:bg-border text-primary-fg text-[11px] font-bold shadow-sm transition-colors cursor-pointer"
                   >
                     {isApplyingOrdinance ? 'Computing…' : 'Confirm Ordinance Snapshot'}
                   </button>
                 </div>
 
                 <div className="col-span-2">
-                  <label className="block font-bold text-slate-700 mb-1">
+                  <label className="block font-bold text-foreground mb-1">
                     Notes
                   </label>
                   <textarea
@@ -9154,16 +9158,16 @@ ignoreMapClickRef={ignoreMapClickRef}
                         notes: e.target.value,
                       })
                     }
-                    className="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-slate-900 focus:outline-none focus:border-emerald-600 focus:bg-card transition-all"
+                    className="w-full bg-muted border border-border rounded-xl px-3 py-2 text-foreground focus:outline-none focus:border-primary focus:ring-2 focus:ring-ring/30 focus:bg-card transition-all"
                   />
                 </div>
               </div>
               </div>
 
-              <div className="flex items-center justify-end gap-2 px-6 py-4 border-t border-slate-100 shrink-0 bg-card rounded-b-3xl">
+              <div className="flex items-center justify-end gap-2 px-6 py-4 border-t border-border shrink-0 bg-card rounded-b-3xl">
                 <button
                   onClick={() => setEditingPlotDetails(null)}
-                  className="px-4 py-2 rounded-xl text-xs font-semibold text-slate-600 hover:bg-slate-100 transition-colors cursor-pointer"
+                  className="px-4 py-2 rounded-xl text-xs font-semibold text-muted-fg hover:bg-muted transition-colors cursor-pointer"
                 >
                   Cancel
                 </button>
@@ -9185,7 +9189,7 @@ ignoreMapClickRef={ignoreMapClickRef}
                       alert(err?.response?.data?.error || 'Failed to save lot details.');
                     }
                   }}
-                  className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold px-4 py-2 rounded-xl text-xs shadow-sm transition-colors cursor-pointer"
+                  className="bg-primary hover:bg-primary-dark text-primary-fg font-bold px-4 py-2 rounded-xl text-xs shadow-sm transition-colors cursor-pointer"
                 >
                   Save Details
                 </button>

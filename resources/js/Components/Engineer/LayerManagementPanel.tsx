@@ -75,15 +75,15 @@ const LayerManagementPanel: React.FC<LayerManagementPanelProps> = ({
 
   return (
     <div
-      className="bg-slate-900/95 backdrop-blur-md rounded-xl p-3 shadow-xl border border-slate-700/50 w-full"
+      className="bg-primary/95 backdrop-blur-md rounded-xl p-3 shadow-xl border border-primary-dark w-full"
       onMouseDown={(e) => e.stopPropagation()}
       onMouseUp={(e) => e.stopPropagation()}
       onClick={(e) => e.stopPropagation()}
     >
       {/* Header */}
       <div className="flex items-center gap-1.5 mb-2">
-        <Layers size={13} className="text-blue-400" />
-        <span className="text-xs font-bold text-white uppercase tracking-wider">Layers</span>
+        <Layers size={13} className="text-secondary" />
+        <span className="text-xs font-bold text-primary-fg uppercase tracking-wider">Layers</span>
       </div>
 
       {/* Bulk actions */}
@@ -91,28 +91,28 @@ const LayerManagementPanel: React.FC<LayerManagementPanelProps> = ({
         <button
           onClick={onShowAll}
           title="Show All"
-          className="flex-1 text-[10px] py-1 rounded bg-slate-700/60 text-slate-300 hover:bg-slate-600 hover:text-white transition-colors"
+          className="flex-1 text-[10px] py-1 rounded bg-primary-fg/10 text-primary-fg/80 hover:bg-primary-fg/20 hover:text-primary-fg transition-colors"
         >
           All
         </button>
         <button
           onClick={onHideAll}
           title="Hide All"
-          className="flex-1 text-[10px] py-1 rounded bg-slate-700/60 text-slate-300 hover:bg-slate-600 hover:text-white transition-colors"
+          className="flex-1 text-[10px] py-1 rounded bg-primary-fg/10 text-primary-fg/80 hover:bg-primary-fg/20 hover:text-primary-fg transition-colors"
         >
           None
         </button>
         <button
           onClick={onReset}
           title="Reset Defaults"
-          className="flex-1 text-[10px] py-1 rounded bg-slate-700/60 text-slate-300 hover:bg-slate-600 hover:text-white transition-colors"
+          className="flex-1 text-[10px] py-1 rounded bg-primary-fg/10 text-primary-fg/80 hover:bg-primary-fg/20 hover:text-primary-fg transition-colors"
         >
           Reset
         </button>
       </div>
 
       {/* Column headers */}
-      <div className="flex items-center px-2 py-1 text-[9px] text-slate-500 uppercase tracking-wider">
+      <div className="flex items-center px-2 py-1 text-[9px] text-primary-fg/50 uppercase tracking-wider">
         <span className="flex-1" />
         <span className="w-8 text-center" title="Component Visibility">vis</span>
         <span className="w-8 text-center" title="Tool Visibility">tool</span>
@@ -135,15 +135,15 @@ const LayerManagementPanel: React.FC<LayerManagementPanelProps> = ({
               className={`
                 flex items-center gap-1 px-2 py-1.5 rounded-lg transition-all
                 ${locked || !layerVisible
-                  ? `border-l-2 border-l-${color}-500/40 bg-slate-800/30 opacity-70`
-                  : 'border-l-2 border-l-transparent bg-slate-800/20'
+                  ? `border-l-2 border-l-${color}-500/40 bg-primary-fg/5 opacity-70`
+                  : 'border-l-2 border-l-transparent'
                 }
               `}
             >
               {/* Layer label */}
               <div className="flex items-center gap-1.5 flex-1 min-w-0">
                 {icon}
-                <span className={`text-xs font-semibold truncate ${locked || !layerVisible ? 'text-slate-400' : 'text-white'}`}>
+                <span className={`text-xs font-semibold truncate ${locked || !layerVisible ? 'text-primary-fg/50' : 'text-primary-fg'}`}>
                   {label}
                 </span>
               </div>
@@ -155,8 +155,8 @@ const LayerManagementPanel: React.FC<LayerManagementPanelProps> = ({
                 className={`
                   w-8 h-8 flex items-center justify-center rounded transition-colors
                   ${layerVisible
-                    ? 'text-blue-400 hover:bg-blue-400/10'
-                    : 'text-slate-600 hover:bg-slate-700/40 hover:text-slate-400'
+                    ? 'text-secondary hover:bg-secondary/10'
+                    : 'text-primary-fg/40 hover:bg-primary-fg/10 hover:text-primary-fg/70'
                   }
                 `}
               >
@@ -182,18 +182,18 @@ const LayerManagementPanel: React.FC<LayerManagementPanelProps> = ({
                   onChange={() => handleToolToggle(key)}
                   disabled={toolsDisabled}
                   className={`
-                    w-3.5 h-3.5 rounded border-slate-600 bg-slate-800
+                    w-3.5 h-3.5 rounded border-primary-fg/30 bg-primary-dark
                     focus:ring-offset-0 cursor-pointer
                     ${toolsDisabled
-                      ? 'opacity-40 cursor-not-allowed border-slate-700'
+                      ? 'opacity-40 cursor-not-allowed border-primary-fg/15'
                       : toolsOn
-                        ? 'text-amber-500 focus:ring-amber-500'
-                        : 'text-slate-600 focus:ring-slate-500'
+                        ? 'text-secondary focus:ring-secondary'
+                        : 'text-primary-fg/40 focus:ring-primary-fg/40'
                     }
                   `}
                 />
                 {toolsDisabled && (
-                  <Lock size={8} className="absolute -bottom-0.5 -right-0.5 text-slate-600" />
+                  <Lock size={8} className="absolute -bottom-0.5 -right-0.5 text-primary-fg/40" />
                 )}
               </div>
 
@@ -205,7 +205,7 @@ const LayerManagementPanel: React.FC<LayerManagementPanelProps> = ({
                   w-8 h-8 flex items-center justify-center rounded transition-colors
                   ${!locked
                     ? 'text-green-400 hover:bg-green-400/10'
-                    : 'text-slate-600 hover:bg-slate-700/40 hover:text-slate-400'
+                    : 'text-primary-fg/40 hover:bg-primary-fg/10 hover:text-primary-fg/70'
                   }
                 `}
               >

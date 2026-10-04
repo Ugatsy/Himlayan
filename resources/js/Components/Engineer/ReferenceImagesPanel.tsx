@@ -51,7 +51,7 @@ const ReferenceImagesPanel: React.FC<ReferenceImagesPanelProps> = ({
 
   return (
     <div
-      className="bg-slate-900/95 backdrop-blur-md rounded-xl p-3 shadow-xl border border-slate-700/50 w-full"
+      className="bg-primary/95 backdrop-blur-md rounded-xl p-3 shadow-xl border border-primary-dark w-full"
       onMouseDown={(e) => e.stopPropagation()}
       onMouseUp={(e) => e.stopPropagation()}
       onClick={(e) => e.stopPropagation()}
@@ -59,8 +59,8 @@ const ReferenceImagesPanel: React.FC<ReferenceImagesPanelProps> = ({
       {/* Header */}
       <div className="flex items-center justify-between mb-2">
         <div className="flex items-center gap-1.5">
-          <ImageIcon size={13} className="text-violet-400" />
-          <span className="text-xs font-bold text-white uppercase tracking-wider">Reference Images</span>
+          <ImageIcon size={13} className="text-violet-300" />
+          <span className="text-xs font-bold text-primary-fg uppercase tracking-wider">Reference Images</span>
         </div>
         <button
           onClick={() => fileRef.current?.click()}
@@ -83,10 +83,10 @@ const ReferenceImagesPanel: React.FC<ReferenceImagesPanelProps> = ({
 
       {/* Image list */}
       {images.length === 0 ? (
-        <div className="text-[11px] text-slate-500 text-center py-4">
+        <div className="text-[11px] text-primary-fg/60 text-center py-4">
           No reference images yet.
           <br />
-          Click <span className="text-violet-400 font-bold">+ Add</span> to upload a cemetery layout image.
+          Click <span className="text-violet-300 font-bold">+ Add</span> to upload a cemetery layout image.
         </div>
       ) : (
         <div className="space-y-1.5">
@@ -99,8 +99,8 @@ const ReferenceImagesPanel: React.FC<ReferenceImagesPanelProps> = ({
                 key={img.id}
                 className={`rounded-lg transition-all ${
                   isActive
-                    ? 'bg-violet-500/20 border border-violet-500/50'
-                    : 'bg-slate-800/40 border border-transparent hover:border-slate-600/50'
+                    ? 'bg-violet-500/20 border border-violet-400/50'
+                    : 'bg-primary-fg/5 border border-transparent hover:border-primary-fg/20'
                 }`}
               >
                 {/* Image row */}
@@ -108,10 +108,10 @@ const ReferenceImagesPanel: React.FC<ReferenceImagesPanelProps> = ({
                   className="flex items-center gap-2 px-2 py-1.5 cursor-pointer"
                   onClick={() => onSelect(img.id)}
                 >
-                  <GripVertical size={12} className="text-slate-600 shrink-0" />
+                  <GripVertical size={12} className="text-primary-fg/40 shrink-0" />
 
                   {/* Thumbnail */}
-                  <div className="w-8 h-8 rounded bg-slate-700 overflow-hidden shrink-0">
+                  <div className="w-8 h-8 rounded bg-primary-dark overflow-hidden shrink-0">
                     <img
                       src={img.image_path.startsWith('http') ? img.image_path : `/storage/${img.image_path}`}
                       alt={img.name}
@@ -122,8 +122,8 @@ const ReferenceImagesPanel: React.FC<ReferenceImagesPanelProps> = ({
 
                   {/* Name + status */}
                   <div className="flex-1 min-w-0">
-                    <div className="text-[11px] font-semibold text-white truncate">{img.name}</div>
-                    <div className="flex items-center gap-1.5 text-[9px] text-slate-400">
+                    <div className="text-[11px] font-semibold text-primary-fg truncate">{img.name}</div>
+                    <div className="flex items-center gap-1.5 text-[9px] text-primary-fg/60">
                       {img.locked ? (
                         <span className="flex items-center gap-0.5"><Lock size={9} className="text-amber-400" /> Locked</span>
                       ) : (
@@ -136,7 +136,7 @@ const ReferenceImagesPanel: React.FC<ReferenceImagesPanelProps> = ({
                   {/* Expand toggle */}
                   <button
                     onClick={(e) => { e.stopPropagation(); toggleExpand(img.id); }}
-                    className="text-slate-500 hover:text-white transition-colors"
+                    className="text-primary-fg/50 hover:text-primary-fg transition-colors"
                   >
                     {isExpanded ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
                   </button>
@@ -147,27 +147,27 @@ const ReferenceImagesPanel: React.FC<ReferenceImagesPanelProps> = ({
                   <div className="px-2 pb-2 space-y-2">
                     {/* Opacity slider */}
                     <div>
-                      <label className="text-[10px] text-slate-400 font-medium">Opacity</label>
+                      <label className="text-[10px] text-primary-fg/60 font-medium">Opacity</label>
                       <input
                         type="range"
                         min={0}
                         max={100}
                         value={Math.round(img.opacity ?? 50)}
                         onChange={(e) => onUpdate(img.id, { opacity: Number(e.target.value) })}
-                        className="w-full h-1.5 mt-1 rounded-full appearance-none bg-slate-700 accent-violet-500 cursor-pointer"
+                        className="w-full h-1.5 mt-1 rounded-full appearance-none bg-primary-dark accent-violet-400 cursor-pointer"
                       />
                     </div>
 
                     {/* Rotation */}
                     <div>
-                      <label className="text-[10px] text-slate-400 font-medium">Rotation {Math.round(img.rotation ?? 0)}°</label>
+                      <label className="text-[10px] text-primary-fg/60 font-medium">Rotation {Math.round(img.rotation ?? 0)}°</label>
                       <input
                         type="range"
                         min={0}
                         max={360}
                         value={Math.round(img.rotation ?? 0)}
                         onChange={(e) => onUpdate(img.id, { rotation: Number(e.target.value) })}
-                        className="w-full h-1.5 mt-1 rounded-full appearance-none bg-slate-700 accent-violet-500 cursor-pointer"
+                        className="w-full h-1.5 mt-1 rounded-full appearance-none bg-primary-dark accent-violet-400 cursor-pointer"
                       />
                     </div>
 
@@ -178,7 +178,7 @@ const ReferenceImagesPanel: React.FC<ReferenceImagesPanelProps> = ({
                         className={`flex items-center gap-1 px-2 py-1 text-[10px] font-bold rounded transition-colors ${
                           img.locked
                             ? 'bg-amber-600/30 text-amber-300 hover:bg-amber-600/50'
-                            : 'bg-slate-700/60 text-slate-300 hover:bg-slate-600'
+                            : 'bg-primary-fg/10 text-primary-fg/80 hover:bg-primary-fg/20'
                         }`}
                       >
                         {img.locked ? <Unlock size={10} /> : <Lock size={10} />}
@@ -187,7 +187,7 @@ const ReferenceImagesPanel: React.FC<ReferenceImagesPanelProps> = ({
 
                       <button
                         onClick={() => onUpdate(img.id, { visible: !img.visible })}
-                        className="flex items-center gap-1 px-2 py-1 text-[10px] font-bold rounded bg-slate-700/60 text-slate-300 hover:bg-slate-600 transition-colors"
+                        className="flex items-center gap-1 px-2 py-1 text-[10px] font-bold rounded bg-primary-fg/10 text-primary-fg/80 hover:bg-primary-fg/20 transition-colors"
                       >
                         {img.visible ? <EyeOff size={10} /> : <Eye size={10} />}
                         {img.visible ? 'Hide' : 'Show'}
@@ -196,7 +196,7 @@ const ReferenceImagesPanel: React.FC<ReferenceImagesPanelProps> = ({
                       <button
                         onClick={() => onUpdate(img.id, { flip_horizontal: !img.flip_horizontal })}
                         className={`flex items-center gap-1 px-2 py-1 text-[10px] font-bold rounded transition-colors ${
-                          img.flip_horizontal ? 'bg-violet-600/40 text-violet-300' : 'bg-slate-700/60 text-slate-300 hover:bg-slate-600'
+                          img.flip_horizontal ? 'bg-violet-600/40 text-violet-300' : 'bg-primary-fg/10 text-primary-fg/80 hover:bg-primary-fg/20'
                         }`}
                         title="Flip Horizontal"
                       >
@@ -206,7 +206,7 @@ const ReferenceImagesPanel: React.FC<ReferenceImagesPanelProps> = ({
                       <button
                         onClick={() => onUpdate(img.id, { flip_vertical: !img.flip_vertical })}
                         className={`flex items-center gap-1 px-2 py-1 text-[10px] font-bold rounded transition-colors ${
-                          img.flip_vertical ? 'bg-violet-600/40 text-violet-300' : 'bg-slate-700/60 text-slate-300 hover:bg-slate-600'
+                          img.flip_vertical ? 'bg-violet-600/40 text-violet-300' : 'bg-primary-fg/10 text-primary-fg/80 hover:bg-primary-fg/20'
                         }`}
                         title="Flip Vertical"
                       >
