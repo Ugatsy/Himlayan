@@ -1,105 +1,73 @@
-name: Deploy (Hostinger)
-
-# Builds assets, ships the repo to Hostinger over SSH/rsync, then runs the
-# Laravel post-deploy steps. Secrets (Settings → Secrets and variables →
-# Actions):
-#   HOSTINGER_HOST   e.g. ssh.hostinger.com
-#   HOSTINGER_PORT   e.g. 65002 (from the hPanel SSH access box)
-#   HOSTINGER_USER   cPanel/SSH username
-#   HOSTINGER_PATH   absolute path to the app root (the dir containing artisan)
-#   HOSTINGER_SSH_KEY private key (OpenSSH PEM, real newlines) matching the
-#                    public key in the account's ~/.ssh/authorized_keys
-#
-# The server's .env, storage/ contents (logs, uploads, sessions) are never
-# touched: no --delete on rsync + explicit exclusions below.
+name: Build and Deploy to Hostinger
 
 on:
   push:
-    branches: [main, master]
+    branches: [ master ]
   workflow_dispatch:
 
-concurrency:
-  group: deploy-hostinger
-  cancel-in-progress: false
-
 jobs:
-  deploy:
-    name: Build and deploy
+  build-and-deploy:
     runs-on: ubuntu-latest
-    env:
-      HS_HOST: ${{ secrets.HOSTINGER_HOST }}
-      HS_PORT: ${{ secrets.HOSTINGER_PORT }}
-      HS_USER: ${{ secrets.HOSTINGER_USER }}
-      HS_PATH: ${{ secrets.HOSTINGER_PATH }}
-    steps:
-      - uses: actions/checkout@v4
+    timeout-minutes: 15
 
-      - uses: actions/setup-node@v4
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
         with:
           node-version: '22'
-          cache: npm
+          cache: 'npm'
 
-      - name: Build frontend assets
+      - name: Install dependencies and build
         run: |
           npm ci
           npm run build
 
-      - uses: shivammathur/setup-php@v2
+      - name: Verify build output
+        run: |
+          ls -la public/build/
+          test -f public/build/manifest.json || (echo "ERROR: manifest.json missing" && exit 1)
+
+      - name: Deploy build assets via rsync
+        uses: burnett01/rsync-deployments@7.0.1
         with:
-          php-version: '8.4'
-          coverage: none
+          switches: -avzr --delete
+          path: public/build/
+          remote_path: ${{ secrets.DEPLOY_PATH }}
+          remote_host: ${{ secrets.HOSTINGER_SSH_HOST }}
+          remote_port: ${{ secrets.HOSTINGER_SSH_PORT }}
+          remote_user: ${{ secrets.HOSTINGER_SSH_USER }}
+          remote_key: ${{ secrets.HOSTINGER_SSH_KEY }}
 
-      - name: Cache Composer dependencies
-        uses: actions/cache@v4
+      - name: Deploy code and refresh Laravel cache
+        uses: appleboy/ssh-action@v1.2.0
         with:
-          path: vendor
-          key: ${{ runner.os }}-composer-${{ hashFiles('composer.lock') }}
-          restore-keys: |
-            ${{ runner.os }}-composer-
+          host: ${{ secrets.HOSTINGER_SSH_HOST }}
+          username: ${{ secrets.HOSTINGER_SSH_USER }}
+          key: ${{ secrets.HOSTINGER_SSH_KEY }}
+          port: ${{ secrets.HOSTINGER_SSH_PORT }}
+          script: |
+            set -e
+            cd /home/u565688252/domains/solano-lgu-himlayan.com/laravel-app
 
-      - name: Install production Composer dependencies
-        run: composer install --no-dev --optimize-autoloader --no-scripts --no-interaction --prefer-dist
+            # Pull the latest PHP/code changes
+            git pull origin master
 
-      - name: Set up SSH
-        env:
-          SSH_KEY: ${{ secrets.HOSTINGER_SSH_KEY }}
-        run: |
-          mkdir -p ~/.ssh
-          printf '%s\n' "$SSH_KEY" | tr -d '\r' > ~/.ssh/id_hostinger
-          chmod 600 ~/.ssh/id_hostinger
-          ssh-keyscan -p "$HS_PORT" "$HS_HOST" >> ~/.ssh/known_hosts
+            # Refresh production PHP dependencies (respects composer.lock)
+            composer install --no-dev --optimize-autoloader --no-interaction
 
-      - name: Sync files (rsync)
-        # No --delete (renamed/removed files linger, but the server's
-        # .env, storage/logs, storage/app uploads, sessions etc. can never be
-        # wiped by this job). storage/fonts is shipped because it holds the
-        # repo-tracked dompdf font assets; everything else under storage/ is
-        # server-owned runtime state.
-        run: |
-          rsync -az \
-            -e "ssh -p $HS_PORT -i ~/.ssh/id_hostinger -o StrictHostKeyChecking=accept-new" \
-            --exclude '.git/' \
-            --exclude 'node_modules/' \
-            --exclude 'tests/' \
-            --exclude 'docs/' \
-            --exclude '*.md' \
-            --exclude '.env*' \
-            --exclude '*.xls' \
-            --exclude '*.docx' \
-            --include 'storage/' \
-            --include 'storage/fonts/***' \
-            --exclude 'storage/***' \
-            ./ "$HS_USER@$HS_HOST:$HS_PATH/"
+            # Clear and rebuild Laravel caches
+            php artisan config:clear
+            php artisan config:cache
+            php artisan route:cache
+            php artisan view:clear
+            php artisan view:cache
 
-      - name: Post-deploy artisan steps
-        run: |
-          ssh -p "$HS_PORT" -i ~/.ssh/id_hostinger -o StrictHostKeyChecking=accept-new "$HS_USER@$HS_HOST" \
-            "cd '$HS_PATH' && \
-             mkdir -p storage/logs storage/framework/cache storage/framework/sessions storage/framework/views storage/app/public && \
-             php artisan package:discover && \
-             php artisan migrate --force && \
-             php artisan config:cache && \
-             php artisan route:cache && \
-             php artisan view:cache && \
-             php artisan event:cache && \
-             (php artisan storage:link || true)"
+            # Mirror build assets to public_html (symlink is disabled)
+            mkdir -p ../public_html/build
+            rm -rf ../public_html/build/*
+            cp -r public/build/* ../public_html/build/
+
+            echo "Deploy complete"

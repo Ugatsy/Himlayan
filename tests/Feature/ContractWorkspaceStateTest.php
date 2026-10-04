@@ -151,7 +151,7 @@ class ContractWorkspaceStateTest extends TestCase
         $this->assertSame('assign_plot', $ws['nextAction']['key']);
     }
 
-    // ── Imported after plot assignment (no auto-release) ─────────────────
+    // ── Imported after plot assignment ────────────────────────────────────
 
     public function test_imported_after_plot_assignment(): void
     {
@@ -161,8 +161,8 @@ class ContractWorkspaceStateTest extends TestCase
             'plot_id' => $plot->id,
             'amount_paid' => 15000,
             'total_amount' => 15000,
-            // After plot assignment, imported contracts transition to approved
-            'status' => Contract::STATUS_APPROVED,
+            // After plot assignment, imported contracts transition to released
+            'status' => Contract::STATUS_RELEASED,
         ]);
 
         $ws = $this->getWorkspace($contract->id);

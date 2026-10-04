@@ -24,6 +24,7 @@ use App\Services\ContractDocumentService;
 use App\Services\ContractWorkspaceService;
 use App\Services\RenewalReminderService;
 use App\Services\RentalComputationService;
+use App\Support\Money;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -1372,7 +1373,7 @@ TOOLBAR;
             $request->user()?->id,
         );
 
-        ActivityLog::record('ADD_CONTRACT_FEE', 'Contracts', "Added {$data['fee_type']} fee of ₱{$data['amount']} to contract {$contract->contract_number}", $request);
+        ActivityLog::record('ADD_CONTRACT_FEE', 'Contracts', "Added {$data['fee_type']} fee of ".Money::format($data['amount'])." to contract {$contract->contract_number}", $request);
 
         return response()->json([
             'success' => true,
@@ -1420,7 +1421,7 @@ TOOLBAR;
         $contract->save();
         $contract->refreshPaymentTotals();
 
-        ActivityLog::record('DELETE_CONTRACT_FEE', 'Contracts', "Deleted fee {$feeId} (₱{$fee->amount}) from contract {$contract->contract_number}", $request);
+        ActivityLog::record('DELETE_CONTRACT_FEE', 'Contracts', "Deleted fee {$feeId} (".Money::format($fee->amount).") from contract {$contract->contract_number}", $request);
 
         return response()->json(['success' => true, 'contract' => $contract->fresh()->load(['client', 'plot', 'additionalFees'])]);
     }

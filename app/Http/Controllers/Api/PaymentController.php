@@ -7,6 +7,7 @@ use App\Models\ActivityLog;
 use App\Models\Contract;
 use App\Models\Payment;
 use App\Notifications\PaymentReceived;
+use App\Support\Money;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
@@ -78,7 +79,7 @@ class PaymentController extends Controller
             $payment->contract->client->notify(new PaymentReceived($payment));
         }
 
-        ActivityLog::record('LOG_PAYMENT', 'Payments', "Logged payment of ₱{$data['amount']} (OR: {$payment->receipt_number})", $request);
+        ActivityLog::record('LOG_PAYMENT', 'Payments', 'Logged payment of '.Money::format($data['amount'])." (OR: {$payment->receipt_number})", $request);
 
         return response()->json(['success' => true, 'data' => $payment->fresh(['contract'])]);
     }

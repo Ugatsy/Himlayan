@@ -19,6 +19,7 @@ import { router } from '@inertiajs/react';
 import type { ReactNode } from 'react';
 import RccLayout from '@/Layouts/RccLayout';
 import NextActionBadge from '@/Components/Contracts/NextActionBadge';
+import { formatPeso } from '@/lib/money';
 
 interface NextAction {
     key: string;
@@ -84,8 +85,6 @@ interface RccDashboardPayload {
     mostUrgent: QueueContract[];
     recentActivity: ActivityRow[];
 }
-
-const peso = (value: number): string => `₱${Number(value ?? 0).toLocaleString('en-PH')}`;
 
 const parseDate = (value: string | null): Date | null => {
     if (!value) return null;
@@ -394,9 +393,9 @@ const quickActions = [
                                                                         ? `Lot #${contract.plot_number}`
                                                                         : 'No plot assigned'}
                                                                     {' · '}
-                                                                    {peso(contract.total_amount)}
+                                                                    {formatPeso(contract.total_amount)}
                                                                     {contract.balance_remaining > 0 &&
-                                                                        ` · balance ${peso(contract.balance_remaining)}`}
+                                                                        ` · balance ${formatPeso(contract.balance_remaining)}`}
                                                                 </span>
                                                             </span>
                                                             <ArrowUpRight className="w-4 h-4 text-muted-fg shrink-0" />
@@ -519,7 +518,7 @@ const quickActions = [
                                                 <NextActionBadge nextAction={contract.next_action} theme="dashboard" />
                                             </td>
                                             <td className="px-5 py-3 text-right text-foreground">
-                                                {peso(contract.total_amount)}
+                                                {formatPeso(contract.total_amount)}
                                             </td>
                                             <td
                                                 className={`px-5 py-3 text-right font-semibold ${
@@ -528,7 +527,7 @@ const quickActions = [
                                                         : 'text-success'
                                                 }`}
                                             >
-                                                {peso(contract.balance_remaining)}
+                                                {formatPeso(contract.balance_remaining)}
                                             </td>
                                         </tr>
                                     ))}
@@ -555,7 +554,7 @@ const quickActions = [
                                     <p className="text-[10px] text-muted-fg mt-0.5">
                                         {contract.plot_number ? `Lot #${contract.plot_number}` : 'No plot assigned'}
                                         {' · '}
-                                        {peso(contract.total_amount)}
+                                        {formatPeso(contract.total_amount)}
                                     </p>
                                 </button>
                             ))}

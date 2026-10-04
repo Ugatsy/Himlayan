@@ -4,6 +4,7 @@ import type { Contract } from '@/types';
 import type { StageState } from '@/types/workspace-state';
 import WorkspaceSectionCard from './WorkspaceSectionCard';
 import PlotMinimap from './PlotMinimap';
+import { formatPeso } from '@/lib/money';
 
 interface PlotSectionProps {
   contract: Contract;
@@ -12,9 +13,7 @@ interface PlotSectionProps {
   onEditPlot: () => void;
 }
 
-function formatCurrency(amount: number): string {
-  return '₱' + amount.toLocaleString('en-PH', { minimumFractionDigits: 0, maximumFractionDigits: 0 });
-}
+
 
 export default function PlotSection({
   contract,
@@ -118,7 +117,7 @@ export default function PlotSection({
                   {/* Imported rows can lack plot pricing — show unknown, not a false ₱0. */}
                   {(contract.total_amount ?? 0) <= 0 && (contract.amount_paid ?? 0) > 0
                     ? '—'
-                    : formatCurrency(contract.total_amount ?? 0)}
+                    : formatPeso(contract.total_amount, 0)}
                 </p>
                 {(contract.total_amount ?? 0) <= 0 && (contract.amount_paid ?? 0) > 0 && (
                   <p className="text-[9px] text-secondary-fg mt-0.5">Not recorded</p>

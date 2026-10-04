@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\Ordinance;
 use App\Models\Setting;
+use App\Support\Money;
 
 class RentalComputationService
 {
@@ -144,7 +145,7 @@ class RentalComputationService
                     $active?->periodLabel() ?? 'n/a',
                     $area,
                     $years,
-                    number_format($ratePerSqmYear, 2)
+                    Money::rate($ratePerSqmYear).'/sqm/yr'
                 ),
                 'ordinance_id' => $active?->id,
             ];
@@ -205,11 +206,11 @@ class RentalComputationService
         if ($isFamily) {
             $annual = round(($area ?? 1) * $rate['annual'], 2);
             $total = round($annual * $termYears, 2);
-            $breakdown = number_format($area ?? 1, 2).' sqm x ₱'.$rate['annual'].'/sqm/yr x '.$termYears.' yrs = ₱'.number_format($total, 2);
+            $breakdown = number_format($area ?? 1, 2).' sqm x '.Money::rate($rate['annual']).'/sqm/yr x '.$termYears.' yrs = '.Money::format($total);
         } else {
             $annual = (float) $rate['annual'];
             $total = $annual * $termYears;
-            $breakdown = '₱'.$annual.'/yr x '.$termYears.' yrs = ₱'.number_format($total, 2);
+            $breakdown = Money::rate($annual).'/yr x '.$termYears.' yrs = '.Money::format($total);
         }
 
         return [
@@ -235,7 +236,7 @@ class RentalComputationService
                 'fee' => $fee,
                 'years' => 10,
                 'annual_rate' => null,
-                'breakdown' => 'New lot fee: ₱'.number_format($fee, 2),
+                'breakdown' => 'New lot fee: '.Money::format($fee),
             ];
         }
 
@@ -262,10 +263,10 @@ class RentalComputationService
 
             if ($isFamily) {
                 $bracketTotal = $area * $yearsInBracket * $rate['annual'];
-                $breakdownParts[] = number_format($area, 2).' sqm x '.$yearsInBracket.' yrs x ₱'.$rate['annual'].'/yr = ₱'.number_format($bracketTotal, 2);
+                $breakdownParts[] = number_format($area, 2).' sqm x '.$yearsInBracket.' yrs x '.Money::rate($rate['annual']).'/yr = '.Money::format($bracketTotal);
             } else {
                 $bracketTotal = $yearsInBracket * $rate['annual'];
-                $breakdownParts[] = $yearsInBracket.' yrs x ₱'.$rate['annual'].'/yr = ₱'.number_format($bracketTotal, 2);
+                $breakdownParts[] = $yearsInBracket.' yrs x '.Money::rate($rate['annual']).'/yr = '.Money::format($bracketTotal);
             }
 
             $total += $bracketTotal;
@@ -278,7 +279,7 @@ class RentalComputationService
             'fee' => round($total, 2),
             'years' => $yearsOccupied,
             'annual_rate' => null,
-            'breakdown' => implode(' + ', $breakdownParts).' = ₱'.number_format(round($total, 2), 2),
+            'breakdown' => implode(' + ', $breakdownParts).' = '.Money::format(round($total, 2)),
         ];
     }
 
@@ -295,11 +296,11 @@ class RentalComputationService
         if ($isFamily) {
             $annual = round(($area ?? 1) * $currentRates['annual'], 2);
             $total = round($annual * $termYears, 2);
-            $breakdown = number_format($area ?? 1, 2).' sqm x ₱'.$currentRates['annual'].'/sqm/yr x '.$termYears.' yrs = ₱'.number_format($total, 2);
+            $breakdown = number_format($area ?? 1, 2).' sqm x '.Money::rate($currentRates['annual']).'/sqm/yr x '.$termYears.' yrs = '.Money::format($total);
         } else {
             $annual = (float) $currentRates['annual'];
             $total = $annual * $termYears;
-            $breakdown = '₱'.$annual.'/yr x '.$termYears.' yrs = ₱'.number_format($total, 2);
+            $breakdown = Money::rate($annual).'/yr x '.$termYears.' yrs = '.Money::format($total);
         }
 
         return [
@@ -324,7 +325,7 @@ class RentalComputationService
                 'fee' => $fee,
                 'years' => 10,
                 'annual' => null,
-                'breakdown' => 'New lot fee: ₱'.number_format($fee, 2),
+                'breakdown' => 'New lot fee: '.Money::format($fee),
             ];
         }
 

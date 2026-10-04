@@ -3,6 +3,7 @@ import { MapContainer, TileLayer, Polygon, Marker, Popup, Tooltip, useMap } from
 import L from 'leaflet';
 import { Plot, ReferenceImage } from '@/types';
 import { DEFAULT_MAP_CENTER, FALLBACK_PLOT_LAT, FALLBACK_PLOT_LNG, DEFAULT_MAP_ZOOM } from '@/constants/geo';
+import { formatPeso } from '@/lib/money';
 
 const INFRA_TYPES = new Set(['path', 'border', 'entrance', 'block']);
 
@@ -79,9 +80,6 @@ const plotPolygonPositions = (plot: Plot): [number, number][] => {
     lng + dx * Math.cos(rot) + dy * Math.sin(rot),
   ]);
 };
-
-const formatPeso = (value: number): string =>
-  `₱${value.toLocaleString('en-PH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
 const plotPopup = (plot: Plot): React.ReactNode => (
   <div className="text-[10px] leading-relaxed min-w-[140px]">

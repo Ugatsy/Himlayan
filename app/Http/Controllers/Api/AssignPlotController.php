@@ -16,8 +16,9 @@ class AssignPlotController extends Controller
      * Assign a plot to a contract.
      *
      * Sets assignment_status = 'assigned'. If the contract was in
-     * for_plot_assignment status, it transitions to draft. For imported
-     * records with complete data, it further transitions to rental_computed.
+     * for_plot_assignment status, it transitions to draft. Imported records
+     * transition straight to released, since their legacy document is already
+     * in effect and the workspace never offers Finalize for that cycle.
      *
      * Uses a DB transaction with a re-check of capacity inside the transaction
      * to prevent race conditions where two concurrent requests could exceed capacity.
@@ -78,7 +79,7 @@ class AssignPlotController extends Controller
             ]);
 
             // Imported contracts: assign the plot and transition directly to
-            // approved. The imported data represents a historically complete
+            // released. The imported data represents a historically complete
             // contract — it does not need payment, generation, or approval.
             if ($freshContract->import_batch_id) {
                 // Fill only missing derived fields from the assigned plot.
@@ -100,10 +101,13 @@ class AssignPlotController extends Controller
                     $freshContract->update(['lot_type' => $lotType]);
                 }
 
-                // Transition to approved — the imported contract is historically
-                // complete and only needs release.
-                if ($freshContract->canTransitionTo(Contract::STATUS_APPROVED)) {
-                    $freshContract->markApproved();
+                // Transition straight to released — the imported contract is
+                // historically complete. Parking it on 'approved' is a dead end:
+                // releaseStage() reports 'historical' for this cycle, so no
+                // Finalize button ever renders and the record is stuck on
+                // approved (still counted as needs-action on the dashboard).
+                if ($freshContract->canTransitionTo(Contract::STATUS_RELEASED)) {
+                    $freshContract->markReleased();
                     $freshContract->refresh();
                 }
             } else {
@@ -196,10 +200,13 @@ class AssignPlotController extends Controller
         $oldPlot = Plot::find($oldPlotId);
 
         // Determine the correct status to revert to.
-        // If the contract was auto-approved from for_plot_assignment during assignment,
-        // or was auto-matched from for_plot_assignment to draft, revert it back
-        // so it reappears in the unassigned queue.
+        // If the contract was auto-released/auto-approved from
+        // for_plot_assignment during assignment, or was auto-matched from
+        // for_plot_assignment to draft, revert it back so it reappears in
+        // the unassigned queue. Without STATUS_RELEASED here an imported
+        // record released by assignment would stay 'released' with no plot.
         $shouldRevertToForPlotAssignment = in_array($contract->status, [
+                Contract::STATUS_RELEASED,
                 Contract::STATUS_APPROVED,
                 Contract::STATUS_DRAFT,
                 Contract::STATUS_RENTAL_COMPUTED,

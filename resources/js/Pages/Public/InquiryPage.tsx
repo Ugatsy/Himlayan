@@ -3,6 +3,7 @@ import { router, usePage } from '@inertiajs/react';
 import { Navbar } from '@/Components/Public/Navbar';
 import { Send, CheckCircle2, Phone, User, ArrowLeft } from 'lucide-react';
 import { formatMiddleName } from '@/lib/clientFormat';
+import { formatPeso } from '@/lib/money';
 
 export const InquiryPage: React.FC = () => {
     const { url } = usePage();
@@ -42,7 +43,7 @@ export const InquiryPage: React.FC = () => {
         if (plotNumberParam) {
             setMessage(
                 `I am interested in inquiring and reserving Memorial Lot #${plotNumberParam} in Section ${sectionParam || 'A'} (${lotTypeParam || 'single'}${
-                    priceParam ? `, ₱${Number(priceParam).toLocaleString()}` : ''
+                    priceParam ? `, ${formatPeso(priceParam)}` : ''
                 }). Please contact me regarding quotation and payment terms.`,
             );
         }
@@ -122,7 +123,7 @@ export const InquiryPage: React.FC = () => {
                                     </span>
                                     {priceParam && (
                                         <span className="ml-2 font-bold text-emerald-700">
-                                            • ₱{Number(priceParam).toLocaleString()}
+                                            • {formatPeso(priceParam)}
                                         </span>
                                     )}
                                 </p>

@@ -11,6 +11,7 @@ import {
   Line,
   CartesianGrid,
 } from 'recharts';
+import { formatPeso } from '@/lib/money';
 
 /**
  * Dashboard chart primitives.
@@ -152,13 +153,13 @@ export function CollectionsChart({ data }: CollectionsChartProps) {
                             fontSize={10}
                             tickLine={false}
                             axisLine={false}
-                            tickFormatter={(value) => `₱${Number(value).toLocaleString()}`}
+                            tickFormatter={(value) => formatPeso(value, 0)}
                             width={72}
                         />
                         <Tooltip
                             contentStyle={TOOLTIP_STYLE}
                             formatter={(value, _name, item) => [
-                                `₱${Number(item.payload.total).toLocaleString()}`,
+                                formatPeso(item.payload.total),
                                 'Collected',
                             ]}
                             labelFormatter={(_label, payload) => {

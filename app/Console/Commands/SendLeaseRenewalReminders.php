@@ -8,6 +8,7 @@ use App\Models\Plot;
 use App\Models\User;
 use App\Models\UserNotification;
 use App\Services\RenewalReminderService;
+use App\Support\Money;
 use Illuminate\Console\Command;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Str;
@@ -173,7 +174,7 @@ class SendLeaseRenewalReminders extends Command
         };
 
         $feeText = $fee !== null
-            ? 'Renewal fee: ₱'.number_format($fee, 2).' (10-year ordinance term).'
+            ? 'Renewal fee: '.Money::format($fee).' (10-year ordinance term).'
             : 'Renewal fee to be confirmed.';
 
         $body = ($occupant ?? 'the occupant').' — plot #'.$plot->plot_number

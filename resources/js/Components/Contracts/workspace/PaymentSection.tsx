@@ -2,6 +2,7 @@ import { CreditCard, Trash2, Calendar } from 'lucide-react';
 import type { Contract, Payment, ContractAdditionalFee } from '@/types';
 import type { ContractWorkspaceData, StageState } from '@/types/workspace-state';
 import WorkspaceSectionCard from './WorkspaceSectionCard';
+import { formatPeso } from '@/lib/money';
 
 interface PaymentSectionProps {
   contract: Contract;
@@ -12,8 +13,6 @@ interface PaymentSectionProps {
   onRecordPayment: () => void;
   onDeleteFee: (feeId: string) => void;
 }
-
-const fmt = (n: number) => `₱${n.toLocaleString('en-PH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
 const statusLabel: Record<StageState, string> = {
   complete: 'Paid', needs_action: 'Outstanding', not_started: 'Not Started', waiting: 'Pending', historical: 'Historical',
@@ -68,18 +67,18 @@ export default function PaymentSection({ contract, stageState, workspace, paymen
     >
       <div className="space-y-4">
         <div className="grid grid-cols-2 gap-3">
-          <SummaryCard label="Total Due" value={totalDueKnown ? fmt(totalDue) : '—'} valueClass="text-foreground">
+          <SummaryCard label="Total Due" value={totalDueKnown ? formatPeso(totalDue) : '—'} valueClass="text-foreground">
             {!totalDueKnown && (
               <p className="text-[9px] text-secondary-fg mt-0.5">Not recorded (imported amount unavailable)</p>
             )}
             {totalDueKnown && feesTotal > 0 && (
-              <p className="text-[9px] text-secondary-fg mt-0.5">{fmt(workspace?.total_amount ?? contract.total_amount)} base + {fmt(feesTotal)} fees</p>
+              <p className="text-[9px] text-secondary-fg mt-0.5">{formatPeso(workspace?.total_amount ?? contract.total_amount)} base + {formatPeso(feesTotal)} fees</p>
             )}
           </SummaryCard>
-          <SummaryCard label="Amount Paid" value={fmt(amountPaid)} valueClass="text-primary" />
+          <SummaryCard label="Amount Paid" value={formatPeso(amountPaid)} valueClass="text-primary" />
           <SummaryCard
             label="Balance"
-            value={balance === null ? '—' : fmt(balance)}
+            value={balance === null ? '—' : formatPeso(balance)}
             valueClass={balance === null ? 'text-muted-fg' : balance > 0 ? 'text-secondary-fg' : 'text-primary'}
           >
             {balance === null && (
@@ -127,7 +126,7 @@ export default function PaymentSection({ contract, stageState, workspace, paymen
                       <tr key={p.id} className="border-b border-border last:border-0">
                         <td className="px-3 py-2 text-[11px] text-foreground">{p.receipt_number ?? '—'}</td>
                         <td className="px-3 py-2 text-[11px] text-muted-fg">{dateFmt(p.payment_date)}</td>
-                        <td className="px-3 py-2 text-[11px] font-bold text-primary text-right">{fmt(p.amount)}</td>
+                        <td className="px-3 py-2 text-[11px] font-bold text-primary text-right">{formatPeso(p.amount)}</td>
                         <td className="px-3 py-2 text-[11px] text-muted-fg capitalize">{p.payment_method}</td>
                         <td className="px-3 py-2">
                           <span className={`px-1.5 py-0.5 rounded text-[9px] font-bold uppercase tracking-wider ${historical ? 'bg-primary/10 text-primary' : 'bg-success/10 text-success'}`}>
@@ -156,7 +155,7 @@ export default function PaymentSection({ contract, stageState, workspace, paymen
                   <div className="min-w-0">
                     <div className="flex items-center gap-2">
                       <span className="text-[10px] font-bold text-secondary-fg uppercase">{fee.fee_type}</span>
-                      <span className="text-[11px] font-bold text-secondary-fg">{fmt(fee.amount)}</span>
+                      <span className="text-[11px] font-bold text-secondary-fg">{formatPeso(fee.amount)}</span>
                     </div>
                     {fee.description && <p className="text-[10px] text-secondary-fg truncate mt-0.5">{fee.description}</p>}
                   </div>
@@ -167,7 +166,7 @@ export default function PaymentSection({ contract, stageState, workspace, paymen
                   )}
                 </div>
               ))}
-              {feesTotal > 0 && <p className="text-[11px] font-bold text-secondary-fg text-right pr-1">Total Fees: {fmt(feesTotal)}</p>}
+              {feesTotal > 0 && <p className="text-[11px] font-bold text-secondary-fg text-right pr-1">Total Fees: {formatPeso(feesTotal)}</p>}
             </div>
           )}
         </div>

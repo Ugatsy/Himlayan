@@ -6,6 +6,7 @@ use App\Models\InstallmentSchedule;
 use App\Models\User;
 use App\Models\UserNotification;
 use App\Notifications\InstallmentReminder;
+use App\Support\Money;
 use Illuminate\Console\Command;
 use Illuminate\Support\Str;
 
@@ -32,7 +33,7 @@ class SendInstallmentReminders extends Command
                         'id' => 'ntf-'.(string) Str::uuid(),
                         'user_id' => $user->id,
                         'title' => 'Installment Due Soon',
-                        'body' => 'Installment of ₱'.number_format($schedule->amount_due, 2)
+                        'body' => 'Installment of '.Money::format($schedule->amount_due)
                             .' due on '.$schedule->due_date->format('M d, Y')
                             .' for contract #'.$schedule->contract_id,
                         'type' => 'installment_due',

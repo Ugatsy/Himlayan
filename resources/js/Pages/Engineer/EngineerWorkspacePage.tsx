@@ -12,6 +12,7 @@ import RotatedImageOverlay from '@/Components/Engineer/RotatedImageOverlay';
 import { useWorkspaceState } from '@/hooks/useWorkspaceState';
 import type { WorkspaceMode, PlacementTool, EditableLayer } from '@/types/workspace';
 import { defaultProjectContext, projectCadLayout, type CadBox } from '@/lib/parseCadLayout';
+import { formatPeso, formatPesoRate } from '@/lib/money';
 import {
   apiErrorMessage,
   connectPathNodes,
@@ -7952,7 +7953,7 @@ ignoreMapClickRef={ignoreMapClickRef}
                 </div>
                 <div className="flex justify-between items-center">
                   <span className="text-muted-fg font-medium">Price:</span>
-                  <span className="font-semibold text-foreground">₱{Number(activePlot.price || 0).toLocaleString()}</span>
+                  <span className="font-semibold text-foreground">{formatPeso(activePlot.price || 0)}</span>
                 </div>
               </div>
 
@@ -9096,10 +9097,10 @@ ignoreMapClickRef={ignoreMapClickRef}
                     <div>
                       <label className="block font-bold text-foreground mb-1">Ordinance Price</label>
                       <div className={`w-full border rounded-xl px-3 py-2 font-bold ${editingPlotDetails.ordinance_price ? 'bg-card border-emerald-300 text-emerald-800' : 'bg-muted/80 border-border text-muted-fg'}`}>
-                        {editingPlotDetails.ordinance_price ? `₱${Number(editingPlotDetails.ordinance_price).toLocaleString()}` : '—'}
+                        {editingPlotDetails.ordinance_price ? formatPeso(editingPlotDetails.ordinance_price) : '—'}
                       </div>
                       {editingPlotDetails.lot_kind === 'family' && (
-                        <p className="text-[9px] text-muted-fg mt-1">Area × {ordinanceFees.contractYears} yrs × ₱{ordinanceFees.familyPerSqm}/sqm</p>
+                        <p className="text-[9px] text-muted-fg mt-1">Area × {ordinanceFees.contractYears} yrs × {formatPesoRate(ordinanceFees.familyPerSqm)}/sqm</p>
                       )}
                     </div>
                   </div>
@@ -9108,7 +9109,7 @@ ignoreMapClickRef={ignoreMapClickRef}
                   </p>
 
                   {editingPlotDetails.ordinance_reference && (
-                    <p className="text-[10px] text-muted-fg italic">Ordinance snapshot: ₱{(editingPlotDetails.ordinance_price ?? 0).toLocaleString()} — {editingPlotDetails.ordinance_reference}</p>
+                    <p className="text-[10px] text-muted-fg italic">Ordinance snapshot: {formatPeso(editingPlotDetails.ordinance_price ?? 0)} — {editingPlotDetails.ordinance_reference}</p>
                   )}
 
                   <button

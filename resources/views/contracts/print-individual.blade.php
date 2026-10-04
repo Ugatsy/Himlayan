@@ -27,6 +27,10 @@
     .dotted { border-bottom: 1px dotted #000; display: inline-block; min-width: 120pt; }
     .dotted-short { border-bottom: 1px dotted #000; display: inline-block; min-width: 80pt; }
     .footer { font-size: 8pt; margin-top: 12pt; line-height: 1.3; }
+    /* Times New Roman resolves to a base-14 DomPDF font with no U+20B1 glyph,
+       so the peso sign would print blank. DomPDF has no per-glyph fallback;
+       pin money runs to DejaVu Serif, which is bundled and covers it. */
+    .money { font-family: "DejaVu Serif", serif; }
 </style>
 </head>
 <body>
@@ -68,7 +72,7 @@
 </div>
 
 <div class="condition">
-    2. The&nbsp;&nbsp;rental&nbsp;&nbsp;of P 2,000.00 per&nbsp;&nbsp;lot&nbsp;&nbsp;is&nbsp;&nbsp;for&nbsp;&nbsp;the&nbsp;&nbsp;duration&nbsp;&nbsp;of&nbsp;&nbsp;TEN&nbsp;&nbsp;(10)&nbsp;&nbsp;YEARS&nbsp;&nbsp;and&nbsp;&nbsp;renewable&nbsp;&nbsp;every
+    2. The&nbsp;&nbsp;rental&nbsp;&nbsp;of <span class="money">₱2,000.00</span> per&nbsp;&nbsp;lot&nbsp;&nbsp;is&nbsp;&nbsp;for&nbsp;&nbsp;the&nbsp;&nbsp;duration&nbsp;&nbsp;of&nbsp;&nbsp;TEN&nbsp;&nbsp;(10)&nbsp;&nbsp;YEARS&nbsp;&nbsp;and&nbsp;&nbsp;renewable&nbsp;&nbsp;every
 </div>
 <div class="condition" style="margin-left:12pt;">&nbsp;&nbsp;&nbsp;ten (10) years.</div>
 
@@ -142,7 +146,7 @@
 
 <div class="collection" style="margin-top:8pt;">
     <div>Collected by:&nbsp;&nbsp;<span class="dotted">{{ $contract->collected_by ?? '' }}</span>&nbsp;,&nbsp;<span class="dotted-short">{{ $collectedByPosition ?? '' }}</span></div>
-    <div style="margin-top:2pt;">Amount Paid:&nbsp;&nbsp;<span class="dotted-short">{{ $contract->amount_paid ? number_format((float)$contract->amount_paid, 2) : '' }}</span></div>
+    <div style="margin-top:2pt;">Amount Paid:&nbsp;&nbsp;<span class="dotted-short money">{{ $contract->amount_paid ? \App\Support\Money::format($contract->amount_paid) : '' }}</span></div>
     <div style="margin-top:2pt;">OR No. :&nbsp;&nbsp;<span class="dotted">{{ $contract->or_number ?? '' }}</span></div>
     <div style="margin-top:2pt;">Date Paid :&nbsp;&nbsp;<span class="dotted-short">{{ $contract->date_paid ? $contract->date_paid->format('m/d/Y') : '' }}</span></div>
 </div>

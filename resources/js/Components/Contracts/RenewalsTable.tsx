@@ -3,6 +3,7 @@ import { AlertTriangle, FileText, Lock, Mail, MailCheck, MapPin } from 'lucide-r
 import type { Contract } from '@/types';
 import { formatClientName } from '@/lib/clientFormat';
 import { formatDateOnly, parseDateOnly } from '@/lib/dateFormat';
+import { formatPeso } from '@/lib/money';
 
 const TERM_STATUS_CONFIG: Record<string, { label: string; className: string }> = {
     active: { label: 'Active', className: 'bg-success/10 text-success border-success/25' },
@@ -287,7 +288,7 @@ export default function RenewalsTable({ contracts, loading, emptyMessage, onOpen
                                     </td>
                                     <td className="p-4">
                                         <div className="text-foreground font-bold">
-                                            {c.renewal_fee != null ? `₱${c.renewal_fee.toLocaleString('en-PH', { minimumFractionDigits: 2 })}` : '—'}
+                                            {c.renewal_fee != null ? formatPeso(c.renewal_fee) : '—'}
                                         </div>
                                         <div className="text-[10px] font-medium text-muted-fg">10-year ordinance term</div>
                                     </td>
@@ -335,7 +336,7 @@ export default function RenewalsTable({ contracts, loading, emptyMessage, onOpen
                             </div>
                             <div className="flex items-center justify-between gap-2">
                                 <div className="text-foreground font-bold text-xs">
-                                    {c.renewal_fee != null ? `₱${c.renewal_fee.toLocaleString('en-PH', { minimumFractionDigits: 2 })}` : '—'}
+                                    {c.renewal_fee != null ? formatPeso(c.renewal_fee) : '—'}
                                     <span className="text-[10px] font-medium text-muted-fg"> renewal fee</span>
                                 </div>
                                 {eligibilityBadge(action)}

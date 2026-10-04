@@ -14,6 +14,7 @@ import type { ReactNode } from 'react';
 import { usePage, router } from '@inertiajs/react';
 import { Contract, Inquiry } from '@/types';
 import { formatClientName } from '@/lib/clientFormat';
+import { formatPeso } from '@/lib/money';
 import RccLayout from '@/Layouts/RccLayout';
 import DeceasedRecordsContent from '@/Components/Admin/DeceasedRecordsContent';
 import ContractWorkspace from '@/Components/Contracts/ContractWorkspace';
@@ -413,7 +414,7 @@ export default function ContractsPage() {
                           </div>
                         </td>
                         <td className="p-4">
-                          <div className="text-foreground font-bold">₱{(inq.quoted_price ?? 0).toLocaleString()}</div>
+                          <div className="text-foreground font-bold">{formatPeso(inq.quoted_price ?? 0)}</div>
                           <div className="text-[10px] font-medium text-muted-fg">{inq.lot_type || '—'} · {inq.lot_count || 1} lot(s)</div>
                         </td>
                         <td className="p-4 text-foreground text-xs">
@@ -479,10 +480,10 @@ export default function ContractsPage() {
                         </div>
                       </td>
                       <td className="p-4 space-y-0.5">
-                        <div className="text-foreground font-bold">₱{(c.total_amount || 0).toLocaleString()}</div>
+                        <div className="text-foreground font-bold">{formatPeso(c.total_amount || 0)}</div>
                         <div className="flex gap-2 text-[10px] font-medium text-muted-fg">
-                          <span>Paid: <span className="font-bold text-primary">₱{(c.amount_paid ?? 0).toLocaleString()}</span></span>
-                          <span>Bal: <span className="font-bold text-secondary-fg">₱{(c.balance_remaining ?? Math.max(0, (c.total_amount || 0) - (c.amount_paid ?? 0))).toLocaleString()}</span></span>
+                          <span>Paid: <span className="font-bold text-primary">{formatPeso(c.amount_paid ?? 0)}</span></span>
+                          <span>Bal: <span className="font-bold text-secondary-fg">{formatPeso(c.balance_remaining ?? Math.max(0, (c.total_amount || 0) - (c.amount_paid ?? 0)))}</span></span>
                         </div>
                       </td>
                       <td className="p-4 space-y-0.5">

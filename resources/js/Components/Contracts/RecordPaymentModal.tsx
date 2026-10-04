@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { X, CreditCard, CheckCircle2, AlertTriangle, DollarSign, Plus } from 'lucide-react';
 import type { Contract } from '@/types';
 import { formatClientName } from '@/lib/clientFormat';
+import { formatPeso } from '@/lib/money';
 
 interface RecordPaymentModalProps {
   contract: Contract;
@@ -125,23 +126,23 @@ export default function RecordPaymentModal({ contract, onClose, onRecorded }: Re
             <div className="grid grid-cols-3 gap-3 pt-1 border-t border-border">
               <div>
                 <span className="text-[9px] uppercase tracking-wider text-muted-fg font-bold block">Plot Price</span>
-                <span className="text-sm font-display font-bold text-foreground">₱{effectiveTotal.toLocaleString()}</span>
+                <span className="text-sm font-display font-bold text-foreground">{formatPeso(effectiveTotal)}</span>
               </div>
               <div>
                 <span className="text-[9px] uppercase tracking-wider text-muted-fg font-bold block">Fees</span>
-                <span className="text-sm font-display font-bold text-secondary-fg">₱{(contract.additional_fees_total || 0).toLocaleString()}</span>
+                <span className="text-sm font-display font-bold text-secondary-fg">{formatPeso(contract.additional_fees_total || 0)}</span>
               </div>
               <div>
                 <span className="text-[9px] uppercase tracking-wider text-muted-fg font-bold block">Total Due</span>
-                <span className="text-sm font-display font-bold text-foreground">₱{(effectiveTotal + (contract.additional_fees_total || 0)).toLocaleString()}</span>
+                <span className="text-sm font-display font-bold text-foreground">{formatPeso(effectiveTotal + (contract.additional_fees_total || 0))}</span>
               </div>
               <div>
                 <span className="text-[9px] uppercase tracking-wider text-muted-fg font-bold block">Paid</span>
-                <span className="text-sm font-display font-bold text-primary">₱{(contract.amount_paid || 0).toLocaleString()}</span>
+                <span className="text-sm font-display font-bold text-primary">{formatPeso(contract.amount_paid || 0)}</span>
               </div>
               <div className="col-span-2">
                 <span className="text-[9px] uppercase tracking-wider text-muted-fg font-bold block">Balance</span>
-                <span className="text-sm font-display font-bold text-secondary-fg">₱{balance.toLocaleString()}</span>
+                <span className="text-sm font-display font-bold text-secondary-fg">{formatPeso(balance)}</span>
               </div>
             </div>
           </div>
@@ -169,7 +170,7 @@ export default function RecordPaymentModal({ contract, onClose, onRecorded }: Re
               />
               {amount && parseFloat(amount) > 0 && (
                 <p className="text-[9px] text-muted-fg mt-1">
-                  Remaining after: ₱{Math.max(0, balance - parseFloat(amount)).toLocaleString()}
+                  Remaining after: {formatPeso(Math.max(0, balance - parseFloat(amount)))}
                 </p>
               )}
             </div>

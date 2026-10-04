@@ -90,6 +90,11 @@
   .detail-table td.label { font-style: normal; white-space: nowrap; }
   .detail-table td.tag { font-weight: bold; width: 40px; }
   .fill { font-weight: bold; }
+  /* Cambria has no U+20B1 glyph, so a peso sign set in it prints as a blank
+     box in the PDF. DomPDF does not fall back per-glyph, so money runs are
+     pinned to DejaVu Serif (bundled with DomPDF, covers the peso sign) —
+     a serif face, so it sits with the rest of the document. */
+  .money { font-family: "DejaVu Serif", serif; }
   .accept-text { font-size: 13px; margin: 8px 0 12px; }
   .sig-table { width: 100%; font-size: 13px; margin-top: 10px; }
   .sig-table td { vertical-align: top; padding: 1px 0; }
@@ -187,7 +192,7 @@ if (! function_exists('imgDataUri')) { function imgDataUri(string $r):string{$p=
     $province = $addressParts[2] ?? '';
     $perLotRate = '';
     if ($isFamily && $lotCount > 0 && $contract->total_amount) {
-        $perLotRate = 'P ' . number_format((float) $contract->total_amount / $lotCount, 2);
+        $perLotRate = \App\Support\Money::format((float) $contract->total_amount / $lotCount);
     }
   @endphp
 
@@ -205,9 +210,9 @@ if (! function_exists('imgDataUri')) { function imgDataUri(string $r):string{$p=
     <li>
       The rental of
       @if($isFamily)
-        <span class="fill">{{ $perLotRate }}</span>
+        <span class="fill money">{{ $perLotRate }}</span>
       @else
-        <span class="fill">P 2,000.00</span>
+        <span class="fill money">₱2,000.00</span>
       @endif
       per lot is for the duration of TEN (10) YEARS and renewable every ten (10) years.
     </li>
@@ -288,7 +293,7 @@ if (! function_exists('imgDataUri')) { function imgDataUri(string $r):string{$p=
   @endphp
   <table class="payment-table">
     <tr><td>Collected by:</td><td class="fill" id="collected-by-name">{{ $latestPayment?->collected_by ?? $contract->collected_by ?? '' }}</td></tr>
-    <tr><td>Amount Paid:</td><td class="fill">{{ $contract->amount_paid ? 'P'.number_format((float)$contract->amount_paid, 2) : '' }}</td></tr>
+    <tr><td>Amount Paid:</td><td class="fill money">{{ $contract->amount_paid ? \App\Support\Money::format($contract->amount_paid) : '' }}</td></tr>
     <tr><td>OR No.:</td><td class="fill">{{ $latestPayment?->receipt_number ?? $contract->or_number ?? '' }}</td></tr>
     <tr><td>Date Paid:</td><td class="fill">{{ $latestPayment?->payment_date ? $latestPayment->payment_date->format('F j, Y') : ($contract->date_paid ? $contract->date_paid->format('F j, Y') : '') }}</td></tr>
   </table>

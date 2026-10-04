@@ -5,6 +5,7 @@ import type { Contract, Payment, Plot } from '@/types';
 import type { PlotStack } from '@/Components/Admin/MiniCemeteryMap';
 import { ContractFormSection } from '@/Components/Admin/ContractFormSection';
 import { formatClientAddress, formatClientName, formatMiddleName } from '@/lib/clientFormat';
+import { formatPeso, formatPesoRate } from '@/lib/money';
 
 const MiniCemeteryMap = React.lazy(() => import('@/Components/Admin/MiniCemeteryMap'));
 
@@ -83,9 +84,6 @@ const periodLabelForKey = (key: string): string => {
 };
 
 const toDateInput = (value?: string): string => (value ? String(value).split('T')[0] : '');
-
-const peso = (n: number) =>
-  '₱' + n.toLocaleString('en-PH', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
 export default function ContractEditForm({
   contract: initialContract,
@@ -703,7 +701,7 @@ export default function ContractEditForm({
                         <span className="font-bold text-primary">
                           #{editStagedPlot.plot_number} (Sec {editStagedPlot.section})
                           {Number(editStagedPlot.ordinance_price ?? editStagedPlot.price ?? 0) > 0 && (
-                            <> · {peso(Number(editStagedPlot.ordinance_price ?? editStagedPlot.price))}</>
+                            <> · {formatPeso(Number(editStagedPlot.ordinance_price ?? editStagedPlot.price))}</>
                           )}
                         </span>
                       ) : (
@@ -1117,7 +1115,7 @@ export default function ContractEditForm({
                           {(
                             (parseFloat(editPlotHeightM) || 0) * (parseFloat(editPlotWidthM) || 0)
                           ).toFixed(2)}{' '}
-                          sq m × 10 yrs × {peso(rateRowForPeriod(familyRates, editOrdinancePeriod)?.annual ?? familyLotRate)}/sq m/yr (ordinance)
+                          sq m × 10 yrs × {formatPesoRate(rateRowForPeriod(familyRates, editOrdinancePeriod)?.annual ?? familyLotRate)}/sq m/yr (ordinance)
                         </p>
                       )}
                     </div>
@@ -1127,7 +1125,7 @@ export default function ContractEditForm({
                 <div className="flex items-center justify-between bg-success/10 border border-success/25 rounded-md px-3.5 py-2.5">
                   <span className="text-[11px] font-bold text-muted-fg">Plot / Ordinance Price (auto-computed)</span>
                   <span className="text-base font-display font-bold text-primary">
-                    {peso(parseFloat(editTotalAmount) || 0)}
+                    {formatPeso(parseFloat(editTotalAmount) || 0)}
                   </span>
                 </div>
               </ContractFormSection>
@@ -1210,7 +1208,7 @@ export default function ContractEditForm({
                   <div>
                     <label className="block text-[11px] font-bold text-muted-fg mb-1">Rental Price (₱)</label>
                     <div className="bg-muted border border-border rounded-md px-3 py-2.5 font-bold text-foreground">
-                      {peso(parseFloat(editTotalAmount) || 0)}
+                      {formatPeso(parseFloat(editTotalAmount) || 0)}
                       <span className="ml-1.5 text-[9px] font-medium text-muted-fg">from Total Price</span>
                     </div>
                   </div>
@@ -1229,7 +1227,7 @@ export default function ContractEditForm({
                     />
                     <p className="text-[9px] text-muted-fg font-medium">
                       Balance{' '}
-                      {peso(
+                      {formatPeso(
                         Math.max(
                           0,
                           (parseFloat(editTotalAmount) || 0) + (initialContract.additional_fees_total || 0) - (parseFloat(editAmountPaid) || 0),
@@ -1296,7 +1294,7 @@ export default function ContractEditForm({
                 <SummaryRow
                   icon={<Wallet className="h-3.5 w-3.5" />}
                   label="Payment"
-                  value={`${peso(parseFloat(editAmountPaid) || 0)} paid`}
+                  value={`${formatPeso(parseFloat(editAmountPaid) || 0)} paid`}
                 />
               </dl>
 
@@ -1309,31 +1307,31 @@ export default function ContractEditForm({
                   <div className="flex items-baseline justify-between gap-3 text-[11px] font-medium">
                     <span className="min-w-0 text-muted-fg">Plot / Ordinance Price</span>
                     <span className="shrink-0 font-bold text-foreground">
-                      {peso(parseFloat(editTotalAmount) || 0)}
+                      {formatPeso(parseFloat(editTotalAmount) || 0)}
                     </span>
                   </div>
                   <div className="flex items-baseline justify-between gap-3 text-[11px] font-medium">
                     <span className="min-w-0 text-secondary-fg">Additional Fees</span>
                     <span className="shrink-0 font-bold text-secondary-fg">
-                      {peso(initialContract.additional_fees_total ?? 0)}
+                      {formatPeso(initialContract.additional_fees_total ?? 0)}
                     </span>
                   </div>
                   <div className="flex items-baseline justify-between gap-3 text-[11px] font-medium border-t border-dashed border-border pt-1.5">
                     <span className="min-w-0 font-bold text-foreground">Total Contract Amount</span>
                     <span className="shrink-0 font-bold text-foreground">
-                      {peso((parseFloat(editTotalAmount) || 0) + (initialContract.additional_fees_total ?? 0))}
+                      {formatPeso((parseFloat(editTotalAmount) || 0) + (initialContract.additional_fees_total ?? 0))}
                     </span>
                   </div>
                   <div className="flex items-baseline justify-between gap-3 text-[11px] font-medium">
                     <span className="min-w-0 text-muted-fg">Amount Paid</span>
                     <span className="shrink-0 font-bold text-primary">
-                      {peso(parseFloat(editAmountPaid) || 0)}
+                      {formatPeso(parseFloat(editAmountPaid) || 0)}
                     </span>
                   </div>
                   <div className="flex items-baseline justify-between gap-3 text-[11px] font-medium border-t border-dashed border-border pt-1.5">
                     <span className="min-w-0 font-bold text-foreground">Balance</span>
                     <span className="shrink-0 font-bold text-destructive">
-                      {peso(
+                      {formatPeso(
                         Math.max(
                           0,
                           (parseFloat(editTotalAmount) || 0) + (initialContract.additional_fees_total || 0) - (parseFloat(editAmountPaid) || 0),

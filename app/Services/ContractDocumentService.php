@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\Contract;
+use App\Support\Money;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Support\Facades\View;
 
@@ -51,7 +52,7 @@ class ContractDocumentService
         // Per-lot rate for family lots
         $perLotRate = '';
         if ($isFamily && $lotCount > 0 && $contract->total_amount) {
-            $perLotRate = 'P '.number_format((float) $contract->total_amount / $lotCount, 2);
+            $perLotRate = Money::format((float) $contract->total_amount / $lotCount);
         }
 
         // Derive old/new deceased from actual deceased_records table.

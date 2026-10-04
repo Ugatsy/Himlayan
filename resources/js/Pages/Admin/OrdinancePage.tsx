@@ -14,6 +14,7 @@ import {
 import OrdinancePeriodTable, {
     type PeriodRow,
 } from '@/Components/Ordinance/OrdinancePeriodTable';
+import { formatPeso, formatPesoRate } from '@/lib/money';
 
 const CONFIRM_KEYWORD = 'ORDINANCE';
 
@@ -265,10 +266,10 @@ export default function OrdinancePage() {
                             Individual Lot
                         </p>
                         <p className="font-bold text-sm">
-                            ₱{activePeriod.indAnnual.toLocaleString()}/yr
+                            {formatPesoRate(activePeriod.indAnnual)}/yr
                             <span className="text-primary-fg/70 font-medium">
                                 {' '}
-                                or ₱{activePeriod.indDecade.toLocaleString()} per 10 yrs
+                                or {formatPeso(activePeriod.indDecade)} per 10 yrs
                             </span>
                         </p>
                     </div>
@@ -277,7 +278,7 @@ export default function OrdinancePage() {
                             Family Lot
                         </p>
                         <p className="font-bold text-sm">
-                            Area × yrs × ₱{activePeriod.famAnnual.toLocaleString()}/yr
+                            Area × yrs × {formatPesoRate(activePeriod.famAnnual)}/yr
                         </p>
                     </div>
                 </div>

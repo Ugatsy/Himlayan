@@ -4,6 +4,7 @@ namespace App\Notifications;
 
 use App\Models\Payment;
 use App\Notifications\Channels\SentClientNotificationChannel;
+use App\Support\Money;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Notifications\Messages\MailMessage;
@@ -36,7 +37,7 @@ class PaymentReceived extends Notification implements ShouldQueue
             ->subject('Payment Received - HIMLAYAN')
             ->greeting('Dear '.$notifiable->full_name.',')
             ->line('We have received your payment:')
-            ->line('**Amount:** ₱'.number_format($this->payment->amount, 2))
+            ->line('**Amount:** '.Money::format($this->payment->amount))
             ->line('**Receipt #:** '.($this->payment->receipt_number ?? 'N/A'))
             ->line('**Date:** '.$this->payment->payment_date->format('M d, Y'))
             ->line('**Contract #:** '.$this->payment->contract_id)
@@ -48,8 +49,8 @@ class PaymentReceived extends Notification implements ShouldQueue
     {
         return [
             'type' => 'payment_received',
-            'subject' => 'Payment Received: ₱'.number_format($this->payment->amount, 2),
-            'body' => 'Payment of ₱'.number_format($this->payment->amount, 2)
+            'subject' => 'Payment Received: '.Money::format($this->payment->amount),
+            'body' => 'Payment of '.Money::format($this->payment->amount)
                 .' received - Receipt #: '.($this->payment->receipt_number ?? 'N/A'),
             'reference_type' => 'payment',
             'reference_id' => $this->payment->id,

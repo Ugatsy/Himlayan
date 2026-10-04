@@ -316,9 +316,9 @@ class LegacyPlotAssignmentTest extends TestCase
         $this->assertSame(5, $plot->remaining_capacity);
     }
 
-    // ── Imported complete contract → NO auto-release on plot assignment ──
+    // ── Imported complete contract → released directly on plot assignment ──
 
-    public function test_imported_complete_contract_not_released_after_plot_assignment(): void
+    public function test_imported_complete_contract_released_after_plot_assignment(): void
     {
         $this->actingAs($this->rccUser);
         $plot = $this->createPlot();
@@ -338,8 +338,10 @@ class LegacyPlotAssignmentTest extends TestCase
 
         $contract->refresh();
         $this->assertSame($plot->id, $contract->plot_id);
-        // Imported plot assign marks the legacy cycle historically complete → approved.
-        $this->assertSame(Contract::STATUS_APPROVED, $contract->status);
+        // Imported plot assign marks the legacy cycle released, not approved —
+        // 'approved' is a dead end because releaseStage() reports 'historical'
+        // for this cycle, so no Finalize button ever renders.
+        $this->assertSame(Contract::STATUS_RELEASED, $contract->status);
         $this->assertSame(Contract::ASSIGNMENT_ASSIGNED, $contract->assignment_status);
     }
 
@@ -446,7 +448,7 @@ class LegacyPlotAssignmentTest extends TestCase
         ])->assertOk();
 
         $c1->refresh();
-        $this->assertSame(Contract::STATUS_APPROVED, $c1->status, 'Imported plot assign marks the legacy cycle approved');
+        $this->assertSame(Contract::STATUS_RELEASED, $c1->status, 'Imported plot assign marks the legacy cycle released');
 
         $this->postJson("/api/assign-plot/{$c2->id}/assign", [
             'plot_id' => $plot->id,
@@ -471,7 +473,7 @@ class LegacyPlotAssignmentTest extends TestCase
 
         $contract->refresh();
         $this->assertSame('2002_2013', $contract->ordinance_period);
-        $this->assertSame(Contract::STATUS_APPROVED, $contract->status, 'Imported plot assign marks the legacy cycle approved');
+        $this->assertSame(Contract::STATUS_RELEASED, $contract->status, 'Imported plot assign marks the legacy cycle released');
     }
 
     public function test_imported_complete_derives_lot_type_from_plot(): void
@@ -492,7 +494,7 @@ class LegacyPlotAssignmentTest extends TestCase
 
         $contract->refresh();
         $this->assertSame('family', $contract->lot_type);
-        $this->assertSame(Contract::STATUS_APPROVED, $contract->status, 'Imported plot assign marks the legacy cycle approved');
+        $this->assertSame(Contract::STATUS_RELEASED, $contract->status, 'Imported plot assign marks the legacy cycle released');
     }
 
     // ── Walk-in (non-imported) plot assignment ─────────────────────────
@@ -678,7 +680,7 @@ class LegacyPlotAssignmentTest extends TestCase
         // Imported contracts must NOT have total_amount auto-derived.
         // lot_type and ordinance_period are filled by existing import logic (acceptable).
         $this->assertEquals(0, (float) $contract->total_amount, 'Imported contracts must NOT have total_amount auto-derived');
-        $this->assertSame(Contract::STATUS_APPROVED, $contract->status, 'Imported plot assign marks the legacy cycle approved');
+        $this->assertSame(Contract::STATUS_RELEASED, $contract->status, 'Imported plot assign marks the legacy cycle released');
         $this->assertNull($contract->approved_by_treasurer_at);
         $this->assertNull($contract->approved_by_mayor_at);
     }

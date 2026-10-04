@@ -4,6 +4,7 @@ namespace App\Notifications;
 
 use App\Models\InstallmentSchedule;
 use App\Notifications\Channels\SentClientNotificationChannel;
+use App\Support\Money;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Notifications\Messages\MailMessage;
@@ -38,7 +39,7 @@ class InstallmentReminder extends Notification implements ShouldQueue
             ->subject('Installment Payment Reminder - HIMLAYAN')
             ->greeting('Dear '.$notifiable->full_name.',')
             ->line('This is a reminder for your upcoming installment payment:')
-            ->line('**Amount Due:** ₱'.number_format($this->installment->amount_due, 2))
+            ->line('**Amount Due:** '.Money::format($this->installment->amount_due))
             ->line('**Due Date:** '.$this->installment->due_date->format('M d, Y'))
             ->line('**Contract #:** '.$this->installment->contract_id)
             ->line('**Plot:** '.($contract?->plot?->plot_number ?? 'N/A'))
@@ -50,8 +51,8 @@ class InstallmentReminder extends Notification implements ShouldQueue
     {
         return [
             'type' => 'installment_reminder',
-            'subject' => 'Installment Due: ₱'.number_format($this->installment->amount_due, 2),
-            'body' => 'Installment payment of ₱'.number_format($this->installment->amount_due, 2)
+            'subject' => 'Installment Due: '.Money::format($this->installment->amount_due),
+            'body' => 'Installment payment of '.Money::format($this->installment->amount_due)
                 .' due on '.$this->installment->due_date->format('M d, Y'),
             'reference_type' => 'installment',
             'reference_id' => $this->installment->id,

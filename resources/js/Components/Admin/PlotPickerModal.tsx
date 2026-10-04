@@ -3,6 +3,7 @@ import { Loader2, MapPin, MapPinned, Search } from 'lucide-react';
 import Modal from '@/Components/Modal';
 import MiniCemeteryMap from '@/Components/Admin/MiniCemeteryMap';
 import type { Plot } from '@/types';
+import { formatPeso } from '@/lib/money';
 
 interface PlotPickerModalProps {
     show: boolean;
@@ -21,9 +22,6 @@ const inferLotKind = (plot: Plot): 'individual' | 'family' | null => {
     if (plot.lot_type === 'family') return 'family';
     return null;
 };
-
-const formatPeso = (value: number): string =>
-    `₱${value.toLocaleString('en-PH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
 /**
  * Select-only plot assignment dialog for RCC. Reuses MiniCemeteryMap in

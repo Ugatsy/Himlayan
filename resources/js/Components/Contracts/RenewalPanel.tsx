@@ -15,6 +15,7 @@ import type { Contract } from '@/types';
 import { formatClientName } from '@/lib/clientFormat';
 import { formatDateOnly } from '@/lib/dateFormat';
 import { getApiErrorMessage } from '@/lib/apiError';
+import { formatPeso } from '@/lib/money';
 import RenewContractModal from './RenewContractModal';
 
 interface RenewalReminderRow {
@@ -225,7 +226,7 @@ export default function RenewalPanel({ contract, onClose, onOpenFullContract, on
                         {loading && !preview ? <Skeleton /> : fee ? (
                             <div className="space-y-1.5">
                                 <div className="text-xl font-extrabold text-foreground">
-                                    ₱{fee.amount.toLocaleString('en-PH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                                    {formatPeso(fee.amount)}
                                 </div>
                                 <p className="text-[11px] font-semibold text-muted-fg">{fee.breakdown}</p>
                                 {fee.ordinance && (

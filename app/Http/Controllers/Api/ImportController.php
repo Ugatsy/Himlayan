@@ -9,6 +9,7 @@ use App\Models\DeceasedRecord;
 use App\Models\ImportBatch;
 use App\Models\ImportBatchLog;
 use App\Models\Payment;
+use App\Support\Money;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
@@ -234,7 +235,7 @@ class ImportController extends Controller
                             'action' => 'created',
                             'entity_type' => Payment::class,
                             'entity_id' => $paymentId,
-                            'summary' => "Created payment record (₱{$amountPaid}) for contract #{$contract->contract_number}",
+                            'summary' => 'Created payment record ('.Money::format($amountPaid).") for contract #{$contract->contract_number}",
                             'performed_at' => now(),
                         ]);
 

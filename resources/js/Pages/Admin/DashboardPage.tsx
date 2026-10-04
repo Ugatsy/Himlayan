@@ -17,6 +17,7 @@ import {
 import { router } from '@inertiajs/react';
 import type { ReactNode } from 'react';
 import AdminLayout from '@/Layouts/AdminLayout';
+import { formatPeso } from '@/lib/money';
 import {
     PlotStatusChart,
     CollectionsChart,
@@ -95,8 +96,6 @@ interface AdminDashboardPayload {
     configuration: AdminConfiguration;
     collections: CollectionPoint[];
 }
-
-const peso = (value: number): string => `₱${Number(value ?? 0).toLocaleString('en-PH')}`;
 
 const roleLabels: Record<string, string> = {
     super_admin: 'Super Admin',
@@ -221,7 +220,7 @@ export default function DashboardPage() {
         },
         {
             label: 'Total Collections',
-            value: peso(summary.totalRevenue),
+            value: formatPeso(summary.totalRevenue),
             detail: `Lifetime · ${summary.totalPayments.toLocaleString()} payments`,
             icon: Wallet,
         },
@@ -656,7 +655,7 @@ export default function DashboardPage() {
                         <dd className="font-semibold text-foreground">{security.logins24h}</dd>
                         <dt className="text-muted-fg">Outstanding balance</dt>
                         <dd className="font-semibold text-foreground">
-                            {peso(summary.outstandingBalance)}
+                            {formatPeso(summary.outstandingBalance)}
                         </dd>
                         <dt className="text-muted-fg">Clients on file</dt>
                         <dd className="font-semibold text-foreground">

@@ -52,6 +52,9 @@
     .row { margin: 4px 0; }
     .label-col { display: inline-block; }
     .fill { font-weight: bold; color: #111; }
+        /* Times New Roman resolves to a base-14 DomPDF font with no U+20B1
+           glyph; pin money runs to DejaVu Serif so the peso sign prints. */
+        .money { font-family: "DejaVu Serif", serif; }
     .checkbox { font-weight: bold; }
     table.plain { width: 100%; border-collapse: collapse; margin: 2px 0 10px; }
     table.plain td { vertical-align: top; padding: 1px 4px 1px 0; }
@@ -125,7 +128,7 @@
     </table>
 
     <p>
-        2. The rental of P{{ number_format($contract->rental_price, 2) }} per lot is for the
+        2. The rental of <span class="money">{{ \App\Support\Money::format($contract->rental_price) }}</span> per lot is for the
         duration of TEN (10) YEARS and renewable every ten (10) years.
     </p>
 
@@ -184,7 +187,7 @@
 
     <table class="plain">
         <tr><td style="width:22%;">Collected by:</td><td><span class="fill">{{ $contract->collector_name }}</span>, {{ $contract->collector_position }}</td></tr>
-        <tr><td>Amount Paid:</td><td><span class="fill">P{{ number_format($contract->amount_paid, 2) }}</span></td></tr>
+        <tr><td>Amount Paid:</td><td><span class="fill money">{{ \App\Support\Money::format($contract->amount_paid) }}</span></td></tr>
         <tr><td>OR No.:</td><td><span class="fill">{{ $contract->or_number }}</span></td></tr>
         <tr><td>Date Paid:</td><td><span class="fill">{{ optional($contract->date_paid)->format('F j, Y') }}</span></td></tr>
     </table>

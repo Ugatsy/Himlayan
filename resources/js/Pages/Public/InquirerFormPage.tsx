@@ -17,6 +17,7 @@ import {
 } from 'lucide-react';
 import { Navbar } from '@/Components/Public/Navbar';
 import { formatMiddleName } from '@/lib/clientFormat';
+import { formatPeso, formatPesoRate } from '@/lib/money';
 
 interface CemeteryOption {
     id: string;
@@ -162,9 +163,6 @@ export const InquirerFormPage: React.FC = () => {
     const filteredCemeteries = cemeteries.filter((c) =>
         c.name.toLowerCase().includes(cemeterySearch.trim().toLowerCase()),
     );
-
-    const formatPeso = (value: number): string =>
-        `₱${value.toLocaleString('en-PH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
     const lotChoiceLabel = lotType === 'family'
         ? `Family Lot × ${lotCount} (${lotCount * 2} sq m)`
@@ -617,7 +615,7 @@ export const InquirerFormPage: React.FC = () => {
                                                 <>
                                                     <span className="text-slate-300">·</span>
                                                     <span>
-                                                        × {formatPeso(lotQuote.rate_per_sqm_year ?? 0)}/sq m/yr × {lotQuote.contract_years ?? 10} yrs =
+                                                        × {formatPesoRate(lotQuote.rate_per_sqm_year)}/sq m/yr × {lotQuote.contract_years ?? 10} yrs =
                                                     </span>
                                                     <span className="ml-auto text-sm font-heading font-bold text-emerald-800">
                                                         {formatPeso(lotQuote.price)}

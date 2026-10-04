@@ -9,6 +9,7 @@ import PlotRecordsPanel from '@/Components/Map/PlotRecordsPanel';
 import { Plot, PathStep, PathNode, Burial, PlotConnection, ReferenceImage, CemeteryMap } from '@/types';
 import { incrementMapUsageCount } from '@/utils/mapUsageTracker';
 import { buildWalkwayRuns } from '@/lib/pathNetwork';
+import { formatPeso } from '@/lib/money';
 import {
     DEFAULT_CEMETERY_ID,
     DEFAULT_MAP_CENTER,
@@ -1851,8 +1852,7 @@ const handleSelectSuggestion = (suggestion: {
                                                         !isSelHasScheduledBurial &&
                                                         showPrices && (
                                                             <div className="font-bold text-emerald-700 text-xs mt-1">
-                                                                Price: ₱
-                                                                {selectedPlot.price?.toLocaleString() || '35,000'}
+                                                                Price: {formatPeso(selectedPlot.price ?? 35000)}
                                                             </div>
                                                         )}
                                                 </div>

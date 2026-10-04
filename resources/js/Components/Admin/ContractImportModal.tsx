@@ -8,6 +8,7 @@ import {
   AlertTriangle,
   Loader2,
 } from 'lucide-react';
+import { formatPeso } from '@/lib/money';
 
 interface Props {
   open: boolean;
@@ -337,7 +338,7 @@ export default function ContractImportModal({ open, onClose, onImported }: Props
                     <tr key={index}>
                       <td className="p-2 text-foreground font-bold">{String(row.deceased_name || row.contract_number)}</td>
                       <td className="p-2">{String(row.client_name || '—')}</td>
-                      <td className="p-2 text-primary font-bold">{row.total_amount ? `₱${Number(row.total_amount).toLocaleString()}` : '—'}</td>
+                      <td className="p-2 text-primary font-bold">{row.total_amount ? formatPeso(Number(row.total_amount)) : '—'}</td>
                     </tr>
                   ))}
                 </tbody>

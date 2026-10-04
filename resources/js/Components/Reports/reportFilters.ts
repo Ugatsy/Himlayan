@@ -1,4 +1,5 @@
 /** Shared report filter model — one state drives preview, cards, Excel, CSV, print. */
+import { formatPesoOrDash } from '@/lib/money';
 
 export type ReportId = 'occupancy' | 'ledger' | 'burials' | 'deceased' | 'contracts';
 export type CenterTab = 'reports' | 'import' | 'history';
@@ -104,9 +105,7 @@ export function fmtDateShort(d?: string | null): string {
   return dt.toLocaleDateString('en-PH', { year: 'numeric', month: 'short', day: 'numeric' });
 }
 
+/** Report money cells. Delegates so reports can't drift from the rest of the UI. */
 export function fmtPhp(v?: number | string | null): string {
-  if (v === undefined || v === null || v === '') return '—';
-  const n = Number(v);
-  if (Number.isNaN(n)) return '—';
-  return n.toLocaleString('en-PH', { style: 'currency', currency: 'PHP', maximumFractionDigits: 2 });
+  return formatPesoOrDash(v);
 }

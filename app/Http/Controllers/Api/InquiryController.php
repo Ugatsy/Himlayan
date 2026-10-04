@@ -9,6 +9,7 @@ use App\Models\Inquiry;
 use App\Models\User;
 use App\Services\RentalComputationService;
 use App\Services\UserNotifier;
+use App\Support\Money;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
@@ -237,8 +238,8 @@ class InquiryController extends Controller
         $activityCemetery = $data['cemetery_name'] ?? $data['cemetery_id'];
 
         $lotSummary = $lotType === 'family'
-            ? sprintf('Family lot × %d (%.0f sq m), quoted ₱%s', $lotCount, $quote['area_sqm'], number_format($quote['price'], 2))
-            : sprintf('Individual lot (1 slot, %.0f sq m), quoted ₱%s', $quote['area_sqm'], number_format($quote['price'], 2));
+? sprintf('Family lot × %d (%.0f sq m), quoted %s', $lotCount, $quote['area_sqm'], Money::format($quote['price']))
+    : sprintf('Individual lot (1 slot, %.0f sq m), quoted %s', $quote['area_sqm'], Money::format($quote['price']));
 
         ActivityLog::record('SUBMIT_INQUIRY', 'Inquiries', "Inquirer form submission from {$combinedFullName} for cemetery {$activityCemetery} — {$lotSummary}");
 

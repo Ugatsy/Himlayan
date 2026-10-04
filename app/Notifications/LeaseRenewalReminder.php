@@ -4,6 +4,7 @@ namespace App\Notifications;
 
 use App\Models\Plot;
 use App\Notifications\Channels\SentClientNotificationChannel;
+use App\Support\Money;
 use Illuminate\Bus\Queueable;
 use Illuminate\Notifications\Messages\MailMessage;
 use Illuminate\Notifications\Notification;
@@ -121,7 +122,7 @@ class LeaseRenewalReminder extends Notification
         }
 
         if ($this->fee !== null) {
-            $mail->line('**Renewal Fee:** ₱'.number_format($this->fee, 2));
+            $mail->line('**Renewal Fee:** '.Money::format($this->fee));
         }
 
         $mail->line(
@@ -178,7 +179,7 @@ class LeaseRenewalReminder extends Notification
         }
 
         if ($this->fee !== null) {
-            $text .= ' Renewal Fee: ₱'.number_format($this->fee, 2).'.';
+            $text .= ' Renewal Fee: '.Money::format($this->fee).'.';
         }
 
         return $text.' Please contact the Himlayan Cemetery Office regarding the renewal of the lease.';
