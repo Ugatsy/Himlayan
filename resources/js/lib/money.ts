@@ -37,11 +37,12 @@ export function formatPeso(
 ): string {
     const parsed = toNumber(value);
     if (parsed === null) return '';
-    const formatted = parsed.toLocaleString(LOCALE, {
+    const formatted = Math.abs(parsed).toLocaleString(LOCALE, {
         minimumFractionDigits: decimals,
         maximumFractionDigits: decimals,
     });
-    return `${PESO_SIGN}${formatted}`;
+    // The sign belongs outside the symbol: -₱1,000.00, not ₱-1,000.00.
+    return `${parsed < 0 ? '-' : ''}${PESO_SIGN}${formatted}`;
 }
 
 /**

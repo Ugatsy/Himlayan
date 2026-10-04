@@ -31,9 +31,15 @@ class Money
      */
     public static function format(float|int|string|null $amount, int $decimals = 2): string
     {
-        $plain = self::plain($amount, $decimals);
+        $value = self::normalize($amount);
 
-        return $plain === '' ? '' : self::SYMBOL.$plain;
+        if ($value === null) {
+            return '';
+        }
+
+        // number_format() keeps the minus in front of the digits, so a naive
+        // prefix would read "₱-1,000.00". The sign belongs outside the symbol.
+        return ($value < 0 ? '-' : '').self::SYMBOL.number_format(abs($value), $decimals);
     }
 
     /** Format without the symbol, for table cells that carry the unit in the header. */
