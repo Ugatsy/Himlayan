@@ -63,7 +63,15 @@ class InquiryTicketLifecycleTest extends TestCase
     {
         $inquiry = $this->createInquiry();
 
-        $this->postJson("/api/inquiries/{$inquiry->id}/create-contract")
+        // The Contracts module converts an inquiry by creating the contract
+        // with inquiry_id set.
+        $this->postJson('/api/contracts', [
+            'client_id' => $inquiry->client_id,
+            'inquiry_id' => $inquiry->id,
+            'contract_type' => 'new',
+            'total_amount' => 15000,
+            'payment_type' => 'cash',
+        ])
             ->assertOk()
             ->assertJsonPath('success', true);
 

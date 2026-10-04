@@ -40,7 +40,7 @@ class ContractApproved extends Notification implements ShouldQueue
             ->line('Your Cemetery Lease Contract (#'.$this->contract->id.') - the **'.$stageLabel.'** physical signature has been verified and recorded.')
             ->line('**Plot:** '.($this->contract->plot?->plot_number ?? 'N/A'))
             ->line('**Contract Date:** '.$this->contract->contract_date->format('M d, Y'))
-            ->action('View Contract', url('/admin/contracts'))
+            ->action('View Contract', url('/rcc/contracts'))
             ->line('Thank you for trusting HIMLAYAN.');
     }
 

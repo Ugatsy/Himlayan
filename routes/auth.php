@@ -42,10 +42,19 @@ Route::middleware('guest')->group(function () {
     Route::post('reset-password', [NewPasswordController::class, 'store'])
         ->middleware('throttle:password-reset')
         ->name('password.store');
-
-    Route::post('invite/{token}', [UserInviteController::class, 'store'])
-        ->name('invite.store');
 });
+
+// Deliberately NOT inside the `guest` group: an invitee who already signed in
+// with Google (which links the account and flips auth_method to `both`) must
+// still be able to redeem the pending invite and set a password. Behind
+// `guest`, that POST was silently redirected to /dashboard and the password was
+// never set. The controller restricts redemption to the invite's own user.
+//
+// No throttle here on purpose: UserInviteController already rate-limits
+// redemptions itself (MAX_ATTEMPTS, which locks the invite). A second limiter
+// would produce a confusing double lockout on the password form.
+Route::post('invite/{token}', [UserInviteController::class, 'store'])
+    ->name('invite.store');
 
 Route::middleware('auth')->group(function () {
     Route::get('verify-email', EmailVerificationPromptController::class)

@@ -28,12 +28,22 @@ class UserInviteController extends Controller
     /**
      * Show the password form for a valid invite, or the reason-specific
      * invalid page when the token is unknown, expired, locked, or spent.
+     *
+     * An already-signed-in visitor may only see their own invite: without that
+     * check, any authenticated user could open someone else's link and read the
+     * invited account's email and name.
      */
     public function show(Request $request, string $token): Response
     {
         $invite = UserInvite::where('token', $token)->first();
 
         if ($invite === null || $invite->user === null) {
+            return Inertia::render('Auth/InviteInvalid', ['reason' => 'not_found']);
+        }
+
+        // Signing in with Google first links the account and flips
+        // auth_method to `both`, which must not hide a still-valid invite.
+        if (Auth::check() && Auth::id() !== $invite->user_id) {
             return Inertia::render('Auth/InviteInvalid', ['reason' => 'not_found']);
         }
 
@@ -52,6 +62,9 @@ class UserInviteController extends Controller
 
     /**
      * Set the invited user's password and sign them in.
+     *
+     * Redeeming is allowed for a guest and for the invitee when they are
+     * already signed in (the Google-first case) — nobody else.
      */
     public function store(Request $request, string $token): RedirectResponse
     {
@@ -59,6 +72,11 @@ class UserInviteController extends Controller
 
         if ($invite === null || $invite->user === null || $this->invalidReason($invite) !== null) {
             return redirect()->route('invite.show', ['token' => $token]);
+        }
+
+        if (Auth::check() && Auth::id() !== $invite->user_id) {
+            return redirect()->route('invite.show', ['token' => $token])
+                ->withErrors(['password' => 'This invite belongs to a different account.']);
         }
 
         try {

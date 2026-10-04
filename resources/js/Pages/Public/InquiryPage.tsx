@@ -129,7 +129,7 @@ export const InquiryPage: React.FC = () => {
                             </div>
                         </div>
                         <button
-                            onClick={() => router.visit('/lots')}
+                            onClick={() => router.visit('/map')}
                             className="text-xs text-emerald-800 hover:text-emerald-900 bg-white border border-emerald-200 hover:border-emerald-400 font-semibold px-4 py-2 rounded-xl transition-all flex items-center gap-1.5 cursor-pointer shadow-2xs"
                         >
                             <ArrowLeft className="w-3.5 h-3.5" />
@@ -139,14 +139,14 @@ export const InquiryPage: React.FC = () => {
                 ) : (
                     <div className="mb-6 bg-slate-100 border border-slate-200 rounded-2xl p-4 text-xs text-slate-700 flex items-center justify-between gap-3 shadow-2xs">
                         <span>
-                            Notice: Select a specific lot choice from the catalog to submit an
+                            Notice: Select a specific lot from the interactive map to submit an
                             inquiry for that lot.
                         </span>
                         <button
-                            onClick={() => router.visit('/lots')}
+                            onClick={() => router.visit('/map')}
                             className="bg-emerald-700 hover:bg-emerald-800 text-white px-4 py-2 rounded-xl text-xs font-bold transition-colors cursor-pointer shrink-0"
                         >
-                            Browse Memorial Lots
+                            Open the Memorial Map
                         </button>
                     </div>
                 )}
@@ -180,10 +180,10 @@ export const InquiryPage: React.FC = () => {
                                 Submit Another Inquiry
                             </button>
                             <button
-                                onClick={() => router.visit('/lots')}
+                                onClick={() => router.visit('/map')}
                                 className="bg-emerald-700 hover:bg-emerald-800 text-white text-xs px-5 py-2.5 rounded-full font-semibold transition-colors cursor-pointer"
                             >
-                                Browse Memorial Lots
+                                View the Memorial Map
                             </button>
                         </div>
                     </div>

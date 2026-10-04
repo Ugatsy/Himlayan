@@ -12,7 +12,7 @@ import {
     FilePlus2,
     Inbox,
     MapPinned,
-    MessageSquare,
+    Scale,
     Wallet,
 } from 'lucide-react';
 import { router } from '@inertiajs/react';
@@ -64,34 +64,8 @@ interface RccSummary {
     occupiedPlots: number;
     fullPlots: number;
     occupancyRate: number;
-    totalRevenue: number;
-    collectedThisMonth: number;
-    outstandingBalance: number;
-    totalPayments: number;
-    scheduledBurials: number;
-    completedBurials: number;
-    upcomingBurials: number;
-    pendingInquiries: number;
-    openInquiries: number;
     installmentsDue: number;
     importedUnassigned: number;
-}
-
-interface Interment {
-    id: string;
-    deceased_name: string | null;
-    burial_date: string | null;
-    plot_number: string | null;
-    section: string | null;
-    burial_status: string;
-}
-
-interface PendingInquiry {
-    id: string;
-    full_name: string;
-    contact_number: string | null;
-    cemetery_name: string | null;
-    created_at: string | null;
 }
 
 interface ActivityRow {
@@ -108,8 +82,6 @@ interface RccDashboardPayload {
     summary: RccSummary;
     queues: RccQueue[];
     mostUrgent: QueueContract[];
-    upcomingInterments: Interment[];
-    pendingInquiries: PendingInquiry[];
     recentActivity: ActivityRow[];
 }
 
@@ -207,7 +179,7 @@ export default function RccDashboardPage() {
         );
     }
 
-    const { summary, queues, mostUrgent, upcomingInterments, pendingInquiries, recentActivity } = data;
+    const { summary, queues, mostUrgent, recentActivity } = data;
 
     const activeQueues = queues.filter((queue) => queue.count > 0);
     const totalQueued = activeQueues.reduce((sum, queue) => sum + queue.count, 0);
@@ -257,13 +229,13 @@ export default function RccDashboardPage() {
         },
     ];
 
-    const quickActions = [
-        { label: 'New Contract', to: '/rcc/contracts/create', icon: FilePlus2, primary: true },
-        { label: 'Assign Plot', to: '/rcc/assign-plot', icon: MapPinned },
-        { label: 'Record Payment', to: '/rcc/payments', icon: CreditCard },
-        { label: 'Contracts', to: '/rcc/contracts', icon: FileCheck2 },
-        { label: 'Burials', to: '/rcc/burials', icon: CalendarDays },
-        { label: 'Reports', to: '/rcc/reports', icon: Briefcase },
+const quickActions = [
+    { label: 'New Contract', to: '/rcc/contracts/create', icon: FilePlus2, primary: true },
+    { label: 'Contracts', to: '/rcc/contracts', icon: FileCheck2 },
+    { label: 'Reports', to: '/rcc/reports', icon: Briefcase },
+    { label: 'Map', to: '/rcc/map', icon: MapPinned },
+    { label: 'Ordinance', to: '/rcc/ordinance', icon: Scale },
+    { label: 'Deceased Records', to: '/rcc/records', icon: ClipboardCheck },
     ];
 
     const openContract = (id: string) => router.visit(`/rcc/contracts?contract=${id}`);
@@ -280,8 +252,8 @@ export default function RccDashboardPage() {
                         RCC Dashboard
                     </h1>
                     <p className="text-xs text-muted-fg mt-1 max-w-2xl">
-                        Prioritised contracts, plot assignments, payments, approvals and upcoming
-                        interments — queue counts come from the contract workflow itself.
+                        Prioritised contracts and outstanding balances — queue counts come from
+                        the contract workflow itself.
                     </p>
                 </div>
                 <p className="text-[11px] text-muted-fg">
@@ -477,12 +449,6 @@ export default function RccDashboardPage() {
                         </p>
                         <div className="flex flex-wrap gap-1.5">
                             <span className="text-[10px] font-semibold rounded px-2 py-0.5 bg-primary-fg/10 text-primary-fg/80">
-                                Pending inquiries: {summary.pendingInquiries}
-                            </span>
-                            <span className="text-[10px] font-semibold rounded px-2 py-0.5 bg-primary-fg/10 text-primary-fg/80">
-                                Interments (14 d): {summary.upcomingBurials}
-                            </span>
-                            <span className="text-[10px] font-semibold rounded px-2 py-0.5 bg-primary-fg/10 text-primary-fg/80">
                                 Instalments due: {summary.installmentsDue}
                             </span>
                             {summary.importedUnassigned > 0 && (
@@ -598,8 +564,8 @@ export default function RccDashboardPage() {
                 )}
             </div>
 
-            {/* Plots / Payments / Interments */}
-            <div className="grid gap-4 md:grid-cols-3">
+            {/* Plot inventory */}
+            <div className="grid gap-4 md:grid-cols-1">
                 <div className="bg-card border border-border rounded-lg p-5 shadow-sm">
                     <p className="text-[10px] font-bold uppercase tracking-wider text-muted-fg">
                         Plots
@@ -619,146 +585,6 @@ export default function RccDashboardPage() {
                         Occupancy report
                     </button>
                 </div>
-
-                <div className="bg-card border border-border rounded-lg p-5 shadow-sm">
-                    <p className="text-[10px] font-bold uppercase tracking-wider text-muted-fg">
-                        Payments
-                    </p>
-                    <p className="font-display text-2xl font-bold text-foreground mt-2">
-                        {peso(summary.collectedThisMonth)}
-                    </p>
-                    <p className="text-[11px] text-muted-fg mt-1">
-                        Collected this month · {peso(summary.outstandingBalance)} outstanding ·{' '}
-                        {summary.totalPayments.toLocaleString()} payments on record
-                    </p>
-                    <button
-                        onClick={() => router.visit('/rcc/payments')}
-                        className="mt-3 text-[11px] font-semibold text-primary hover:underline cursor-pointer"
-                    >
-                        Payment ledger
-                    </button>
-                </div>
-
-                <div className="bg-card border border-border rounded-lg p-5 shadow-sm">
-                    <p className="text-[10px] font-bold uppercase tracking-wider text-muted-fg">
-                        Upcoming interments
-                    </p>
-                    <p className="font-display text-2xl font-bold text-foreground mt-2">
-                        {summary.upcomingBurials.toLocaleString()} scheduled
-                    </p>
-                    <p className="text-[11px] text-muted-fg mt-1">
-                        {summary.completedBurials.toLocaleString()} completed ·{' '}
-                        {summary.scheduledBurials.toLocaleString()} scheduled in total
-                    </p>
-                    <button
-                        onClick={() => router.visit('/rcc/burials')}
-                        className="mt-3 text-[11px] font-semibold text-primary hover:underline cursor-pointer"
-                    >
-                        Burial schedule
-                    </button>
-                </div>
-            </div>
-
-            {/* Upcoming interments + pending inquiries */}
-            <div className="grid gap-6 xl:grid-cols-2">
-                <div className="bg-card border border-border rounded-lg shadow-sm overflow-hidden">
-                    <div className="flex items-center justify-between border-b border-border px-5 py-4">
-                        <div>
-                            <h2 className="font-display font-bold text-foreground text-sm">
-                                Upcoming interments
-                            </h2>
-                            <p className="text-[11px] text-muted-fg">Next 14 days</p>
-                        </div>
-                        <CalendarDays className="w-5 h-5 text-muted-fg" />
-                    </div>
-                    {upcomingInterments.length === 0 ? (
-                        <div className="px-5 py-10 text-center">
-                            <p className="text-xs text-muted-fg">
-                                No burial services are currently scheduled in this window.
-                            </p>
-                        </div>
-                    ) : (
-                        <div className="divide-y divide-border">
-                            {upcomingInterments.map((interment) => (
-                                <div
-                                    key={interment.id}
-                                    className="flex items-center justify-between gap-3 px-5 py-3"
-                                >
-                                    <div className="min-w-0">
-                                        <p className="text-sm font-semibold text-foreground truncate">
-                                            {interment.deceased_name ?? 'Unnamed'}
-                                        </p>
-                                        <p className="text-[11px] text-muted-fg">
-                                            {interment.plot_number
-                                                ? `Lot ${interment.plot_number}`
-                                                : 'No plot recorded'}
-                                            {interment.section ? ` · Section ${interment.section}` : ''}
-                                        </p>
-                                    </div>
-                                    <div className="text-right shrink-0">
-                                        <p className="text-xs font-semibold text-foreground">
-                                            {shortDate(interment.burial_date)}
-                                        </p>
-                                        <p className="text-[10px] text-secondary-fg font-semibold uppercase">
-                                            {interment.burial_status}
-                                        </p>
-                                    </div>
-                                </div>
-                            ))}
-                        </div>
-                    )}
-                </div>
-
-                <div className="bg-card border border-border rounded-lg shadow-sm overflow-hidden">
-                    <div className="flex items-center justify-between border-b border-border px-5 py-4">
-                        <div>
-                            <h2 className="font-display font-bold text-foreground text-sm">
-                                Pending inquiries
-                            </h2>
-                            <p className="text-[11px] text-muted-fg">
-                                Public inquiries not yet converted to a contract
-                            </p>
-                        </div>
-                        <MessageSquare className="w-5 h-5 text-muted-fg" />
-                    </div>
-                    {pendingInquiries.length === 0 ? (
-                        <div className="px-5 py-10 text-center">
-                            <p className="text-xs text-muted-fg">
-                                No customer inquiries are awaiting a response.
-                            </p>
-                        </div>
-                    ) : (
-                        <div className="divide-y divide-border">
-                            {pendingInquiries.map((inquiry) => (
-                                <div
-                                    key={inquiry.id}
-                                    className="flex items-center justify-between gap-3 px-5 py-3"
-                                >
-                                    <div className="min-w-0">
-                                        <p className="text-sm font-semibold text-foreground truncate">
-                                            {inquiry.full_name || 'Unnamed inquirer'}
-                                        </p>
-                                        <p className="text-[11px] text-muted-fg">
-                                            {inquiry.contact_number ?? 'No contact number'}
-                                            {inquiry.cemetery_name ? ` · ${inquiry.cemetery_name}` : ''}
-                                        </p>
-                                    </div>
-                                    <span className="text-[10px] font-semibold rounded px-2 py-0.5 bg-secondary/20 text-secondary-fg shrink-0 uppercase">
-                                        Pending
-                                    </span>
-                                </div>
-                            ))}
-                        </div>
-                    )}
-                    <div className="px-5 py-3 border-t border-border">
-                        <button
-                            onClick={() => router.visit('/rcc/inquiries')}
-                            className="text-[11px] font-semibold text-primary hover:underline cursor-pointer"
-                        >
-                            Open all inquiries
-                        </button>
-                    </div>
-                </div>
             </div>
 
             {/* Recent activity */}
@@ -768,9 +594,7 @@ export default function RccDashboardPage() {
                         <h2 className="font-display font-bold text-foreground text-sm">
                             Recent activity
                         </h2>
-                        <p className="text-[11px] text-muted-fg">
-                            Contract, payment, burial and inquiry events
-                        </p>
+                        <p className="text-[11px] text-muted-fg">Contract workflow events</p>
                     </div>
                     <Wallet className="w-5 h-5 text-muted-fg" />
                 </div>

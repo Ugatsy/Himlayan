@@ -333,10 +333,10 @@ export const InquirerFormPage: React.FC = () => {
                                 Submit Another Form
                             </button>
                             <button
-                                onClick={() => router.visit('/lots')}
+                                onClick={() => router.visit('/map')}
                                 className="bg-emerald-700 hover:bg-emerald-800 text-white text-xs px-5 py-2.5 rounded-full font-semibold transition-colors cursor-pointer"
                             >
-                                Browse Memorial Lots
+                                View the Memorial Map
                             </button>
                         </div>
                     </motion.div>

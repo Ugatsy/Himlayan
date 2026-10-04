@@ -21,10 +21,6 @@ class FeatureService
     /** Tools a super admin can turn on/off site-wide. */
     public const PUBLIC_TOOLS = [
         'map'         => ['label' => 'Interactive Map', 'description' => 'The GIS memorial map page and its public APIs.'],
-        'lots'        => ['label' => 'Memorial Lots Catalog', 'description' => 'The /lots catalog and lot detail pages.'],
-        'plans'       => ['label' => 'Pre-Need Plans', 'description' => 'The /plans catalog and plan detail pages.'],
-        'columbarium' => ['label' => 'Columbarium', 'description' => 'The /columbarium page.'],
-        'reserve'     => ['label' => 'Reservation', 'description' => 'The /reserve flow (lot, columbary, plan reservation).'],
         'inquiry'     => ['label' => 'Inquiry Form', 'description' => 'The /inquiry contact form and its API.'],
         'inquirer_form' => ['label' => 'Inquirer Form', 'description' => 'The /inquirer-form screen where inquirers submit their details, choose a cemetery and attach the certificate of death.'],
         'gallery'     => ['label' => 'Memorial Grounds Gallery', 'description' => 'The photo gallery section on the public landing page.'],
@@ -45,10 +41,7 @@ class FeatureService
     public const ADMIN_MODULES = [
         'dashboard'           => ['label' => 'Dashboard'],
         'records'             => ['label' => 'Deceased Records'],
-        'inquiries'           => ['label' => 'Inquiries'],
         'contracts'           => ['label' => 'Contracts'],
-        'payments'            => ['label' => 'Payments'],
-        'burials'             => ['label' => 'Burial Scheduling'],
         'reports'             => ['label' => 'Reports'],
         'map'                 => ['label' => 'Map (View)'],
         'map_editor'          => ['label' => 'Map Editor'],

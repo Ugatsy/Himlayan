@@ -6,7 +6,6 @@ use App\Http\Controllers\Controller;
 use App\Models\ActivityLog;
 use App\Models\Contract;
 use App\Models\Plot;
-use App\Models\PlotAssignment;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -14,91 +13,11 @@ use Illuminate\Support\Facades\DB;
 class AssignPlotController extends Controller
 {
     /**
-     * List contracts for the plot-assignment management page.
-     *
-     * Supports:
-     *   - assignment_status filter (unassigned | assigned | verified)
-     *   - search across contract #, location, deceased name, client name, import batch
-     *   - import_batch_id filter
-     *   - legacy_location filter (has_value | blank | undefined)
-     */
-    public function index(Request $request): JsonResponse
-    {
-        $query = Contract::with(['client', 'deceasedRecord', 'plot', 'importBatch'])
-            ->orderByDesc('created_at');
-
-        // Assignment status filter
-        if ($status = $request->query('assignment_status')) {
-            if ($status === 'unassigned') {
-                $query->whereNull('assignment_status')
-                    ->whereNull('plot_id');
-            } else {
-                $query->where('assignment_status', $status);
-            }
-        } else {
-            // Default: show only unassigned (no assignment_status OR plot_id is null)
-            $query->where(function ($q) {
-                $q->whereNull('assignment_status')
-                    ->orWhereNull('plot_id');
-            });
-        }
-
-        // Import batch filter
-        if ($batchId = $request->query('import_batch_id')) {
-            $query->where('import_batch_id', $batchId);
-        }
-
-        // Legacy location filter
-        if ($locFilter = $request->query('legacy_location')) {
-            match ($locFilter) {
-                'has_value' => $query->whereNotNull('legacy_plot_location')->where('legacy_plot_location', '!=', ''),
-                'blank' => $query->where(function ($q) {
-                    $q->whereNull('legacy_plot_location')->orWhere('legacy_plot_location', '');
-                }),
-                default => null,
-            };
-        }
-
-        // Search
-        if ($search = $request->query('search')) {
-            $query->where(function ($q) use ($search) {
-                $q->where('contract_number', 'ilike', "%{$search}%")
-                    ->orWhere('or_number', 'ilike', "%{$search}%")
-                    ->orWhere('location', 'ilike', "%{$search}%")
-                    ->orWhere('legacy_plot_location', 'ilike', "%{$search}%")
-                    ->orWhere('deceased_name_new', 'ilike', "%{$search}%")
-                    ->orWhereHas('client', function ($cq) use ($search) {
-                        $cq->where('full_name', 'ilike', "%{$search}%");
-                    })
-                    ->orWhereHas('deceasedRecord', function ($dq) use ($search) {
-                        $dq->where('full_name', 'ilike', "%{$search}%");
-                    })
-                    ->orWhereHas('importBatch', function ($iq) use ($search) {
-                        $iq->where('source_file', 'ilike', "%{$search}%");
-                    });
-            });
-        }
-
-        $contracts = $query->paginate($request->query('per_page', 25));
-
-        return response()->json([
-            'success' => true,
-            'data' => $contracts->items(),
-            'meta' => [
-                'current_page' => $contracts->currentPage(),
-                'last_page' => $contracts->lastPage(),
-                'per_page' => $contracts->perPage(),
-                'total' => $contracts->total(),
-            ],
-        ]);
-    }
-
-    /**
      * Assign a plot to a contract.
      *
-     * Creates a PlotAssignment history record and sets assignment_status = 'assigned'.
-     * If the contract was in for_plot_assignment status, it transitions to draft.
-     * For imported records with complete data, it further transitions to rental_computed.
+     * Sets assignment_status = 'assigned'. If the contract was in
+     * for_plot_assignment status, it transitions to draft. For imported
+     * records with complete data, it further transitions to rental_computed.
      *
      * Uses a DB transaction with a re-check of capacity inside the transaction
      * to prevent race conditions where two concurrent requests could exceed capacity.
@@ -117,7 +36,6 @@ class AssignPlotController extends Controller
 
         $data = $request->validate([
             'plot_id' => ['required', 'string', 'exists:plots,id'],
-            'reason' => ['nullable', 'string', 'max:255'],
         ]);
 
         $user = $request->user();
@@ -154,7 +72,7 @@ class AssignPlotController extends Controller
 
             $freshContract->update([
                 'plot_id' => $plot->id,
-                'assignment_status' => PlotAssignment::STATUS_ASSIGNED,
+                'assignment_status' => Contract::ASSIGNMENT_ASSIGNED,
                 'assigned_at' => now(),
                 'assigned_by' => $user?->id,
             ]);
@@ -234,17 +152,6 @@ class AssignPlotController extends Controller
                 }
             }
 
-            // Record assignment history
-            PlotAssignment::create([
-                'id' => PlotAssignment::generateId(),
-                'contract_id' => $freshContract->id,
-                'plot_id' => $plot->id,
-                'status' => PlotAssignment::STATUS_ASSIGNED,
-                'reason' => $data['reason'] ?? null,
-                'assigned_by' => $user?->id,
-                'assigned_at' => now(),
-            ]);
-
             return ['success' => true, 'contract_id' => $freshContract->id];
         });
 
@@ -268,61 +175,10 @@ class AssignPlotController extends Controller
     }
 
     /**
-     * Verify that a contract's current plot assignment is physically correct.
-     */
-    public function verify(Request $request, string $id): JsonResponse
-    {
-        $contract = Contract::with(['client', 'deceasedRecord', 'plot', 'importBatch'])->find($id);
-
-        if (! $contract) {
-            return response()->json(['success' => false, 'error' => 'Contract not found'], 404);
-        }
-
-        if ($contract->plot_id === null) {
-            return response()->json(['success' => false, 'error' => 'This contract has no plot assigned to verify.'], 422);
-        }
-
-        if ($contract->assignment_status === PlotAssignment::STATUS_VERIFIED) {
-            return response()->json(['success' => false, 'error' => 'This assignment is already verified.'], 422);
-        }
-
-        $user = $request->user();
-
-        $contract->update([
-            'assignment_status' => PlotAssignment::STATUS_VERIFIED,
-            'verified_at' => now(),
-            'verified_by' => $user?->id,
-        ]);
-
-        // Update the latest plot_assignment record for this contract
-        PlotAssignment::where('contract_id', $contract->id)
-            ->where('plot_id', $contract->plot_id)
-            ->whereNull('unassigned_at')
-            ->latest('assigned_at')
-            ->update([
-                'status' => PlotAssignment::STATUS_VERIFIED,
-                'verified_at' => now(),
-                'verified_by' => $user?->id,
-            ]);
-
-        ActivityLog::record(
-            'VERIFY_PLOT_ASSIGNMENT',
-            'Contracts',
-            "Verified plot assignment for contract {$contract->contract_number}",
-            $request,
-        );
-
-        return response()->json([
-            'success' => true,
-            'data' => $contract->fresh(['client', 'plot', 'deceasedRecord', 'importBatch']),
-        ]);
-    }
-
-    /**
      * Unassign the current plot from a contract.
      *
-     * Preserves the old assignment in history and resets the contract.
-     * If the contract was auto-approved from for_plot_assignment, reverts status.
+     * Resets the assignment columns on the contract. If the contract was
+     * auto-approved from for_plot_assignment, reverts its status.
      */
     public function unassign(Request $request, string $id): JsonResponse
     {
@@ -336,36 +192,8 @@ class AssignPlotController extends Controller
             return response()->json(['success' => false, 'error' => 'This contract has no plot to unassign.'], 422);
         }
 
-        $data = $request->validate([
-            'reason' => ['nullable', 'string', 'max:255'],
-        ]);
-
         $oldPlotId = $contract->plot_id;
         $oldPlot = Plot::find($oldPlotId);
-
-        $user = $request->user();
-
-        // Close the active assignment history record
-        PlotAssignment::where('contract_id', $contract->id)
-            ->where('plot_id', $oldPlotId)
-            ->whereNull('unassigned_at')
-            ->latest('assigned_at')
-            ->update([
-                'status' => PlotAssignment::STATUS_UNASSIGNED,
-                'unassigned_by' => $user?->id,
-                'unassigned_at' => now(),
-            ]);
-
-        // Create an unassign history record
-        PlotAssignment::create([
-            'id' => PlotAssignment::generateId(),
-            'contract_id' => $contract->id,
-            'plot_id' => $oldPlotId,
-            'status' => PlotAssignment::STATUS_UNASSIGNED,
-            'reason' => $data['reason'] ?? null,
-            'unassigned_by' => $user?->id,
-            'unassigned_at' => now(),
-        ]);
 
         // Determine the correct status to revert to.
         // If the contract was auto-approved from for_plot_assignment during assignment,
@@ -376,7 +204,7 @@ class AssignPlotController extends Controller
                 Contract::STATUS_DRAFT,
                 Contract::STATUS_RENTAL_COMPUTED,
             ], true)
-            && $contract->assignment_status === PlotAssignment::STATUS_ASSIGNED;
+            && $contract->assignment_status === Contract::ASSIGNMENT_ASSIGNED;
 
         $contract->update([
             'plot_id' => null,
@@ -400,82 +228,6 @@ class AssignPlotController extends Controller
         return response()->json([
             'success' => true,
             'data' => $contract->fresh(['client', 'deceasedRecord', 'importBatch']),
-        ]);
-    }
-
-    /**
-     * Get the assignment history for a specific contract.
-     */
-    public function history(string $id): JsonResponse
-    {
-        $contract = Contract::find($id);
-
-        if (! $contract) {
-            return response()->json(['success' => false, 'error' => 'Contract not found'], 404);
-        }
-
-        $assignments = PlotAssignment::with(['plot', 'assignedByUser', 'unassignedByUser', 'verifiedByUser'])
-            ->where('contract_id', $id)
-            ->orderByDesc('created_at')
-            ->get();
-
-        return response()->json([
-            'success' => true,
-            'data' => $assignments,
-        ]);
-    }
-
-    /**
-     * Get assignment statistics for the management dashboard.
-     *
-     * Returns counts by assignment_status and import-batch-level breakdowns.
-     */
-    public function stats(Request $request): JsonResponse
-    {
-        $baseQuery = Contract::query();
-
-        // Optional import_batch_id filter
-        if ($batchId = $request->query('import_batch_id')) {
-            $baseQuery->where('import_batch_id', $batchId);
-        }
-
-        $total = (clone $baseQuery)->count();
-
-        $unassigned = (clone $baseQuery)
-            ->whereNull('assignment_status')
-            ->whereNull('plot_id')
-            ->count();
-
-        $assigned = (clone $baseQuery)
-            ->where('assignment_status', PlotAssignment::STATUS_ASSIGNED)
-            ->count();
-
-        $verified = (clone $baseQuery)
-            ->where('assignment_status', PlotAssignment::STATUS_VERIFIED)
-            ->count();
-
-        // Import batch breakdown
-        $batches = \App\Models\ImportBatch::withCount([
-            'contracts as unassigned_count' => function ($q) {
-                $q->whereNull('assignment_status')->whereNull('plot_id');
-            },
-            'contracts as assigned_count' => function ($q) {
-                $q->where('assignment_status', PlotAssignment::STATUS_ASSIGNED);
-            },
-            'contracts as verified_count' => function ($q) {
-                $q->where('assignment_status', PlotAssignment::STATUS_VERIFIED);
-            },
-        ])->orderByDesc('created_at')->get();
-
-        return response()->json([
-            'success' => true,
-            'data' => [
-                'total' => $total,
-                'unassigned' => $unassigned,
-                'assigned' => $assigned,
-                'verified' => $verified,
-                'batches' => $batches,
-            ],
         ]);
     }
 }

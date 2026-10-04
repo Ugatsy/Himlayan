@@ -40,7 +40,7 @@ class PaymentReceived extends Notification implements ShouldQueue
             ->line('**Receipt #:** '.($this->payment->receipt_number ?? 'N/A'))
             ->line('**Date:** '.$this->payment->payment_date->format('M d, Y'))
             ->line('**Contract #:** '.$this->payment->contract_id)
-            ->action('View Payment', url('/admin/payments'))
+            ->action('View Contract', url('/rcc/contracts'))
             ->line('Thank you for your payment.');
     }
 

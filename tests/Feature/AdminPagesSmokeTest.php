@@ -27,7 +27,7 @@ class AdminPagesSmokeTest extends TestCase
         }
 
         // RCC-only tabs (the /rcc area) are denied to him (risk-logged).
-        foreach (['rcc/contracts', 'rcc/records', 'rcc/payments'] as $uri) {
+        foreach (['rcc/contracts', 'rcc/records', 'rcc/map'] as $uri) {
             $this->actingAs($user)->get('/'.$uri)->assertForbidden();
         }
     }
@@ -37,10 +37,9 @@ class AdminPagesSmokeTest extends TestCase
         $staff = User::where('role', 'rcc')->first()
             ?? User::factory()->create(['role' => 'rcc']);
 
-        // Her seven tabs (the /rcc nav).
+        // Her five tabs (the /rcc nav).
         foreach ([
             'rcc/dashboard', 'rcc/contracts',
-            'rcc/payments', 'rcc/burials',
             'rcc/ordinance', 'rcc/reports',
         ] as $uri) {
             $this->actingAs($staff)->get('/'.$uri)->assertOk();
@@ -57,6 +56,15 @@ class AdminPagesSmokeTest extends TestCase
 
         // Retired map tools no longer have routes (404, not 403).
         foreach (['admin/map-editor', 'admin/plots', 'admin/pathways'] as $uri) {
+            $this->actingAs($staff)->get('/'.$uri)->assertNotFound();
+        }
+
+        // The retired feature pages are gone entirely (404, not 403).
+        foreach ([
+            'rcc/payments', 'rcc/burials', 'rcc/inquiries', 'rcc/assign-plot',
+            'lots', 'lots/plot-1', 'plans', 'columbarium', 'reserve',
+            'reserve/confirmation',
+        ] as $uri) {
             $this->actingAs($staff)->get('/'.$uri)->assertNotFound();
         }
     }

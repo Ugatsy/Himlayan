@@ -3,10 +3,7 @@ export type UserRole = 'super_admin' | 'rcc' | 'engineer';
 export type AdminModuleKey =
   | 'dashboard'
   | 'records'
-  | 'inquiries'
   | 'contracts'
-  | 'payments'
-  | 'burials'
   | 'reports'
   | 'map'
   | 'map_editor'
@@ -15,7 +12,7 @@ export type AdminModuleKey =
   | 'audit'
   | 'ordinance';
 
-export type PublicToolKey = 'map' | 'lots' | 'plans' | 'columbarium' | 'reserve' | 'inquiry' | 'inquirer_form' | 'gallery' | 'stay_updated';
+export type PublicToolKey = 'map' | 'inquiry' | 'inquirer_form' | 'gallery' | 'stay_updated';
 
 export type EngineerToolKey =
   | 'standard'
@@ -95,8 +92,6 @@ export type OrdinancePeriod = 'pre_2002' | '2002_2013' | '2013_present';
 export type InstallmentStatus = 'unpaid' | 'partial' | 'paid' | 'overdue';
 
 export type PlanType = 'burial' | 'funeral' | 'memorial';
-
-export type NicheStatus = 'available' | 'reserved' | 'occupied';
 
 export type UserNotificationType = 'burial_reminder' | 'installment_due' | 'overdue' | 'system' | 'inquiry' | 'occupation';
 
@@ -334,10 +329,6 @@ export interface Contract {
     plot_id: string;
     plot?: Plot;
     space_number?: string;
-    pre_need_plan_id?: string;
-    pre_need_plan?: PreNeedPlan;
-    columbary_niche_id?: string;
-    columbary_niche?: ColumbaryNiche;
     contract_date: string;
     contract_type: ContractType;
     commencement_date?: string;
@@ -409,7 +400,6 @@ export interface Contract {
     burial_permit?: BurialPermit | null;
     deceased_record?: DeceasedRecord | null;
     deceased_records?: DeceasedRecord[];
-    plot_assignments?: PlotAssignment[];
     createdAt: string;
     created_at?: string;
 }
@@ -544,35 +534,6 @@ export interface InstallmentSchedule {
     created_at?: string;
 }
 
-export interface PreNeedPlan {
-    id: string;
-    name: string;
-    slug: string;
-    type: PlanType;
-    description?: string;
-    features?: string[];
-    price: number;
-    image?: string;
-    is_active: boolean;
-    createdAt: string;
-    created_at?: string;
-}
-
-export interface ColumbaryNiche {
-    id: string;
-    niche_number: string;
-    section?: string;
-    row?: string;
-    tier?: string;
-    status: NicheStatus;
-    price: number;
-    map_x?: number;
-    map_y?: number;
-    notes?: string;
-    createdAt: string;
-    created_at?: string;
-}
-
 export interface UserNotification {
     id: string;
     user_id?: string;
@@ -616,28 +577,6 @@ export interface ImportBatch {
     unassigned_count?: number;
     assigned_count?: number;
     verified_count?: number;
-}
-
-export type PlotAssignmentStatus = 'assigned' | 'unassigned' | 'verified';
-
-export interface PlotAssignment {
-    id: string;
-    contract_id: string;
-    plot_id?: string | null;
-    status: PlotAssignmentStatus;
-    reason?: string | null;
-    assigned_by?: string | null;
-    unassigned_by?: string | null;
-    verified_by?: string | null;
-    assigned_at?: string | null;
-    unassigned_at?: string | null;
-    verified_at?: string | null;
-    plot?: Plot | null;
-    assignedByUser?: User | null;
-    unassignedByUser?: User | null;
-    verifiedByUser?: User | null;
-    created_at?: string;
-    updated_at?: string;
 }
 
 export interface CemeteryMap {

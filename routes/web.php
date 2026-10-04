@@ -3,7 +3,6 @@
 use App\Http\Controllers\Api\AuditController;
 use App\Http\Controllers\Api\AdminDashboardController;
 use App\Http\Controllers\Api\BurialController;
-use App\Http\Controllers\Api\LotLedgerController;
 use App\Http\Controllers\Api\CemeteryMapController;
 use App\Http\Controllers\Api\CemeterySectionController;
 use App\Http\Controllers\Api\ClientController;
@@ -25,7 +24,6 @@ use App\Http\Controllers\Api\PlotConnectionController;
 use App\Http\Controllers\Api\PlotController;
 use App\Http\Controllers\Api\ProfileController as ApiProfileController;
 use App\Http\Controllers\Api\ReferenceImageController;
-use App\Http\Controllers\Api\ReserveController;
 use App\Http\Controllers\Api\RccDashboardController;
 use App\Http\Controllers\Api\SecureAccountController;
 use App\Http\Controllers\Api\SettingsController;
@@ -41,16 +39,6 @@ Route::get('/', function () {
     return Inertia::render('Public/LandingPage');
 });
 
-Route::get('/lots', function () {
-    return Inertia::render('Public/MemorialLotsPage');
-})->middleware('feature:lots')->name('lots');
-
-Route::get('/lots/{plot}', function (string $plot) {
-    return Inertia::render('Public/LotDetailPage', [
-        'plotId' => $plot,
-    ]);
-})->middleware('feature:lots')->where('plot', '[^/]+')->name('lots.show');
-
 Route::get('/map', function () {
     return Inertia::render('Public/MemorialMapPage');
 })->middleware('feature:map')->name('map');
@@ -62,28 +50,6 @@ Route::get('/inquiry', function () {
 Route::get('/inquirer-form', function () {
     return Inertia::render('Public/InquirerFormPage');
 })->middleware('feature:inquirer_form')->name('inquirer-form');
-
-Route::get('/plans', function () {
-    return Inertia::render('Public/PlansPage');
-})->middleware('feature:plans')->name('plans');
-
-Route::get('/plans/{slug}', function (string $slug) {
-    return Inertia::render('Public/PlanDetailPage', [
-        'slug' => $slug,
-    ]);
-})->middleware('feature:plans')->where('slug', '[^/]+')->name('plans.show');
-
-Route::get('/columbarium', function () {
-    return Inertia::render('Public/ColumbariumPage');
-})->middleware('feature:columbarium')->name('columbarium');
-
-Route::get('/reserve', function () {
-    return Inertia::render('Public/ReservePage');
-})->middleware('feature:reserve')->name('reserve');
-
-Route::get('/reserve/confirmation', function () {
-    return Inertia::render('Public/ReserveConfirmationPage');
-})->middleware('feature:reserve')->name('reserve.confirmation');
 
 Route::get('/dashboard', function () {
     $user = auth()->user();
@@ -101,8 +67,7 @@ Route::get('/dashboard', function () {
 // into the guarded /rcc area instead of falling through to a bare 404.
 // (/dashboard is handled separately above with role-aware redirecting.)
 foreach ([
-    'records', 'contracts', 'assign-plot', 'documents', 'payments',
-    'burials', 'reports', 'ordinance', 'inquiries',
+    'records', 'contracts', 'documents', 'reports', 'ordinance',
 ] as $rccSlug) {
     Route::get('/'.$rccSlug, fn () => redirect()->route("rcc.{$rccSlug}"))
         ->middleware(['auth', 'verified']);
@@ -146,14 +111,8 @@ Route::prefix('rcc')->middleware(['auth', 'verified', 'role:rcc'])->group(functi
         ->middleware('feature_for_role:contracts')->name('rcc.contracts.create');
     Route::get('/contracts/{id}/edit', [\App\Http\Controllers\ContractEditController::class, 'index'])
         ->middleware('feature_for_role:contracts')->name('rcc.contracts.edit');
-    Route::get('/assign-plot', fn () => Inertia::render('Admin/PlotAssignmentPage'))
-        ->middleware('feature_for_role:contracts')->name('rcc.assign-plot');
     Route::get('/documents', fn () => redirect()->route('rcc.reports', ['tab' => 'reports', 'report' => 'contracts']))
         ->middleware('feature_for_role:reports')->name('rcc.documents');
-    Route::get('/payments', fn () => Inertia::render('Admin/PaymentsPage'))
-        ->middleware('feature_for_role:payments')->name('rcc.payments');
-    Route::get('/burials', fn () => Inertia::render('Admin/BurialSchedulingPage'))
-        ->middleware('feature_for_role:burials')->name('rcc.burials');
     Route::get('/reports', fn () => Inertia::render('Admin/ReportsPage'))
         ->middleware('feature_for_role:reports')->name('rcc.reports');
     // View-only memorial map for RCC (no map editor mutations).
@@ -161,8 +120,6 @@ Route::prefix('rcc')->middleware(['auth', 'verified', 'role:rcc'])->group(functi
         ->middleware(['feature:map', 'feature_for_role:map'])->name('rcc.map');
     Route::get('/ordinance', fn () => Inertia::render('Admin/OrdinancePage'))
         ->middleware('feature_for_role:ordinance')->name('rcc.ordinance');
-    Route::get('/inquiries', fn () => Inertia::render('Admin/InquiriesPage'))
-        ->middleware('feature_for_role:inquiries')->name('rcc.inquiries');
 });
 
 Route::get('/engineer', fn () => Inertia::render('Engineer/EngineerHomeScreen'))
@@ -234,10 +191,6 @@ Route::prefix('api')->middleware('web')->group(function () {
     Route::get('inquirer/cemeteries', [InquiryController::class, 'publicCemeteries'])->middleware('feature:inquirer_form');
     Route::get('inquirer/municipalities', [InquiryController::class, 'municipalities']);
     Route::get('inquirer/barangays', [InquiryController::class, 'barangays']);
-    Route::get('reserve/plans', [ReserveController::class, 'plans'])->middleware('feature:reserve');
-    Route::get('reserve/columbarium', [ReserveController::class, 'columbarium'])->middleware('feature:reserve');
-    Route::get('reserve/lots', [ReserveController::class, 'lots'])->middleware('feature:reserve');
-    Route::post('reserve', [ReserveController::class, 'store'])->middleware('feature:reserve');
     Route::get('invites/{token}/preview', [InviteController::class, 'preview'])->where('token', '[^/]+');
 
     // Authenticated endpoints
@@ -320,30 +273,21 @@ Route::post('contracts/{contract}/renewal-reminder', [ContractController::class,
         Route::get('import-batches/{id}', [ImportController::class, 'show'])->middleware('feature_for_role:contracts');
         Route::delete('import-batches/{id}', [ImportController::class, 'destroy'])->middleware('feature_for_role:contracts');
 
-        Route::get('assign-plot', [\App\Http\Controllers\Api\AssignPlotController::class, 'index'])->middleware('feature_for_role:contracts');
-        Route::get('assign-plot/stats', [\App\Http\Controllers\Api\AssignPlotController::class, 'stats'])->middleware('feature_for_role:contracts');
+        // Plot assignment from inside the Contract workspace. The standalone
+        // Plot Assignment page (and its list/stats/history endpoints) is gone;
+        // these two mutations are what the contract workspace still calls.
         Route::post('assign-plot/{contract}/assign', [\App\Http\Controllers\Api\AssignPlotController::class, 'assign'])->middleware('feature_for_role:contracts')->where('contract', '[^/]+');
-        Route::post('assign-plot/{contract}/verify', [\App\Http\Controllers\Api\AssignPlotController::class, 'verify'])->middleware('feature_for_role:contracts')->where('contract', '[^/]+');
         Route::post('assign-plot/{contract}/unassign', [\App\Http\Controllers\Api\AssignPlotController::class, 'unassign'])->middleware('feature_for_role:contracts')->where('contract', '[^/]+');
-        Route::get('assign-plot/{contract}/history', [\App\Http\Controllers\Api\AssignPlotController::class, 'history'])->middleware('feature_for_role:contracts')->where('contract', '[^/]+');
 
         // Read-only apartment stacks for contract walk-in (no map_editor gate)
         Route::get('plots/{plot}/stacks', [PlotController::class, 'stacksIndex'])->middleware('feature_for_role:contracts')->where('plot', '[^/]+');
 
-        Route::get('payments', [PaymentController::class, 'index'])->middleware('feature_for_role:payments');
-        Route::post('payments', [PaymentController::class, 'store'])->middleware('feature_for_role:payments');
-        Route::put('payments/{payment}', [PaymentController::class, 'update'])->middleware('feature_for_role:payments')->where('payment', '[^/]+');
-        Route::delete('payments/{payment}', [PaymentController::class, 'destroy'])->middleware('feature_for_role:payments')->where('payment', '[^/]+');
-
-        // Lot Rental Ledger (shares the burials table; governed by the payments module)
-        Route::post('lot-ledger', [LotLedgerController::class, 'store'])->middleware('feature_for_role:payments');
-        Route::put('lot-ledger/{burial}', [LotLedgerController::class, 'update'])->middleware('feature_for_role:payments')->where('burial', '[^/]+');
-        Route::delete('lot-ledger/{burial}', [LotLedgerController::class, 'destroy'])->middleware('feature_for_role:payments')->where('burial', '[^/]+');
-
-        Route::post('burials', [BurialController::class, 'store'])->middleware('feature_for_role:burials');
-        Route::put('burials/{burial}', [BurialController::class, 'update'])->middleware('feature_for_role:burials')->where('burial', '[^/]+');
-        Route::delete('burials/{burial}', [BurialController::class, 'destroy'])->middleware('feature_for_role:burials')->where('burial', '[^/]+');
-        Route::post('burials/{burial}/approve', [BurialController::class, 'approve'])->middleware('feature_for_role:burials')->where('burial', '[^/]+');
+        // Contract payments (renewals, additional fees, instalments). Owned by
+        // the Contracts module now that the standalone Payments page is gone.
+        Route::get('payments', [PaymentController::class, 'index'])->middleware('feature_for_role:contracts');
+        Route::post('payments', [PaymentController::class, 'store'])->middleware('feature_for_role:contracts');
+        Route::put('payments/{payment}', [PaymentController::class, 'update'])->middleware('feature_for_role:contracts')->where('payment', '[^/]+');
+        Route::delete('payments/{payment}', [PaymentController::class, 'destroy'])->middleware('feature_for_role:contracts')->where('payment', '[^/]+');
 
         Route::get('user-notifications', [UserNotificationController::class, 'index']);
         Route::post('user-notifications/{userNotification}/read', [UserNotificationController::class, 'markRead'])->where('userNotification', '[^/]+');
@@ -352,11 +296,11 @@ Route::post('contracts/{contract}/renewal-reminder', [ContractController::class,
         Route::get('profile', [ApiProfileController::class, 'show']);
         Route::put('profile', [ApiProfileController::class, 'update']);
 
-        Route::get('inquiries', [InquiryController::class, 'index'])->middleware('feature_for_role:inquiries');
-        Route::put('inquiries/{inquiry}', [InquiryController::class, 'update'])->middleware('feature_for_role:inquiries')->where('inquiry', '[^/]+');
-        Route::patch('inquiries/{inquiry}', [InquiryController::class, 'update'])->middleware('feature_for_role:inquiries')->where('inquiry', '[^/]+');
-        Route::delete('inquiries/{inquiry}', [InquiryController::class, 'destroy'])->middleware('feature_for_role:inquiries')->where('inquiry', '[^/]+');
-        Route::post('inquiries/{inquiry}/create-contract', [InquiryController::class, 'createContract'])->middleware('feature_for_role:inquiries')->where('inquiry', '[^/]+');
+        // Inquiry reads/writes the Contract workspace needs (create a contract from
+        // an inquiry, drop a stale one, look one up by plot). The public
+        // inquiry + inquirer-form submissions live in the public group above.
+        Route::get('inquiries', [InquiryController::class, 'index'])->middleware('feature_for_role:contracts');
+        Route::delete('inquiries/{inquiry}', [InquiryController::class, 'destroy'])->middleware('feature_for_role:contracts')->where('inquiry', '[^/]+');
         Route::get('inquiries/by-plot/{plot}', [InquiryController::class, 'byPlot'])->middleware('feature_for_role:contracts')->where('plot', '[^/]+');
 
         // Map editor mutations

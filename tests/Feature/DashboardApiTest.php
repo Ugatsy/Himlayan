@@ -3,10 +3,8 @@
 namespace Tests\Feature;
 
 use App\Models\ActivityLog;
-use App\Models\Burial;
 use App\Models\Client;
 use App\Models\Contract;
-use App\Models\Inquiry;
 use App\Models\Payment;
 use App\Models\Plot;
 use App\Models\Setting;
@@ -387,102 +385,23 @@ class DashboardApiTest extends TestCase
         $this->assertSame(1, $queues['finalize_release']['count']);
         $this->assertSame(0, $queues['renew']['count']);
     }
-
-    public function test_rcc_dashboard_counts_only_unconverted_inquiries(): void
+    public function test_rcc_dashboard_counts_contracts_awaiting_payment(): void
     {
-        $pending = Inquiry::create([
-            'id' => 'inq-dash-1',
-            'status' => 'pending',
-            'full_name' => 'Pending Walker',
-            'inquiry_date' => now()->toDateString(),
-        ]);
-
-        $converted = Inquiry::create([
-            'id' => 'inq-dash-2',
-            'status' => 'pending',
-            'full_name' => 'Already Converted',
-            'inquiry_date' => now()->toDateString(),
-        ]);
         $client = Client::factory()->create();
         Contract::factory()->create([
-            'client_id' => $client->id,
-            'inquiry_id' => $converted->id,
-        ]);
-
-        $summary = $this->actingAs($this->rcc())
-            ->getJson('/api/rcc/dashboard')
-            ->assertOk()
-            ->json('data.summary');
-
-        // Ticket semantics: once an inquiry has a contract it leaves the queue.
-        $this->assertSame(1, $summary['pendingInquiries']);
-        $this->assertSame(1, $summary['openInquiries']);
-    }
-
-    public function test_rcc_dashboard_totals_payments_and_balances(): void
-    {
-        $client = Client::factory()->create();
-        $contract = Contract::factory()->create([
             'client_id' => $client->id,
             'status' => Contract::STATUS_RENTAL_COMPUTED,
             'total_amount' => 20000,
             'balance_remaining' => 15000,
         ]);
 
-        Payment::create([
-            'id' => 'pay-dash-rcc',
-            'contract_id' => $contract->id,
-            'amount' => 5000,
-            'payment_date' => now()->toDateString(),
-            'payment_method' => 'cash',
-            'receipt_number' => 'OR-RCC-1',
-        ]);
-
         $summary = $this->actingAs($this->rcc())
             ->getJson('/api/rcc/dashboard')
             ->assertOk()
             ->json('data.summary');
 
-        $this->assertEquals(5000.0, $summary['totalRevenue']);
-        $this->assertEquals(5000.0, $summary['collectedThisMonth']);
-        $this->assertEquals(15000.0, $summary['outstandingBalance']);
         $this->assertSame(1, $summary['awaitingPayment']);
     }
-
-    public function test_rcc_dashboard_reports_scheduled_interments_within_the_window(): void
-    {
-        $plot = Plot::factory()->create(['capacity' => 4]);
-
-        Burial::create([
-            'id' => 'bur-dash-soon',
-            'plot_id' => $plot->id,
-            'deceased_name' => 'Upcoming Interment',
-            'burial_date' => now()->addDays(3)->toDateString(),
-            'burial_status' => 'scheduled',
-        ]);
-        Burial::create([
-            'id' => 'bur-dash-far',
-            'plot_id' => $plot->id,
-            'deceased_name' => 'Far Future Interment',
-            'burial_date' => now()->addDays(90)->toDateString(),
-            'burial_status' => 'scheduled',
-        ]);
-
-        $response = $this->actingAs($this->rcc())
-            ->getJson('/api/rcc/dashboard')
-            ->assertOk();
-
-        $this->assertSame(2, $response->json('data.summary.scheduledBurials'));
-        // Only the 3-day one is inside the 14-day window.
-        $this->assertSame(1, $response->json('data.summary.upcomingBurials'));
-
-        $upcoming = $response->json('data.upcomingInterments');
-        $this->assertCount(1, $upcoming);
-        // plot_number must be the human-readable lot, never the internal ULID.
-        $this->assertSame($plot->plot_number, $upcoming[0]['plot_number']);
-        $this->assertSame('Upcoming Interment', $upcoming[0]['deceased_name']);
-    }
-
     public function test_rcc_dashboard_keeps_genuine_zeroes_as_zero(): void
     {
         $summary = $this->actingAs($this->rcc())
@@ -493,9 +412,9 @@ class DashboardApiTest extends TestCase
         $this->assertSame(0, $summary['needsAction']);
         $this->assertSame(0, $summary['renewalsDue']);
         $this->assertSame(0, $summary['readyForRelease']);
-        $this->assertSame(0, $summary['upcomingBurials']);
+        $this->assertSame(0, $summary['awaitingPayment']);
+        $this->assertSame(0, $summary['installmentsDue']);
         $this->assertSame(0, $summary['occupancyRate']);
-        $this->assertEquals(0.0, $summary['totalRevenue']);
     }
 
     // ── Legacy endpoint hardening ──────────────────────────────────────

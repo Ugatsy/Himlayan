@@ -457,7 +457,12 @@ class GoogleAuthController extends Controller
                 );
             }
 
-            if ($user->auth_method === 'password') {
+            // Only widen auth_method to `both` when a password really exists.
+            // A password-authorized account that has not redeemed its invite
+            // yet still has password = NULL; flipping it to `both` would claim
+            // password login works when it cannot. `UserInviteController::store`
+            // performs the real promotion once the password is set.
+            if ($user->auth_method === 'password' && $user->hasPassword()) {
                 $user->forceFill(['auth_method' => 'both'])->save();
             }
         } else {

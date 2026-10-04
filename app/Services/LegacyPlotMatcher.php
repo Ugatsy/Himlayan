@@ -4,7 +4,6 @@ namespace App\Services;
 
 use App\Models\Contract;
 use App\Models\Plot;
-use App\Models\PlotAssignment;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 
@@ -101,7 +100,7 @@ class LegacyPlotMatcher
             // Step 1: Set plot_id and assignment fields
             $contract->update([
                 'plot_id' => $plot->id,
-                'assignment_status' => PlotAssignment::STATUS_ASSIGNED,
+                'assignment_status' => Contract::ASSIGNMENT_ASSIGNED,
                 'assigned_at' => now(),
                 'assigned_by' => null, // system auto-assign
             ]);
@@ -112,18 +111,6 @@ class LegacyPlotMatcher
             if ($contract->status === Contract::STATUS_FOR_PLOT_ASSIGNMENT) {
                 $contract->markDraft();
             }
-
-            // Step 3: Create audit trail
-            PlotAssignment::create([
-                'id' => PlotAssignment::generateId(),
-                'contract_id' => $contract->id,
-                'plot_id' => $plot->id,
-                'status' => PlotAssignment::STATUS_ASSIGNED,
-                'reason' => 'Automatic match: legacy_plot_location "'
-                    . $contract->legacy_plot_location
-                    . '" matched plot "' . $plot->plot_number . '"',
-                'assigned_at' => now(),
-            ]);
         });
 
         return [

@@ -6,7 +6,6 @@ use App\Models\Burial;
 use App\Models\Client;
 use App\Models\Contract;
 use App\Models\Plot;
-use App\Models\PlotAssignment;
 use App\Models\User;
 use App\Services\LegacyPlotMatcher;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -142,7 +141,7 @@ class LegacyPlotAutoMatchTest extends TestCase
 
         $contract->refresh();
         $this->assertSame($plot->id, $contract->plot_id);
-        $this->assertSame(PlotAssignment::STATUS_ASSIGNED, $contract->assignment_status);
+        $this->assertSame(Contract::ASSIGNMENT_ASSIGNED, $contract->assignment_status);
         $this->assertNotNull($contract->assigned_at);
         // Non-imported contracts now transition through draft → rental_computed
         $this->assertSame(Contract::STATUS_RENTAL_COMPUTED, $contract->status);
@@ -164,25 +163,6 @@ class LegacyPlotAutoMatchTest extends TestCase
         $this->assertSame('A-027', $contract->legacy_plot_location, 'Legacy plot location must not be overwritten');
         $this->assertSame($plot->id, $contract->plot_id);
     }
-
-    public function test_manual_assignment_creates_history_record(): void
-    {
-        $this->actingAs($this->rccUser);
-        $plot = $this->createPlot();
-        $contract = $this->createImportedContract();
-
-        $this->postJson("/api/assign-plot/{$contract->id}/assign", [
-            'plot_id' => $plot->id,
-            'reason' => 'Physical verification',
-        ])->assertOk();
-
-        $assignment = PlotAssignment::where('contract_id', $contract->id)->first();
-        $this->assertNotNull($assignment);
-        $this->assertSame($plot->id, $assignment->plot_id);
-        $this->assertSame(PlotAssignment::STATUS_ASSIGNED, $assignment->status);
-        $this->assertSame('Physical verification', $assignment->reason);
-    }
-
     // ── Automatic matching ──────────────────────────────────────────────
 
     public function test_auto_match_connects_contract_to_plot(): void
@@ -200,7 +180,7 @@ class LegacyPlotAutoMatchTest extends TestCase
 
         $contract->refresh();
         $this->assertSame($plot->id, $contract->plot_id);
-        $this->assertSame(PlotAssignment::STATUS_ASSIGNED, $contract->assignment_status);
+        $this->assertSame(Contract::ASSIGNMENT_ASSIGNED, $contract->assignment_status);
         $this->assertNotNull($contract->assigned_at);
         $this->assertSame(Contract::STATUS_DRAFT, $contract->status);
     }
@@ -220,26 +200,6 @@ class LegacyPlotAutoMatchTest extends TestCase
         $contract->refresh();
         $this->assertSame(Contract::STATUS_DRAFT, $contract->status);
     }
-
-    public function test_auto_match_creates_audit_record(): void
-    {
-        $contract = $this->createImportedContract([
-            'legacy_plot_location' => 'A-027',
-        ]);
-
-        $plot = $this->createPlot(['plot_number' => 'A-027']);
-
-        LegacyPlotMatcher::matchPendingContracts($plot);
-
-        $assignment = PlotAssignment::where('contract_id', $contract->id)->first();
-        $this->assertNotNull($assignment);
-        $this->assertSame($plot->id, $assignment->plot_id);
-        $this->assertSame(PlotAssignment::STATUS_ASSIGNED, $assignment->status);
-        $this->assertStringContainsString('Automatic match', $assignment->reason);
-        $this->assertStringContainsString('A-027', $assignment->reason);
-        $this->assertNull($assignment->assigned_by, 'Auto-match should have null assigned_by');
-    }
-
     public function test_auto_match_preserves_legacy_plot_location(): void
     {
         $contract = $this->createImportedContract([
@@ -534,13 +494,9 @@ class LegacyPlotAutoMatchTest extends TestCase
 
         $contract->refresh();
         $this->assertSame($plot2->id, $contract->plot_id);
-        $this->assertSame(PlotAssignment::STATUS_ASSIGNED, $contract->assignment_status);
+        $this->assertSame(Contract::ASSIGNMENT_ASSIGNED, $contract->assignment_status);
         // Non-imported contracts transition to rental_computed after assignment
         $this->assertSame(Contract::STATUS_RENTAL_COMPUTED, $contract->status);
-
-        // History should have 3 records: assigned(p1), unassigned(p1), assigned(p2)
-        $history = PlotAssignment::where('contract_id', $contract->id)->get();
-        $this->assertCount(3, $history);
     }
 
     // ── Plot creation triggers auto-match ───────────────────────────────
@@ -620,25 +576,6 @@ class LegacyPlotAutoMatchTest extends TestCase
     }
 
     // ── Verify manually assigned contract ───────────────────────────────
-
-    public function test_verify_after_manual_assignment(): void
-    {
-        $this->actingAs($this->rccUser);
-        $plot = $this->createPlot();
-        $contract = $this->createImportedContract();
-
-        $this->postJson("/api/assign-plot/{$contract->id}/assign", [
-            'plot_id' => $plot->id,
-        ])->assertOk();
-
-        $this->postJson("/api/assign-plot/{$contract->id}/verify")->assertOk();
-
-        $contract->refresh();
-        $this->assertSame(PlotAssignment::STATUS_VERIFIED, $contract->assignment_status);
-        $this->assertNotNull($contract->verified_at);
-        $this->assertSame($this->rccUser->id, $contract->verified_by);
-    }
-
     // ── Capacity enforcement ────────────────────────────────────────────
 
     public function test_manual_assign_rejects_full_plot(): void
@@ -658,30 +595,6 @@ class LegacyPlotAutoMatchTest extends TestCase
     }
 
     // ── Stats ───────────────────────────────────────────────────────────
-
-    public function test_stats_reflect_auto_match(): void
-    {
-        $this->actingAs($this->rccUser);
-        $plot = $this->createPlot(['plot_number' => 'S-001']);
-
-        $c1 = $this->createImportedContract([
-            'id' => 'ctr-stat-1',
-            'legacy_plot_location' => 'S-001',
-        ]);
-        $c2 = $this->createImportedContract([
-            'id' => 'ctr-stat-2',
-            'legacy_plot_location' => null,
-        ]);
-
-        LegacyPlotMatcher::matchPendingContracts($plot);
-
-        $res = $this->getJson('/api/assign-plot/stats')->assertOk();
-        $data = $res->json('data');
-
-        $this->assertGreaterThan(0, $data['total']);
-        $this->assertGreaterThan(0, $data['assigned']);
-    }
-
     // ── Imported Complete: Auto-Match transitions to draft (NO auto-release) ──
 
     public function test_imported_complete_auto_match_transitions_to_draft(): void

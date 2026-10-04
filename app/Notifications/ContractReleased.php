@@ -39,7 +39,7 @@ class ContractReleased extends Notification implements ShouldQueue
             ->line('**Plot:** '.($this->contract->plot?->plot_number ?? 'N/A'))
             ->line('**Contract Date:** '.$this->contract->contract_date->format('M d, Y'))
             ->line('Kindly complete the Client Satisfaction Form (CSF) so we can serve you better.')
-            ->action('Complete Satisfaction Form', url('/admin/contracts'))
+            ->action('Complete Satisfaction Form', url('/rcc/contracts'))
             ->line('Thank you for trusting HIMLAYAN.');
     }
 

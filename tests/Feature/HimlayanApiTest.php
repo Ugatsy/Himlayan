@@ -239,7 +239,7 @@ class HimlayanApiTest extends TestCase
             ->assertJsonCount(1, 'data');
     }
 
-    public function test_inquiry_approval_holds_plot_until_contract_is_created(): void
+    public function test_contract_from_inquiry_holds_plot_without_flipping_status(): void
     {
         $plot = Plot::factory()->create(['capacity' => 1]);
         $user = $this->rccUser();
@@ -255,21 +255,24 @@ class HimlayanApiTest extends TestCase
             'status' => 'pending',
         ]);
 
-        $this->actingAs($user)
-            ->patchJson("/api/inquiries/{$inquiry->id}", ['status' => 'approved'])
-            ->assertOk()
-            ->assertJsonPath('data.status', 'approved');
-
-        // Approval alone does not occupy the plot — occupancy is
+        // The inquiry itself never occupies the plot — occupancy is
         // contract-driven.
         $plot->refresh();
         $this->assertSame('available', $plot->status);
+        $this->assertSame(1, $plot->free_slots);
 
-        // Converting the inquiry creates the draft that holds the slot.
+        // Creating the contract from that inquiry holds the slot, still
+        // without flipping the derived plot status away from available.
         $this->actingAs($user)
-            ->postJson("/api/inquiries/{$inquiry->id}/create-contract")
-            ->assertOk()
-            ->assertJsonPath('success', true);
+            ->postJson('/api/contracts', [
+                'client_id' => $client->id,
+                'inquiry_id' => $inquiry->id,
+                'plot_id' => $plot->id,
+                'contract_type' => 'new',
+                'total_amount' => 15000,
+                'payment_type' => 'cash',
+            ])
+            ->assertOk();
 
         $plot->refresh();
         $this->assertSame('available', $plot->status);

@@ -474,4 +474,63 @@ class UserInviteFlowTest extends TestCase
             'created_by_user_id' => null,
         ], $overrides));
     }
+
+    /**
+     * The invitee signs in with Google BEFORE redeeming the invite: the account
+     * is linked and has a live session, so the pending invite must still be
+     * openable and redeemable. Behind the `guest` middleware this POST was
+     * silently redirected to /dashboard and no password was ever set, leaving
+     * an account that could only ever sign in with Google.
+     */
+    public function test_signed_in_invitee_can_still_redeem_their_invite(): void
+    {
+        $user = $this->preAuthorizedUser();
+        $invite = $this->makeInvite($user);
+
+        // Already signed in — e.g. after a Google sign-in linked the account.
+        $this->actingAs($user);
+
+        $this->get('/invite/'.$invite->token)
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('Auth/SetPasswordFromInvite')
+                ->where('email', $user->email));
+
+        $this->post('/invite/'.$invite->token, [
+            'password' => 'Sup3rSecret!',
+            'password_confirmation' => 'Sup3rSecret!',
+        ])->assertRedirect(route('rcc.dashboard'));
+
+        $fresh = $user->fresh();
+        self::assertTrue(Hash::check('Sup3rSecret!', (string) $fresh->password));
+        self::assertFalse($fresh->must_set_password);
+        self::assertNotNull($invite->fresh()->used_at);
+    }
+
+    /**
+     * Moving the POST out of the `guest` group must not let one signed-in user
+     * redeem somebody else's invite.
+     */
+    public function test_signed_in_user_cannot_redeem_another_users_invite(): void
+    {
+        $owner = $this->preAuthorizedUser();
+        $stranger = $this->preAuthorizedUser();
+        $invite = $this->makeInvite($owner);
+
+        $this->actingAs($stranger);
+
+        $this->get('/invite/'.$invite->token)
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('Auth/InviteInvalid')
+                ->where('reason', 'not_found'));
+
+        $this->post('/invite/'.$invite->token, [
+            'password' => 'Sup3rSecret!',
+            'password_confirmation' => 'Sup3rSecret!',
+        ]);
+
+        self::assertNull($owner->fresh()->password);
+        self::assertNull($invite->fresh()->used_at);
+    }
 }

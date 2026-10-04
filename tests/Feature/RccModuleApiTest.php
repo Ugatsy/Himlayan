@@ -2,13 +2,10 @@
 
 namespace Tests\Feature;
 
-use App\Models\Burial;
 use App\Models\Client;
 use App\Models\Contract;
-use App\Models\ColumbaryNiche;
 use App\Models\Inquiry;
 use App\Models\Plot;
-use App\Models\PreNeedPlan;
 use App\Models\User;
 use App\Models\UserNotification;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -235,125 +232,5 @@ class RccModuleApiTest extends TestCase
         $this->actingAs($user)
             ->postJson("/api/contracts/{$contractId}/generate")
             ->assertStatus(422);
-    }
-
-    public function test_public_reserve_creates_contract_and_reserves_resource(): void
-    {
-        $plan = PreNeedPlan::create([
-            'id' => 'pln-test-1',
-            'name' => 'Test Memorial Plan',
-            'slug' => 'test-memorial',
-            'type' => 'memorial',
-            'description' => 'A test plan.',
-            'features' => ['Test feature'],
-            'price' => 30000,
-            'is_active' => true,
-        ]);
-
-        $this->postJson('/api/reserve', [
-            'type' => 'plan',
-            'full_name' => 'Angela Cruz',
-            'contact_number' => '+63 999 555 1234',
-            'email' => 'angela.cruz@gmail.com',
-            'pre_need_plan_id' => $plan->id,
-        ])
-            ->assertOk()
-            ->assertJsonPath('success', true);
-
-        $this->assertDatabaseHas('clients', ['full_name' => 'Angela Cruz']);
-        $this->assertDatabaseHas('contracts', ['client_id' => Client::where('full_name', 'Angela Cruz')->first()->id]);
-
-        // Public reservations create Draft contracts.
-        $this->assertDatabaseHas('contracts', [
-            'client_id' => Client::where('full_name', 'Angela Cruz')->first()->id,
-            'status' => 'draft',
-        ]);
-
-        // Lot reservation creates a draft that holds the slot without
-        // flipping the derived plot status.
-        $plot = Plot::factory()->create(['capacity' => 1]);
-
-        $this->postJson('/api/reserve', [
-            'type' => 'lot',
-            'full_name' => 'Benjie Tan',
-            'contact_number' => '+63 999 555 6789',
-            'plot_id' => $plot->id,
-        ])
-            ->assertOk();
-
-        $this->assertDatabaseHas('plots', ['id' => $plot->id, 'status' => 'available']);
-        $this->assertDatabaseHas('contracts', ['plot_id' => $plot->id, 'status' => 'draft']);
-        $this->assertSame(0, $plot->refresh()->free_slots);
-
-        // The held slot rejects a second public reservation.
-        $this->postJson('/api/reserve', [
-            'type' => 'lot',
-            'full_name' => 'Cara Diaz',
-            'contact_number' => '+63 999 555 6790',
-            'plot_id' => $plot->id,
-        ])
-            ->assertStatus(422)
-            ->assertJsonPath('code', 'PLOT_UNAVAILABLE');
-
-        // Public plans / columbarium data endpoints are open.
-        $this->getJson('/api/reserve/plans')->assertOk();
-        $this->getJson('/api/reserve/lots')->assertOk();
-    }
-
-    public function test_columbarium_endpoint_returns_created_niches(): void
-    {
-        ColumbaryNiche::factory()->count(10)->create();
-
-        $this->getJson('/api/reserve/columbarium')
-            ->assertOk()
-            ->assertJsonCount(10, 'data');
-    }
-
-    public function test_burial_approve_marks_completed(): void
-    {
-        $user = $this->rccUser();
-        $client = Client::factory()->create();
-        $plot = Plot::factory()->create();
-
-        $contract = Contract::factory()->create([
-            'client_id' => $client->id,
-            'plot_id' => $plot->id,
-        ]);
-
-        $burial = Burial::create([
-            'id' => 'bur-test-1',
-            'plot_id' => $plot->id,
-            'contract_id' => $contract->id,
-            'deceased_name' => 'Test Deceased',
-            'burial_date' => now()->addDays(5),
-            'burial_status' => 'scheduled',
-        ]);
-
-        $this->actingAs($user)
-            ->postJson("/api/burials/{$burial->id}/approve")
-            ->assertOk()
-            ->assertJsonPath('data.burial_status', 'completed');
-
-        $this->assertNotNull($burial->fresh()->approved_at);
-    }
-
-    public function test_inquiry_supports_contacted_status(): void
-    {
-        $user = $this->rccUser();
-
-        $client = Client::factory()->create();
-        $inquiry = Inquiry::create([
-            'id' => 'inq-test-1',
-            'client_id' => $client->id,
-            'full_name' => 'Test Inquiry',
-            'contact_number' => '+63 911 111 1111',
-            'inquiry_date' => now()->toDateString(),
-            'status' => 'pending',
-        ]);
-
-        $this->actingAs($user)
-            ->patchJson("/api/inquiries/{$inquiry->id}", ['status' => 'contacted'])
-            ->assertOk()
-            ->assertJsonPath('data.status', 'contacted');
     }
 }

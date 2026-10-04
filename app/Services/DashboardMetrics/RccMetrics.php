@@ -3,11 +3,8 @@
 namespace App\Services\DashboardMetrics;
 
 use App\Models\ActivityLog;
-use App\Models\Burial;
 use App\Models\Contract;
-use App\Models\Inquiry;
 use App\Models\InstallmentSchedule;
-use App\Models\Payment;
 use App\Models\Plot;
 use App\Services\ContractWorkspaceService;
 use Illuminate\Database\Eloquent\Collection as EloquentCollection;
@@ -54,11 +51,6 @@ class RccMetrics
      * How many rows in the "most urgent contracts" table.
      */
     public const URGENT_PREVIEW = 8;
-
-    /**
-     * Window for the upcoming-interments list.
-     */
-    public const INTERMENT_WINDOW_DAYS = 14;
 
     public function __construct(
         private readonly ContractWorkspaceService $workspace,
@@ -111,35 +103,6 @@ class RccMetrics
             'occupancyRate' => $totalPlots > 0
                 ? (int) round((($occupiedPlots + $fullPlots) / $totalPlots) * 100)
                 : 0,
-
-            // ── Money ────────────────────────────────────────────────────
-            'totalRevenue' => (float) Payment::sum('amount'),
-            'collectedThisMonth' => (float) Payment::whereBetween('payment_date', [
-                Carbon::now()->startOfMonth()->toDateString(),
-                Carbon::now()->endOfMonth()->toDateString(),
-            ])->sum('amount'),
-            'outstandingBalance' => (float) Contract::where('balance_remaining', '>', 0)
-                ->whereNotIn('status', [Contract::STATUS_CANCELLED])
-                ->sum('balance_remaining'),
-            'totalPayments' => Payment::count(),
-
-            // ── Interments ───────────────────────────────────────────────
-            'scheduledBurials' => Burial::where('burial_status', 'scheduled')->count(),
-            'completedBurials' => Burial::where('burial_status', 'completed')->count(),
-            'upcomingBurials' => Burial::where('burial_status', 'scheduled')
-                ->whereDate('burial_date', '>=', Carbon::now()->toDateString())
-                ->whereDate('burial_date', '<=', Carbon::now()->addDays(self::INTERMENT_WINDOW_DAYS)->toDateString())
-                ->count(),
-
-            // ── Inquiries (ticket semantics) ─────────────────────────────
-            // whereDoesntHave('contract') mirrors InquiryController::index:
-            // once an inquiry becomes a contract it belongs to the Contracts
-            // module and leaves this queue. Counting status alone would
-            // report already-converted work as outstanding.
-            'pendingInquiries' => Inquiry::where('status', 'pending')
-                ->whereDoesntHave('contract')
-                ->count(),
-            'openInquiries' => Inquiry::whereDoesntHave('contract')->count(),
 
             // ── Instalments ──────────────────────────────────────────────
             // Deliberately `!= 'paid'` rather than the scheduler's exact-day
@@ -225,56 +188,6 @@ class RccMetrics
     }
 
     /**
-     * Interments scheduled inside the window, with a human-readable plot
-     * number (plot_id is an internal ULID and must never be rendered raw).
-     *
-     * @return list<array<string, mixed>>
-     */
-    public function upcomingInterments(int $days = self::INTERMENT_WINDOW_DAYS): array
-    {
-        return Burial::query()
-            ->where('burial_status', 'scheduled')
-            ->whereDate('burial_date', '>=', Carbon::now()->toDateString())
-            ->whereDate('burial_date', '<=', Carbon::now()->addDays($days)->toDateString())
-            ->with('plot')
-            ->orderBy('burial_date')
-            ->limit(12)
-            ->get()
-            ->map(fn (Burial $burial): array => [
-                'id' => $burial->id,
-                'deceased_name' => $burial->deceased_name,
-                'burial_date' => $burial->burial_date?->toDateString(),
-                'plot_number' => $burial->plot?->plot_number,
-                'section' => $burial->section,
-                'burial_status' => $burial->burial_status,
-            ])
-            ->all();
-    }
-
-    /**
-     * Unconverted inquiries awaiting a response, oldest first.
-     *
-     * @return list<array<string, mixed>>
-     */
-    public function pendingInquiries(int $limit = 6): array
-    {
-        return Inquiry::query()
-            ->where('status', 'pending')
-            ->whereDoesntHave('contract')
-            ->orderBy('created_at')
-            ->limit($limit)
-            ->get()
-            ->map(fn (Inquiry $inquiry): array => [
-                'id' => $inquiry->id,
-                'full_name' => $inquiry->inquirer_full_name ?? $inquiry->full_name ?? '',
-                'contact_number' => $inquiry->contact_number,
-                'cemetery_name' => $inquiry->cemetery_name,
-                'created_at' => $inquiry->created_at?->toDateTimeString(),
-            ])
-            ->all();
-    }
-
-    /**
      * Recent activity from the modules an RCC clerk actually touches. The
      * Super Admin dashboard keeps the global trail; this is the operational
      * slice.
@@ -284,7 +197,7 @@ class RccMetrics
     public function recentActivity(int $limit = 8): array
     {
         return ActivityLog::query()
-            ->whereIn('module', ['Contracts', 'Payments', 'Burials', 'Inquiries', 'Profile'])
+            ->whereIn('module', ['Contracts', 'Profile'])
             ->orderByDesc('created_at')
             ->limit($limit)
             ->get()

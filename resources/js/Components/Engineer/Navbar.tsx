@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { Link, router, usePage } from '@inertiajs/react';
 import { motion, AnimatePresence } from 'motion/react';
-import { ArrowRight, MapPin, Grid, LogIn, LogOut, Wrench, Home, Shield, User, Mail, Pencil, Camera, Check, X, Lock, RotateCcw, RotateCw, Bell, Trash2, Calendar, CheckCircle2, Plus, UserPlus, Copy, Sparkles, Link as LinkIcon, Download, Map as MapIcon } from 'lucide-react';
+import { ArrowRight, MapPin, LogIn, LogOut, Wrench, Home, Shield, User, Mail, Pencil, Camera, Check, X, Lock, RotateCcw, RotateCw, Bell, Trash2, Calendar, CheckCircle2, Plus, UserPlus, Copy, Sparkles, Link as LinkIcon, Download, Map as MapIcon } from 'lucide-react';
 import type { AuthUser } from '@/types/inertia';
 import type { UserNotification } from '@/types';
 import PasswordChangeSection from '@/Components/PasswordChangeSection';
@@ -285,7 +285,6 @@ export const Navbar: React.FC<NavbarProps> = ({
 
   const navLinks = [
     { name: 'Home Page', path: '/', icon: Home },
-    { name: 'Memorial Lots', path: '/lots', icon: Grid },
     { name: 'Interactive Map', path: '/map', icon: MapPin },
   ];
 

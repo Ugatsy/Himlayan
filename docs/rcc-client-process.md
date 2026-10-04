@@ -6,33 +6,24 @@ This document describes how an RCC (Records & Cemetery Clerk) works with a clien
 
 | Role | Access |
 | --- | --- |
-| **Public visitor / client** | Public website (`/plans`, `/columbarium`, `/lots`, `/map`, `/reserve`) |
-| **RCC Clerk** | Admin portal — Dashboard, Records, Inquiries, Contracts, Payments, Burials, Burial Permits, Pre-Need Plans, Columbary Niches, Client Feedback, Client Notifications, Reports, Settings |
+| **Public visitor / client** | Public website (`/map`, `/inquiry`, `/inquirer-form`) |
+| **RCC Clerk** | Admin portal — Dashboard, Deceased Records, Contracts (incl. payments), Burial Permits, Reports, Map, Ordinance |
 | **Super Admin** | Everything, including User Accounts and Audit Logs |
 | **Engineer** | GIS / map editor workspace only |
 
 ## 1. Client side (public website)
 
-1. The visitor browses **Pre-Need Plans** (`/plans`), the **Columbarium** (`/columbarium`), or **Memorial Lots** (`/lots`).
-2. The visitor submits a **reservation** at `/reserve` for a memorial lot, columbary niche, or pre-need plan (`POST /api/reserve`).
-   - The system finds or creates the client by contact number.
-   - An **active installment contract** is auto-created against the selected item's price.
-   - The lot / niche status becomes **reserved**.
-   - The confirmation page tells the client the team will contact them within **24 hours**.
-3. A visitor may also submit a general **inquiry** at `/inquiry`.
+1. The visitor explores the **Interactive Map** (`/map`) to browse plots, search for a deceased loved one, and get turn-by-turn walking directions from the entrance to a grave.
+2. A visitor submits a general **inquiry** at `/inquiry`, or the structured **Inquirer Form** at `/inquirer-form` (cemetery, personal + deceased details, Certificate of Death).
 
 > Notes:
-> - Reservations create contracts with `payment_type = installment`, `amount_paid = 0`, and the full price as `balance_remaining`.
+> - Public submissions create an `inquiries` row with `status = pending` and notify the RCC role.
 > - `id_number` is set to `PENDING` until the RCC confirms the client's identity.
 
-## 2. RCC intake — reviewing reservations & inquiries
+## 2. RCC intake — reviewing inquiries
 
-1. Log in to the admin portal. The **Dashboard** (RCC Clerk Workspace) shows:
-   - Scheduled burials, pending inquiries, active deeds, total collections.
-   - Quick actions: Schedule Interment, Review Inquiries, Deeds & Transfers.
-   - A live console listing upcoming burials, latest inquiries, and recent system events.
-2. Open **Inquiries** to answer pending requests and assign a tentative plot to the inquirer.
-3. Open **Contracts** to confirm the auto-created reservation contract, complete the client's details, and set the final terms.
+1. Log in to the admin portal. The **Dashboard** (RCC Clerk Workspace) shows contract queues and outstanding balances.
+2. Open **Contracts** to pick up the inquiry as a contract draft — the inquiry picker there lists unconverted inquiries, and converting one links `contracts.inquiry_id` and creates the matching `deceased_records` row.
 
 ## 3. Contract registration & approval (the core flow)
 
@@ -40,8 +31,7 @@ In **Contracts**:
 
 1. **Create / edit a contract** with the client, choosing one of:
    - a memorial **lot** (`plot_id`),
-   - a **pre-need plan** (`pre_need_plan_id`),
-   - a **columbary niche** (`columbary_niche_id`),
+   - an originating **inquiry** (`inquiry_id`),
    - or **no plot** for a plain service contract.
 2. Fill the RCC details:
    - contract type (`new` / `renewal`),
@@ -68,15 +58,9 @@ In **Payments**:
 
 > Automated follow-up: `reminders:installment` (daily 08:00) notifies RCC/staff/super admin users via the bell and the client via `InstallmentReminder` when an installment is **due in 3 days**.
 
-## 5. Burial scheduling & approval
+## 5. Burial record creation
 
-In **Burial Scheduling**:
-
-1. Schedule a burial against a plot (deceased name, dates, burial date, notes). Plot occupancy increments and the client gets a **BurialScheduled** notification.
-2. **Approve** the burial when the interment is performed → `POST /api/burials/{id}/approve` sets status to `completed` and records `approved_at`. The **Approved At** column shows the timestamp.
-3. Cancel / update burials as needed; cancelling frees the plot occupant count.
-
-> Automated follow-up: `reminders:burial` (daily 08:00) notifies the user who scheduled it when a burial is **tomorrow**.
+The standalone Burial Scheduling calendar is retired. A `burials` row is now written automatically by **`POST /api/contracts/{id}/finalize`** (`ContractController::finalize()`), which stamps `burial_status = 'completed'`, `burial_date = now()`, the deceased details, and the plot/section — plot occupancy is contract-driven, never written by hand. The `burials` table is still read by the public Memorial Map and the Reports module.
 
 ## 6. Burial permit (AF-58)
 
@@ -118,7 +102,6 @@ In **Reports**, the RCC views summary reports for the memorial services operatio
 | Contract verified by Treasurer | `ContractApproved` (treasurer) |
 | Contract verified by Mayor | `ContractApproved` (mayor) |
 | Payment recorded | `PaymentReceived` |
-| Burial scheduled | `BurialScheduled` |
 | Burial permit issued | `BurialPermitIssued` |
 | Installment due in 3 days | `InstallmentReminder` (daily 08:00) |
 
@@ -127,7 +110,8 @@ In **Reports**, the RCC views summary reports for the memorial services operatio
 | Command | Schedule | Effect |
 | --- | --- | --- |
 | `reminders:installment` | daily 08:00 | Staff bell notifications + client reminder for installments due in 3 days |
-| `reminders:burial` | daily 08:00 | Bell notification to the user who scheduled a burial happening tomorrow |
+| `reminders:renewal` | monthly 1st 08:30 | Lease-expiry renewal reminders for plots in the window |
+| `reminders:contract-term` | daily 09:00 | Contract term expiry reminders |
 
 ---
 
@@ -138,10 +122,9 @@ In **Reports**, the RCC views summary reports for the memorial services operatio
 | List / create contracts | `GET/POST /api/contracts` |
 | Verify Treasurer / Mayor | `POST /api/contracts/{id}/approve-treasurer` / `approve-mayor` |
 | List / record payments | `GET/POST /api/payments` |
-| Schedule burial / approve | `POST /api/burials`, `POST /api/burials/{id}/approve` |
-| Issue burial permit | `POST /api/burial-permits` |
-| Compute lot rental | `POST /api/burial-permits/compute-rental` |
-| Manage pre-need plans / niches | `GET/POST/PUT/DELETE /api/pre-need-plans`, `/api/columbary-niches` |
-| Compose client notification | `POST /api/client-notifications` |
-| Record client feedback | `POST /api/client-feedback` |
+| Attach / detach a plot on a contract | `POST /api/assign-plot/{contract}/assign` / `unassign` |
+| Finalize (writes the burial record) | `POST /api/contracts/{id}/finalize` |
+| Convert an inquiry to a contract | `POST /api/contracts` with `inquiry_id` |
+| List / drop unconverted inquiries | `GET /api/inquiries`, `DELETE /api/inquiries/{id}` |
+| Issue burial permit | `POST /api/contracts/{contract}/burial-permit` |
 | RCC notifications (bell) | `GET /api/user-notifications`, `POST .../{id}/read`, `POST .../read-all` |

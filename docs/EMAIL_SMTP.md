@@ -334,7 +334,6 @@ table** (`QUEUE_CONNECTION=database`):
 | Payment received | `PaymentController.php:78` | `app/Notifications/PaymentReceived.php` |
 | Contract approved (treasurer/mayor) | `ContractController.php:465,522` | `ContractApproved.php` |
 | Contract released | `ContractController.php:992` | `ContractReleased.php` |
-| Burial scheduled | `BurialController.php:176` | `BurialScheduled.php` |
 | Installment reminder | `SendInstallmentReminders.php:44` (scheduler) | `InstallmentReminder.php` |
 
 **Retry policy** (on each notification class): `public int $tries = 3;`

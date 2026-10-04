@@ -147,10 +147,8 @@ const FAQItem: React.FC<{ question: string; answer: string }> = ({ question, ans
 export const LandingPage: React.FC = () => {
     const { props } = usePage();
     const features = props.features;
-    const lotsEnabled = features?.tools?.lots?.enabled ?? true;
     const mapEnabled = features?.tools?.map?.enabled ?? true;
     const inquiryEnabled = features?.tools?.inquiry?.enabled ?? true;
-    const reserveEnabled = features?.tools?.reserve?.enabled ?? true;
     const galleryEnabled = features?.tools?.gallery?.enabled ?? true;
     const stayUpdatedEnabled = features?.tools?.stay_updated?.enabled ?? true;
     const [searchQuery, setSearchQuery] = useState('');
@@ -172,7 +170,6 @@ export const LandingPage: React.FC = () => {
         loadUsage();
 
         const fetchPlots = async () => {
-            if (!lotsEnabled) return;
             try {
                 const plotsRes = await window.axios.get('/api/plots', { params: { limit: 1000 } });
                 if (plotsRes.data?.success) {
@@ -385,13 +382,6 @@ export const LandingPage: React.FC = () => {
                         transition={{ duration: 0.8, delay: 0.9 }}
                         className="flex flex-wrap justify-center gap-3 mb-10"
                     >
-                        <button
-                            onClick={() => router.visit('/lots')}
-                            className="bg-slate-900/80 hover:bg-slate-900 text-white rounded-full px-5 py-2.5 text-xs font-semibold shadow-lg border border-slate-700/80 flex items-center gap-2 transition-all cursor-pointer backdrop-blur-md hover:scale-105"
-                        >
-                            <span>Browse Memorial Lots</span>
-                            <ArrowRight className="w-3.5 h-3.5 text-emerald-400" />
-                        </button>
                         <button
                             onClick={handleNavigateToMap}
                             className="bg-emerald-800/90 hover:bg-emerald-700 text-white rounded-full px-5 py-2.5 text-xs font-semibold border border-emerald-600/80 flex items-center gap-2 transition-all cursor-pointer shadow-lg backdrop-blur-md hover:scale-105"
@@ -969,17 +959,19 @@ export const LandingPage: React.FC = () => {
 
                     <div className="flex flex-wrap justify-center gap-4">
                         <button
-                            onClick={() => router.visit('/lots')}
+                            onClick={handleNavigateToMap}
                             className="bg-white text-emerald-950 hover:bg-slate-100 rounded-full px-8 py-4 font-bold shadow-lg transition-transform hover:scale-105 cursor-pointer"
                         >
-                            Browse Memorial Lots
+                            Browse the Memorial Map
                         </button>
-                        <button
-                            onClick={handleNavigateToMap}
-                            className="bg-emerald-800 hover:bg-emerald-700 text-white rounded-full px-8 py-4 font-bold border border-emerald-600 transition-all cursor-pointer"
-                        >
-                            View Interactive Map
-                        </button>
+                        {inquiryEnabled && (
+                            <button
+                                onClick={() => router.visit('/inquiry')}
+                                className="bg-emerald-800 hover:bg-emerald-700 text-white rounded-full px-8 py-4 font-bold border border-emerald-600 transition-all cursor-pointer"
+                            >
+                                Submit an Inquiry
+                            </button>
+                        )}
                     </div>
                 </div>
             </section>
@@ -1115,16 +1107,6 @@ export const LandingPage: React.FC = () => {
                                         </a>
                                     </li>
                                 )}
-                                {lotsEnabled && (
-                                    <li>
-                                        <a
-                                            href="/lots"
-                                            className="text-sm text-slate-400 hover:text-emerald-400 transition-colors"
-                                        >
-                                            Memorial Lots
-                                        </a>
-                                    </li>
-                                )}
                                 {inquiryEnabled && (
                                     <li>
                                         <a
@@ -1141,57 +1123,6 @@ export const LandingPage: React.FC = () => {
                                         className="text-sm text-slate-400 hover:text-emerald-400 transition-colors"
                                     >
                                         Login / Portal
-                                    </a>
-                                </li>
-                            </ul>
-                        </div>
-
-                        {/* Services */}
-                        <div>
-                            <h3 className="text-white font-heading font-bold mb-6 tracking-wide uppercase text-sm">
-                                Our Services
-                            </h3>
-                            <ul className="space-y-4">
-                                {reserveEnabled && (
-                                    <li>
-                                        <a
-                                            href="/reserve"
-                                            className="text-sm text-slate-400 hover:text-emerald-400 transition-colors"
-                                        >
-                                            Lot Reservations
-                                        </a>
-                                    </li>
-                                )}
-                                <li>
-                                    <a
-                                        href={reserveEnabled ? '/reserve' : '#'}
-                                        className="text-sm text-slate-400 hover:text-emerald-400 transition-colors"
-                                    >
-                                        Internment Scheduling
-                                    </a>
-                                </li>
-                                <li>
-                                    <a
-                                        href="#"
-                                        className="text-sm text-slate-400 hover:text-emerald-400 transition-colors"
-                                    >
-                                        Mausoleum Guidelines
-                                    </a>
-                                </li>
-                                <li>
-                                    <a
-                                        href="#"
-                                        className="text-sm text-slate-400 hover:text-emerald-400 transition-colors"
-                                    >
-                                        Perpetual Care Fund
-                                    </a>
-                                </li>
-                                <li>
-                                    <a
-                                        href="#"
-                                        className="text-sm text-slate-400 hover:text-emerald-400 transition-colors"
-                                    >
-                                        Grief Support Directory
                                     </a>
                                 </li>
                             </ul>
@@ -1300,32 +1231,16 @@ export const LandingPage: React.FC = () => {
                                     {selectedGalleryItem.description}
                                 </p>
 
-                                <div className="pt-4 border-t border-slate-800 flex flex-wrap items-center justify-between gap-3">
-                                    <button
-                                        onClick={() => {
-                                            const sec = selectedGalleryItem.sectionCode;
-                                            setSelectedGalleryItem(null);
-                                            if (sec !== 'ALL') {
-                                                router.visit(`/lots?section=${sec}`);
-                                            } else {
-                                                router.visit('/lots');
-                                            }
-                                        }}
-                                        className="bg-emerald-600 hover:bg-emerald-500 text-white font-bold px-6 py-3 rounded-xl text-xs flex items-center gap-2 shadow-lg transition-all cursor-pointer"
-                                    >
-                                        <ExternalLink className="w-4 h-4" />
-                                        <span>Browse Plots in {selectedGalleryItem.section}</span>
-                                    </button>
-
+                                <div className="pt-4 border-t border-slate-800 flex flex-wrap items-center justify-end gap-3">
                                     <button
                                         onClick={() => {
                                             setSelectedGalleryItem(null);
                                             router.visit('/map');
                                         }}
-                                        className="bg-slate-800 hover:bg-slate-700 text-slate-200 font-semibold px-5 py-3 rounded-xl text-xs flex items-center gap-2 transition-colors cursor-pointer"
+                                        className="bg-emerald-600 hover:bg-emerald-500 text-white font-bold px-6 py-3 rounded-xl text-xs flex items-center gap-2 shadow-lg transition-all cursor-pointer"
                                     >
-                                        <MapPin className="w-4 h-4 text-emerald-400" />
-                                        <span>View Map Location</span>
+                                        <MapPin className="w-4 h-4 text-emerald-300" />
+                                        <span>View {selectedGalleryItem.section} on the Map</span>
                                     </button>
                                 </div>
                             </div>

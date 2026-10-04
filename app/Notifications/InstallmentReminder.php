@@ -42,7 +42,7 @@ class InstallmentReminder extends Notification implements ShouldQueue
             ->line('**Due Date:** '.$this->installment->due_date->format('M d, Y'))
             ->line('**Contract #:** '.$this->installment->contract_id)
             ->line('**Plot:** '.($contract?->plot?->plot_number ?? 'N/A'))
-            ->action('View Contract', url('/admin/contracts'))
+            ->action('View Contract', url('/rcc/contracts'))
             ->line('Please settle your payment on or before the due date.');
     }
 

@@ -3,36 +3,16 @@
 namespace App\Services;
 
 use App\Models\Inquiry;
-use App\Models\Plot;
 use Illuminate\Support\Str;
 
+/**
+ * Builds the deceased_records row for a contract created from an inquiry.
+ *
+ * Owned by ContractController::store() — the "create contract from inquiry"
+ * action in the Contracts workspace.
+ */
 class InquiryToContractMapper
 {
-    public static function toContractFields(Inquiry $inquiry, ?Plot $plot = null): array
-    {
-        return [
-            'client_id' => $inquiry->client_id,
-            'plot_id' => $inquiry->plot_id,
-            'location' => $inquiry->cemetery_name,
-            'lot_type' => $inquiry->lot_type,
-            'lot_count' => $inquiry->lot_count ?? 1,
-            'total_amount' => $plot?->price ?? $inquiry->quoted_price ?? 0,
-            'deceased_first_name' => $inquiry->deceased_first_name,
-            'deceased_last_name' => $inquiry->deceased_last_name,
-            'deceased_middle_initial' => $inquiry->deceased_middle_initial,
-            'deceased_gender' => $inquiry->deceased_gender,
-            'deceased_name_new' => self::combineName($inquiry),
-            'born_on_new' => $inquiry->deceased_date_of_birth?->format('Y-m-d'),
-            'died_on_new' => $inquiry->deceased_date_of_death?->format('Y-m-d'),
-            'contract_type' => 'new',
-            'commencement_date' => now()->toDateString(),
-            'expiration_date' => now()->addYears(10)->toDateString(),
-            'payment_type' => 'installment',
-            'status' => 'draft',
-            'inquiry_id' => $inquiry->id,
-        ];
-    }
-
     public static function toDeceasedRecord(Inquiry $inquiry, string $contractId): ?array
     {
         if (! $inquiry->deceased_first_name && ! $inquiry->deceased_last_name) {

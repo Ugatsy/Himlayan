@@ -13,8 +13,8 @@
 Himlayan is the digital management platform for **Himlayan Memorial Park, Solano, Nueva Vizcaya** (an LGU-run municipal cemetery). It replaces paper ledgers and manual processes with:
 
 - A **GIS memorial map** where every grave plot, block, pathway, and entrance is digitally drawn and managed.
-- **Public-facing services**: browse lots, search for deceased loved ones, get turn-by-turn walking directions from the cemetery entrance to a grave, inquire, reserve, and submit pre-need plans.
-- **Admin back office**: deceased records ledger, public inquiries, contract deeds with a treasurer→mayor approval workflow, payment collection with official receipts (OR) and AF-51 forms, burial scheduling, ordinance fee-rate management, reports, audit logs, user management, and a control panel of feature toggles.
+- **Public-facing services**: browse plots on the interactive map, search for deceased loved ones, get turn-by-turn walking directions from the cemetery entrance to a grave, and submit an inquiry or inquirer form.
+- **Admin back office**: deceased records ledger, public inquiries, contract deeds with a treasurer→mayor approval workflow, payment collection with official receipts (OR) and AF-51 forms, ordinance fee-rate management, reports, audit logs, user management, and a control panel of feature toggles.
 - **Engineer GIS workspace**: collaborative real-time map editing with a 9-tool toolkit, block/section management, cemetery creation via address search + draggable map pin, and GeoJSON export.
 
 ### Tech Stack
@@ -36,7 +36,7 @@ Himlayan is the digital management platform for **Himlayan Memorial Park, Solano
 
 ```
 app/
-  Console/Commands/          # ImportCemeteryLedger, SendBurialReminders, SendInstallmentReminders, SendLeaseRenewalReminders
+  Console/Commands/          # ImportCemeteryLedger, SendInstallmentReminders, SendLeaseRenewalReminders
   Http/Controllers/Api/      # REST JSON controllers (session-auth)
   Http/Controllers/Auth/     # Auth controllers (Breeze-scaffolded heritage)
   Http/Middleware/           # EnsureUserRole, EnsureFeatureEnabled, EnsureFeatureForRole, HandleInertiaRequests
@@ -157,31 +157,15 @@ Shared: `Components/Public/Navbar.tsx` (LGU seal + logo, scroll-aware, feature-g
 - Plot popup with details, **offline map download** via `/map?download=1` (generates a self-contained HTML+Leaflet map blob), QR-code driven.
 - Zoom-sensitive marker scaling (`Math.pow(1.22, zoom - 16)`).
 
-### 4.3 Memorial Lots Catalog (`/lots`, `Public/MemorialLotsPage.tsx`) — `feature:lots`
-- **API:** `GET /api/cemetery-map`, `GET /api/plots`.
-- Searchable/filterable grid of lots; each card shows a cemetery image (or section-based fallback image) + section-based styling; links to the lot detail page.
-
-### 4.4 Lot Detail (`/lots/{plot}`, `Public/LotDetailPage.tsx`) — `feature:lots`
-- **API:** `GET /api/plots/{id}` (plus `/api/plots` for simulated/similar-lots context).
-- Shows a mini Leaflet map at the plot location, deceased info, status, pricing, and a CTA to reserve/inquire.
-
-### 4.5 Pre-Need Plans (`/plans`, `Public/PlansPage.tsx`; `/plans/{slug}`, `Public/PlanDetailPage.tsx`) — `feature:plans`
-- Public catalog of pre-need plans (`burial` / `funeral` / `memorial` types) and a detail page.
-
-### 4.6 Columbarium (`/columbarium`, `Public/ColumbariumPage.tsx`) — `feature:columbarium`
-- Public page for columbary niches.
-
-### 4.7 Reservation (`/reserve`, `Public/ReservePage.tsx`; `/reserve/confirmation`, `Public/ReserveConfirmationPage.tsx`) — `feature:reserve`
-- **API:** `GET /api/reserve/plans`, `GET /api/reserve/columbarium`, `GET /api/reserve/lots`, `POST /api/reserve`.
-- Multi-step reservation flow for a lot / columbary niche / plan, ending at a confirmation page.
-
-### 4.8 Inquiry Form (`/inquiry`, `Public/InquiryPage.tsx`) — `feature:inquiry`
+### 4.3 Inquiry Form (`/inquiry`, `Public/InquiryPage.tsx`) — `feature:inquiry`
 - **API:** `POST /api/inquiries`.
-- Simple contact/inquiry form; admin resolves it in the Inquiries module.
+- Simple contact/inquiry form; an RCC resolves it by converting it into a contract from the Contracts module.
 
-### 4.9 Inquirer Form (`/inquirer-form`, `Public/InquirerFormPage.tsx`) — `feature:inquirer_form`
+### 4.4 Inquirer Form (`/inquirer-form`, `Public/InquirerFormPage.tsx`) — `feature:inquirer_form`
 - **API:** `GET /api/inquirer/cemeteries`, `POST /api/inquirer-inquiries`.
 - Structured intake: visitor searches/selects a cemetery, fills personal + deceased details, attaches the **Certificate of Death**, submits for admin review.
+
+> **Retired public pages:** `/lots`, `/lots/{plot}` (Memorial Lots catalog), `/plans` (Pre-Need Plans), `/columbarium`, `/reserve` + `/reserve/confirmation`, and the Funeral Service tab/footer column. Their tables (`pre_need_plans`, `columbary_niches`) were dropped in `2026_10_01_000038_drop_retired_feature_tables.php`; the public Memorial Map now covers lot browsing, and `/inquiry` covers lot selection.
 
 ---
 
@@ -201,27 +185,15 @@ Shared shell `Layouts/AdminLayout.tsx`: off-canvas sidebar (role/module-filtered
 - **CSV import modal** (≤5 MB, previews parsed rows) for bulk ledger ingestion.
 - **AF-58 Burial Permit printing** via `Components/Admin/Af58BurialPermit.tsx` (removed in cleanup — it had no live importer; the template was a printable "City/Municipal Burial Permit and Fee Receipt" with serial, addressee, permission checkbox, deceased/informant fields, ₱ grid, signature lines).
 
-### 5.3 Inquiries (`/admin/inquiries`, `Admin/InquiriesPage.tsx`) — `feature_for_role:inquiries`
-- **API:** `GET /api/inquiries`, `PUT|PATCH /api/inquiries/{id}`, `DELETE /api/inquiries/{id}`, `GET /api/plots`.
-- Manage public + inquirer-form submissions: search, status filter chips, approve/reject, view full details, edit, delete, and a **Deed** button linking to contracts. Statuses: `pending | contacted | approved | rejected | completed | closed`.
-
-### 5.4 Contracts (`/admin/contracts`, `Admin/ContractsPage.tsx`) — `feature_for_role:contracts`
+### 5.3 Contracts (`/admin/contracts`, `Admin/ContractsPage.tsx`) — `feature_for_role:contracts`
 - **API:** `GET/POST /api/contracts`, `PUT/DELETE /api/contracts/{id}`, `POST .../approve-treasurer`, `POST .../approve-mayor`, `POST .../generate`, `POST .../release`, `GET /api/clients`.
 - Contract deed lifecycle with status badges for the full workflow (see §7.1).
 - Form fields: client, plot, contract type (`new`/`renewal`), lot type (`individual`/`family`), lot area, dimension, total amount, payment type.
 - Actions: print deed (client-side `window.print()`), edit specs, delete, approve (treasurer → mayor), generate (submits for approval), release.
 - Client-side CSV import/export of deeds.
+- Also owns **payment collection** (`GET/POST /api/payments`, `PUT/DELETE /api/payments/{id}` — OR receipt / AF-51 fields, `cash`/`installment`, auto-allocation to installment schedules) and **inquiry conversion** (`GET /api/inquiries`, `DELETE /api/inquiries/{id}`, `GET /api/inquiries/by-plot/{plot}`), plus in-workspace plot attach/detach via `POST /api/assign-plot/{contract}/assign|unassign`.
 
-### 5.5 Payments (`/admin/payments`, `Admin/PaymentsPage.tsx`) — `feature_for_role:payments`
-- **API:** `GET/POST /api/payments`, `PUT/DELETE /api/payments/{id}`, `GET /api/contracts`.
-- Payment collection ledger with **OR number / receipt** and **AF-51 number** fields, method (`cash`/`installment`), amount, date, notes; print receipt copy; edit/delete. Import modal present.
-- Payments auto-allocate to a contract's installment schedules (oldest unpaid/partial first).
-
-### 5.6 Burial Scheduling (`/admin/burials`, `Admin/BurialSchedulingPage.tsx`) — `feature_for_role:burials`
-- **API:** `GET /api/burials`, `GET /api/plots`; `POST/PUT/DELETE /api/burials`, `POST /api/burials/{id}/approve`.
-- Month calendar view ↔ list view toggle, month/year navigation, add/edit burial (deceased name, DOB, DOD, datetime-local burial date, plot, notes), approve.
-
-### 5.7 Reports (`/admin/reports`, `Admin/ReportsPage.tsx`) — `feature_for_role:reports`
+### 5.4 Reports (`/admin/reports`, `Admin/ReportsPage.tsx`) — `feature_for_role:reports`
 - **API:** `GET /api/dashboard`.
 - Read-only analytics with date-range filter and recharts visualizations; print via `window.print()`.
 
@@ -371,10 +343,9 @@ Applies each payment to the oldest unpaid/partial schedules first (marks `paid`/
 
 ### 7.6 Notifications & Reminders
 
-- **Client notifications** (5 queueable classes: BurialScheduled, ContractApproved, ContractReleased, InstallmentReminder, PaymentReceived) via `SentClientNotificationChannel` (persists to `sent_client_notifications`, channel `database`) + `mail` when the client has an email.
+- **Client notifications** (4 queueable classes: ContractApproved, ContractReleased, InstallmentReminder, PaymentReceived) via `SentClientNotificationChannel` (persists to `sent_client_notifications`, channel `database`) + `mail` when the client has an email.
 - **In-app staff notifications** (`UserNotification`, table `notifications`): bell in Admin + Engineer layouts; poll-based.
 - **Scheduled commands** (`routes/console.php`):
-  - `reminders:burial` — daily 08:00; burials scheduled tomorrow → notifies scheduler.
   - `reminders:installment` — daily 08:00; unpaid schedules due in 3 days → notifies all active rcc + super_admin, plus the client.
   - `reminders:renewal --days=60` — monthly 1st 08:30; plots with `lease_expires_at` within window → computes decade renewal fee, notifies staff + queues a client notification.
 
@@ -415,10 +386,6 @@ All under `/api`, `web` middleware (session + CSRF). Public reads are unauthenti
 | POST | `/inquiries` | `feature:inquiry` | Submit inquiry |
 | POST | `/inquirer-inquiries` | `feature:inquirer_form` | Submit inquirer form |
 | GET | `/inquirer/cemeteries` | `feature:inquirer_form` | Cemetery options |
-| GET | `/reserve/plans` | `feature:reserve` | Reserve plans |
-| GET | `/reserve/columbarium` | `feature:reserve` | Reserve niches |
-| GET | `/reserve/lots` | `feature:reserve` | Reserve lots |
-| POST | `/reserve` | `feature:reserve` | Create reservation |
 | GET | `/invites/{token}/preview` | — | Invite preview |
 
 ### Authenticated (staff)
@@ -456,13 +423,11 @@ All under `/api`, `web` middleware (session + CSRF). Public reads are unauthenti
 | `User` | role (`super_admin`/`rcc`/`engineer`), name/email/password, is_active, department, phone, address, avatar | hasMany ActivityLog |
 | `Client` | full_name, contact_number, email, address, id_number/id_type | hasMany contracts, inquiries |
 | `Plot` | plot_number, name, section, lat/lng, lot_type (`single/family/apartment/path/border/entrance/block`), capacity, current_occupants, status (`available/reserved/occupied/full`), price, width/height/rotation, color, cemetery_id, deceased_names[], burial_date/time, inquirer_name, notes, lease fields | belongsTo nearestPathNode; hasMany contracts/inquiries/burials |
-| `Contract` | contract_number, client_id, plot_id, contract_type (`new/renewal`), lot_type (`individual/family`), lot_area, dimension, ordinance_period, payment_type, total_amount, status (lifecycle), approval timestamps, af_51_number/date, death_certificate_number, inquiry_id | belongsTo client/plot/preNeedPlan/columbaryNiche; hasMany payments/burials/installmentSchedules; lifecycle state machine |
+| `Contract` | contract_number, client_id, plot_id, contract_type (`new/renewal`), lot_type (`individual/family`), lot_area, dimension, ordinance_period, payment_type, total_amount, status (lifecycle), approval timestamps, af_51_number/date, death_certificate_number, inquiry_id | belongsTo client/plot/inquiry; hasMany payments/burials/installmentSchedules; lifecycle state machine |
 | `Inquiry` | client_id, full_name, contact_number, additional contacts/emails[], plot_id, cemetery_id/name, certificate_of_death, deceased_name, requested_burial_date, message, status, processed_by/at | belongsTo client/plot; hasOne contract |
 | `Burial` | plot_id, contract_id, deceased_name(+new), dates (born/died/new), burial_date/status, ledger_number, tomb_lot_no/letter, tomb_size, date_paid, receipt_number, amount_paid, term_begin/end, informant name + address parts, remarks, section, death_certificate_number, af_number/date | belongsTo plot/contract |
 | `Payment` | contract_id, amount, payment_date, payment_method (`cash/installment`), receipt_number (OR), af_51_number, collected_by, notes | belongsTo contract |
 | `InstallmentSchedule` | contract_id, due_date, amount_due, amount_paid, status (`unpaid/partial/paid/overdue`), paid_at | belongsTo contract |
-| `PreNeedPlan` | name, slug, type (`burial/funeral/memorial`), features[], price, image, is_active | hasMany contracts |
-| `ColumbaryNiche` | niche_number, section/row/tier, status (`available/reserved/occupied`), price, map_x/y | hasMany contracts |
 | `CemeteryMap` | cemetery_id, name, description, boundary_data (GeoJSON array), image, lat/lng, location, zoom, created_by | — |
 | `CemeterySection` | code, label, layout_type, sort_order (`toArray` adds `name`) | — |
 | `PathNode` | lat/lng, node_label, is_accessible, **cemetery_id**, node_type (`path`/`entrance`) | cemetery, outgoingConnections, incomingConnections |
@@ -489,10 +454,10 @@ All under `/api`, `web` middleware (session + CSRF). Public reads are unauthenti
 - `fees.family_rates` (JSON `[{max_year, annual}]`)
 
 **Feature flags (all default `'1'`, seeded by `SettingSeeder` via `DatabaseSeeder`):**
-- `feature.{map|lots|plans|columbarium|reserve|inquiry|inquirer_form|gallery|stay_updated}`
+- `feature.{map|inquiry|inquirer_form|gallery|stay_updated}`
 - `map.show_{prices|deceased_names|dates|burial_schedule|available|reserved|occupied}`
 - `tool.engineer.{standard|apartment|ground|block|entrance|point|border|select|pan}`
-- `role.rcc.{dashboard|records|inquiries|contracts|payments|burials|reports|map|map_editor|plots|pathways|audit|ordinance}`
+- `role.rcc.{dashboard|records|contracts|reports|map|map_editor|plots|pathways|audit|ordinance}`
 
 **Counters:**
 - `map_usage_count`
@@ -502,16 +467,16 @@ All under `/api`, `web` middleware (session + CSRF). Public reads are unauthenti
 ## 11. Known Caveats, Gotchas & Deviations
 
 1. **404 vs 403:** `feature:*` returns **404** when disabled; `role:` / `feature_for_role:` return **403**.
-2. **Do NOT re-gate `/api/plots*` or `/api/burials` with `feature:lots`** — they are intentionally ungated (a past bug broke the public map/home when the Lots flag was off).
+2. **Do NOT re-gate `/api/plots*` or `/api/burials`** — they are intentionally ungated (a past bug broke the public map/home when the Lots flag was off), and the `feature:lots` flag itself is now retired.
 3. **Postgres enums:** enum column changes MUST go through `app/Support/Migrations/RebuildsEnumCheck` — raw `->enum()->change()` fails on Postgres. Postgres-specific SQL appears (e.g., `nullif(ledger_number,'')::integer`).
-4. **Docs drift:** `docs/rcc-client-process.md` references endpoints/features that do not exist (`/api/burial-permits`, `/api/pre-need-plans`, `/api/columbary-niches`, `/api/client-notifications`, `/api/client-feedback`). `BurialPermit` and `ClientFeedback` tables exist but have no models/controllers.
+4. **Docs drift:** `docs/rcc-client-process.md` references endpoints/features that do not exist (`/api/burial-permits`, `/api/client-notifications`, `/api/client-feedback`). `BurialPermit` and `ClientFeedback` tables exist but have no models/controllers.
 5. **Printing is client-side:** `barryvdh/laravel-dompdf` is installed but unused; all PDF/print (AF-58 permit, contract deed, receipts, reports) is `window.print()`.
 6. ~~**Sanctum is installed but unused**~~ **RESOLVED**: `laravel/sanctum` was removed in the cleanup — session auth only, no token flow ever existed.
-7. **`Contract` fillable omits `pre_need_plan_id` / `columbary_niche_id`** though columns exist; `ReserveController::store` passes them so they are silently dropped by mass-assignment.
-8. **Dev conveniences in code:** Login password prefill `Admin@123` (Login.tsx:19); BurialScheduling default July 2026; Reports default 2026-01-01 → 2026-12-31; AF-58 default serial `7003329 C`.
+7. **RESOLVED - dropped columns:** `pre_need_plan_id` / `columbary_niche_id` were never in `Contract::$fillable` (so mass assignment silently dropped them) and were never read. They and their tables are now removed by `2026_10_01_000038_drop_retired_feature_tables.php`.
+8. **Dev conveniences in code:** Login password prefill `Admin@123` (Login.tsx:19); Reports default 2026-01-01 → 2026-12-31; AF-58 default serial `7003329 C`.
 9. **Feature cache:** `features.config` cached 1h — changes via Control Panel clear it; manual DB edits to `settings` need `Cache::forget` or wait for expiry.
 10. **Local Docker build:** `docker compose build web && docker compose up -d web`; a transient TLS error pulling `docker/dockerfile:1` may occur — retry (it usually succeeds on the second attempt).
-11. **PHP binary:** host `php` is broken (`/opt/lampp/bin/php`); use `/usr/bin/php`. Tests run on host with SQLite `:memory:`: `/usr/bin/php artisan test` (395 tests).
+11. **PHP binary:** host `php` is broken (`/opt/lampp/bin/php`); use `/usr/bin/php`. Tests run on host with SQLite `:memory:`: `/usr/bin/php artisan test` (536 tests).
 
 ---
 

@@ -13,10 +13,6 @@ import {
     PanelLeftClose,
     PanelLeftOpen,
     Briefcase,
-    CreditCard,
-    CalendarDays,
-    MessageSquare,
-    MapPinned,
 } from 'lucide-react';
 
 import AccountMenu from '@/Components/AccountMenu';
@@ -111,18 +107,14 @@ export default function RccLayout({ children }: RccLayoutProps) {
         } catch (e) { void e; }
     };
 
-    const navItems = [
-        { name: 'Dashboard', path: '/rcc/dashboard', icon: LayoutDashboard, module: 'dashboard' },
-        { name: 'Contracts', path: '/rcc/contracts', icon: FileText, module: 'contracts' },
-        { name: 'Payments', path: '/rcc/payments', icon: CreditCard, module: 'payments' },
-        { name: 'Burials', path: '/rcc/burials', icon: CalendarDays, module: 'burials' },
-        { name: 'Inquiries', path: '/rcc/inquiries', icon: MessageSquare, module: 'inquiries' },
-        { name: 'Plot Assignment', path: '/rcc/assign-plot', icon: MapPinned, module: 'contracts' },
-        { name: 'Map', path: '/rcc/map', icon: MapPin, module: 'map' },
-        { name: 'Reports', path: '/rcc/reports', icon: Briefcase, module: 'reports' },
-        { name: 'Ordinance', path: '/rcc/ordinance', icon: Scale, module: 'ordinance' },
-        // "My Profile" is intentionally absent: the avatar is the account entry
-        // point (AccountMenu), so it is not repeated as a nav row.
+const navItems = [
+    { name: 'Dashboard', path: '/rcc/dashboard', icon: LayoutDashboard, module: 'dashboard' },
+    { name: 'Contracts', path: '/rcc/contracts', icon: FileText, module: 'contracts' },
+    { name: 'Map', path: '/rcc/map', icon: MapPin, module: 'map' },
+    { name: 'Reports', path: '/rcc/reports', icon: Briefcase, module: 'reports' },
+    { name: 'Ordinance', path: '/rcc/ordinance', icon: Scale, module: 'ordinance' },
+    // "My Profile" is intentionally absent: the avatar is the account entry
+    // point (AccountMenu), so it is not repeated as a nav row.
     ];
 
     const moduleEnabled = (item: (typeof navItems)[number]) => {

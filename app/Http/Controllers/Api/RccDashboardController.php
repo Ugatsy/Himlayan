@@ -27,8 +27,6 @@ class RccDashboardController extends Controller
                 'summary' => $this->metrics->summary(),
                 'queues' => $this->metrics->queues(),
                 'mostUrgent' => $this->metrics->mostUrgentContracts(),
-                'upcomingInterments' => $this->metrics->upcomingInterments(),
-                'pendingInquiries' => $this->metrics->pendingInquiries(),
                 'recentActivity' => $this->metrics->recentActivity(),
             ],
         ]);

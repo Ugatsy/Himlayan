@@ -32,11 +32,9 @@ This documentation serves as a system flow reference for future AI-assisted deve
 RCC (/rcc)
 ├── Dashboard (/rcc/dashboard)
 ├── Records (/rcc/records) — Deceased Records
-├── Inquiries (/rcc/inquiries)
 ├── Contracts (/rcc/contracts)
 ├── Assign Plot (/rcc/assign-plot)
 ├── Documents (/rcc/documents)
-├── Payments (/rcc/payments)
 ├── Burials (/rcc/burials)
 ├── Reports (/rcc/reports)
 └── Ordinance (/rcc/ordinance)
@@ -53,7 +51,7 @@ RCC (/rcc)
 | **Assign Plot** | Assign plots to imported contracts | Unassigned contracts, available plots | Assign plot to contract |
 | **Documents** | Document management | UNKNOWN / NEEDS VERIFICATION | UNKNOWN / NEEDS VERIFICATION |
 | **Payments** | Payment collection ledger | Payment records, receipt numbers, AF-51 | Record, edit, delete payments |
-| **Burials** | Burial scheduling | Scheduled burials, calendar view | Schedule, approve, cancel burials |
+| **Burials** | *retired* | `burials` rows are written by contract finalization | (read-only on the map + reports) |
 | **Reports** | Analytics and reports | Charts, summaries, date-range filtered | View, print reports |
 | **Ordinance** | Fee rate management | Ordinance periods, fee rates | Update fee rates (requires keyword) |
 
@@ -69,8 +67,8 @@ RCC (/rcc)
 | PaymentController | `app/Http/Controllers/Api/PaymentController.php` | Payment recording, installment allocation |
 | InquiryController | `app/Http/Controllers/Api/InquiryController.php` | Inquiry management, public submissions |
 | AssignPlotController | `app/Http/Controllers/Api/AssignPlotController.php` | Plot assignment to contracts |
-| BurialController | `app/Http/Controllers/Api/BurialController.php` | Burial scheduling and approval |
-| LotLedgerController | `app/Http/Controllers/Api/LotLedgerController.php` | Lot ledger entries |
+| BurialController | `app/Http/Controllers/Api/BurialController.php` | `GET /api/burials` only (scheduling/approval retired) |
+| (retired) | `app/Http/Controllers/Api/LotLedgerController.php` | Lot ledger entries - **removed** |
 | ContractCreateController | `app/Http/Controllers/ContractCreateController.php` | Inertia render for contract creation page |
 | ContractEditController | `app/Http/Controllers/ContractEditController.php` | Inertia render for contract edit page |
 | RentalComputationService | `app/Services/RentalComputationService.php` | Ordinance fee calculations |
@@ -83,11 +81,11 @@ RCC (/rcc)
 | ContractsPage | `resources/js/Pages/Admin/ContractsPage.tsx` | Main contracts management page |
 | ContractCreatePage | `resources/js/Pages/Admin/ContractCreatePage.tsx` | Contract creation form |
 | ContractEditPage | `resources/js/Pages/Admin/ContractEditPage.tsx` | Contract edit form |
-| PlotAssignmentPage | `resources/js/Pages/Admin/PlotAssignmentPage.tsx` | Plot assignment workspace for imported contracts |
-| PaymentsPage | `resources/js/Pages/Admin/PaymentsPage.tsx` | Payment collection interface |
-| BurialSchedulingPage | `resources/js/Pages/Admin/BurialSchedulingPage.tsx` | Burial calendar and list |
+| (retired) | � | Plot Assignment page removed; assign/unassign happens in the Contract workspace |
+| (retired) | � | Payments page removed; payment collection lives in the Contract workspace |
+| (retired) | � | Burial scheduling page removed |
 | DeceasedRecordsContent | `resources/js/Components/Admin/DeceasedRecordsContent.tsx` | Municipal burial ledger (rendered in ContractsPage) |
-| InquiriesPage | `resources/js/Pages/Admin/InquiriesPage.tsx` | Inquiry management |
+| (retired) | � | Inquiries page removed; the Contracts module picks up inquiries |
 | ReportsPage | `resources/js/Pages/Admin/ReportsPage.tsx` | Analytics and reports |
 | RccDashboardPage | `resources/js/Pages/RCC/RccDashboardPage.tsx` | RCC workspace dashboard |
 | PlotPickerModal | `resources/js/Components/Admin/PlotPickerModal.tsx` | Plot selection modal |
@@ -264,7 +262,7 @@ CSV Import → Status: for_plot_assignment
 **Flow:**
 
 1. Public submits inquiry via `/inquiry` or `/inquirer-form`
-2. Inquiry appears in RCC Inquiries page (`InquiriesPage.tsx`)
+2. Inquiry appears in the Contracts inquiry picker (`ContractsPage.tsx`)
 3. RCC reviews inquiry details
 4. RCC clicks "Create Contract" button (CheckCircle2 icon)
    - Navigates to `/rcc/contracts/create?inquiry_id=<id>`
@@ -417,8 +415,8 @@ CANCELLED can be set from any status
 | `plot_id` | string (FK) | No | Plot | Assigned cemetery plot |
 | `space_number` | string | No | Form | Apartment stack space number |
 | `inquiry_id` | string (FK) | No | Inquiry | Link to originating inquiry |
-| `pre_need_plan_id` | string (FK) | No | PreNeedPlan | Link to pre-need plan |
-| `columbary_niche_id` | string (FK) | No | ColumbaryNiche | Link to columbary niche |
+| ~~`pre_need_plan_id`~~ | � | � | **Dropped** (column never fillable; table removed) |
+| ~~`columbary_niche_id`~~ | � | � | **Dropped** (column never fillable; table removed) |
 | `contract_date` | date | Yes | Form | Date contract created |
 | `contract_type` | enum | Yes | Form | `new` or `renewal` |
 | `commencement_date` | date | Yes | Form | Rental start date |
@@ -599,7 +597,7 @@ if ($now->gt($expiresAt->copy()->addYear())) {
 
 **Purpose:** Assign plots to imported legacy contracts that have `plot_id = null`
 
-**Page:** `PlotAssignmentPage.tsx`
+**Page:** `ContractWorkspace.tsx` (the standalone Plot Assignment page was removed)
 
 **Flow:**
 
@@ -1950,35 +1948,13 @@ Route::get('/documents', fn () => Inertia::render('Admin/DocumentsPage'))
     ->middleware('feature_for_role:contracts')->name('rcc.documents');
 ```
 
-### Issue 3: Lot Ledger Controller
+### Issue 3: Lot Ledger Controller — RESOLVED (removed)
 
-The `LotLedgerController` exists but its relationship to the main workflow is unclear:
+The Lot Rental Ledger (`LotLedgerController`, `/api/lot-ledger`, `Admin/PaymentsPage`) was a second UI over the `burials` table. It has been removed; `burials` rows are written by contract finalization and read by the public map and Reports.
 
-```php
-Route::post('lot-ledger', [LotLedgerController::class, 'store']);
-Route::put('lot-ledger/{burial}', [LotLedgerController::class, 'update']);
-Route::delete('lot-ledger/{burial}', [LotLedgerController::class, 'destroy']);
-```
+### Issue 4: Pre-need Plans and Columbary Niches — RESOLVED (removed)
 
-**Uncertainty:** Is this a legacy feature? How does it relate to the Burials page?
-
-### Issue 4: Pre-need Plans and Columbary Niches
-
-The contracts table has foreign keys to `pre_need_plans` and `columbary_niches`, but these are not in the fillable array:
-
-```php
-// From Contract model
-protected $fillable = [
-    // ... no pre_need_plan_id or columbary_niche_id
-];
-
-// From AGENTS.md
-// Contract fillable omits pre_need_plan_id / columbary_niche_id
-// though columns exist; ReserveController::store passes them
-// so they are silently dropped by mass-assignment.
-```
-
-**Uncertainty:** Are these features fully implemented or partially implemented?
+`pre_need_plans` / `columbary_niches` were only ever written by `ReserveController::store()`, and neither id was in `Contract::$fillable`, so the reservation never actually persisted its resource. The whole `/reserve` flow, both pages and both tables (plus `contracts.pre_need_plan_id` / `contracts.columbary_niche_id`) are removed by `database/migrations/2026_10_01_000038_drop_retired_feature_tables.php`.
 
 ### Issue 5: Burial Permit vs Deceased Records
 
@@ -2003,7 +1979,7 @@ There are two systems for deceased information:
 | Inquiry Management | `app/Http/Controllers/Api/InquiryController.php` | `app/Models/Inquiry.php` | `app/Services/InquiryToContractMapper.php` | `database/migrations/2026_10_01_000007_create_inquiries_table.php` |
 | Plot Assignment | `app/Http/Controllers/Api/AssignPlotController.php` | `app/Models/Plot.php` | — | `database/migrations/2026_10_01_000006_create_plots_table.php` |
 | Burial Scheduling | `app/Http/Controllers/Api/BurialController.php` | `app/Models/Burial.php` | — | `database/migrations/2026_10_01_000013_create_burials_table.php` |
-| Deceased Records | `app/Http/Controllers/Api/LotLedgerController.php` | `app/Models\DeceasedRecord.php` | — | `database/migrations/2026_10_01_000027_create_deceased_records_table.php` |
+| Deceased Records | `app/Http/Controllers/Api/DeceasedRecordController.php` | `app/Models\DeceasedRecord.php` | — | `database/migrations/2026_10_01_000027_create_deceased_records_table.php` |
 | Ordinance Fees | `app/Http/Controllers/Api/OrdinanceController.php` | — | `app/Services/RentalComputationService.php` | `database/migrations/2026_10_01_000002_create_ordinances_table.php` |
 | Plot Observer | `app/Observers/ContractObserver.php` | — | — | — |
 | Plot Observer | `app/Observers/PlotObserver.php` | — | — | — |
@@ -2015,10 +1991,10 @@ There are two systems for deceased information:
 | Contracts Management | `resources/js/Pages/Admin/ContractsPage.tsx` | — |
 | Contract Creation | `resources/js/Pages/Admin/ContractCreatePage.tsx` | `PlotPickerModal`, `MiniCemeteryMap` |
 | Contract Edit | `resources/js/Pages/Admin/ContractEditPage.tsx` | `PlotPickerModal`, `MiniCemeteryMap` |
-| Assign Plot | `resources/js/Pages/Admin/PlotAssignmentPage.tsx` | `PlotPickerModal` |
-| Payments | `resources/js/Pages/Admin/PaymentsPage.tsx` | — |
-| Inquiries | `resources/js/Pages/Admin/InquiriesPage.tsx` | — |
-| Burial Scheduling | `resources/js/Pages/Admin/BurialSchedulingPage.tsx` | — |
+| Assign Plot | `resources/js/Components/Contracts/ContractWorkspace.tsx` | `PlotPickerModal` |
+| Payments | `resources/js/Components/Contracts/RecordPaymentModal.tsx` | — |
+| Inquiries | `resources/js/Pages/Admin/ContractsPage.tsx` | — |
+| Burial Scheduling | (retired — contract finalization writes the burial record) | — |
 | Deceased Records | `resources/js/Pages/Admin/ContractsPage.tsx` | `DeceasedRecordsContent` |
 | Reports | `resources/js/Pages/Admin/ReportsPage.tsx` | — |
 | RCC Dashboard | `resources/js/Pages/RCC/RccDashboardPage.tsx` | — |
@@ -2063,14 +2039,14 @@ There are two systems for deceased information:
 | Feature | Frontend | Route/API | Controller | Service | Model | Tables |
 |---------|----------|-----------|------------|---------|-------|--------|
 | Contract Creation | `ContractCreatePage.tsx` | `POST /api/contracts` | `ContractController` | — | `Contract` | `contracts` |
-| Inquiry → Contract | `InquiriesPage.tsx` | `POST /api/contracts` | `ContractController` | `InquiryToContractMapper` | `Contract`, `Inquiry`, `DeceasedRecord` | `contracts`, `inquiries`, `deceased_records` |
-| Plot Assignment | `PlotAssignmentPage.tsx` | `POST /api/assign-plot/{id}/assign` | `AssignPlotController` | — | `Contract`, `Plot` | `contracts`, `plots` |
-| Payment | `PaymentsPage.tsx` | `POST /api/payments` | `PaymentController` | — | `Payment`, `Contract` | `payments`, `contracts` |
+| Inquiry → Contract | `ContractsPage.tsx` | `POST /api/contracts` | `ContractController` | `InquiryToContractMapper` | `Contract`, `Inquiry`, `DeceasedRecord` | `contracts`, `inquiries`, `deceased_records` |
+| Plot Assignment | `ContractWorkspace.tsx` | `POST /api/assign-plot/{id}/assign` | `AssignPlotController` | — | `Contract`, `Plot` | `contracts`, `plots` |
+| Payment | `RecordPaymentModal.tsx` | `POST /api/payments` | `PaymentController` | — | `Payment`, `Contract` | `payments`, `contracts` |
 | Approval | `ContractsPage.tsx` | `POST /api/contracts/{id}/approve-*` | `ContractController` | — | `Contract` | `contracts` |
 | Printing | `ContractsPage.tsx` | `GET /api/contracts/{id}/preview` | `ContractController` | — | `Contract` | `contracts` |
 | Renewal | `ContractsPage.tsx` | `POST /api/contracts/{id}/renew` | `ContractController` | — | `Contract`, `DeceasedRecord` | `contracts`, `deceased_records` |
 | Occupancy | `PlotPickerModal` | `GET /api/plots` | `PlotController` | — | `Plot`, `Contract` | `plots`, `contracts` |
-| Burial Record | `PaymentsPage.tsx` | `POST /api/lot-ledger` | `LotLedgerController` | — | `Burial` | `burials` |
+| Burial Record | (auto) | `POST /api/contracts/{id}/finalize` | `ContractController::finalize` | — | `Burial` | `burials` |
 | Reports | `ReportsPage.tsx` | `GET /api/dashboard` | `DashboardController` | — | — | — |
 
 ---

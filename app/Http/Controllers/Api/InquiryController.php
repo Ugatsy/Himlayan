@@ -5,13 +5,8 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use App\Models\ActivityLog;
 use App\Models\CemeteryMap;
-use App\Models\Client;
-use App\Models\Contract;
-use App\Models\DeceasedRecord;
-use App\Models\Plot;
 use App\Models\Inquiry;
 use App\Models\User;
-use App\Services\InquiryToContractMapper;
 use App\Services\RentalComputationService;
 use App\Services\UserNotifier;
 use Illuminate\Http\JsonResponse;
@@ -20,35 +15,6 @@ use Illuminate\Support\Str;
 
 class InquiryController extends Controller
 {
-    /** Whitelist of fields the update endpoint is allowed to change. */
-    private const UPDATABLE_FIELDS = [
-        'plot_id',
-        'cemetery_id',
-        'cemetery_name',
-        'certificate_of_death',
-        'full_name',
-        'inquirer_first_name',
-        'inquirer_last_name',
-        'inquirer_middle_initial',
-        'inquirer_gender',
-        'contact_number',
-        'email',
-        'informant_address_no',
-        'informant_address_street',
-        'informant_address_brgy',
-        'informant_address_town',
-        'requested_burial_date',
-        'deceased_name',
-        'deceased_first_name',
-        'deceased_last_name',
-        'deceased_middle_initial',
-        'deceased_gender',
-        'deceased_date_of_birth',
-        'deceased_date_of_death',
-        'message',
-        'status',
-    ];
-
     public function index(): JsonResponse
     {
         // Ticket semantics: an inquiry leaves the queue once it has been
@@ -128,9 +94,9 @@ class InquiryController extends Controller
         UserNotifier::notifyRole(
             User::ROLE_RCC,
             'inquiry',
-            'New Memorial Lots Inquiry',
-            "{$combinedFullName} submitted a Memorial Lots inquiry".($combinedDeceasedName ? " for {$combinedDeceasedName}" : '').'.',
-            '/admin/inquiries'
+            'New Memorial Inquiry',
+            "{$combinedFullName} submitted a memorial inquiry".($combinedDeceasedName ? " for {$combinedDeceasedName}" : '').'.',
+            '/rcc/contracts'
         );
 
         return response()->json(['success' => true, 'data' => $inquiry]);
@@ -283,7 +249,7 @@ class InquiryController extends Controller
             "{$combinedFullName} submitted the Inquirer Form for cemetery {$activityCemetery}".($combinedDeceasedName ? " ({$combinedDeceasedName})" : '').'. '
                 ."Requested lot: {$lotSummary}. Heads up: the inquirer must visit the office bringing the Certificate of Death and payment for the lot for approval. "
                 .'The specific lot will be assigned by the RCC based on availability.',
-            '/admin/inquiries'
+            '/rcc/contracts'
         );
 
         return response()->json(['success' => true, 'data' => $inquiry]);
@@ -309,134 +275,6 @@ class InquiryController extends Controller
         return response()->json(['success' => true, 'data' => $cemeteries]);
     }
 
-    public function update(Request $request, string $id): JsonResponse
-    {
-        $inquiry = Inquiry::find($id);
-
-        if (! $inquiry) {
-            return response()->json(['success' => false, 'error' => 'Inquiry not found'], 404);
-        }
-
-        $data = $request->validate([
-            'plot_id' => ['sometimes', 'nullable', 'string'],
-            'full_name' => ['sometimes', 'nullable', 'string'],
-            'inquirer_first_name' => ['sometimes', 'nullable', 'string'],
-            'inquirer_last_name' => ['sometimes', 'nullable', 'string'],
-            'inquirer_middle_initial' => ['sometimes', 'nullable', 'string', 'max:100'],
-            'inquirer_gender' => ['sometimes', 'nullable', 'string', 'in:male,female'],
-            'contact_number' => ['sometimes', 'string'],
-            'email' => ['sometimes', 'nullable', 'email'],
-            'requested_burial_date' => ['sometimes', 'nullable', 'date'],
-            'deceased_name' => ['sometimes', 'nullable', 'string'],
-            'deceased_first_name' => ['sometimes', 'nullable', 'string'],
-            'deceased_last_name' => ['sometimes', 'nullable', 'string'],
-            'deceased_middle_initial' => ['sometimes', 'nullable', 'string', 'max:100'],
-            'deceased_gender' => ['sometimes', 'nullable', 'string', 'in:male,female'],
-            'deceased_date_of_birth' => ['sometimes', 'nullable', 'date'],
-            'deceased_date_of_death' => ['sometimes', 'nullable', 'date'],
-            'message' => ['sometimes', 'nullable', 'string'],
-            'informant_address_no' => ['sometimes', 'nullable', 'string'],
-            'informant_address_street' => ['sometimes', 'nullable', 'string'],
-            'informant_address_brgy' => ['sometimes', 'nullable', 'string'],
-            'informant_address_town' => ['sometimes', 'nullable', 'string'],
-            'status' => ['sometimes', 'string', 'in:pending,contacted,approved,rejected,completed,closed'],
-        ]);
-
-        if (! empty($data['inquirer_first_name']) || ! empty($data['inquirer_last_name'])) {
-            $data['full_name'] = self::combineName($data);
-        }
-        if (! empty($data['deceased_first_name']) || ! empty($data['deceased_last_name'])) {
-            $data['deceased_name'] = self::combineDeceasedName($data);
-        }
-
-        $inquiry->fill(array_intersect_key($data, array_flip(self::UPDATABLE_FIELDS)));
-        $inquiry->processed_by = $request->user()?->id ?? $inquiry->processed_by;
-        $inquiry->processed_at = now();
-        $inquiry->save();
-
-        if ($inquiry->status === 'approved') {
-            $this->reservePlotForInquiry($inquiry);
-        }
-
-        ActivityLog::record('UPDATE_INQUIRY', 'Inquiries', "Updated inquiry {$inquiry->id} status to {$inquiry->status}", $request);
-
-        return response()->json(['success' => true, 'data' => $inquiry->refresh()]);
-    }
-
-    /**
-     * Convert an inquiry into a draft contract (the "Deed" action in the
-     * admin pipeline). Idempotent: an already-converted inquiry returns its
-     * existing contract, which also removes it from the queue.
-     */
-    public function createContract(Request $request, string $id): JsonResponse
-    {
-        $inquiry = Inquiry::with('client')->find($id);
-
-        if (! $inquiry) {
-            return response()->json(['success' => false, 'error' => 'Inquiry not found'], 404);
-        }
-
-        if ($inquiry->contract()->exists()) {
-            return response()->json(['success' => true, 'data' => $inquiry->contract]);
-        }
-
-        $plot = $inquiry->plot_id ? Plot::find($inquiry->plot_id) : null;
-
-        if ($plot && $plot->free_slots <= 0) {
-            return response()->json([
-                'success' => false,
-                'code' => 'PLOT_UNAVAILABLE',
-                'error' => "Lot #{$plot->plot_number} is no longer available ({$plot->free_slots} slots remaining).",
-            ], 422);
-        }
-
-        $client = $inquiry->client;
-        if (! $client) {
-            $address = trim(implode(', ', array_filter([
-                $inquiry->informant_address_no,
-                $inquiry->informant_address_street,
-                $inquiry->informant_address_brgy,
-                $inquiry->informant_address_town,
-            ])));
-
-            $client = Client::create([
-                'id' => 'cli-'.Str::uuid(),
-                'full_name' => $inquiry->inquirer_full_name ?? $inquiry->full_name ?? 'Unknown Client',
-                'contact_number' => $inquiry->contact_number,
-                'email' => $inquiry->email,
-                'address' => $address !== '' ? $address : null,
-                'id_number' => 'PENDING',
-                'id_type' => 'Others',
-            ]);
-
-            $inquiry->client_id = $client->id;
-            $inquiry->save();
-        }
-
-        $fields = InquiryToContractMapper::toContractFields($inquiry, $plot);
-        $fields['id'] = 'ctr-'.Str::uuid();
-        $fields['contract_number'] = 'HMC-2026-'.random_int(1000, 9999);
-        $fields['client_id'] = $client->id;
-        $fields['contract_date'] = now()->toDateString();
-        $fields['amount_paid'] = 0;
-        $fields['balance_remaining'] = $fields['total_amount'] ?? 0;
-
-        $contract = Contract::create($fields);
-
-        if ($deceasedData = InquiryToContractMapper::toDeceasedRecord($inquiry, $contract->id)) {
-            DeceasedRecord::create($deceasedData);
-        }
-
-        ActivityLog::record(
-            'CREATE_CONTRACT',
-            'Inquiries',
-            "Converted inquiry {$inquiry->id} into draft contract {$contract->contract_number}",
-            $request
-        );
-
-        return response()->json(['success' => true, 'data' => $contract]);
-    }
-
     public function destroy(Request $request, string $id): JsonResponse
     {
         $inquiry = Inquiry::find($id);
@@ -452,19 +290,6 @@ class InquiryController extends Controller
         $inquiry->delete();
 
         return response()->json(['success' => true]);
-    }
-
-    /**
-     * Reserve the referenced plot when an inquiry is approved.
-     *
-     * Plot status is contract-driven — no manual status or deceased data
-     * is written here. The status will update when a contract is created
-     * for this plot via the ContractObserver.
-     */
-    private function reservePlotForInquiry(Inquiry $inquiry): void
-    {
-        // Plot occupancy is derived from contracts → deceased_records.
-        // No direct writes to the plots table are needed here.
     }
 
     /**

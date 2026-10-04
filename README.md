@@ -1,20 +1,20 @@
 # Himlayan Cemetery Management System
 
-Cemetery management platform for Himlayan Memorial Park, Solano, Nueva Vizcaya. A **Laravel 13 + Inertia + React** application covering public memorial maps, online inquiries, burial permits, pre-need plans, columbary, and a full role-based admin console.
+Cemetery management platform for Himlayan Memorial Park, Solano, Nueva Vizcaya. A **Laravel 13 + Inertia + React** application covering public memorial maps, online inquiries, burial permits, and a full role-based admin console.
 
 ## Features
 
 - **Interactive Memorial Map** — Leaflet GIS map with A* pathfinding navigation across the cemetery's path-node graph
-- **Public Portals** — Lot catalog, memorial map, inquiry submission, pre-need plans, columbarium and reservation flows
+- **Public Portals** — memorial map, inquiry submission, inquirer form
 - **Admin Console** — Role-based (super admin / RCC / engineer / staff)
-  - Plots, contracts & installment payments, burial scheduling & permits
-  - Pre-need plans, columbary niches, client feedback & notifications
+  - Plots, contracts & installment payments, burial permits
+  - Client feedback & notifications
   - Users, settings, audit logs, reports, map/pathway editors
 - **Engineer Workspace** — GIS map editor: drag-and-drop plot placement, border polygon editing, entrance/path/boundary tools, undo/redo
 - **A\* Pathfinding** — turn-by-turn navigation across the cemetery path network
 - **Burial Permits** — procedure workflow with PDF export (barryvdh/laravel-dompdf)
 - **Google SSO** — optional "Sign in with Google" (laravel/socialite) linked to the same `users` table by email; email+password login stays as the fallback
-- **Automations** — scheduled reminders for burials and installment payments
+- **Automations** — scheduled reminders for installment payments and lease renewals
 
 ## Tech Stack
 
@@ -146,7 +146,7 @@ Everyone else is invited from `/admin/users` (see checklist step 7 below).
 
 ## Key Routes
 
-- Public: `/`, `/lots`, `/map`, `/inquiry`, `/plans`, `/columbarium`, `/reserve`
+- Public: `/`, `/map`, `/inquiry`, `/inquirer-form`
 - Auth: `/login` (+ password flows) and Google SSO `/auth/google` → `/auth/google/callback`
 - Admin: `/admin/dashboard` (+ many others), gated by role
 - Engineer: `/engineer/workspace`
@@ -156,7 +156,7 @@ Everyone else is invited from `/admin/users` (see checklist step 7 below).
 REST-style JSON under `/api`. See `routes/web.php`. RBAC enforced server-side via `role:` middleware:
 
 - Public reads — plots, burials, pathfinding, ceremony-map, public inquiries
-- Admin (auth) — contracts, payments, burials, permits, plans, niches, clients, feedback, notifications, audit, dashboard
+- Admin (auth) — contracts, payments, permits, clients, feedback, notifications, audit, dashboard
 - Super admin only — users, settings
 
 ## Deploying to Production
@@ -191,4 +191,4 @@ Summary checklist:
 ## Notes
 
 - A single Express/TypeScript precursor existed; it is preserved on the `express-legacy` git tag.
-- Run scheduled jobs (`SendBurialReminders`, `SendInstallmentReminders`) via `php artisan schedule:work`.
+- Run scheduled jobs (`SendInstallmentReminders`, `SendLeaseRenewalReminders`) via `php artisan schedule:work`.

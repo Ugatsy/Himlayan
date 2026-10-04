@@ -24,6 +24,15 @@ class Contract extends Model
     public const STATUS_RELEASED = 'released';
     public const STATUS_CANCELLED = 'cancelled';
 
+    /**
+     * Values of the `assignment_status` column, written when a plot is
+     * attached from the Contract workspace. `verified` is only reachable by
+     * re-checking an assignment in place — there is no separate verify screen.
+     */
+    public const ASSIGNMENT_ASSIGNED = 'assigned';
+    public const ASSIGNMENT_UNASSIGNED = 'unassigned';
+    public const ASSIGNMENT_VERIFIED = 'verified';
+
     protected $keyType = 'string';
 
     public $incrementing = false;
@@ -175,11 +184,6 @@ class Contract extends Model
     public function verifiedByUser(): BelongsTo
     {
         return $this->belongsTo(User::class, 'verified_by');
-    }
-
-    public function plotAssignments(): HasMany
-    {
-        return $this->hasMany(PlotAssignment::class);
     }
 
     public function additionalFees(): HasMany

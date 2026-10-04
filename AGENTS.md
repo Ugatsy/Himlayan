@@ -5,7 +5,7 @@
 
 ## Project Overview
 
-Cemetery management platform for Himlayan Memorial Park, Solano, Nueva Vizcaya. Laravel 13 backend (Elastic ORM, Inertia) with a React 19 + TypeScript + Tailwind frontend. Includes GIS memorial map, A* pathfinding, burial permits, pre-need plans, columbary, and role-based admin.
+Cemetery management platform for Himlayan Memorial Park, Solano, Nueva Vizcaya. Laravel 13 backend (Elastic ORM, Inertia) with a React 19 + TypeScript + Tailwind frontend. Includes GIS memorial map, A* pathfinding, burial permits and role-based admin.
 
 ## Local Dev Loop (Docker) — the real workflow
 
@@ -25,7 +25,7 @@ sleep 8 && curl -s -o /dev/null -w "%{http_code}" http://localhost:8090/up   # e
 ## PHP binary & tests
 
 - **`php` on PATH is broken** (`/opt/lampp/bin/php` → GLIBC error). Always use **`/usr/bin/php`**.
-- Run the PHP suite on the **host** (tests use SQLite `:memory:` via `phpunit.xml`, so no DB needed): `/usr/bin/php artisan test` — currently 459 tests pass.
+- Run the PHP suite on the **host** (tests use SQLite `:memory:` via `phpunit.xml`, so no DB needed): `/usr/bin/php artisan test` — currently 536 tests pass.
 - Do NOT try `artisan test` inside the container (PHPUnit isn't installed there).
 
 ## Quick Start (bare-metal, reference only)
@@ -47,7 +47,7 @@ composer run setup
 
 ```
 app/
-  Console/Commands/            # SendBurialReminders, SendInstallmentReminders
+  Console/Commands/            # SendInstallmentReminders, SendLeaseRenewalReminders
   Http/Controllers/Api/        # REST controllers (Plot, Contract, Burial, etc.)
   Http/Middleware/EnsureUserRole.php  # RBAC (role:super_admin|rcc|engineer)
   Models/                      # Eloquent models (Plot, Contract, Payment, ...)
@@ -67,7 +67,7 @@ routes/
 ## Coding Standards ("NASA-grade")
 
 - **TypeScript strict**: `npm run typecheck` (`tsc --noEmit`) must pass clean. No `any`, no `!` assertions.
-- **Lint**: `npm run lint` runs ESLint with `--max-warnings 0`. Must pass.
+- **`npm run lint` runs ESLint with `--max-warnings 0`** over `Engineer/EngineerWorkspacePage.tsx`, `Public/MemorialMapPage.tsx`, `constants/geo.ts` and `lib/pathNetwork.ts`. The retired `Public/LotDetailPage.tsx` was dropped from that list — keep it in sync with files that still exist.
 - **PHP**: follow Laravel conventions; return types on all methods; type hints on params.
 - **RBAC is enforced server-side** via `EnsureUserRole` middleware (`role:`), not just in the UI.
 - **Naming**: `handle{Action}` for event handlers; snake_case DB columns; camelCase JS.
@@ -78,7 +78,7 @@ routes/
 npm run typecheck
 npm run lint
 ```
-The `Engineer/EngineerWorkspacePage.tsx`, `Public/MemorialMapPage.tsx`, `Public/LotDetailPage.tsx`, and `constants/geo.ts` are runs against `--max-warnings 0` in the lint script.
+The `Engineer/EngineerWorkspacePage.tsx`, `Public/MemorialMapPage.tsx`, and `constants/geo.ts` are runs against `--max-warnings 0` in the lint script.
 
 ## Postgres gotchas (the DB is Postgres, not MySQL)
 
@@ -89,7 +89,23 @@ The `Engineer/EngineerWorkspacePage.tsx`, `Public/MemorialMapPage.tsx`, `Public/
 ## Feature-flag gotchas (API 404s)
 
 - `feature:*` middleware `abort(404)` when the flag is **disabled** (explicit `'0'` row) in Settings. Missing rows are treated as enabled — see above. A page loading several `/api/*` calls in one `Promise.all` breaks entirely if any one 404s.
-- `feature:lots` was previously applied to the GET `/api/plots*` and `/api/burials` routes, which broke the Engineer home/workspace and the public map whenever the "Memorial Lots Catalog" toggle was off. Those API routes are **no longer flag-gated** — the flag only gates the public `/lots` pages (`routes/web.php:32-40`). Do not re-add `feature:lots` to those API routes.
+- There is no longer a `feature:lots` flag: the public `/lots` catalog is retired and `GET /api/plots*` / `/api/burials` are ungated. Plot data is reachable through the public Memorial Map, Contracts, Admin and the Engineer workspace. Do not reintroduce a flag on those API routes.
+
+## Retired features (do not reintroduce)
+
+These were deliberately removed. Their tables, routes, pages, components and feature flags are gone — `database/migrations/2026_10_01_000038_drop_retired_feature_tables.php` drops the tables and deletes the orphaned settings rows.
+
+| Retired | What went | What survives |
+| --- | --- | --- |
+| RCC Payments page | `Admin/PaymentsPage`, `Components/Ledger/*`, `LotLedgerController`, `/api/lot-ledger`, `role.rcc.payments` | The **`payments` table** and `/api/payments`, re-gated to `feature_for_role:contracts` — contract renewal, additional fees, instalment schedules and the Admin revenue chart. |
+| RCC Burial scheduling | `Admin/BurialSchedulingPage`, `Components/Burials/*`, the `POST/PUT/DELETE /api/burials*` + `approve` endpoints, `SendBurialReminders`, the `BurialScheduled` notification, `role.rcc.burials` | `GET /api/burials` (public map markers + Reports) and the **`burials` table**, written by `ContractController::finalize()`. |
+| RCC Inquiries page | `Admin/InquiriesPage`, `Components/Inquiries/*`, `InquiryController::update`/`createContract`, `feature_for_role:inquiries` | The **`inquiries` table**, the public `/inquiry` + `/inquirer-form` pages, and the Contracts inquiry picker. `GET`/`DELETE /api/inquiries` + `/by-plot/{plot}` are now `feature_for_role:contracts`. |
+| Plot Assignment page | `Admin/PlotAssignmentPage`, `Components/PlotAssignment/*`, the `PlotAssignment` model, the **`plot_assignments` table**, and the `assign-plot` list/stats/verify/history endpoints | `POST /api/assign-plot/{contract}/assign|unassign`, still called by the Contract workspace, writing `contracts.assignment_status` (constants now `Contract::ASSIGNMENT_*`). |
+| Public Memorial Lots | `/lots`, `/lots/{plot}`, `MemorialLotsPage`, `LotDetailPage`, and every link into them | The **`plots` table** — the Memorial Map, Contracts, Admin and Engineer all depend on it. |
+| Pre-Need Plans / Columbarium / Reservation | `/plans`, `/plans/{slug}`, `/columbarium`, `/reserve`, `/reserve/confirmation`, their pages, `ReserveController`, the `PreNeedPlan` + `ColumbaryNiche` models and factory, and the **`pre_need_plans` / `columbary_niches`** tables | Nothing — `ReserveController` was the only reader of both tables, so `/reserve` went with them. |
+| Funeral Service | The "Coming Soon" tab on the old Memorial Lots page, and the LandingPage "Our Services" footer column | Nothing — it was never a real feature (no route, controller, model or table). |
+
+`feature:map`, `feature:inquiry`, `feature:inquirer_form`, `feature:gallery` and `feature:stay_updated` are the remaining public tools; the remaining RCC modules are `dashboard`, `records`, `contracts`, `reports`, `map`, `map_editor`, `plots`, `pathways`, `audit`, `ordinance`.
 
 ## Google OAuth gotchas (`redirect_uri_mismatch`)
 
@@ -125,13 +141,13 @@ Playwright core (headless, via Chrome) is at `/usr/local/lib/node_modules/n8n/no
 ## Feature Map (API)
 - Public: `GET /api/plots`, `GET /api/plots/{id}`, `GET /api/burials`, A* pathfinding (`find-path`), ceremony-map, stats, public inquiries.
 - Walkway network (`feature_for_role:map_editor`): `POST /api/path-nodes` (standalone node), `PUT/DELETE /api/path-nodes/{id}` (move / delete — delete requires `?cemetery_id=`), `POST/PUT/DELETE /api/path-nodes/bulk` (whole chain, one transaction), `POST|DELETE /api/path-connections` (connect / disconnect), `POST /api/path-connections/split` (insert a node into a line), `POST /api/path-connections/sync` (replace-all reconciliation). An edge is only a pair of node ids — no stored geometry — so A* measures live coordinates and moving a node writes one row. All graph maths for the client lives in `resources/js/lib/pathNetwork.ts`.
-- Auth (session): admin dashboard, contracts, payments, burials, burial-permits, pre-need-plans, columbary-niches, clients, feedback, notifications.
+- Auth (session): admin dashboard, contracts, payments, burial-permits, clients, feedback, notifications.
 - RBAC: `role:super_admin` gates user/settings management; `role:engineer,super_admin` gates the Engineer Workspace.
 
 ## Deployment
 - Web server: `public/` (Laravel convention) — point docroot here on Render/Forge.
 - Env required: `APP_KEY`, `APP_URL`, `DB_*`.
-- Commands scheduled via Laravel scheduler (`SendBurialReminders`, `SendInstallmentReminders`) — run `php artisan schedule:work`.
+- Commands scheduled via Laravel scheduler (`SendInstallmentReminders`, `SendLeaseRenewalReminders`) — run `php artisan schedule:work`.
 
 ## Deployment (Render — Docker)
 

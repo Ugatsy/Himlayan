@@ -41,7 +41,7 @@ They are **almost the same concern** (tabular operational data + import history 
 | Records (redirect) | `GET /rcc/records`    | `role:rcc`, `feature_for_role:reports` |
 | Reports        | `GET /rcc/reports`    | `role:rcc`, `feature_for_role:reports` |
 | Documents (redirect, no nav) | `GET /rcc/documents` | `role:rcc`, `feature_for_role:reports` |
-| Payments (no nav)  | `GET /rcc/payments`  | `role:rcc`, `feature_for_role:payments` |
+| ~~Payments~~ (removed) | — | route + flag retired |
 | Burials (no nav)   | `GET /rcc/burials`   | `role:rcc`, `feature_for_role:burials` |
 | Contracts      | `GET /rcc/contracts`  | `role:rcc`, `feature_for_role:contracts` |
 
@@ -144,7 +144,7 @@ There are **four** import paths; only one is the RCC spreadsheet flow.
 | Reports | `window.print()` | print/PDF | same | â€” |
 | Documents | `handleExportAll` | `.xlsx` MTO | `/api/contracts?per_page=99999` | none |
 | Records | `DeceasedRecordsContent` | **CSV** (label says Excel) | deceased records | search + gender |
-| Payments (no nav) | `handleExportToExcel` | **CSV** (label says Excel) | lot rental ledger | search + term |
+
 | Engineer | map/GeoJSON download | JSON / GeoJSON | GIS bundle | per cemetery |
 | Import modal | template | CSV | sample | â€” |
 
@@ -238,7 +238,7 @@ Reports:
 | Map JSON import/export | `app/Http/Controllers/Api/DataTransferController.php` |
 | Feature flags | `app/Services/FeatureService.php`, `database/seeders/SettingSeeder.php` |
 | Routes | `routes/web.php` |
-| Payments CSV export | `resources/js/Pages/Admin/PaymentsPage.tsx` |
+| ~~Payments CSV export~~ (removed with the Lot Rental Ledger) | — |
 
 ---
 
