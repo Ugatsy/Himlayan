@@ -10,8 +10,8 @@ import {
 } from 'lucide-react';
 import type { AuthUser } from '../../types/inertia';
 
-import solanoLguSealImg from '../../assets/images/solano_lgu_seal_1784964597638.jpg';
-import himlayanLogoOfficialImg from '../../assets/images/himlayan_ng_bayan_logo_2026.png';
+import solanoLguSealImg from '../../assets/images/solano_lgu_seal.jpg';
+import himlayanLogoOfficialImg from '../../assets/images/himlayan.png';
 
 const navLinks = [
     { name: 'Home Page', path: '/', icon: Home },

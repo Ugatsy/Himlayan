@@ -6,8 +6,8 @@ import type { AuthUser } from '@/types/inertia';
 import type { UserNotification } from '@/types';
 import AccountMenu from '@/Components/AccountMenu';
 import { filterNavByFeatures, navItemsForRole, roleContextFor } from '@/lib/dashboardNav';
-import solanoLguSealImg from '@/assets/images/solano_lgu_seal_1784964597638.jpg';
-import himlayanLogoImg from '@/assets/images/himlayan_ng_bayan_logo_2026.png';
+import solanoLguSealImg from '@/assets/images/solano_lgu_seal.jpg';
+import himlayanLogoImg from '@/assets/images/himlayan.png';
 
 interface AuthenticatedLayoutProps {
     header?: ReactNode;

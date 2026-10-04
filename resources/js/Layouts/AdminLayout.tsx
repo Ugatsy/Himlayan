@@ -14,8 +14,8 @@ import {
 
 import AccountMenu from '@/Components/AccountMenu';
 
-import solanoLguSealImg from '@/assets/images/solano_lgu_seal_1784964597638.jpg';
-import himlayanLogoImg from '@/assets/images/himlayan_ng_bayan_logo_2026.png';
+import solanoLguSealImg from '@/assets/images/solano_lgu_seal.jpg';
+import himlayanLogoImg from '@/assets/images/himlayan.png';
 
 interface AdminLayoutProps {
     children: React.ReactNode;
@@ -215,7 +215,10 @@ export default function AdminLayout({ children }: AdminLayoutProps) {
             </aside>
 
             <div className="flex-1 flex flex-col min-w-0 min-h-0">
-                <header className="h-14 lg:h-16 bg-card/95 border-b border-border px-4 lg:px-6 flex items-center justify-between gap-2 z-30 shrink-0">
+                {/* Brand blue, matching the sidebar so the two nav surfaces read
+                    as one shell. Floating panels (notifications, account menu)
+                    stay on bg-card so they remain readable over the blue. */}
+                <header className="h-14 lg:h-16 bg-primary border-b border-primary-dark px-4 lg:px-6 flex items-center justify-between gap-2 z-30 shrink-0">
                     <div className="flex items-center gap-2.5 lg:gap-3 min-w-0">
                         {/* Brand mark — the sidebar logo is hidden below lg, so the
                             header carries the identity on small screens. */}
@@ -223,11 +226,11 @@ export default function AdminLayout({ children }: AdminLayoutProps) {
                             <img
                                 src={solanoLguSealImg}
                                 alt="LGU Solano Seal"
-                                className="w-8 h-8 rounded-full object-cover border border-border shadow-sm"
+                                className="w-8 h-8 rounded-full object-cover border-2 border-primary-fg/30 shadow-sm"
                             />
                         </Link>
                         <div className="leading-tight min-w-0">
-                            <p className="text-[11px] text-muted-fg truncate">
+                            <p className="text-[11px] text-primary-fg/70 truncate">
                                 {new Date().toLocaleDateString('en-PH', {
                                     weekday: 'long',
                                     month: 'long',
@@ -235,7 +238,7 @@ export default function AdminLayout({ children }: AdminLayoutProps) {
                                     year: 'numeric',
                                 })}
                             </p>
-                            <p className="font-display text-sm font-semibold text-foreground truncate">
+                            <p className="font-display text-sm font-semibold text-primary-fg truncate">
                                 {roleContext}
                             </p>
                         </div>
@@ -248,7 +251,7 @@ export default function AdminLayout({ children }: AdminLayoutProps) {
                                 title="Notifications"
                                 aria-label={`Notifications${unreadCount > 0 ? `, ${unreadCount} unread` : ''}`}
                                 aria-expanded={bellOpen}
-                                className="relative p-2 rounded-md text-muted-fg hover:text-foreground hover:bg-muted cursor-pointer"
+                                className="relative p-2 rounded-md text-primary-fg/70 hover:text-primary-fg hover:bg-primary-fg/10 cursor-pointer"
                             >
                                 <Bell className="w-5 h-5" />
                                 {unreadCount > 0 && (
@@ -320,7 +323,7 @@ export default function AdminLayout({ children }: AdminLayoutProps) {
             <nav
                 aria-label="Admin sections"
                 style={{ paddingBottom: 'env(safe-area-inset-bottom)' }}
-                className="lg:hidden fixed inset-x-0 bottom-0 z-40 bg-card border-t border-border shadow-[0_-2px_10px_rgba(17,24,39,0.08)]"
+                className="lg:hidden fixed inset-x-0 bottom-0 z-40 bg-primary border-t border-primary-dark shadow-[0_-2px_10px_rgba(0,61,119,0.35)]"
             >
                 <div className="grid grid-cols-5">
                     {navItems.map((item) => {
@@ -332,12 +335,12 @@ export default function AdminLayout({ children }: AdminLayoutProps) {
                                 href={item.path}
                                 aria-current={isActive ? 'page' : undefined}
                                 className={`relative flex min-h-12 flex-col items-center justify-center gap-1 px-1 py-2 text-[11px] font-medium leading-none transition-colors ${
-                                    isActive ? 'text-primary font-bold' : 'text-slate-500'
+                                    isActive ? 'text-primary-fg font-bold' : 'text-primary-fg/65'
                                 }`}
                             >
                                 <span
                                     className={`flex items-center justify-center rounded-full px-3 py-1 ${
-                                        isActive ? 'bg-primary/10' : ''
+                                        isActive ? 'bg-primary-fg/15' : ''
                                     }`}
                                 >
                                     <Icon className="h-5 w-5 shrink-0" />
@@ -346,7 +349,7 @@ export default function AdminLayout({ children }: AdminLayoutProps) {
                                 <span
                                     aria-hidden="true"
                                     className={`absolute top-0 left-1/2 -translate-x-1/2 h-0.5 w-8 rounded-b ${
-                                        isActive ? 'bg-primary' : 'bg-transparent'
+                                        isActive ? 'bg-secondary' : 'bg-transparent'
                                     }`}
                                 />
                             </Link>
