@@ -1,7 +1,16 @@
 <?php
 
+use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Schedule;
 
-Schedule::command('reminders:installment')->dailyAt('08:00');
-Schedule::command('reminders:renewal')->dailyAt('08:30');
-Schedule::command('reminders:contract-term')->dailyAt('09:00');
+Schedule::call(fn () => Artisan::call('reminders:installment'))
+    ->dailyAt('08:00')
+    ->description('reminders:installment');
+
+Schedule::call(fn () => Artisan::call('reminders:renewal'))
+    ->dailyAt('08:30')
+    ->description('reminders:renewal');
+
+Schedule::call(fn () => Artisan::call('reminders:contract-term'))
+    ->dailyAt('09:00')
+    ->description('reminders:contract-term');
