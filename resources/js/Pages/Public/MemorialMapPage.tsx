@@ -457,6 +457,78 @@ const formatDate = (dateStr: string | null | undefined): string | null => {
 
 type MapBounds = [[number, number], [number, number]];
 
+/**
+ * Legend entries for the compact horizontal strip, declared once so the swatches
+ * stay in sync with the plot icon set in createPlotIcon(). Entries whose layer is
+ * switched off — or that are staff-only — are filtered out here rather than with
+ * inline conditionals in the JSX.
+ */
+const legendItems = ({ showAvailable, showOccupied, isEmbedded, hasBlocks }: {
+    showAvailable: boolean;
+    showOccupied: boolean;
+    isEmbedded: boolean;
+    hasBlocks: boolean;
+}): { label: string; swatch: React.ReactNode }[] =>
+    [
+        {
+            label: 'Available',
+            show: true,
+            swatch: (
+                <span className={`w-2.5 h-2.5 rounded-[2px] shrink-0 ${showAvailable ? 'bg-[#00c853]' : 'bg-[#94a3b8]'}`} />
+            ),
+        },
+        {
+            label: 'Occupied',
+            show: showOccupied,
+            swatch: <span className="w-2.5 h-2.5 rounded-[2px] bg-[#ff1744] shrink-0" />,
+        },
+        {
+            label: 'Apartment',
+            show: true,
+            swatch: (
+                <span className="w-3 h-3 border border-slate-700 rounded-[2px] bg-white flex items-center justify-center text-[8px] font-bold text-slate-700 shrink-0">
+                    2
+                </span>
+            ),
+        },
+        {
+            label: 'Ground',
+            show: true,
+            swatch: (
+                <span className="w-3 h-3 border border-slate-700 rounded-[2px] bg-white flex items-center justify-center shrink-0">
+                    <span className="w-1.5 h-1.5 border border-slate-700 rotate-45" />
+                </span>
+            ),
+        },
+        {
+            label: 'Gate',
+            show: true,
+            swatch: (
+                <span className="w-3 h-3 rounded-full border-2 border-amber-500 bg-teal-600 flex items-center justify-center shrink-0">
+                    <svg width="7" height="7" viewBox="0 0 24 24" fill="none" stroke="#ffffff" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round">
+                        <path d="M18 20V6a2 2 0 0 0-2-2H8a2 2 0 0 0-2 2v14" />
+                        <path d="M2 20h20" />
+                    </svg>
+                </span>
+            ),
+        },
+        {
+            label: 'Path',
+            show: true,
+            swatch: <span className="w-2.5 h-2.5 rounded-full border-2 border-teal-700 bg-teal-500 shrink-0" />,
+        },
+        {
+            label: 'Border',
+            show: true,
+            swatch: <span className="w-2.5 h-2.5 rounded-full border-2 border-blue-700 bg-blue-500 shrink-0" />,
+        },
+        {
+            label: 'Block',
+            show: isEmbedded && hasBlocks,
+            swatch: <span className="w-3 h-2.5 border border-dashed border-amber-500 bg-amber-200/40 rounded-[2px] shrink-0" />,
+        },
+    ].filter((item) => item.show);
+
 /** GeoJSON Polygon ring from a cemetery map record ([lng, lat] → [lat, lng]) or null. */
 const extractCemeteryRing = (cem: CemeteryMap): Array<[number, number]> | null => {
     interface GeoFeature {
@@ -1639,52 +1711,59 @@ const handleSelectSuggestion = (suggestion: {
 
 {/* Walkway network — drawn from the same path_nodes / path_connections rows
                             the Engineer Workspace edits, via the same helper,
-                            scoped to the cemetery in view. */}
-                        {walkwayRuns.map((run, index) => (
-                            <Polyline
-                                key={`walkway-${index}`}
-                                positions={run}
-                                pathOptions={{
-                                    color: '#14b8a6',
-                                    weight: 3.5,
-                                    opacity: 0.9,
-                                    lineCap: 'round',
-                                    lineJoin: 'round',
-                                }}
-                            />
-                        ))}
+                            scoped to the cemetery in view.
+                            On the public map this is suppressed until a search
+                            selects a lot (showSidebar), so an unsearched map shows
+                            lots only. The RCC embed always keeps it — staff use it
+                            as a navigation tool. */}
+                        {(isEmbedded || showSidebar) &&
+                            walkwayRuns.map((run, index) => (
+                                <Polyline
+                                    key={`walkway-${index}`}
+                                    positions={run}
+                                    pathOptions={{
+                                        color: '#14b8a6',
+                                        weight: 3.5,
+                                        opacity: 0.9,
+                                        lineCap: 'round',
+                                        lineJoin: 'round',
+                                    }}
+                                />
+                            ))}
 {/* Lot adjacency — connects lots to the walkway; drawn
-                            faint and dashed so it is never mistaken for a route. */}
-                        {(() => {
-                            const walkwayIds = scopedPathNodeIds;
+                            faint and dashed so it is never mistaken for a route.
+                            Same public-map gate as the walkway network above. */}
+                        {(isEmbedded || showSidebar) &&
+                            (() => {
+                                const walkwayIds = scopedPathNodeIds;
 
-                            return connections
-                                .map((conn) => {
-                                    const fromPlot = plots.find((p) => p.id === conn.from_plot_id);
-                                    const toPlot = plots.find((p) => p.id === conn.to_plot_id);
-                                    if (!fromPlot || !toPlot) return null;
-                                    if (fromPlot.lot_type === 'border' && toPlot.lot_type === 'border') return null;
-                                    // Walkway-to-walkway edges are drawn above.
-                                    if (walkwayIds.has(fromPlot.id) && walkwayIds.has(toPlot.id)) return null;
+                                return connections
+                                    .map((conn) => {
+                                        const fromPlot = plots.find((p) => p.id === conn.from_plot_id);
+                                        const toPlot = plots.find((p) => p.id === conn.to_plot_id);
+                                        if (!fromPlot || !toPlot) return null;
+                                        if (fromPlot.lot_type === 'border' && toPlot.lot_type === 'border') return null;
+                                        // Walkway-to-walkway edges are drawn above.
+                                        if (walkwayIds.has(fromPlot.id) && walkwayIds.has(toPlot.id)) return null;
 
-                                    return (
-                                        <Polyline
-                                            key={`conn-line-${conn.id}`}
-                                            positions={[
-                                                [fromPlot.lat || FALLBACK_PLOT_LAT, fromPlot.lng || FALLBACK_PLOT_LNG] as [number, number],
-                                                [toPlot.lat || FALLBACK_PLOT_LAT, toPlot.lng || FALLBACK_PLOT_LNG] as [number, number],
-                                            ]}
-                                            pathOptions={{
-                                                color: '#94a3b8',
-                                                weight: 1.5,
-                                                dashArray: '3, 6',
-                                                opacity: 0.55,
-                                            }}
-                                        />
-                                    );
-                                })
-                                .filter(Boolean);
-                        })()}
+                                        return (
+                                            <Polyline
+                                                key={`conn-line-${conn.id}`}
+                                                positions={[
+                                                    [fromPlot.lat || FALLBACK_PLOT_LAT, fromPlot.lng || FALLBACK_PLOT_LNG] as [number, number],
+                                                    [toPlot.lat || FALLBACK_PLOT_LAT, toPlot.lng || FALLBACK_PLOT_LNG] as [number, number],
+                                                ]}
+                                                pathOptions={{
+                                                    color: '#94a3b8',
+                                                    weight: 1.5,
+                                                    dashArray: '3, 6',
+                                                    opacity: 0.55,
+                                                }}
+                                            />
+                                        );
+                                    })
+                                    .filter(Boolean);
+                            })()}
 
 
                         {/* Gate Markers From Cemetery Entrance Plots */}
@@ -1878,12 +1957,22 @@ const handleSelectSuggestion = (suggestion: {
                                 );
                             })()}
 
-                        {/* Calculated A* Polyline Path */}
+                        {/* Calculated A* route. Only ever rendered for an active selection
+                            (polylinePositions is empty until a search picks a lot),
+                            and drawn as a white casing under a blue stroke so the
+                            real route reads clearly on top of the teal walkway
+                            network it follows. */}
                         {polylinePositions.length > 0 && (
-                            <Polyline
-                                positions={polylinePositions}
-                                pathOptions={{ color: '#059669', weight: 6, opacity: 0.95, dashArray: '8, 8' }}
-                            />
+                            <>
+                                <Polyline
+                                    positions={polylinePositions}
+                                    pathOptions={{ color: '#ffffff', weight: 11, opacity: 0.9, lineCap: 'round', lineJoin: 'round' }}
+                                />
+                                <Polyline
+                                    positions={polylinePositions}
+                                    pathOptions={{ color: '#1d4ed8', weight: 6, opacity: 1, dashArray: '10, 8', lineCap: 'round', lineJoin: 'round' }}
+                                />
+                            </>
                         )}
                     </MapContainer>
 
@@ -1906,119 +1995,46 @@ const handleSelectSuggestion = (suggestion: {
                             />
                         )}
 
-                        <div className="bg-white/95 backdrop-blur-md border border-slate-200/90 rounded-2xl shadow-xl w-56 sm:w-60 overflow-hidden text-slate-900 transition-all">
-                            {/* Header */}
-                            <div
+                        {/* LEGEND — a single compact horizontal strip pinned top-left, the same size on
+                        phones and desktop. Wraps to a second row on very narrow
+                        screens rather than overflowing. Swatches are defined once in
+                        LEGEND_ITEMS below so the strip stays declarative. */}
+                        <div className="bg-white/95 backdrop-blur-md border border-slate-200/90 rounded-full shadow-lg px-1.5 py-1 flex items-center gap-1 flex-wrap max-w-[calc(100vw-2rem)]">
+                            <button
                                 onClick={() => setIsLegendOpen(!isLegendOpen)}
-                                className="px-4 py-3 flex items-center justify-between cursor-pointer hover:bg-slate-50 transition-colors border-b border-slate-200/80 select-none"
+                                aria-expanded={isLegendOpen}
+                                className="flex items-center gap-1 px-1.5 py-1 rounded-full hover:bg-slate-100 transition-colors cursor-pointer shrink-0"
                             >
-                                <span className="font-heading text-base font-semibold text-slate-900 tracking-tight">
-                                    Legend:
+                                <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
+                                    Legend
                                 </span>
                                 {isLegendOpen ? (
-                                    <ChevronUp className="w-5 h-5 text-slate-800 stroke-[2.2]" />
+                                    <ChevronUp className="w-3 h-3 text-slate-500" />
                                 ) : (
-                                    <ChevronDown className="w-5 h-5 text-slate-800 stroke-[2.2]" />
+                                    <ChevronDown className="w-3 h-3 text-slate-500" />
                                 )}
-                            </div>
+                            </button>
 
-                            {/* Legend Content */}
                             {isLegendOpen && (
-                                <div className="divide-y divide-slate-100 text-xs sm:text-sm font-body max-h-64 overflow-y-auto">
-                                    {/* Available */}
-                                    <div className="px-4 py-2.5 flex items-center justify-between">
-                                        <div className="flex items-center gap-2">
-                                            <span className="text-slate-900 font-bold">•</span>
-                                            <span className="text-slate-800 font-medium">Available</span>
-                                        </div>
-                                        <div className={`w-4 h-5 rounded-[2px] shadow-2xs ${showAvailable ? 'bg-[#00c853]' : 'bg-[#94a3b8]'}`} />
-                                    </div>
-
-                                    {/* Occupied */}
-                                    {showOccupied && (
-                                        <div className="px-4 py-2.5 flex items-center justify-between">
-                                            <div className="flex items-center gap-2">
-                                                <span className="text-slate-900 font-bold">•</span>
-                                                <span className="text-slate-800 font-medium">Occupied</span>
-                                            </div>
-                                            <div className="w-4 h-5 bg-[#ff1744] rounded-[2px] shadow-2xs" />
-                                        </div>
-                                    )}
-
-                                    {/* Apartment Type */}
-                                    <div className="px-4 py-2.5 flex items-center justify-between">
-                                        <div className="flex items-center gap-2">
-                                            <span className="text-slate-900 font-bold">•</span>
-                                            <span className="text-slate-800 font-medium">Apartment Type</span>
-                                        </div>
-                                        <div className="w-5 h-6 border-2 border-slate-900 rounded-[3px] bg-white flex items-center justify-center font-bold text-xs text-slate-900">
-                                            2
-                                        </div>
-                                    </div>
-
-                                    {/* Ground Type */}
-                                    <div className="px-4 py-2.5 flex items-center justify-between">
-                                        <div className="flex items-center gap-2">
-                                            <span className="text-slate-900 font-bold">•</span>
-                                            <span className="text-slate-800 font-medium">Ground Type</span>
-                                        </div>
-                                        <div className="w-5 h-6 border-2 border-slate-900 rounded-[3px] bg-white flex items-center justify-center">
-                                            <div className="w-2.5 h-2.5 border-[1.5px] border-slate-900 rotate-45" />
-                                        </div>
-                                    </div>
-
-                                    {/* Entrance Node */}
-                                    <div className="px-4 py-2.5 flex items-center justify-between">
-                                        <div className="flex items-center gap-2">
-                                            <span className="text-slate-900 font-bold">•</span>
-                                            <span className="text-slate-800 font-medium">Entrance Node</span>
-                                        </div>
-                                        <div className="w-5 h-5 rounded-full border-2 border-amber-500 bg-teal-600 shadow-2xs flex items-center justify-center shrink-0">
-                                            <svg
-                                                width="10"
-                                                height="10"
-                                                viewBox="0 0 24 24"
-                                                fill="none"
-                                                stroke="#ffffff"
-                                                strokeWidth="2.5"
-                                                strokeLinecap="round"
-                                                strokeLinejoin="round"
-                                            >
-                                                <path d="M18 20V6a2 2 0 0 0-2-2H8a2 2 0 0 0-2 2v14" />
-                                                <path d="M2 20h20" />
-                                            </svg>
-                                        </div>
-                                    </div>
-
-                                    {/* Path */}
-                                    <div className="px-4 py-2.5 flex items-center justify-between">
-                                        <div className="flex items-center gap-2">
-                                            <span className="text-slate-900 font-bold">•</span>
-                                            <span className="text-slate-800 font-medium">Path</span>
-                                        </div>
-                                        <div className="w-5 h-5 rounded-full border-2 border-teal-700 bg-teal-500 shadow-2xs" />
-                                    </div>
-
-                                    {/* Border */}
-                                    <div className="px-4 py-2.5 flex items-center justify-between">
-                                        <div className="flex items-center gap-2">
-                                            <span className="text-slate-900 font-bold">•</span>
-                                            <span className="text-slate-800 font-medium">Border</span>
-                                        </div>
-                                        <div className="w-5 h-5 rounded-full border-2 border-blue-700 bg-blue-500 shadow-2xs" />
-                                    </div>
-
-                                    {/* Block (RCC embed) */}
-                                    {isEmbedded && blocks.length > 0 && (
-                                        <div className="px-4 py-2.5 flex items-center justify-between">
-                                            <div className="flex items-center gap-2">
-                                                <span className="text-slate-900 font-bold">•</span>
-                                                <span className="text-slate-800 font-medium">Block</span>
-                                            </div>
-                                            <div className="w-5 h-4 border-2 border-dashed border-amber-500 bg-amber-200/40 rounded-[2px] shadow-2xs" />
-                                        </div>
-                                    )}
-                                </div>
+                                <>
+                                    <span className="w-px h-4 bg-slate-200 shrink-0" />
+                                    {legendItems({
+                                        showAvailable,
+                                        showOccupied,
+                                        isEmbedded,
+                                        hasBlocks: blocks.length > 0,
+                                    }).map((item) => (
+                                        <span
+                                            key={item.label}
+                                            className="flex items-center gap-1 px-1 py-0.5 shrink-0"
+                                        >
+                                            {item.swatch}
+                                            <span className="text-[10px] font-medium text-slate-700 whitespace-nowrap">
+                                                {item.label}
+                                            </span>
+                                        </span>
+                                    ))}
+                                </>
                             )}
                         </div>
                     </div>
@@ -2037,48 +2053,50 @@ const handleSelectSuggestion = (suggestion: {
                     )}
                 </div>
 
-                {/* Right Side Repurposed Control Panel (Only appears when a plot or deceased name is searched / selected) */}
+                {/* Right Side Pathfinding Navigator (appears when a plot or deceased name is
+                    searched / selected). Denser on phones — tighter padding, smaller
+                    type and QR — relaxing to the roomier desktop layout at lg. */}
                 {showSidebar && !isSidebarCollapsed && (
-                    <div className="w-full lg:w-96 bg-white border-t lg:border-t-0 lg:border-l border-slate-200 p-6 flex flex-col justify-between z-20 overflow-y-auto max-h-[50vh] lg:max-h-none shadow-xl animate-fadeIn">
-                        <div className="space-y-5">
+                    <div className="w-full lg:w-96 bg-white border-t lg:border-t-0 lg:border-l border-slate-200 p-3 sm:p-4 lg:p-5 flex flex-col justify-between z-20 overflow-y-auto max-h-[50vh] lg:max-h-none shadow-xl animate-fadeIn">
+                        <div className="space-y-3 lg:space-y-4">
                             {/* Header + Collapse & Close buttons */}
-                            <div className="flex items-start justify-between">
-                                <div>
-                                    <span className="text-[10px] font-bold uppercase tracking-widest text-blue-800 bg-blue-100/80 px-2 py-0.5 rounded border border-blue-300">
+                            <div className="flex items-start justify-between gap-2">
+                                <div className="min-w-0">
+                                    <span className="text-[9px] lg:text-[10px] font-bold uppercase tracking-widest text-blue-800 bg-blue-100/80 px-2 py-0.5 rounded border border-blue-300 inline-block">
                                         {isEmbedded ? 'PLOT RECORDS' : 'OFFLINE MEMORIAL PASS'}
                                     </span>
-                                    <h2 className="text-xl font-heading italic font-bold text-slate-900 mt-1">
+                                    <h2 className="text-base lg:text-xl font-heading italic font-bold text-slate-900 mt-1 truncate">
                                         {isEmbedded
                                             ? `Plot #${selectedPlot?.plot_number ?? ''}`
                                             : 'Pathfinding Navigator'}
                                     </h2>
                                 </div>
-                                <div className="flex items-center gap-1">
+                                <div className="flex items-center gap-1 shrink-0">
                                     <button
                                         onClick={() => setIsSidebarCollapsed(true)}
                                         className="p-1.5 text-slate-500 hover:text-blue-700 hover:bg-blue-50 rounded-lg transition-colors cursor-pointer flex items-center gap-1"
                                         title="Collapse panel"
                                     >
-                                        <ChevronRight className="w-5 h-5" />
-                                        <span className="hidden sm:inline text-xs font-semibold">Collapse</span>
+                                        <ChevronRight className="w-4 h-4 lg:w-5 lg:h-5" />
+                                        <span className="hidden lg:inline text-xs font-semibold">Collapse</span>
                                     </button>
                                     <button
                                         onClick={handleClearSelection}
                                         className="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition-colors cursor-pointer"
                                         title="Close panel"
                                     >
-                                        <X className="w-5 h-5" />
+                                        <X className="w-4 h-4 lg:w-5 lg:h-5" />
                                     </button>
                                 </div>
                             </div>
 
                             {/* Deceased Profile Card */}
-                            <div className="bg-gradient-to-br from-blue-950 to-slate-900 text-white rounded-2xl p-4 shadow-md border border-blue-800 space-y-2">
-                                <div className="flex items-center gap-2 text-blue-400 text-xs font-semibold">
+                            <div className="bg-gradient-to-br from-blue-950 to-slate-900 text-white rounded-2xl p-3 lg:p-4 shadow-md border border-blue-800 space-y-1.5 lg:space-y-2">
+                                <div className="flex items-center gap-2 text-blue-400 text-[11px] lg:text-xs font-semibold">
                                     <span>🌹 Deceased Memorial Record</span>
                                 </div>
                                 <div>
-                                    <h3 className="text-lg font-bold font-heading text-white">
+                                    <h3 className="text-base lg:text-lg font-bold font-heading text-white truncate">
                                         {showDeceasedNames
                                             ? selectedDeceasedName ||
                                               contractDeceasedName ||
@@ -2143,10 +2161,10 @@ const handleSelectSuggestion = (suggestion: {
                                         return null;
                                     })()}
 
-                                <div className="pt-2 border-t border-blue-800/80 flex items-center justify-between text-xs">
-                                    <div className="flex items-center gap-1.5 text-slate-300">
+                                <div className="pt-2 border-t border-blue-800/80 flex items-center text-xs">
+                                    <div className="flex items-center gap-1.5 text-slate-300 min-w-0">
                                         <MapPin className="w-3.5 h-3.5 text-blue-400 shrink-0" />
-                                        <span>
+                                        <span className="truncate">
                                             Himlayan Park • Section {selectedPlot?.section || 'A'} • Lot #
                                             {selectedPlot?.plot_number || 'A-01'}
                                         </span>
@@ -2159,10 +2177,11 @@ const handleSelectSuggestion = (suggestion: {
                                 <PlotRecordsPanel plot={selectedPlot} burials={burials} />
                             )}
 
-                            {/* QR Code Card — public visitors only */}
+                            {/* QR Code Card — public visitors only. Smaller on phones so the whole
+                                    navigator fits without scrolling past the fold. */}
                             {!isEmbedded && (
-                            <div className="bg-slate-50 border border-slate-200/90 rounded-2xl p-4 flex flex-col items-center text-center space-y-3">
-                                <div className="bg-white p-3 rounded-xl border border-slate-200 shadow-sm">
+                            <div className="bg-slate-50 border border-slate-200/90 rounded-2xl p-3 lg:p-4 flex flex-col items-center text-center space-y-2 lg:space-y-3">
+                                <div className="bg-white p-2 lg:p-3 rounded-xl border border-slate-200 shadow-sm">
                                     <img
                                         src={`https://api.qrserver.com/v1/create-qr-code/?size=180x180&data=${encodeURIComponent(
                                             window.location.origin +
@@ -2176,20 +2195,20 @@ const handleSelectSuggestion = (suggestion: {
                                                 '&download=1',
                                         )}&color=064e3b`}
                                         alt="Download Offline Map QR Code"
-                                        className="w-36 h-36 rounded-lg"
+                                        className="w-24 h-24 sm:w-28 lg:w-36 lg:h-36 rounded-lg"
                                     />
                                 </div>
                                 <div>
-                                    <span className="text-xs font-bold text-slate-900 block">Offline Map QR</span>
-                                    <p className="text-[11px] text-slate-500 mt-0.5">
+                                    <span className="text-[11px] lg:text-xs font-bold text-slate-900 block">Offline Map QR</span>
+                                    <p className="text-[10px] lg:text-[11px] text-slate-500 mt-0.5">
                                         Scan with your camera to download an offline map of this grave location.
                                     </p>
                                 </div>
                                 <button
                                     onClick={handleDownloadOfflineMap}
-                                    className="w-full bg-blue-700 hover:bg-blue-800 text-white font-bold py-2.5 px-4 rounded-xl text-xs flex items-center justify-center gap-2 transition-all cursor-pointer shadow-md hover:scale-[1.02]"
+                                    className="w-full bg-blue-700 hover:bg-blue-800 text-white font-bold py-2 lg:py-2.5 px-4 rounded-xl text-[11px] lg:text-xs flex items-center justify-center gap-2 transition-all cursor-pointer shadow-md hover:scale-[1.02]"
                                 >
-                                    <Download className="w-4 h-4" />
+                                    <Download className="w-3.5 h-3.5 lg:w-4 lg:h-4" />
                                     <span>Download Offline Map</span>
                                 </button>
                             </div>
@@ -2199,11 +2218,11 @@ const handleSelectSuggestion = (suggestion: {
                             {(() => {
                                 const entrance = findEntrancePlot(cemeteryPlots);
                                 return (
-                                    <div className="bg-slate-50 border border-slate-200 rounded-xl p-3 space-y-1">
-                                        <label className="block text-xs font-semibold text-slate-700">
+                                    <div className="bg-slate-50 border border-slate-200 rounded-xl p-2.5 lg:p-3 space-y-0.5">
+                                        <label className="block text-[11px] lg:text-xs font-semibold text-slate-700">
                                             Starting Gate / Landmark
                                         </label>
-                                        <p className="text-xs text-slate-500">
+                                        <p className="text-[11px] lg:text-xs text-slate-500">
                                             {entrance
                                                 ? `${entrance.name || `Gate ${entrance.plot_number}`} • Section ${entrance.section}`
                                                 : 'Walk through the cemetery main walkway'}
@@ -2215,30 +2234,30 @@ const handleSelectSuggestion = (suggestion: {
                             {/* No walkway route: say so instead of silently
                                 rendering nothing and implying "no distance". */}
                             {extendedPathSteps.length === 0 && walkwayRoute.reason && (
-                                <div className="bg-amber-50/80 border border-amber-200 rounded-2xl p-4 flex items-start gap-2.5">
-                                    <Navigation className="w-4 h-4 text-amber-700 shrink-0 mt-0.5" />
-                                    <div>
-                                        <span className="text-xs font-bold text-amber-900 uppercase tracking-wider block">
+                                <div className="bg-amber-50/80 border border-amber-200 rounded-2xl p-3 lg:p-4 flex items-start gap-2">
+                                    <Navigation className="w-3.5 h-3.5 lg:w-4 lg:h-4 text-amber-700 shrink-0 mt-0.5" />
+                                    <div className="min-w-0">
+                                        <span className="text-[11px] lg:text-xs font-bold text-amber-900 uppercase tracking-wider block">
                                             Walking Directions Unavailable
                                         </span>
-                                        <span className="text-xs text-amber-800">{walkwayRoute.reason}</span>
+                                        <span className="text-[11px] lg:text-xs text-amber-800">{walkwayRoute.reason}</span>
                                     </div>
                                 </div>
                             )}
 
                             {/* Turn-by-Turn Pathfinding Result */}
                             {extendedTotalDistance !== null && extendedPathSteps.length > 0 && (
-                                <div className="bg-blue-50/80 border border-blue-200 rounded-2xl p-4 space-y-3">
+                                <div className="bg-blue-50/80 border border-blue-200 rounded-2xl p-3 lg:p-4 space-y-2 lg:space-y-3">
                                     <div className="flex items-center justify-between border-b border-blue-200 pb-2">
-                                        <span className="text-xs font-bold text-blue-800 uppercase tracking-wider">
+                                        <span className="text-[11px] lg:text-xs font-bold text-blue-800 uppercase tracking-wider">
                                             Total Distance
                                         </span>
-                                        <span className="text-sm font-bold font-heading text-slate-900">
+                                        <span className="text-[13px] lg:text-sm font-bold font-heading text-slate-900">
                                             {extendedTotalDistance} meters
                                         </span>
                                     </div>
 
-                                    <div className="space-y-2 max-h-40 overflow-y-auto pr-1">
+                                    <div className="space-y-1.5 lg:space-y-2 max-h-32 lg:max-h-40 overflow-y-auto pr-1">
                                         <span className="text-[11px] font-semibold text-slate-600 block">
                                             Turn-by-Turn Steps:
                                         </span>

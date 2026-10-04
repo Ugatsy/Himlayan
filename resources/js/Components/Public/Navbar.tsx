@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React from 'react';
 import { Link, usePage } from '@inertiajs/react';
 import { motion } from 'motion/react';
 import {
@@ -10,27 +10,41 @@ import {
 } from 'lucide-react';
 import type { AuthUser } from '../../types/inertia';
 
-import solanoLguSealImg from '../../assets/images/solano_lgu_seal.jpg';
-import himlayanLogoOfficialImg from '../../assets/images/himlayan.png';
-
 /**
  * Public navigation — shared by every public page (home, map, inquiry,
- * inquirer form), so the branding and the section shortcuts stay put as the
- * visitor moves between them.
+ * inquirer form).
  *
- * Section links are circular icon buttons pinned to the right, which keeps the
- * bar short enough to sit above the hero without a separate nav row.
+ * Header: a plain blue bar. The logos were removed, so it carries no content of
+ * its own and exists purely as the brand-coloured top edge of the page.
+ *
+ * Section links, two treatments:
+ *   md and up  — the labelled centre pill (Home Page / Interactive Map /
+ *                Inquirer Form), absolutely centred in the bar.
+ *   below md   — a vertical column of circular icon buttons down the right
+ *                gutter, hung below the bar so they don't crowd a narrow screen.
+ *
+ * The account entry (Login, or Dashboard when signed in) stays inside the
+ * header bar at every width — it never joins the mobile icon stack.
+ *
  * "Find a loved one" is deliberately NOT here: it belongs only to the home and
- * map pages, and each renders its own floating search.
+ * map pages, and each renders its own search.
  */
-const navLinks: { name: string; path: string; icon: React.ComponentType<{ className?: string }>; flag: string | null }[] = [
+
+interface NavLink {
+    name: string;
+    path: string;
+    icon: React.ComponentType<{ className?: string }>;
+    /** Feature-flag key that gates this link, or null when always shown. */
+    flag: string | null;
+}
+
+const navLinks: NavLink[] = [
     { name: 'Home Page', path: '/', icon: Home, flag: null },
     { name: 'Interactive Map', path: '/map', icon: MapPin, flag: null },
     { name: 'Inquirer Form', path: '/inquirer-form', icon: ClipboardList, flag: 'inquirer_form' },
 ];
 
 export const Navbar: React.FC = () => {
-    const [scrolled, setScrolled] = useState(false);
     const { url, props } = usePage();
     const { auth } = props;
     const user = (auth?.user as AuthUser | null) ?? null;
@@ -38,14 +52,6 @@ export const Navbar: React.FC = () => {
 
     const mapEnabled = features?.tools?.map?.enabled ?? true;
     const inquirerFormEnabled = features?.tools?.inquirer_form?.enabled ?? true;
-
-    useEffect(() => {
-        const handleScroll = () => {
-            setScrolled(window.scrollY > 40);
-        };
-        window.addEventListener('scroll', handleScroll);
-        return () => window.removeEventListener('scroll', handleScroll);
-    }, []);
 
     const currentPath = url.split('?')[0];
 
@@ -55,40 +61,35 @@ export const Navbar: React.FC = () => {
         return true;
     });
 
-    return (
-        <motion.header
-            initial={{ y: -50, opacity: 0 }}
-            animate={{ y: 0, opacity: 1 }}
-            transition={{ duration: 0.6 }}
-            // Fixed heights (h-14 / h-16) rather than vertical padding, so the
-            // floating "Find a loved one" bar can sit at an exact offset with
-            // `top-14 sm:top-16` and never overlap the header.
-            className={`fixed top-0 left-0 right-0 z-50 h-14 sm:h-16 px-3 sm:px-8 lg:px-16 flex items-center transition-all duration-300 ${
-                scrolled
-                    ? 'bg-white/95 backdrop-blur-md shadow-md border-b border-slate-200 text-slate-900'
-                    : 'bg-white/90 backdrop-blur-md border-b border-slate-200/80 text-slate-900'
-            }`}
-        >
-            <div className="max-w-7xl mx-auto flex items-center justify-between gap-2 w-full min-w-0">
-                {/* Brand: Himlayan logo | LGU Solano seal */}
-                <Link href="/" className="flex items-center gap-1.5 sm:gap-2.5 min-w-0 group">
-                    <img
-                        src={himlayanLogoOfficialImg}
-                        alt="Himlayan Memorial Park Logo"
-                        className="h-7 sm:h-10 max-w-[92px] sm:max-w-[200px] object-contain shrink group-hover:opacity-90 transition-opacity"
-                    />
-                    <span className="text-slate-300 font-light text-base sm:text-xl select-none shrink-0">
-                        |
-                    </span>
-                    <img
-                        src={solanoLguSealImg}
-                        alt="LGU Solano Seal"
-                        className="w-9 h-9 sm:w-11 sm:h-11 rounded-full object-cover shadow-sm border border-slate-200 shrink-0 group-hover:scale-105 transition-transform"
-                    />
-                </Link>
+    // RBAC: engineers go to their own portal, staff to the admin dashboard.
+    const accountHref =
+        user?.role === 'engineer'
+            ? '/engineer'
+            : user?.role === 'rcc'
+              ? '/rcc/dashboard'
+              : '/admin/dashboard';
 
-                {/* Circular section shortcuts, top right */}
-                <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+    const accountLabel = user
+        ? user.role === 'engineer'
+            ? 'My Workspace'
+            : 'Dashboard'
+        : 'Login';
+
+    return (
+        <>
+            {/* Blue header bar — no logos.
+                Desktop (md and up) also hosts the labelled centre pill and the
+                account button, absolutely positioned within the bar. */}
+            <motion.header
+                initial={{ y: -50, opacity: 0 }}
+                animate={{ y: 0, opacity: 1 }}
+                transition={{ duration: 0.6 }}
+                className="fixed top-0 left-0 right-0 z-50 h-14 md:h-16 bg-blue-700 shadow-md"
+            >
+                <nav
+                    aria-label="Public sections"
+                    className="hidden md:flex items-center absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 bg-white/15 rounded-full p-1 border border-white/20 gap-1 backdrop-blur-md"
+                >
                     {visibleNavLinks.map((link) => {
                         const Icon = link.icon;
                         const isActive = currentPath === link.path;
@@ -96,47 +97,64 @@ export const Navbar: React.FC = () => {
                             <Link
                                 key={link.path}
                                 href={link.path}
-                                title={link.name}
-                                aria-label={link.name}
                                 aria-current={isActive ? 'page' : undefined}
-                                className={`w-9 h-9 sm:w-10 sm:h-10 rounded-full flex items-center justify-center transition-all ${
+                                className={`flex items-center gap-1.5 px-4 py-2 rounded-full text-xs font-body font-semibold transition-all ${
                                     isActive
-                                        ? 'bg-blue-700 text-white shadow-sm'
-                                        : 'text-slate-600 hover:text-blue-700 hover:bg-blue-50 border border-slate-200'
+                                        ? 'bg-white text-blue-700 shadow-sm'
+                                        : 'text-white/85 hover:text-white hover:bg-white/15'
                                 }`}
                             >
-                                <Icon className="w-4 h-4 sm:w-[18px] sm:h-[18px]" />
+                                <Icon className="w-3.5 h-3.5" />
+                                {link.name}
                             </Link>
                         );
                     })}
+                </nav>
 
-                    {/* Account CTA — icon only on phones so the row still fits */}
+                {/* Account entry — always inside the header bar, at every width, so
+                    Login never migrates into the mobile icon stack. */}
+                <Link
+                    href={user ? accountHref : '/login'}
+                    aria-label={accountLabel}
+                    className="flex items-center gap-2 absolute right-3 md:right-8 top-1/2 -translate-y-1/2 bg-white text-blue-700 hover:bg-blue-50 rounded-full px-3 md:px-5 py-2 md:py-2.5 text-xs font-bold font-body shadow-lg transition-all"
+                >
                     {user ? (
-                        <Link
-                            // RBAC: engineers go to their own portal, staff to the admin dashboard.
-                            href={user.role === 'engineer' ? '/engineer' : user.role === 'rcc' ? '/rcc/dashboard' : '/admin/dashboard'}
-                            title="Dashboard"
-                            aria-label="Dashboard"
-                            className="w-9 h-9 sm:w-auto sm:h-10 sm:px-5 rounded-full bg-blue-700 hover:bg-blue-800 text-white text-xs font-semibold flex items-center justify-center gap-2 shadow-sm transition-all shrink-0"
-                        >
-                            <LayoutDashboard className="w-4 h-4 shrink-0" />
-                            <span className="hidden sm:inline">
-                                {user.role === 'engineer' ? 'My Workspace' : 'Dashboard'}
-                            </span>
-                        </Link>
+                        <LayoutDashboard className="w-3.5 h-3.5 shrink-0" />
                     ) : (
-                        <Link
-                            href="/login"
-                            title="Login"
-                            aria-label="Login"
-                            className="w-9 h-9 sm:w-auto sm:h-10 sm:px-5 rounded-full bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold font-body flex items-center justify-center gap-2 shadow-sm transition-all hover:scale-105 shrink-0"
-                        >
-                            <LogIn className="w-4 h-4 shrink-0" />
-                            <span className="hidden sm:inline">Login</span>
-                        </Link>
+                        <LogIn className="w-3.5 h-3.5 shrink-0" />
                     )}
-                </div>
-            </div>
-        </motion.header>
+                    <span>{accountLabel}</span>
+                </Link>
+            </motion.header>
+
+            {/* Below md: vertical column of circular icons in the right gutter,
+                hung below the bar. Section links only — the account entry stays
+                in the header at every width. This is the mobile view. */}
+            <nav
+                aria-label="Public sections"
+                className="md:hidden fixed right-3 top-16 z-40 flex flex-col items-center gap-2.5"
+            >
+                {visibleNavLinks.map((link) => {
+                    const Icon = link.icon;
+                    const isActive = currentPath === link.path;
+                    return (
+                        <Link
+                            key={link.path}
+                            href={link.path}
+                            title={link.name}
+                            aria-label={link.name}
+                            aria-current={isActive ? 'page' : undefined}
+                            className={`w-10 h-10 rounded-full flex items-center justify-center transition-all shrink-0 ${
+                                isActive
+                                    ? 'bg-white text-blue-700 shadow-lg ring-2 ring-white/60'
+                                    : 'bg-blue-700/90 text-white backdrop-blur-md hover:bg-white hover:text-blue-700 border border-white/25'
+                            }`}
+                        >
+                            <Icon className="w-[18px] h-[18px]" />
+                        </Link>
+                    );
+                })}
+            </nav>
+        </>
     );
 };
