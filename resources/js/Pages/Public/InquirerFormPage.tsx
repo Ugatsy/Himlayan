@@ -16,6 +16,7 @@ import {
     AlertTriangle,
 } from 'lucide-react';
 import { Navbar } from '@/Components/Public/Navbar';
+import { Footer } from '@/Components/Public/Footer';
 import { formatMiddleName } from '@/lib/clientFormat';
 import { formatPeso, formatPesoRate } from '@/lib/money';
 
@@ -265,18 +266,18 @@ export const InquirerFormPage: React.FC = () => {
     };
 
     return (
-        <div className="min-h-screen bg-slate-50 text-slate-900 font-body pt-24 pb-16">
+        <div className="min-h-screen bg-parchment text-ink font-body pt-24 pb-28 md:pb-16">
             <Navbar />
 
             <div className="max-w-4xl mx-auto px-4 sm:px-6">
                 <div className="text-center mb-8">
-                    <span className="text-xs font-bold uppercase tracking-widest text-blue-700">
+                    <span className="text-xs font-bold uppercase tracking-[0.2em] text-gold-deep">
                         Himlayan Public Service
                     </span>
-                    <h1 className="text-3xl sm:text-4xl font-heading italic font-bold text-slate-900 mt-1">
+                    <h1 className="text-3xl sm:text-4xl font-heading italic font-bold text-ink mt-1">
                         Inquirer Information Form
                     </h1>
-                    <p className="text-slate-600 text-xs sm:text-sm mt-2 max-w-2xl mx-auto">
+                    <p className="text-ink-muted text-xs sm:text-sm mt-2 max-w-2xl mx-auto">
                         For families requesting a memorial lot, fill in your details, choose the
                         cemetery, and submit. You will be given a reference ID. Our RCC Memorial
                         Clerk will review it and assign the next available lot.
@@ -761,6 +762,8 @@ export const InquirerFormPage: React.FC = () => {
                     </motion.div>
                 </div>
             )}
+
+            <Footer />
         </div>
     );
 };

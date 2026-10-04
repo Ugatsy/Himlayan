@@ -1,30 +1,23 @@
 import React from 'react';
 import { Link, usePage } from '@inertiajs/react';
 import { motion } from 'motion/react';
-import {
-    MapPin,
-    LogIn,
-    LayoutDashboard,
-    Home,
-    ClipboardList,
-} from 'lucide-react';
+import { Home, MapPin, ClipboardList, LogIn, LayoutDashboard } from 'lucide-react';
+import solanoLguSealImg from '@/assets/images/solano_lgu_seal.jpg';
 import type { AuthUser } from '../../types/inertia';
 
 /**
  * Public navigation — shared by every public page (home, map, inquiry,
  * inquirer form).
  *
- * Header: a plain blue bar. The logos were removed, so it carries no content of
- * its own and exists purely as the brand-coloured top edge of the page.
+ * Navy bar, gold seam. Three zones on desktop:
+ *   left    — the LGU seal and the office it belongs to
+ *   centre  — the labelled pill nav, absolutely centred in the bar
+ *   right   — the account entry (Login, or Dashboard when signed in)
  *
- * Section links, two treatments:
- *   md and up  — the labelled centre pill (Home Page / Interactive Map /
- *                Inquirer Form), absolutely centred in the bar.
- *   below md   — a vertical column of circular icon buttons down the right
- *                gutter, hung below the bar so they don't crowd a narrow screen.
- *
- * The account entry (Login, or Dashboard when signed in) stays inside the
- * header bar at every width — it never joins the mobile icon stack.
+ * Below md the centre pill is replaced by a floating bottom tab bar, which is
+ * the reference treatment — it keeps the thumb-reachable links clear of the
+ * header's account button. The account entry stays inside the header at every
+ * width so Login never migrates into the tab bar.
  *
  * "Find a loved one" is deliberately NOT here: it belongs only to the home and
  * map pages, and each renders its own search.
@@ -32,6 +25,8 @@ import type { AuthUser } from '../../types/inertia';
 
 interface NavLink {
     name: string;
+    /** Shorter label for the bottom tab bar. */
+    short: string;
     path: string;
     icon: React.ComponentType<{ className?: string }>;
     /** Feature-flag key that gates this link, or null when always shown. */
@@ -39,9 +34,15 @@ interface NavLink {
 }
 
 const navLinks: NavLink[] = [
-    { name: 'Home Page', path: '/', icon: Home, flag: null },
-    { name: 'Interactive Map', path: '/map', icon: MapPin, flag: null },
-    { name: 'Inquirer Form', path: '/inquirer-form', icon: ClipboardList, flag: 'inquirer_form' },
+    { name: 'Home Page', short: 'Home', path: '/', icon: Home, flag: null },
+    { name: 'Interactive Map', short: 'Map', path: '/map', icon: MapPin, flag: null },
+    {
+        name: 'Inquirer Form',
+        short: 'Inquire',
+        path: '/inquirer-form',
+        icon: ClipboardList,
+        flag: 'inquirer_form',
+    },
 ];
 
 export const Navbar: React.FC = () => {
@@ -77,62 +78,77 @@ export const Navbar: React.FC = () => {
 
     return (
         <>
-            {/* Blue header bar — no logos.
-                Desktop (md and up) also hosts the labelled centre pill and the
-                account button, absolutely positioned within the bar. */}
             <motion.header
-                initial={{ y: -50, opacity: 0 }}
+                initial={{ y: -24, opacity: 0 }}
                 animate={{ y: 0, opacity: 1 }}
-                transition={{ duration: 0.6 }}
-                className="fixed top-0 left-0 right-0 z-50 h-14 md:h-16 bg-blue-700 shadow-md"
+                transition={{ duration: 0.6, ease: 'easeOut' }}
+                className="fixed inset-x-0 top-0 z-50 h-16 border-b border-white/10 bg-navy/90 backdrop-blur-md"
             >
-                <nav
-                    aria-label="Public sections"
-                    className="hidden md:flex items-center absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 bg-white/15 rounded-full p-1 border border-white/20 gap-1 backdrop-blur-md"
-                >
-                    {visibleNavLinks.map((link) => {
-                        const Icon = link.icon;
-                        const isActive = currentPath === link.path;
-                        return (
-                            <Link
-                                key={link.path}
-                                href={link.path}
-                                aria-current={isActive ? 'page' : undefined}
-                                className={`flex items-center gap-1.5 px-4 py-2 rounded-full text-xs font-body font-semibold transition-all ${
-                                    isActive
-                                        ? 'bg-white text-blue-700 shadow-sm'
-                                        : 'text-white/85 hover:text-white hover:bg-white/15'
-                                }`}
-                            >
-                                <Icon className="w-3.5 h-3.5" />
-                                {link.name}
-                            </Link>
-                        );
-                    })}
-                </nav>
+                {/* Gold hairline along the base of the bar — the brand seam. */}
+                <span className="pointer-events-none absolute inset-x-0 bottom-0 h-px bg-gradient-to-r from-transparent via-gold/70 to-transparent" />
 
-                {/* Account entry — always inside the header bar, at every width, so
-                    Login never migrates into the mobile icon stack. */}
-                <Link
-                    href={user ? accountHref : '/login'}
-                    aria-label={accountLabel}
-                    className="flex items-center gap-2 absolute right-3 md:right-8 top-1/2 -translate-y-1/2 bg-white text-blue-700 hover:bg-blue-50 rounded-full px-3 md:px-5 py-2 md:py-2.5 text-xs font-bold font-body shadow-lg transition-all"
-                >
-                    {user ? (
-                        <LayoutDashboard className="w-3.5 h-3.5 shrink-0" />
-                    ) : (
-                        <LogIn className="w-3.5 h-3.5 shrink-0" />
-                    )}
-                    <span>{accountLabel}</span>
-                </Link>
+                <div className="relative mx-auto grid h-full max-w-7xl grid-cols-[minmax(0,1fr)_auto] items-center gap-3 px-4 md:grid-cols-[1fr_auto_1fr] md:px-8">
+                    <div className="flex min-w-0 items-center gap-3">
+                        <img
+                            src={solanoLguSealImg}
+                            alt="LGU Solano seal"
+                            className="h-9 w-9 shrink-0 rounded-full object-cover ring-2 ring-gold/60"
+                        />
+                        <div className="min-w-0 leading-tight text-navy-fg">
+                            <p className="truncate font-heading text-sm font-bold">Municipality of Solano</p>
+                            <p className="truncate text-[11px] text-navy-fg/70">
+                                Nueva Vizcaya &middot; Memorial Office
+                            </p>
+                        </div>
+                    </div>
+
+                    <nav
+                        aria-label="Public sections"
+                        className="hidden items-center gap-1 rounded-full border border-white/15 bg-white/10 p-1 backdrop-blur-md md:flex"
+                    >
+                        {visibleNavLinks.map((link) => {
+                            const Icon = link.icon;
+                            const isActive = currentPath === link.path;
+                            return (
+                                <Link
+                                    key={link.path}
+                                    href={link.path}
+                                    aria-current={isActive ? 'page' : undefined}
+                                    className={`flex items-center gap-1.5 rounded-full px-4 py-2 text-xs font-semibold transition-colors ${
+                                        isActive
+                                            ? 'bg-parchment-card text-navy shadow-sm'
+                                            : 'text-navy-fg/80 hover:bg-white/10 hover:text-navy-fg'
+                                    }`}
+                                >
+                                    <Icon className="h-3.5 w-3.5" />
+                                    {link.name}
+                                </Link>
+                            );
+                        })}
+                    </nav>
+
+                    <div className="flex justify-end">
+                        <Link
+                            href={user ? accountHref : '/login'}
+                            aria-label={accountLabel}
+                            className="flex items-center gap-2 rounded-full bg-gold px-4 py-2 text-xs font-bold text-navy shadow-md transition hover:bg-gold-soft"
+                        >
+                            {user ? (
+                                <LayoutDashboard className="h-3.5 w-3.5 shrink-0" />
+                            ) : (
+                                <LogIn className="h-3.5 w-3.5 shrink-0" />
+                            )}
+                            <span>{accountLabel}</span>
+                        </Link>
+                    </div>
+                </div>
             </motion.header>
 
-            {/* Below md: vertical column of circular icons in the right gutter,
-                hung below the bar. Section links only — the account entry stays
-                in the header at every width. This is the mobile view. */}
+            {/* Below md: floating bottom tab bar. Section links only — the
+                account entry stays in the header at every width. */}
             <nav
                 aria-label="Public sections"
-                className="md:hidden fixed right-3 top-16 z-40 flex flex-col items-center gap-2.5"
+                className="fixed inset-x-3 bottom-3 z-40 flex justify-around rounded-2xl border border-white/10 bg-navy/92 p-1.5 shadow-2xl backdrop-blur-md md:hidden"
             >
                 {visibleNavLinks.map((link) => {
                     const Icon = link.icon;
@@ -141,16 +157,13 @@ export const Navbar: React.FC = () => {
                         <Link
                             key={link.path}
                             href={link.path}
-                            title={link.name}
-                            aria-label={link.name}
                             aria-current={isActive ? 'page' : undefined}
-                            className={`w-10 h-10 rounded-full flex items-center justify-center transition-all shrink-0 ${
-                                isActive
-                                    ? 'bg-white text-blue-700 shadow-lg ring-2 ring-white/60'
-                                    : 'bg-blue-700/90 text-white backdrop-blur-md hover:bg-white hover:text-blue-700 border border-white/25'
+                            className={`flex flex-1 flex-col items-center gap-1 rounded-xl py-2 text-[10px] font-semibold transition-colors ${
+                                isActive ? 'bg-white/10 text-gold' : 'text-navy-fg/75'
                             }`}
                         >
-                            <Icon className="w-[18px] h-[18px]" />
+                            <Icon className="h-5 w-5" />
+                            {link.short}
                         </Link>
                     );
                 })}

@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { router, usePage } from '@inertiajs/react';
 import { Navbar } from '@/Components/Public/Navbar';
+import { Footer } from '@/Components/Public/Footer';
 import { Send, CheckCircle2, Phone, User, ArrowLeft } from 'lucide-react';
 import { formatMiddleName } from '@/lib/clientFormat';
 import { formatPeso } from '@/lib/money';
@@ -85,18 +86,18 @@ export const InquiryPage: React.FC = () => {
     };
 
     return (
-        <div className="min-h-screen bg-slate-50 text-slate-900 font-body pt-24 pb-16">
+        <div className="min-h-screen bg-parchment text-ink font-body pt-24 pb-28 md:pb-16">
             <Navbar />
 
             <div className="max-w-3xl mx-auto px-4 sm:px-6">
                 <div className="text-center mb-8">
-                    <span className="text-xs font-bold uppercase tracking-widest text-blue-700">
+                    <span className="text-xs font-bold uppercase tracking-[0.2em] text-gold-deep">
                         Himlayan Public Service
                     </span>
-                    <h1 className="text-3xl sm:text-4xl font-heading italic font-bold text-slate-900 mt-1">
+                    <h1 className="text-3xl sm:text-4xl font-heading italic font-bold text-ink mt-1">
                         Submit Memorial Lots Inquiry
                     </h1>
-                    <p className="text-slate-600 text-xs sm:text-sm mt-2">
+                    <p className="text-ink-muted text-xs sm:text-sm mt-2">
                         Submit your reservation request, plot quotation request, or general inquiry
                         directly to our RCC Memorial Clerks.
                     </p>
@@ -367,7 +368,7 @@ export const InquiryPage: React.FC = () => {
                         <button
                             type="submit"
                             disabled={submitting}
-                            className="w-full bg-blue-700 hover:bg-blue-800 text-white font-bold py-3.5 rounded-xl text-xs flex items-center justify-center gap-2 shadow-sm transition-all cursor-pointer disabled:opacity-50"
+                            className="w-full bg-navy hover:bg-navy-soft text-parchment-card font-bold py-3.5 rounded-xl text-xs flex items-center justify-center gap-2 shadow-sm transition-all cursor-pointer disabled:opacity-50"
                         >
                             <Send className="w-4 h-4" />
                             <span>
@@ -381,6 +382,8 @@ export const InquiryPage: React.FC = () => {
                     </form>
                 )}
             </div>
+
+            <Footer />
         </div>
     );
 };
