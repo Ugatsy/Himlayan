@@ -71,7 +71,7 @@ export default function ErrorPage({ status }: ErrorPageProps) {
                     {status === 403 && user?.role === 'engineer' && (
                         <Link
                             href="/engineer"
-                            className="flex-1 inline-flex items-center justify-center gap-1.5 py-2.5 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold transition-colors cursor-pointer"
+                            className="flex-1 inline-flex items-center justify-center gap-1.5 py-2.5 px-4 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold transition-colors cursor-pointer"
                         >
                             <Wrench className="w-3.5 h-3.5" />
                             My Workspace
@@ -81,7 +81,7 @@ export default function ErrorPage({ status }: ErrorPageProps) {
                     {user && user.role !== 'engineer' && (
                         <Link
                             href={user.role === 'rcc' ? '/rcc/dashboard' : '/admin/dashboard'}
-                            className="flex-1 inline-flex items-center justify-center gap-1.5 py-2.5 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold transition-colors cursor-pointer"
+                            className="flex-1 inline-flex items-center justify-center gap-1.5 py-2.5 px-4 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold transition-colors cursor-pointer"
                         >
                             <LayoutDashboard className="w-3.5 h-3.5" />
                             Dashboard

@@ -270,16 +270,16 @@ export const InquirerFormPage: React.FC = () => {
 
             <div className="max-w-4xl mx-auto px-4 sm:px-6">
                 <div className="text-center mb-8">
-                    <span className="text-xs font-bold uppercase tracking-widest text-emerald-700">
+                    <span className="text-xs font-bold uppercase tracking-widest text-blue-700">
                         Himlayan Public Service
                     </span>
                     <h1 className="text-3xl sm:text-4xl font-heading italic font-bold text-slate-900 mt-1">
                         Inquirer Information Form
                     </h1>
                     <p className="text-slate-600 text-xs sm:text-sm mt-2 max-w-2xl mx-auto">
-                        For families requesting memorial services, fill in your details, choose the
-                        cemetery where the deceased will be interred, and attach the Certificate of
-                        Death. Our RCC Memorial Clerk will review your submission.
+                        For families requesting a memorial lot, fill in your details, choose the
+                        cemetery, and submit. You will be given a reference ID. Our RCC Memorial
+                        Clerk will review it and assign the next available lot.
                     </p>
                 </div>
 
@@ -287,9 +287,9 @@ export const InquirerFormPage: React.FC = () => {
                     <motion.div
                         initial={{ opacity: 0, y: 12 }}
                         animate={{ opacity: 1, y: 0 }}
-                        className="bg-white border border-emerald-200 rounded-2xl p-8 text-center space-y-4 shadow-sm"
+                        className="bg-white border border-blue-200 rounded-2xl p-8 text-center space-y-4 shadow-sm"
                     >
-                        <div className="w-16 h-16 bg-emerald-100 border border-emerald-300 text-emerald-800 rounded-full flex items-center justify-center mx-auto">
+                        <div className="w-16 h-16 bg-blue-100 border border-blue-300 text-blue-800 rounded-full flex items-center justify-center mx-auto">
                             <CheckCircle2 className="w-8 h-8" />
                         </div>
                         <h2 className="text-2xl font-heading italic font-bold text-slate-900">
@@ -298,7 +298,7 @@ export const InquirerFormPage: React.FC = () => {
                         <p className="text-xs text-slate-600 max-w-md mx-auto leading-relaxed">
                             Thank you, <span className="font-bold text-slate-900">{inquirerLastName && inquirerFirstName ? `${inquirerLastName}, ${inquirerFirstName}${formatMiddleName(inquirerMiddleInitial) ? ` ${formatMiddleName(inquirerMiddleInitial)}` : ''}` : ''}</span>.
                             Your inquirer reference ID is{' '}
-                            <span className="font-mono font-bold text-emerald-700">
+                            <span className="font-mono font-bold text-blue-700">
                                 {submittedInquiryId}
                             </span>
                             . We received your submission for{' '}
@@ -332,7 +332,7 @@ export const InquirerFormPage: React.FC = () => {
                             </button>
                             <button
                                 onClick={() => router.visit('/map')}
-                                className="bg-emerald-700 hover:bg-emerald-800 text-white text-xs px-5 py-2.5 rounded-full font-semibold transition-colors cursor-pointer"
+                                className="bg-blue-700 hover:bg-blue-800 text-white text-xs px-5 py-2.5 rounded-full font-semibold transition-colors cursor-pointer"
                             >
                                 View the Memorial Map
                             </button>
@@ -354,25 +354,25 @@ export const InquirerFormPage: React.FC = () => {
 
                         {/* Inquirer Section */}
                         <div>
-                            <label className="block text-xs font-bold text-emerald-700 mb-2 uppercase tracking-wider">
+                            <label className="block text-xs font-bold text-blue-700 mb-2 uppercase tracking-wider">
                                 Inquirer Information
                             </label>
                             <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
                                 <div>
                                     <label className="block text-[10px] font-semibold text-slate-600 mb-1">Last Name *</label>
-                                    <input type="text" required value={inquirerLastName} onChange={(e) => setInquirerLastName(e.target.value)} placeholder="Reyes" className="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-xs text-slate-900 focus:outline-none focus:border-emerald-600" />
+                                    <input type="text" required value={inquirerLastName} onChange={(e) => setInquirerLastName(e.target.value)} placeholder="Reyes" className="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-xs text-slate-900 focus:outline-none focus:border-blue-600" />
                                 </div>
                                 <div>
                                     <label className="block text-[10px] font-semibold text-slate-600 mb-1">First Name *</label>
-                                    <input type="text" required value={inquirerFirstName} onChange={(e) => setInquirerFirstName(e.target.value)} placeholder="Juanita" className="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-xs text-slate-900 focus:outline-none focus:border-emerald-600" />
+                                    <input type="text" required value={inquirerFirstName} onChange={(e) => setInquirerFirstName(e.target.value)} placeholder="Juanita" className="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-xs text-slate-900 focus:outline-none focus:border-blue-600" />
                                 </div>
                                 <div>
                                     <label className="block text-[10px] font-semibold text-slate-600 mb-1">Middle Name</label>
-                                    <input type="text" value={inquirerMiddleInitial} onChange={(e) => setInquirerMiddleInitial(e.target.value)} placeholder="Cruz" maxLength={100} className="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-xs text-slate-900 focus:outline-none focus:border-emerald-600" />
+                                    <input type="text" value={inquirerMiddleInitial} onChange={(e) => setInquirerMiddleInitial(e.target.value)} placeholder="Cruz" maxLength={100} className="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-xs text-slate-900 focus:outline-none focus:border-blue-600" />
                                 </div>
                                 <div>
                                     <label className="block text-[10px] font-semibold text-slate-600 mb-1">Gender *</label>
-                                    <select required value={inquirerGender} onChange={(e) => setInquirerGender(e.target.value)} className="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-xs text-slate-900 focus:outline-none focus:border-emerald-600">
+                                    <select required value={inquirerGender} onChange={(e) => setInquirerGender(e.target.value)} className="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-xs text-slate-900 focus:outline-none focus:border-blue-600">
                                         <option value="">Select</option>
                                         <option value="male">Male</option>
                                         <option value="female">Female</option>
@@ -382,11 +382,11 @@ export const InquirerFormPage: React.FC = () => {
                             <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mt-3">
                                 <div>
                                     <label className="block text-[10px] font-semibold text-slate-600 mb-1">Address No.</label>
-                                    <input type="text" value={addressNo} onChange={(e) => setAddressNo(e.target.value)} placeholder="123" className="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-xs text-slate-900 focus:outline-none focus:border-emerald-600" />
+                                    <input type="text" value={addressNo} onChange={(e) => setAddressNo(e.target.value)} placeholder="123" className="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-xs text-slate-900 focus:outline-none focus:border-blue-600" />
                                 </div>
                                 <div>
                                     <label className="block text-[10px] font-semibold text-slate-600 mb-1">Street</label>
-                                    <input type="text" value={street} onChange={(e) => setStreet(e.target.value)} placeholder="Rizal St." className="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-xs text-slate-900 focus:outline-none focus:border-emerald-600" />
+                                    <input type="text" value={street} onChange={(e) => setStreet(e.target.value)} placeholder="Rizal St." className="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-xs text-slate-900 focus:outline-none focus:border-blue-600" />
                                 </div>
                                 <div>
                                     <label className="block text-[10px] font-semibold text-slate-600 mb-1">Municipality *</label>
@@ -398,7 +398,7 @@ export const InquirerFormPage: React.FC = () => {
                                             setBarangay('');
                                         }}
                                         disabled={addressLoading}
-                                        className="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-xs text-slate-900 focus:outline-none focus:border-emerald-600 disabled:opacity-60"
+                                        className="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-xs text-slate-900 focus:outline-none focus:border-blue-600 disabled:opacity-60"
                                     >
                                         <option value="">{addressLoading ? 'Loading...' : 'Select Municipality'}</option>
                                         {municipalities.map((m) => (
@@ -413,7 +413,7 @@ export const InquirerFormPage: React.FC = () => {
                                         value={barangay}
                                         onChange={(e) => setBarangay(e.target.value)}
                                         disabled={!town}
-                                        className="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-xs text-slate-900 focus:outline-none focus:border-emerald-600 disabled:opacity-60"
+                                        className="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-xs text-slate-900 focus:outline-none focus:border-blue-600 disabled:opacity-60"
                                     >
                                         <option value="">{!town ? 'Select municipality first' : 'Select Barangay'}</option>
                                         {barangays.map((b) => (
@@ -442,12 +442,12 @@ export const InquirerFormPage: React.FC = () => {
                                                 value={num}
                                                 onChange={(e) => updateContactNumber(index, e.target.value)}
                                                 placeholder={index === 0 ? '09171234567' : 'Additional 11-digit number...'}
-                                                className="w-full bg-slate-50 border border-slate-300 rounded-xl pl-9 pr-16 py-2 text-xs text-slate-900 focus:outline-none focus:border-emerald-600"
+                                                className="w-full bg-slate-50 border border-slate-300 rounded-xl pl-9 pr-16 py-2 text-xs text-slate-900 focus:outline-none focus:border-blue-600"
                                             />
                                             {index !== contactNumbers.length - 1 || contactNumbers.length >= 3 ? (
                                                 <button type="button" onClick={() => removeContactNumber(index)} title="Remove this phone number" className="absolute right-2 top-1.5 w-6 h-6 flex items-center justify-center rounded-full bg-rose-500 hover:bg-rose-600 text-white text-xs font-bold cursor-pointer">×</button>
                                             ) : (
-                                                <button type="button" onClick={addContactNumber} title="Add another phone number" className="absolute right-2 top-1.5 w-6 h-6 flex items-center justify-center rounded-full bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-bold cursor-pointer">+</button>
+                                                <button type="button" onClick={addContactNumber} title="Add another phone number" className="absolute right-2 top-1.5 w-6 h-6 flex items-center justify-center rounded-full bg-blue-600 hover:bg-blue-700 text-white text-sm font-bold cursor-pointer">+</button>
                                             )}
                                         </div>
                                     ))}
@@ -467,12 +467,12 @@ export const InquirerFormPage: React.FC = () => {
                                                 value={em}
                                                 onChange={(e) => updateEmail(index, e.target.value)}
                                                 placeholder={index === 0 ? 'you@example.com' : 'Additional email...'}
-                                                className="w-full bg-slate-50 border border-slate-300 rounded-xl pl-9 pr-16 py-2 text-xs text-slate-900 focus:outline-none focus:border-emerald-600"
+                                                className="w-full bg-slate-50 border border-slate-300 rounded-xl pl-9 pr-16 py-2 text-xs text-slate-900 focus:outline-none focus:border-blue-600"
                                             />
                                             {index !== emails.length - 1 || emails.length >= 3 ? (
                                                 <button type="button" onClick={() => removeEmail(index)} title="Remove this email address" className="absolute right-2 top-1.5 w-6 h-6 flex items-center justify-center rounded-full bg-rose-500 hover:bg-rose-600 text-white text-xs font-bold cursor-pointer">×</button>
                                             ) : (
-                                                <button type="button" onClick={addEmail} title="Add another email address" className="absolute right-2 top-1.5 w-6 h-6 flex items-center justify-center rounded-full bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-bold cursor-pointer">+</button>
+                                                <button type="button" onClick={addEmail} title="Add another email address" className="absolute right-2 top-1.5 w-6 h-6 flex items-center justify-center rounded-full bg-blue-600 hover:bg-blue-700 text-white text-sm font-bold cursor-pointer">+</button>
                                             )}
                                         </div>
                                     ))}
@@ -488,19 +488,19 @@ export const InquirerFormPage: React.FC = () => {
                             <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
                                 <div>
                                     <label className="block text-[10px] font-semibold text-slate-600 mb-1">Last Name *</label>
-                                    <input type="text" required value={deceasedLastName} onChange={(e) => setDeceasedLastName(e.target.value)} placeholder="Dela Cruz" className="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-xs text-slate-900 focus:outline-none focus:border-emerald-600" />
+                                    <input type="text" required value={deceasedLastName} onChange={(e) => setDeceasedLastName(e.target.value)} placeholder="Dela Cruz" className="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-xs text-slate-900 focus:outline-none focus:border-blue-600" />
                                 </div>
                                 <div>
                                     <label className="block text-[10px] font-semibold text-slate-600 mb-1">First Name *</label>
-                                    <input type="text" required value={deceasedFirstName} onChange={(e) => setDeceasedFirstName(e.target.value)} placeholder="Maria" className="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-xs text-slate-900 focus:outline-none focus:border-emerald-600" />
+                                    <input type="text" required value={deceasedFirstName} onChange={(e) => setDeceasedFirstName(e.target.value)} placeholder="Maria" className="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-xs text-slate-900 focus:outline-none focus:border-blue-600" />
                                 </div>
                                 <div>
                                     <label className="block text-[10px] font-semibold text-slate-600 mb-1">Middle Name</label>
-                                    <input type="text" value={deceasedMiddleInitial} onChange={(e) => setDeceasedMiddleInitial(e.target.value)} placeholder="Santos" maxLength={100} className="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-xs text-slate-900 focus:outline-none focus:border-emerald-600" />
+                                    <input type="text" value={deceasedMiddleInitial} onChange={(e) => setDeceasedMiddleInitial(e.target.value)} placeholder="Santos" maxLength={100} className="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-xs text-slate-900 focus:outline-none focus:border-blue-600" />
                                 </div>
                                 <div>
                                     <label className="block text-[10px] font-semibold text-slate-600 mb-1">Gender *</label>
-                                    <select required value={deceasedGender} onChange={(e) => setDeceasedGender(e.target.value)} className="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-xs text-slate-900 focus:outline-none focus:border-emerald-600">
+                                    <select required value={deceasedGender} onChange={(e) => setDeceasedGender(e.target.value)} className="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-xs text-slate-900 focus:outline-none focus:border-blue-600">
                                         <option value="">Select</option>
                                         <option value="male">Male</option>
                                         <option value="female">Female</option>
@@ -510,11 +510,11 @@ export const InquirerFormPage: React.FC = () => {
                             <div className="grid grid-cols-2 gap-3 mt-3">
                                 <div>
                                     <label className="block text-[10px] font-semibold text-slate-600 mb-1">Date of Birth</label>
-                                    <input type="date" value={deceasedDateOfBirth} onChange={(e) => setDeceasedDateOfBirth(e.target.value)} className="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-xs text-slate-900 focus:outline-none focus:border-emerald-600" />
+                                    <input type="date" value={deceasedDateOfBirth} onChange={(e) => setDeceasedDateOfBirth(e.target.value)} className="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-xs text-slate-900 focus:outline-none focus:border-blue-600" />
                                 </div>
                                 <div>
                                     <label className="block text-[10px] font-semibold text-slate-600 mb-1">Date of Death</label>
-                                    <input type="date" value={deceasedDateOfDeath} onChange={(e) => setDeceasedDateOfDeath(e.target.value)} className="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-xs text-slate-900 focus:outline-none focus:border-emerald-600" />
+                                    <input type="date" value={deceasedDateOfDeath} onChange={(e) => setDeceasedDateOfDeath(e.target.value)} className="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-xs text-slate-900 focus:outline-none focus:border-blue-600" />
                                 </div>
                             </div>
                         </div>
@@ -527,7 +527,7 @@ export const InquirerFormPage: React.FC = () => {
                             <div className="flex gap-4 mb-3">
                                 <label className={`flex items-center gap-2 px-4 py-2.5 rounded-xl border-2 cursor-pointer transition-all text-xs font-bold ${
                                     lotType === 'single'
-                                        ? 'border-emerald-600 bg-emerald-50 text-emerald-800'
+                                        ? 'border-blue-600 bg-blue-50 text-blue-800'
                                         : 'border-slate-200 bg-white text-slate-600 hover:border-slate-300'
                                 }`}>
                                     <input
@@ -536,13 +536,13 @@ export const InquirerFormPage: React.FC = () => {
                                         value="single"
                                         checked={lotType === 'single'}
                                         onChange={() => { setLotType('single'); setLotCount(1); }}
-                                        className="accent-emerald-600"
+                                        className="accent-blue-600"
                                     />
                                     Individual Lot
                                 </label>
                                 <label className={`flex items-center gap-2 px-4 py-2.5 rounded-xl border-2 cursor-pointer transition-all text-xs font-bold ${
                                     lotType === 'family'
-                                        ? 'border-emerald-600 bg-emerald-50 text-emerald-800'
+                                        ? 'border-blue-600 bg-blue-50 text-blue-800'
                                         : 'border-slate-200 bg-white text-slate-600 hover:border-slate-300'
                                 }`}>
                                     <input
@@ -551,20 +551,20 @@ export const InquirerFormPage: React.FC = () => {
                                         value="family"
                                         checked={lotType === 'family'}
                                         onChange={() => setLotType('family')}
-                                        className="accent-emerald-600"
+                                        className="accent-blue-600"
                                     />
                                     Family Lot
                                 </label>
                             </div>
 
                             {lotType === 'single' ? (
-                                <div className="bg-emerald-50/70 p-3.5 rounded-2xl border border-emerald-100">
+                                <div className="bg-blue-50/70 p-3.5 rounded-2xl border border-blue-100">
                                     <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
                                         <span className="text-[11px] font-bold text-slate-700">
                                             Individual Lot — 1 slot (fixed)
                                         </span>
                                         {lotQuote && (
-                                            <span className="text-base font-heading font-bold text-emerald-800">
+                                            <span className="text-base font-heading font-bold text-blue-800">
                                                 {formatPeso(lotQuote.price)}
                                             </span>
                                         )}
@@ -577,7 +577,7 @@ export const InquirerFormPage: React.FC = () => {
                                     </p>
                                 </div>
                             ) : (
-                                <div className="bg-slate-50 p-3.5 rounded-2xl border border-slate-150">
+                                <div className="bg-slate-50 p-3.5 rounded-2xl border border-slate-200">
                                     <label className="block text-[11px] font-bold text-slate-600 mb-1.5">
                                         I am applying to rent a ... lots <span className="text-slate-400 font-medium">(size basis · 1 lot = 2 sq m)</span>
                                     </label>
@@ -592,8 +592,8 @@ export const InquirerFormPage: React.FC = () => {
                                                     onClick={() => setLotCount(n)}
                                                     className={`px-3 py-1.5 rounded-lg border text-[11px] font-bold transition-all cursor-pointer active:scale-95 ${
                                                         active
-                                                            ? 'bg-emerald-700 border-emerald-700 text-white shadow-sm'
-                                                            : 'bg-white border-slate-200 text-slate-600 hover:border-emerald-600'
+                                                            ? 'bg-blue-700 border-blue-700 text-white shadow-sm'
+                                                            : 'bg-white border-slate-200 text-slate-600 hover:border-blue-600'
                                                     }`}
                                                 >
                                                     [ {active ? 'X' : '  '} ] {word}
@@ -604,7 +604,7 @@ export const InquirerFormPage: React.FC = () => {
 
                                     <div className="mt-3 bg-white border border-slate-200 rounded-xl px-3.5 py-3">
                                         <div className="flex items-center gap-1.5 mb-1.5">
-                                            <Calculator className="w-3.5 h-3.5 text-emerald-700" />
+                                            <Calculator className="w-3.5 h-3.5 text-blue-700" />
                                             <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
                                                 Ordinance Computation
                                             </span>
@@ -617,7 +617,7 @@ export const InquirerFormPage: React.FC = () => {
                                                     <span>
                                                         × {formatPesoRate(lotQuote.rate_per_sqm_year)}/sq m/yr × {lotQuote.contract_years ?? 10} yrs =
                                                     </span>
-                                                    <span className="ml-auto text-sm font-heading font-bold text-emerald-800">
+                                                    <span className="ml-auto text-sm font-heading font-bold text-blue-800">
                                                         {formatPeso(lotQuote.price)}
                                                     </span>
                                                 </>
@@ -667,7 +667,7 @@ export const InquirerFormPage: React.FC = () => {
                                             : 'Search for a cemetery...'
                                     }
                                     disabled={cemeteryLoading}
-                                    className="w-full bg-slate-50 border border-slate-300 rounded-xl pl-9 pr-9 py-2 text-xs text-slate-900 focus:outline-none focus:border-emerald-600 disabled:opacity-60"
+                                    className="w-full bg-slate-50 border border-slate-300 rounded-xl pl-9 pr-9 py-2 text-xs text-slate-900 focus:outline-none focus:border-blue-600 disabled:opacity-60"
                                 />
                                 {selectedCemetery && (
                                     <button
@@ -696,11 +696,11 @@ export const InquirerFormPage: React.FC = () => {
                                                 onClick={() => handleSelectCemetery(c)}
                                                 className={`w-full text-left px-4 py-2.5 text-xs font-semibold flex items-center gap-2 transition-colors cursor-pointer ${
                                                     selectedCemetery?.id === c.id
-                                                        ? 'bg-emerald-50 text-emerald-800'
+                                                        ? 'bg-blue-50 text-blue-800'
                                                         : 'text-slate-700 hover:bg-slate-50'
                                                 }`}
                                             >
-                                                <MapPin className="w-3.5 h-3.5 text-emerald-700 shrink-0" />
+                                                <MapPin className="w-3.5 h-3.5 text-blue-700 shrink-0" />
                                                 {c.name}
                                             </button>
                                         ))
@@ -712,7 +712,7 @@ export const InquirerFormPage: React.FC = () => {
                         <button
                             type="submit"
                             disabled={submitting}
-                            className="w-full bg-emerald-700 hover:bg-emerald-800 text-white font-bold py-3.5 rounded-xl text-xs flex items-center justify-center gap-2 shadow-sm transition-all cursor-pointer disabled:opacity-50"
+                            className="w-full bg-blue-700 hover:bg-blue-800 text-white font-bold py-3.5 rounded-xl text-xs flex items-center justify-center gap-2 shadow-sm transition-all cursor-pointer disabled:opacity-50"
                         >
                             <Send className="w-4 h-4" />
                             <span>

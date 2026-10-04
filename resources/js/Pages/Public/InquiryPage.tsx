@@ -90,7 +90,7 @@ export const InquiryPage: React.FC = () => {
 
             <div className="max-w-3xl mx-auto px-4 sm:px-6">
                 <div className="text-center mb-8">
-                    <span className="text-xs font-bold uppercase tracking-widest text-emerald-700">
+                    <span className="text-xs font-bold uppercase tracking-widest text-blue-700">
                         Himlayan Public Service
                     </span>
                     <h1 className="text-3xl sm:text-4xl font-heading italic font-bold text-slate-900 mt-1">
@@ -104,13 +104,13 @@ export const InquiryPage: React.FC = () => {
 
                 {/* Selected Lot Banner or Guidance */}
                 {plotNumberParam ? (
-                    <div className="mb-6 bg-emerald-50 border border-emerald-200 rounded-2xl p-5 flex flex-wrap items-center justify-between gap-4 shadow-sm">
+                    <div className="mb-6 bg-blue-50 border border-blue-200 rounded-2xl p-5 flex flex-wrap items-center justify-between gap-4 shadow-sm">
                         <div className="flex items-center gap-3.5">
-                            <div className="w-11 h-11 rounded-2xl bg-emerald-700 text-white flex items-center justify-center font-bold text-sm shrink-0 shadow-sm font-heading">
+                            <div className="w-11 h-11 rounded-2xl bg-blue-700 text-white flex items-center justify-center font-bold text-sm shrink-0 shadow-sm font-heading">
                                 #{plotNumberParam}
                             </div>
                             <div>
-                                <span className="text-[10px] font-bold text-emerald-800 uppercase tracking-widest block">
+                                <span className="text-[10px] font-bold text-blue-800 uppercase tracking-widest block">
                                     Selected Memorial Lot Choice
                                 </span>
                                 <h3 className="font-heading italic font-bold text-slate-900 text-base sm:text-lg">
@@ -122,7 +122,7 @@ export const InquiryPage: React.FC = () => {
                                         {lotTypeParam}
                                     </span>
                                     {priceParam && (
-                                        <span className="ml-2 font-bold text-emerald-700">
+                                        <span className="ml-2 font-bold text-blue-700">
                                             • {formatPeso(priceParam)}
                                         </span>
                                     )}
@@ -131,7 +131,7 @@ export const InquiryPage: React.FC = () => {
                         </div>
                         <button
                             onClick={() => router.visit('/map')}
-                            className="text-xs text-emerald-800 hover:text-emerald-900 bg-white border border-emerald-200 hover:border-emerald-400 font-semibold px-4 py-2 rounded-xl transition-all flex items-center gap-1.5 cursor-pointer shadow-2xs"
+                            className="text-xs text-blue-800 hover:text-blue-900 bg-white border border-blue-200 hover:border-blue-400 font-semibold px-4 py-2 rounded-xl transition-all flex items-center gap-1.5 cursor-pointer shadow-2xs"
                         >
                             <ArrowLeft className="w-3.5 h-3.5" />
                             <span>Change Choice</span>
@@ -145,7 +145,7 @@ export const InquiryPage: React.FC = () => {
                         </span>
                         <button
                             onClick={() => router.visit('/map')}
-                            className="bg-emerald-700 hover:bg-emerald-800 text-white px-4 py-2 rounded-xl text-xs font-bold transition-colors cursor-pointer shrink-0"
+                            className="bg-blue-700 hover:bg-blue-800 text-white px-4 py-2 rounded-xl text-xs font-bold transition-colors cursor-pointer shrink-0"
                         >
                             Open the Memorial Map
                         </button>
@@ -153,8 +153,8 @@ export const InquiryPage: React.FC = () => {
                 )}
 
                 {submittedInquiryId ? (
-                    <div className="bg-white border border-emerald-200 rounded-2xl p-8 text-center space-y-4 shadow-sm">
-                        <div className="w-16 h-16 bg-emerald-100 border border-emerald-300 text-emerald-800 rounded-full flex items-center justify-center mx-auto">
+                    <div className="bg-white border border-blue-200 rounded-2xl p-8 text-center space-y-4 shadow-sm">
+                        <div className="w-16 h-16 bg-blue-100 border border-blue-300 text-blue-800 rounded-full flex items-center justify-center mx-auto">
                             <CheckCircle2 className="w-8 h-8" />
                         </div>
                         <h2 className="text-2xl font-heading italic font-bold text-slate-900">
@@ -163,7 +163,7 @@ export const InquiryPage: React.FC = () => {
                         <p className="text-xs text-slate-600 max-w-md mx-auto leading-relaxed">
                             Thank you, <span className="font-bold text-slate-900">{displayName}</span>.
                             Your inquiry reference ID is{' '}
-                            <span className="font-mono font-bold text-emerald-700">
+                            <span className="font-mono font-bold text-blue-700">
                                 {submittedInquiryId}
                             </span>
                             . Our RCC Memorial Clerk will review your request for{' '}
@@ -182,7 +182,7 @@ export const InquiryPage: React.FC = () => {
                             </button>
                             <button
                                 onClick={() => router.visit('/map')}
-                                className="bg-emerald-700 hover:bg-emerald-800 text-white text-xs px-5 py-2.5 rounded-full font-semibold transition-colors cursor-pointer"
+                                className="bg-blue-700 hover:bg-blue-800 text-white text-xs px-5 py-2.5 rounded-full font-semibold transition-colors cursor-pointer"
                             >
                                 View the Memorial Map
                             </button>
@@ -195,7 +195,7 @@ export const InquiryPage: React.FC = () => {
                     >
                         {/* Inquirer Section */}
                         <div>
-                            <h3 className="text-xs font-bold uppercase tracking-widest text-emerald-700 mb-3 flex items-center gap-2">
+                            <h3 className="text-xs font-bold uppercase tracking-widest text-blue-700 mb-3 flex items-center gap-2">
                                 <User className="w-3.5 h-3.5" />
                                 Inquirer Information
                             </h3>
@@ -208,7 +208,7 @@ export const InquiryPage: React.FC = () => {
                                         value={inquirerLastName}
                                         onChange={(e) => setInquirerLastName(e.target.value)}
                                         placeholder="Reyes"
-                                        className="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-xs text-slate-900 focus:outline-none focus:border-emerald-600"
+                                        className="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-xs text-slate-900 focus:outline-none focus:border-blue-600"
                                     />
                                 </div>
                                 <div>
@@ -219,7 +219,7 @@ export const InquiryPage: React.FC = () => {
                                         value={inquirerFirstName}
                                         onChange={(e) => setInquirerFirstName(e.target.value)}
                                         placeholder="Juanita"
-                                        className="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-xs text-slate-900 focus:outline-none focus:border-emerald-600"
+                                        className="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-xs text-slate-900 focus:outline-none focus:border-blue-600"
                                     />
                                 </div>
                                 <div>
@@ -230,7 +230,7 @@ export const InquiryPage: React.FC = () => {
                                         onChange={(e) => setInquirerMiddleInitial(e.target.value)}
                                         placeholder="Cruz"
                                         maxLength={100}
-                                        className="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-xs text-slate-900 focus:outline-none focus:border-emerald-600"
+                                        className="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-xs text-slate-900 focus:outline-none focus:border-blue-600"
                                     />
                                 </div>
                                 <div>
@@ -239,7 +239,7 @@ export const InquiryPage: React.FC = () => {
                                         required
                                         value={inquirerGender}
                                         onChange={(e) => setInquirerGender(e.target.value)}
-                                        className="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-xs text-slate-900 focus:outline-none focus:border-emerald-600"
+                                        className="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-xs text-slate-900 focus:outline-none focus:border-blue-600"
                                     >
                                         <option value="">Select</option>
                                         <option value="male">Male</option>
@@ -263,7 +263,7 @@ export const InquiryPage: React.FC = () => {
                                         value={contactNumber}
                                         onChange={(e) => setContactNumber(e.target.value)}
                                         placeholder="09171234567"
-                                        className="w-full bg-slate-50 border border-slate-300 rounded-xl pl-9 pr-3 py-2 text-xs text-slate-900 focus:outline-none focus:border-emerald-600"
+                                        className="w-full bg-slate-50 border border-slate-300 rounded-xl pl-9 pr-3 py-2 text-xs text-slate-900 focus:outline-none focus:border-blue-600"
                                     />
                                 </div>
                             </div>
@@ -277,7 +277,7 @@ export const InquiryPage: React.FC = () => {
                                     value={email}
                                     onChange={(e) => setEmail(e.target.value)}
                                     placeholder="you@email.com"
-                                    className="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-xs text-slate-900 focus:outline-none focus:border-emerald-600"
+                                    className="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-xs text-slate-900 focus:outline-none focus:border-blue-600"
                                 />
                             </div>
                         </div>
@@ -296,7 +296,7 @@ export const InquiryPage: React.FC = () => {
                                         value={deceasedLastName}
                                         onChange={(e) => setDeceasedLastName(e.target.value)}
                                         placeholder="Dela Cruz"
-                                        className="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-xs text-slate-900 focus:outline-none focus:border-emerald-600"
+                                        className="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-xs text-slate-900 focus:outline-none focus:border-blue-600"
                                     />
                                 </div>
                                 <div>
@@ -307,7 +307,7 @@ export const InquiryPage: React.FC = () => {
                                         value={deceasedFirstName}
                                         onChange={(e) => setDeceasedFirstName(e.target.value)}
                                         placeholder="Maria"
-                                        className="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-xs text-slate-900 focus:outline-none focus:border-emerald-600"
+                                        className="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-xs text-slate-900 focus:outline-none focus:border-blue-600"
                                     />
                                 </div>
                                 <div>
@@ -318,7 +318,7 @@ export const InquiryPage: React.FC = () => {
                                         onChange={(e) => setDeceasedMiddleInitial(e.target.value)}
                                         placeholder="Santos"
                                         maxLength={100}
-                                        className="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-xs text-slate-900 focus:outline-none focus:border-emerald-600"
+                                        className="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-xs text-slate-900 focus:outline-none focus:border-blue-600"
                                     />
                                 </div>
                                 <div>
@@ -327,7 +327,7 @@ export const InquiryPage: React.FC = () => {
                                         required
                                         value={deceasedGender}
                                         onChange={(e) => setDeceasedGender(e.target.value)}
-                                        className="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-xs text-slate-900 focus:outline-none focus:border-emerald-600"
+                                        className="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-xs text-slate-900 focus:outline-none focus:border-blue-600"
                                     >
                                         <option value="">Select</option>
                                         <option value="male">Male</option>
@@ -346,7 +346,7 @@ export const InquiryPage: React.FC = () => {
                                     type="datetime-local"
                                     value={requestedBurialDate}
                                     onChange={(e) => setRequestedBurialDate(e.target.value)}
-                                    className="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-xs text-slate-900 focus:outline-none focus:border-emerald-600"
+                                    className="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-xs text-slate-900 focus:outline-none focus:border-blue-600"
                                 />
                             </div>
                         </div>
@@ -360,14 +360,14 @@ export const InquiryPage: React.FC = () => {
                                 value={message}
                                 onChange={(e) => setMessage(e.target.value)}
                                 placeholder="State your preferred lot details, payment plan requirements, or family memorial questions..."
-                                className="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-xs text-slate-900 focus:outline-none focus:border-emerald-600"
+                                className="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-xs text-slate-900 focus:outline-none focus:border-blue-600"
                             />
                         </div>
 
                         <button
                             type="submit"
                             disabled={submitting}
-                            className="w-full bg-emerald-700 hover:bg-emerald-800 text-white font-bold py-3.5 rounded-xl text-xs flex items-center justify-center gap-2 shadow-sm transition-all cursor-pointer disabled:opacity-50"
+                            className="w-full bg-blue-700 hover:bg-blue-800 text-white font-bold py-3.5 rounded-xl text-xs flex items-center justify-center gap-2 shadow-sm transition-all cursor-pointer disabled:opacity-50"
                         >
                             <Send className="w-4 h-4" />
                             <span>

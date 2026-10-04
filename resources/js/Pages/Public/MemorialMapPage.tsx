@@ -1413,7 +1413,7 @@ const handleSelectSuggestion = (suggestion: {
                 <div className="flex flex-col gap-2 px-4 py-2.5 border-b border-slate-200 bg-white shrink-0">
                     <div className="flex items-center justify-between gap-3">
                         <div>
-                            <span className="text-[10px] font-bold uppercase tracking-widest text-emerald-700">View only</span>
+                            <span className="text-[10px] font-bold uppercase tracking-widest text-blue-700">View only</span>
                             <h1 className="text-sm font-heading italic font-bold text-slate-900">Memorial Map</h1>
                         </div>
                         <span className="text-[10px] font-semibold text-slate-400 hidden sm:inline">
@@ -1427,7 +1427,7 @@ const handleSelectSuggestion = (suggestion: {
                         onSelectPlot={handleSelectPlotFromSearch}
                     />
                     {searchFeedback && (
-                        <div className="text-[11px] font-medium text-emerald-900 bg-emerald-50 px-3 py-1.5 rounded-lg border border-emerald-200">
+                        <div className="text-[11px] font-medium text-blue-900 bg-blue-50 px-3 py-1.5 rounded-lg border border-blue-200">
                             {searchFeedback}
                         </div>
                     )}
@@ -1447,7 +1447,7 @@ const handleSelectSuggestion = (suggestion: {
                             onSubmit={handleLovedOneSearch}
                             className="w-full bg-white/95 backdrop-blur-md rounded-full px-2 py-2 flex items-center gap-2 shadow-2xl border border-slate-200/90"
                         >
-                            <Search className="w-5 h-5 text-emerald-800 ml-3 shrink-0" />
+                            <Search className="w-5 h-5 text-blue-800 ml-3 shrink-0" />
                             <input
                                 type="text"
                                 value={mapSearchQuery}
@@ -1461,7 +1461,7 @@ const handleSelectSuggestion = (suggestion: {
                             />
                             <button
                                 type="submit"
-                                className="bg-emerald-700 hover:bg-emerald-800 text-white rounded-full p-3 font-semibold shadow-md transition-transform hover:scale-105 shrink-0 cursor-pointer"
+                                className="bg-blue-700 hover:bg-blue-800 text-white rounded-full p-3 font-semibold shadow-md transition-transform hover:scale-105 shrink-0 cursor-pointer"
                             >
                                 <ArrowRight className="w-4 h-4" />
                             </button>
@@ -1476,24 +1476,24 @@ const handleSelectSuggestion = (suggestion: {
                                             key={item.id}
                                             type="button"
                                             onClick={() => handleSelectSuggestion(item)}
-                                            className="w-full px-4 py-3 hover:bg-emerald-50/70 flex items-center justify-between transition-colors group cursor-pointer"
+                                            className="w-full px-4 py-3 hover:bg-blue-50/70 flex items-center justify-between transition-colors group cursor-pointer"
                                         >
                                             <div>
-                                                <div className="text-xs font-bold text-slate-900 group-hover:text-emerald-800 flex items-center gap-2">
+                                                <div className="text-xs font-bold text-slate-900 group-hover:text-blue-800 flex items-center gap-2">
                                                     <span>{item.name}</span>
                                                     {item.type === 'deceased' && (
-                                                        <span className="text-[9px] bg-emerald-100 text-emerald-800 border border-emerald-300 px-1.5 py-0.2 rounded font-semibold uppercase">
+                                                        <span className="text-[9px] bg-blue-100 text-blue-800 border border-blue-300 px-1.5 py-0.2 rounded font-semibold uppercase">
                                                             Deceased
                                                         </span>
                                                     )}
                                                 </div>
                                                 <div className="text-[11px] text-slate-500 mt-0.5 font-medium flex items-center gap-1">
-                                                    <MapPin className="w-3 h-3 text-emerald-600 inline shrink-0" />
+                                                    <MapPin className="w-3 h-3 text-blue-600 inline shrink-0" />
                                                     <span>Himlayan Memorial Park • Section {item.section}</span>
                                                     {item.dateStr && ` (${item.dateStr})`}
                                                 </div>
                                             </div>
-                                            <div className="flex items-center gap-1 text-xs font-semibold text-emerald-700 group-hover:text-emerald-800">
+                                            <div className="flex items-center gap-1 text-xs font-semibold text-blue-700 group-hover:text-blue-800">
                                                 <span>Locate on Map</span>
                                                 <ArrowRight className="w-3.5 h-3.5 transition-transform group-hover:translate-x-1" />
                                             </div>
@@ -1508,7 +1508,7 @@ const handleSelectSuggestion = (suggestion: {
                         )}
 
                         {searchFeedback && (
-                            <div className="text-xs font-medium text-emerald-900 bg-white/95 backdrop-blur-md px-4 py-2 rounded-xl border border-emerald-200 shadow-lg mt-2 text-center animate-fadeIn">
+                            <div className="text-xs font-medium text-blue-900 bg-white/95 backdrop-blur-md px-4 py-2 rounded-xl border border-blue-200 shadow-lg mt-2 text-center animate-fadeIn">
                                 {searchFeedback}
                             </div>
                         )}
@@ -1793,8 +1793,8 @@ const handleSelectSuggestion = (suggestion: {
                                     >
                                         <Popup autoPan={false}>
                                             <div className="text-slate-900 font-body text-xs p-1 space-y-1.5 max-w-xs">
-                                                <div className="bg-emerald-950 text-white rounded-md p-2 shadow-sm border border-emerald-800">
-                                                    <span className="text-[10px] uppercase font-bold text-emerald-400 block tracking-wider">
+                                                <div className="bg-blue-950 text-white rounded-md p-2 shadow-sm border border-blue-800">
+                                                    <span className="text-[10px] uppercase font-bold text-blue-400 block tracking-wider">
                                                         {selectedPlot.occupants?.some(o => o.label !== 'Available') && showDeceasedNames
                                                             ? 'Resting Place / Grave'
                                                             : 'Target Lot Location'}
@@ -1851,7 +1851,7 @@ const handleSelectSuggestion = (suggestion: {
                                                         !isSelOccupied &&
                                                         !isSelHasScheduledBurial &&
                                                         showPrices && (
-                                                            <div className="font-bold text-emerald-700 text-xs mt-1">
+                                                            <div className="font-bold text-blue-700 text-xs mt-1">
                                                                 Price: {formatPeso(selectedPlot.price ?? 35000)}
                                                             </div>
                                                         )}
@@ -1866,7 +1866,7 @@ const handleSelectSuggestion = (suggestion: {
                                                             ]);
                                                             setFlyToZoom(28);
                                                         }}
-                                                        className="w-full bg-emerald-700 hover:bg-emerald-800 text-white font-bold py-1.5 px-2 rounded text-[11px] flex items-center justify-center gap-1 cursor-pointer transition-all shadow-sm"
+                                                        className="w-full bg-blue-700 hover:bg-blue-800 text-white font-bold py-1.5 px-2 rounded text-[11px] flex items-center justify-center gap-1 cursor-pointer transition-all shadow-sm"
                                                     >
                                                         <Navigation className="w-3 h-3" />
                                                         <span>Re-Calculate Walking Path</span>
@@ -2005,7 +2005,7 @@ const handleSelectSuggestion = (suggestion: {
                                             <span className="text-slate-900 font-bold">•</span>
                                             <span className="text-slate-800 font-medium">Border</span>
                                         </div>
-                                        <div className="w-5 h-5 rounded-full border-2 border-emerald-700 bg-emerald-500 shadow-2xs" />
+                                        <div className="w-5 h-5 rounded-full border-2 border-blue-700 bg-blue-500 shadow-2xs" />
                                     </div>
 
                                     {/* Block (RCC embed) */}
@@ -2027,10 +2027,10 @@ const handleSelectSuggestion = (suggestion: {
                     {showSidebar && isSidebarCollapsed && (
                         <button
                             onClick={() => setIsSidebarCollapsed(false)}
-                            className="absolute top-4 right-4 sm:top-6 sm:right-6 z-30 bg-emerald-800 hover:bg-emerald-900 text-white font-bold px-4 py-2.5 rounded-xl shadow-2xl border border-emerald-600 flex items-center gap-2 text-xs transition-all cursor-pointer hover:scale-105 active:scale-95 animate-fadeIn"
+                            className="absolute top-4 right-4 sm:top-6 sm:right-6 z-30 bg-blue-800 hover:bg-blue-900 text-white font-bold px-4 py-2.5 rounded-xl shadow-2xl border border-blue-600 flex items-center gap-2 text-xs transition-all cursor-pointer hover:scale-105 active:scale-95 animate-fadeIn"
                             title="Open Pathfinding Navigator"
                         >
-                            <Navigation className="w-4 h-4 text-emerald-300" />
+                            <Navigation className="w-4 h-4 text-blue-300" />
                             <span>Pathfinding Navigator</span>
                             <ChevronLeft className="w-4 h-4" />
                         </button>
@@ -2044,7 +2044,7 @@ const handleSelectSuggestion = (suggestion: {
                             {/* Header + Collapse & Close buttons */}
                             <div className="flex items-start justify-between">
                                 <div>
-                                    <span className="text-[10px] font-bold uppercase tracking-widest text-emerald-800 bg-emerald-100/80 px-2 py-0.5 rounded border border-emerald-300">
+                                    <span className="text-[10px] font-bold uppercase tracking-widest text-blue-800 bg-blue-100/80 px-2 py-0.5 rounded border border-blue-300">
                                         {isEmbedded ? 'PLOT RECORDS' : 'OFFLINE MEMORIAL PASS'}
                                     </span>
                                     <h2 className="text-xl font-heading italic font-bold text-slate-900 mt-1">
@@ -2056,7 +2056,7 @@ const handleSelectSuggestion = (suggestion: {
                                 <div className="flex items-center gap-1">
                                     <button
                                         onClick={() => setIsSidebarCollapsed(true)}
-                                        className="p-1.5 text-slate-500 hover:text-emerald-700 hover:bg-emerald-50 rounded-lg transition-colors cursor-pointer flex items-center gap-1"
+                                        className="p-1.5 text-slate-500 hover:text-blue-700 hover:bg-blue-50 rounded-lg transition-colors cursor-pointer flex items-center gap-1"
                                         title="Collapse panel"
                                     >
                                         <ChevronRight className="w-5 h-5" />
@@ -2073,8 +2073,8 @@ const handleSelectSuggestion = (suggestion: {
                             </div>
 
                             {/* Deceased Profile Card */}
-                            <div className="bg-gradient-to-br from-emerald-950 to-slate-900 text-white rounded-2xl p-4 shadow-md border border-emerald-800 space-y-2">
-                                <div className="flex items-center gap-2 text-emerald-400 text-xs font-semibold">
+                            <div className="bg-gradient-to-br from-blue-950 to-slate-900 text-white rounded-2xl p-4 shadow-md border border-blue-800 space-y-2">
+                                <div className="flex items-center gap-2 text-blue-400 text-xs font-semibold">
                                     <span>🌹 Deceased Memorial Record</span>
                                 </div>
                                 <div>
@@ -2094,8 +2094,8 @@ const handleSelectSuggestion = (suggestion: {
                                         const dod = formatDate(contractDod) || formatDate(selectedBurial?.date_of_death);
                                         if (!dob && !dod) return null;
                                         return (
-                                            <div className="text-xs text-emerald-200/90 font-medium flex items-center gap-2 mt-1">
-                                                <Calendar className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+                                            <div className="text-xs text-blue-200/90 font-medium flex items-center gap-2 mt-1">
+                                                <Calendar className="w-3.5 h-3.5 text-blue-400 shrink-0" />
                                                 {dob && <span>Born: {dob}</span>}
                                                 {dob && dod && <span>•</span>}
                                                 {dod && <span>Died: {dod}</span>}
@@ -2112,8 +2112,8 @@ const handleSelectSuggestion = (suggestion: {
                                         );
                                         if (occupantNames.length > 1) {
                                             return (
-                                                <div className="mt-2 pt-2 border-t border-emerald-800/50">
-                                                    <span className="text-[10px] uppercase tracking-wider text-emerald-400 font-bold block mb-1">
+                                                <div className="mt-2 pt-2 border-t border-blue-800/50">
+                                                    <span className="text-[10px] uppercase tracking-wider text-blue-400 font-bold block mb-1">
                                                         Stacked Lot Occupants ({occupantNames.length}):
                                                     </span>
                                                     <div className="space-y-1">
@@ -2124,13 +2124,13 @@ const handleSelectSuggestion = (suggestion: {
                                                                 onClick={() => setSelectedDeceasedName(name)}
                                                                 className={`w-full text-left text-xs px-2.5 py-1.5 rounded-lg cursor-pointer transition-all flex items-center justify-between border ${
                                                                     selectedDeceasedName === name
-                                                                        ? 'bg-emerald-800/80 text-white font-bold border-emerald-500 shadow-sm'
-                                                                        : 'bg-emerald-950/40 border-transparent hover:bg-emerald-950/80 text-emerald-200 hover:text-white'
+                                                                        ? 'bg-blue-800/80 text-white font-bold border-blue-500 shadow-sm'
+                                                                        : 'bg-blue-950/40 border-transparent hover:bg-blue-950/80 text-blue-200 hover:text-white'
                                                                 }`}
                                                             >
                                                                 <span className="truncate">🌹 Level {idx + 1}: {name}</span>
                                                                 {selectedDeceasedName === name && (
-                                                                    <span className="text-[9px] bg-emerald-600 border border-emerald-400 px-1.5 py-0.2 rounded font-bold uppercase shrink-0">
+                                                                    <span className="text-[9px] bg-blue-600 border border-blue-400 px-1.5 py-0.2 rounded font-bold uppercase shrink-0">
                                                                         Active
                                                                     </span>
                                                                 )}
@@ -2143,9 +2143,9 @@ const handleSelectSuggestion = (suggestion: {
                                         return null;
                                     })()}
 
-                                <div className="pt-2 border-t border-emerald-800/80 flex items-center justify-between text-xs">
+                                <div className="pt-2 border-t border-blue-800/80 flex items-center justify-between text-xs">
                                     <div className="flex items-center gap-1.5 text-slate-300">
-                                        <MapPin className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+                                        <MapPin className="w-3.5 h-3.5 text-blue-400 shrink-0" />
                                         <span>
                                             Himlayan Park • Section {selectedPlot?.section || 'A'} • Lot #
                                             {selectedPlot?.plot_number || 'A-01'}
@@ -2187,7 +2187,7 @@ const handleSelectSuggestion = (suggestion: {
                                 </div>
                                 <button
                                     onClick={handleDownloadOfflineMap}
-                                    className="w-full bg-emerald-700 hover:bg-emerald-800 text-white font-bold py-2.5 px-4 rounded-xl text-xs flex items-center justify-center gap-2 transition-all cursor-pointer shadow-md hover:scale-[1.02]"
+                                    className="w-full bg-blue-700 hover:bg-blue-800 text-white font-bold py-2.5 px-4 rounded-xl text-xs flex items-center justify-center gap-2 transition-all cursor-pointer shadow-md hover:scale-[1.02]"
                                 >
                                     <Download className="w-4 h-4" />
                                     <span>Download Offline Map</span>
@@ -2228,9 +2228,9 @@ const handleSelectSuggestion = (suggestion: {
 
                             {/* Turn-by-Turn Pathfinding Result */}
                             {extendedTotalDistance !== null && extendedPathSteps.length > 0 && (
-                                <div className="bg-emerald-50/80 border border-emerald-200 rounded-2xl p-4 space-y-3">
-                                    <div className="flex items-center justify-between border-b border-emerald-200 pb-2">
-                                        <span className="text-xs font-bold text-emerald-800 uppercase tracking-wider">
+                                <div className="bg-blue-50/80 border border-blue-200 rounded-2xl p-4 space-y-3">
+                                    <div className="flex items-center justify-between border-b border-blue-200 pb-2">
+                                        <span className="text-xs font-bold text-blue-800 uppercase tracking-wider">
                                             Total Distance
                                         </span>
                                         <span className="text-sm font-bold font-heading text-slate-900">
@@ -2244,7 +2244,7 @@ const handleSelectSuggestion = (suggestion: {
                                         </span>
                                         {extendedPathSteps.map((step, idx) => (
                                             <div key={idx} className="flex items-start gap-2 text-xs text-slate-800">
-                                                <div className="w-5 h-5 rounded-full bg-emerald-100 border border-emerald-300 text-emerald-800 flex items-center justify-center text-[10px] font-bold shrink-0 mt-0.5">
+                                                <div className="w-5 h-5 rounded-full bg-blue-100 border border-blue-300 text-blue-800 flex items-center justify-center text-[10px] font-bold shrink-0 mt-0.5">
                                                     {idx + 1}
                                                 </div>
                                                 <div>

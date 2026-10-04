@@ -6,7 +6,6 @@ import {
     ArrowRight,
     Shield,
     MapPin,
-    Heart,
     FileCheck,
     Compass,
     CheckCircle,
@@ -15,14 +14,10 @@ import {
     ZoomIn,
     Eye,
     X,
-    ExternalLink,
     Trees,
     Send,
-    Coffee,
-    Car,
-    Star,
-    Quote,
     ChevronDown,
+    ClipboardList,
 } from 'lucide-react';
 import { BlurText } from '@/Components/Public/BlurText';
 import { Navbar } from '@/Components/Public/Navbar';
@@ -42,79 +37,84 @@ interface GalleryItem {
     id: string;
     title: string;
     category: string;
-    section: string;
-    sectionCode: string;
+    badge: string;
     image: string;
     description: string;
     specs: string;
 }
 
+/**
+ * Gallery entries describe the lot types the system actually records on
+ * `plots.lot_type` / `plots.lot_view` — individual, family (ground) and
+ * apartment (multi-levelled tomb). Every figure quoted here comes from the
+ * live ordinance schedule or from the lot model itself; nothing is invented.
+ */
+const GALLERY_CATEGORIES = [
+    'Individual Lot',
+    'Family Lot',
+    'Multi-Levelled Tomb',
+] as const;
+
 const GALLERY_ITEMS: GalleryItem[] = [
     {
-        id: 'lawn-gardens',
-        title: 'North Lawn Gardens',
-        category: 'Lawn Gardens',
-        section: 'Section A',
-        sectionCode: 'A',
+        id: 'individual-lot',
+        title: 'Individual Burial Lot',
+        category: 'Individual Lot',
+        badge: '2 sq m',
         image: cemeteryLawnImg,
         description:
-            'Serene, manicured flat lawn plots with flush bronze markers surrounded by mature cypress trees and gentle morning sunlight.',
-        specs: 'Single Lawn Plots • ₱15,000 per lot',
+            'The standard ground lot: 1 m × 2 m (2 sq m) of measured burial space. Its fee is the fixed new-lot charge published in the active municipal ordinance, and the next available lot is assigned by the RCC Memorial Clerk.',
+        specs: '1 m × 2 m • Fixed new-lot fee',
     },
     {
-        id: 'mausoleums',
-        title: 'East Family Mausoleum Estates',
-        category: 'Mausoleums',
-        section: 'Section B',
-        sectionCode: 'B',
-        image: mausoleumImg,
-        description:
-            'Private family mausoleum structures with elegant marble craftsmanship, landscaped entryways, and granite pillars.',
-        specs: 'Family Mausoleums • ₱35,000 per lot',
-    },
-    {
-        id: 'pathways',
-        title: 'Peaceful Memorial Pathways',
-        category: 'Pathways & Gardens',
-        section: 'Section C',
-        sectionCode: 'C',
+        id: 'individual-lot-map',
+        title: 'Every Lot, Plotted and Searchable',
+        category: 'Individual Lot',
+        badge: '2 sq m',
         image: pathwayImg,
         description:
-            'Shaded stone promenades with marble resting benches, offering direct turn-by-turn walking access from primary gates.',
-        specs: 'Main Promenade • All Sections Access',
+            'Each lot is drawn on the interactive memorial map with its section and live availability, and the map calculates a walking route along the pathway network from the nearest node to the grave itself.',
+        specs: 'Section-mapped • Live availability • Walking route',
     },
     {
-        id: 'terraces',
-        title: 'Garden Wall Niche Terraces',
-        category: 'Columbarium & Terraces',
-        section: 'Section D',
-        sectionCode: 'D',
+        id: 'family-lot',
+        title: 'Family Lot, Rented as a Group',
+        category: 'Family Lot',
+        badge: '2–10 sq m',
+        image: mausoleumImg,
+        description:
+            'Family lots are rented one to five lots at a time. The ordinance fee is the total area (2 sq m per lot) multiplied by the term in years and the ordinance rate per square metre per year.',
+        specs: '1–5 lots • 2 sq m per lot • 10-year term',
+    },
+    {
+        id: 'family-lot-quote',
+        title: 'A Quote That Matches the Ordinance',
+        category: 'Family Lot',
+        badge: '2–10 sq m',
         image: terracesImg,
         description:
-            'Elevated columbarium garden wall niches featuring brass memorial plaques and fresh flower arrangements.',
-        specs: 'Garden Apartment Terraces • ₱60,000 per unit',
+            'The figure on the Inquirer Form is computed live from the active ordinance schedule — lots × 2 sq m × years × rate per sq m per year — so the amount shown is the amount the office works from.',
+        specs: 'Live ordinance computation',
     },
     {
-        id: 'chapel',
-        title: 'Himlayan Memorial Sanctuary Chapel',
-        category: 'Sanctuary & Grounds',
-        section: 'Central Grounds',
-        sectionCode: 'ALL',
+        id: 'mlt-apartment',
+        title: 'Multi-Levelled Tomb (Apartment Type)',
+        category: 'Multi-Levelled Tomb',
+        badge: 'Apartment',
         image: chapelImg,
         description:
-            'Quiet interfaith chapel and administrative sanctuary nestled among historic oak trees for family reflection.',
-        specs: 'Central Grounds • Open Daily 6am - 6pm',
+            'An apartment-type tomb holds several burial spaces in one structure. Each levelled stack is recorded as its own assignable space, so occupancy and remaining capacity are tracked per stack instead of for the whole building.',
+        specs: 'Per-stack spaces • Capacity tracked per stack',
     },
     {
-        id: 'fountain-garden',
-        title: 'Reflective Memorial Garden & Fountain',
-        category: 'Sanctuary & Grounds',
-        section: 'East Wing',
-        sectionCode: 'ALL',
+        id: 'mlt-capacity',
+        title: 'Apartment Stack Capacity',
+        category: 'Multi-Levelled Tomb',
+        badge: 'Apartment',
         image: flowerGardenImg,
         description:
-            'Lush memorial garden with seasonal flowers, marble benches, and a peaceful water feature for meditation.',
-        specs: 'East Wing • Public Visitor Resting Area',
+            'A stack carries up to eight burial spaces. The map reports a structure as available, occupied or full from the contracts actually held against it — never from a manually typed status.',
+        specs: 'Up to 8 spaces per stack • Live status',
     },
 ];
 
@@ -128,7 +128,7 @@ const FAQItem: React.FC<{ question: string; answer: string }> = ({ question, ans
             >
                 <span className="font-bold font-heading text-slate-900">{question}</span>
                 <ChevronDown
-                    className={`w-5 h-5 text-emerald-600 transition-transform duration-300 ${
+                    className={`w-5 h-5 text-blue-600 transition-transform duration-300 ${
                         isOpen ? 'rotate-180' : ''
                     }`}
                 />
@@ -149,13 +149,17 @@ export const LandingPage: React.FC = () => {
     const features = props.features;
     const mapEnabled = features?.tools?.map?.enabled ?? true;
     const inquiryEnabled = features?.tools?.inquiry?.enabled ?? true;
+    const inquirerFormEnabled = features?.tools?.inquirer_form?.enabled ?? true;
     const galleryEnabled = features?.tools?.gallery?.enabled ?? true;
-    const stayUpdatedEnabled = features?.tools?.stay_updated?.enabled ?? true;
     const [searchQuery, setSearchQuery] = useState('');
     const [activeCategory, setActiveCategory] = useState<string>('ALL');
     const [selectedGalleryItem, setSelectedGalleryItem] = useState<GalleryItem | null>(null);
     const [mapUsageCount, setMapUsageCount] = useState<number>(0);
-    const [availablePlotsCount, setAvailablePlotsCount] = useState<number>(52);
+    const [availablePlotsCount, setAvailablePlotsCount] = useState<number>(0);
+
+    // Cemeteries published on the interactive map. Rendered as-is — no
+    // hand-written names, addresses or office hours.
+    const [cemeteries, setCemeteries] = useState<{ id: string; name: string; location: string | null }[]>([]);
 
     // Search dropdown auto-suggest state
     const [allPlots, setAllPlots] = useState<any[]>([]);
@@ -182,6 +186,25 @@ export const LandingPage: React.FC = () => {
             }
         };
         fetchPlots();
+
+        const fetchCemeteries = async () => {
+            try {
+                const res = await window.axios.get('/api/cemetery-map');
+                if (res.data?.success && Array.isArray(res.data.data)) {
+                    setCemeteries(
+                        res.data.data.map((c: any) => ({
+                            id: c.cemetery_id ?? c.id,
+                            name: c.name,
+                            location: c.location ?? null,
+                        })),
+                    );
+                }
+            } catch {
+                // The map tool can be disabled — the directory section simply
+                // stays hidden rather than showing invented entries.
+            }
+        };
+        fetchCemeteries();
 
         const handleUpdate = (e: Event) => {
             const detail = (e as CustomEvent).detail;
@@ -271,12 +294,12 @@ export const LandingPage: React.FC = () => {
             : GALLERY_ITEMS.filter((item) => item.category === activeCategory);
 
     return (
-        <div className="min-h-screen bg-slate-50 text-slate-900 font-body selection:bg-emerald-700 selection:text-white">
+        <div className="min-h-screen bg-slate-50 text-slate-900 font-body selection:bg-blue-700 selection:text-white">
             {/* Top Floating Navbar */}
             <Navbar />
 
             {/* SECTION 1: HERO */}
-            <section className="relative min-h-[90vh] sm:min-h-[100vh] w-full overflow-hidden bg-emerald-950 flex flex-col items-center justify-start pt-56 sm:pt-64 md:pt-76 pb-16">
+            <section className="relative min-h-[90vh] sm:min-h-[100vh] w-full overflow-hidden bg-blue-950 flex flex-col items-center justify-start pt-56 sm:pt-64 md:pt-76 pb-16">
                 {/* Backdrop Image Layer */}
                 <div
                     className="absolute inset-0 bg-cover bg-top bg-no-repeat"
@@ -285,7 +308,7 @@ export const LandingPage: React.FC = () => {
                     }}
                 />
                 <div className="absolute inset-0 bg-black/35 sm:bg-transparent" />
-                <div className="absolute inset-0 bg-gradient-to-b from-transparent via-emerald-950/20 to-slate-950/90" />
+                <div className="absolute inset-0 bg-gradient-to-b from-transparent via-blue-950/20 to-slate-950/90" />
 
                 {/* Hero Content */}
                 <div className="relative z-10 max-w-4xl mx-auto px-4 text-center flex flex-col items-center justify-center mt-2 sm:mt-4 md:mt-6">
@@ -299,11 +322,11 @@ export const LandingPage: React.FC = () => {
                         initial={{ filter: 'blur(10px)', opacity: 0, y: 20 }}
                         animate={{ filter: 'blur(0px)', opacity: 1, y: 0 }}
                         transition={{ duration: 0.8, delay: 0.5 }}
-                        className="text-emerald-100/90 text-sm sm:text-base max-w-2xl mx-auto font-medium leading-relaxed mb-8 drop-shadow"
+                        className="text-blue-100/90 text-sm sm:text-base max-w-2xl mx-auto font-medium leading-relaxed mb-8 drop-shadow"
                     >
                         Browse available memorial lots, explore interactive turn-by-turn pathfinding
-                        directions, submit burial inquiries, and access administrative records with
-                        dignity.
+                        directions, locate a loved one on the map, submit burial inquiries, and access
+                        administrative records with dignity.
                     </motion.p>
 
                     {/* Search Bar Pill with Dropdown Auto-Suggest */}
@@ -315,7 +338,7 @@ export const LandingPage: React.FC = () => {
                             transition={{ duration: 0.8, delay: 0.7 }}
                             className="w-full bg-white/95 backdrop-blur-md rounded-full px-2 py-2 flex items-center gap-2 shadow-2xl border border-white/40"
                         >
-                            <Search className="w-5 h-5 text-emerald-800 ml-3 shrink-0" />
+                            <Search className="w-5 h-5 text-blue-800 ml-3 shrink-0" />
                             <input
                                 type="text"
                                 value={searchQuery}
@@ -329,7 +352,7 @@ export const LandingPage: React.FC = () => {
                             />
                             <button
                                 type="submit"
-                                className="bg-emerald-700 hover:bg-emerald-800 text-white rounded-full p-3 font-semibold shadow-md transition-transform hover:scale-105 shrink-0 cursor-pointer"
+                                className="bg-blue-700 hover:bg-blue-800 text-white rounded-full p-3 font-semibold shadow-md transition-transform hover:scale-105 shrink-0 cursor-pointer"
                             >
                                 <ArrowRight className="w-4 h-4" />
                             </button>
@@ -344,23 +367,23 @@ export const LandingPage: React.FC = () => {
                                             key={item.id}
                                             type="button"
                                             onClick={() => handleSelectSuggestion(item.name)}
-                                            className="w-full px-4 py-3 hover:bg-emerald-50/70 flex items-center justify-between transition-colors group cursor-pointer"
+                                            className="w-full px-4 py-3 hover:bg-blue-50/70 flex items-center justify-between transition-colors group cursor-pointer"
                                         >
                                             <div>
-                                                <div className="text-xs font-bold text-slate-900 group-hover:text-emerald-800 flex items-center gap-2">
+                                                <div className="text-xs font-bold text-slate-900 group-hover:text-blue-800 flex items-center gap-2">
                                                     <span>{item.name}</span>
                                                     {item.type === 'deceased' && (
-                                                        <span className="text-[9px] bg-emerald-100 text-emerald-800 border border-emerald-300 px-1.5 py-0.2 rounded font-semibold uppercase">
+                                                        <span className="text-[9px] bg-blue-100 text-blue-800 border border-blue-300 px-1.5 py-0.2 rounded font-semibold uppercase">
                                                             Deceased
                                                         </span>
                                                     )}
                                                 </div>
                                                 <div className="text-[11px] text-slate-500 mt-0.5 font-medium flex items-center gap-1">
-                                                    <MapPin className="w-3 h-3 text-emerald-600 inline shrink-0" />
-                                                    <span>Himlayan Memorial Park • Section {item.section}</span>
+                                                    <MapPin className="w-3 h-3 text-blue-600 inline shrink-0" />
+                                                    <span>Lot {item.plotNumber}{item.section ? ` • Section ${item.section}` : ''}</span>
                                                 </div>
                                             </div>
-                                            <div className="flex items-center gap-1 text-xs font-semibold text-emerald-700 group-hover:text-emerald-800">
+                                            <div className="flex items-center gap-1 text-xs font-semibold text-blue-700 group-hover:text-blue-800">
                                                 <span>Locate on Map</span>
                                                 <ArrowRight className="w-3.5 h-3.5 transition-transform group-hover:translate-x-1" />
                                             </div>
@@ -384,11 +407,20 @@ export const LandingPage: React.FC = () => {
                     >
                         <button
                             onClick={handleNavigateToMap}
-                            className="bg-emerald-800/90 hover:bg-emerald-700 text-white rounded-full px-5 py-2.5 text-xs font-semibold border border-emerald-600/80 flex items-center gap-2 transition-all cursor-pointer shadow-lg backdrop-blur-md hover:scale-105"
+                            className="bg-blue-800/90 hover:bg-blue-700 text-white rounded-full px-5 py-2.5 text-xs font-semibold border border-blue-600/80 flex items-center gap-2 transition-all cursor-pointer shadow-lg backdrop-blur-md hover:scale-105"
                         >
-                            <MapPin className="w-3.5 h-3.5 text-emerald-300" />
+                            <MapPin className="w-3.5 h-3.5 text-blue-300" />
                             <span>View Interactive Map</span>
                         </button>
+                        {inquirerFormEnabled && (
+                            <button
+                                onClick={() => router.visit('/inquirer-form')}
+                                className="bg-blue-800/90 hover:bg-blue-700 text-white rounded-full px-5 py-2.5 text-xs font-semibold border border-blue-600/80 flex items-center gap-2 transition-all cursor-pointer shadow-lg backdrop-blur-md hover:scale-105"
+                            >
+                                <ClipboardList className="w-3.5 h-3.5 text-blue-300" />
+                                <span>Start an Inquirer Form</span>
+                            </button>
+                        )}
                     </motion.div>
 
                     {/* Bottom Trust Bar */}
@@ -397,7 +429,7 @@ export const LandingPage: React.FC = () => {
                         animate={{ opacity: 1 }}
                         transition={{ duration: 1, delay: 1.1 }}
                     >
-                        <span className="bg-slate-900/80 backdrop-blur-md rounded-full px-6 py-2.5 text-[11px] text-emerald-300 font-bold tracking-widest uppercase border border-slate-700/80 shadow-xl">
+                        <span className="bg-slate-900/80 backdrop-blur-md rounded-full px-6 py-2.5 text-[11px] text-blue-300 font-bold tracking-widest uppercase border border-slate-700/80 shadow-xl">
                             Serving Families with Integrity & Dignity
                         </span>
                     </motion.div>
@@ -408,7 +440,7 @@ export const LandingPage: React.FC = () => {
             <section className="py-20 bg-white text-slate-900 border-y border-slate-200 relative">
                 <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
                     <div className="text-center max-w-3xl mx-auto mb-14">
-                        <span className="bg-emerald-100 text-emerald-800 rounded-full px-4 py-1.5 text-xs font-bold border border-emerald-200 uppercase tracking-widest">
+                        <span className="bg-blue-100 text-blue-800 rounded-full px-4 py-1.5 text-xs font-bold border border-blue-200 uppercase tracking-widest">
                             Our Mission
                         </span>
                         <BlurText
@@ -427,18 +459,18 @@ export const LandingPage: React.FC = () => {
                             {
                                 number: mapUsageCount.toLocaleString(),
                                 label: 'Total Map Users Worldwide',
-                                desc: "Visitors and families worldwide who have accessed and navigated Himlayan Memorial Park's interactive digital map.",
+                                desc: "Visitors and families worldwide who have accessed and navigated the interactive digital map.",
                                 isLiveCounter: true,
                             },
                             {
                                 number: `${availablePlotsCount}`,
-                                label: 'Current Available Plots',
-                                desc: 'Unreserved memorial lots ready for family purchase across Sections A, B, C, and D.',
+                                label: 'Currently Available Lots',
+                                desc: 'Memorial lots with no active contract against them — derived from live contract records, not a typed status.',
                             },
                             {
                                 number: '24/7',
                                 label: 'Public Accessibility',
-                                desc: 'Instant search, cemetery status records, and digital inquiry submission.',
+                                desc: 'Instant search, live lot status, and digital inquiry submission — any time of day.',
                             },
                         ].map((stat, idx) => (
                             <motion.div
@@ -449,12 +481,12 @@ export const LandingPage: React.FC = () => {
                                 transition={{ duration: 0.8, delay: idx * 0.15 }}
                                 className="bg-slate-50 rounded-2xl p-8 min-h-[180px] hover:shadow-lg transition-all duration-300 border border-slate-200"
                             >
-                                <div className="text-4xl sm:text-5xl font-heading italic font-bold text-emerald-700 mb-2 overflow-hidden">
+                                <div className="text-4xl sm:text-5xl font-heading italic font-bold text-blue-700 mb-2 overflow-hidden">
                                     {stat.isLiveCounter ? (
                                         <motion.span
                                             key={mapUsageCount}
-                                            initial={{ scale: 1.35, y: -6, color: '#059669' }}
-                                            animate={{ scale: 1, y: 0, color: '#047857' }}
+                                            initial={{ scale: 1.35, y: -6, color: '#3b82f6' }}
+                                            animate={{ scale: 1, y: 0, color: '#1d4ed8' }}
                                             transition={{
                                                 duration: 0.5,
                                                 type: 'spring',
@@ -484,44 +516,37 @@ export const LandingPage: React.FC = () => {
             {/* GALLERY SECTION */}
             {galleryEnabled && (
             <section className="py-20 bg-slate-900 text-white relative overflow-hidden">
-                <div className="absolute top-0 left-1/4 w-96 h-96 bg-emerald-900/20 rounded-full blur-3xl pointer-events-none" />
+                <div className="absolute top-0 left-1/4 w-96 h-96 bg-blue-900/20 rounded-full blur-3xl pointer-events-none" />
                 <div className="absolute bottom-0 right-1/4 w-96 h-96 bg-slate-800/40 rounded-full blur-3xl pointer-events-none" />
 
                 <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 relative z-10">
                     <div className="text-center max-w-3xl mx-auto mb-12">
-                        <span className="bg-emerald-950 text-emerald-400 rounded-full px-4 py-1.5 text-xs font-bold border border-emerald-800 uppercase tracking-widest inline-flex items-center gap-2">
-                            <Camera className="w-3.5 h-3.5 text-emerald-400" />
-                            <span>Memorial Grounds Gallery</span>
+                        <span className="bg-blue-950 text-blue-400 rounded-full px-4 py-1.5 text-xs font-bold border border-blue-800 uppercase tracking-widest inline-flex items-center gap-2">
+                            <Camera className="w-3.5 h-3.5 text-blue-400" />
+                            <span>Lot Type Gallery</span>
                         </span>
                         <BlurText
-                            text="Explore Our Serene Cemetery Grounds"
+                            text="The Lot Types We Record"
                             className="text-3xl sm:text-5xl font-heading italic font-bold text-white mt-4 mb-4"
                         />
                         <p className="text-slate-300 text-sm sm:text-base leading-relaxed">
-                            Hover over any picture to reveal section details, architecture
-                            descriptions, and pricing specifications. Click to inspect
-                            high-resolution grounds views.
+                            Every burial space in the system is one of three lot types. Hover or click
+                            any picture for the size basis, how the fee is computed, and how
+                            availability is tracked.
                         </p>
 
                         {/* Filter Category Tabs */}
                         <div className="flex flex-wrap items-center justify-center gap-2 mt-8">
                             {[
-                                { label: 'All Grounds', value: 'ALL' },
-                                { label: 'Lawn Gardens', value: 'Lawn Gardens' },
-                                { label: 'Mausoleums', value: 'Mausoleums' },
-                                { label: 'Pathways & Gardens', value: 'Pathways & Gardens' },
-                                {
-                                    label: 'Columbarium & Terraces',
-                                    value: 'Columbarium & Terraces',
-                                },
-                                { label: 'Sanctuary & Grounds', value: 'Sanctuary & Grounds' },
+                                { label: 'All Lot Types', value: 'ALL' },
+                                ...GALLERY_CATEGORIES.map((c) => ({ label: c, value: c })),
                             ].map((cat) => (
                                 <button
                                     key={cat.value}
                                     onClick={() => setActiveCategory(cat.value)}
                                     className={`px-4 py-2 rounded-full text-xs font-semibold transition-all duration-200 cursor-pointer ${
                                         activeCategory === cat.value
-                                            ? 'bg-emerald-600 text-white shadow-md'
+                                            ? 'bg-blue-600 text-white shadow-md'
                                             : 'bg-slate-800/80 hover:bg-slate-800 text-slate-300 border border-slate-700/60'
                                     }`}
                                 >
@@ -542,7 +567,7 @@ export const LandingPage: React.FC = () => {
                                 exit={{ opacity: 0, scale: 0.95 }}
                                 transition={{ duration: 0.4 }}
                                 onClick={() => setSelectedGalleryItem(item)}
-                                className="group relative rounded-2xl overflow-hidden bg-slate-950 border border-slate-800 shadow-xl cursor-pointer hover:border-emerald-500/60 transition-all duration-300"
+                                className="group relative rounded-2xl overflow-hidden bg-slate-950 border border-slate-800 shadow-xl cursor-pointer hover:border-blue-500/60 transition-all duration-300"
                             >
                                 <div className="relative aspect-[16/10] overflow-hidden bg-slate-900">
                                     <img
@@ -553,27 +578,27 @@ export const LandingPage: React.FC = () => {
                                     />
 
                                     <div className="absolute top-3 left-3 z-10 flex items-center gap-2">
-                                        <span className="bg-slate-950/80 backdrop-blur-md text-emerald-400 text-[11px] font-bold px-3 py-1 rounded-full border border-emerald-500/30 flex items-center gap-1.5 shadow-md">
+                                        <span className="bg-slate-950/80 backdrop-blur-md text-blue-400 text-[11px] font-bold px-3 py-1 rounded-full border border-blue-500/30 flex items-center gap-1.5 shadow-md">
                                             <Trees className="w-3 h-3" />
-                                            <span>{item.section}</span>
+                                            <span>{item.category}</span>
                                         </span>
                                     </div>
 
                                     <div className="absolute top-3 right-3 z-10">
-                                        <span className="bg-emerald-900/90 backdrop-blur-md text-white text-[10px] font-bold px-2.5 py-1 rounded-full border border-emerald-600/40">
-                                            {item.category}
+                                        <span className="bg-blue-900/90 backdrop-blur-md text-white text-[10px] font-bold px-2.5 py-1 rounded-full border border-blue-600/40">
+                                            {item.badge}
                                         </span>
                                     </div>
 
                                     <div className="absolute inset-0 bg-gradient-to-t from-slate-950 via-slate-950/60 to-transparent opacity-0 group-hover:opacity-95 transition-opacity duration-300 flex flex-col justify-end p-5 z-20">
                                         <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
-                                            <div className="w-12 h-12 rounded-full bg-emerald-600/90 text-white flex items-center justify-center shadow-lg transform scale-75 opacity-0 group-hover:scale-100 group-hover:opacity-100 transition-all duration-300">
+                                            <div className="w-12 h-12 rounded-full bg-blue-600/90 text-white flex items-center justify-center shadow-lg transform scale-75 opacity-0 group-hover:scale-100 group-hover:opacity-100 transition-all duration-300">
                                                 <ZoomIn className="w-6 h-6" />
                                             </div>
                                         </div>
 
                                         <div className="transform translate-y-4 group-hover:translate-y-0 transition-transform duration-300">
-                                            <span className="text-[10px] uppercase font-bold text-emerald-400 tracking-wider block mb-1">
+                                            <span className="text-[10px] uppercase font-bold text-blue-400 tracking-wider block mb-1">
                                                 {item.specs}
                                             </span>
                                             <h3 className="text-lg font-heading italic font-bold text-white mb-1">
@@ -582,8 +607,8 @@ export const LandingPage: React.FC = () => {
                                             <p className="text-xs text-slate-300 line-clamp-2 leading-relaxed mb-3">
                                                 {item.description}
                                             </p>
-                                            <div className="flex items-center gap-2 text-xs font-semibold text-emerald-400">
-                                                <span>Click to view full grounds preview</span>
+                                            <div className="flex items-center gap-2 text-xs font-semibold text-blue-400">
+                                                <span>Click to read the full details</span>
                                                 <ArrowRight className="w-3.5 h-3.5" />
                                             </div>
                                         </div>
@@ -592,14 +617,14 @@ export const LandingPage: React.FC = () => {
 
                                 <div className="p-4 bg-slate-900/90 flex items-center justify-between border-t border-slate-800/80">
                                     <div>
-                                        <h4 className="text-sm font-bold text-slate-100 group-hover:text-emerald-400 transition-colors">
+                                        <h4 className="text-sm font-bold text-slate-100 group-hover:text-blue-400 transition-colors">
                                             {item.title}
                                         </h4>
                                         <p className="text-[11px] text-slate-400 font-medium">
                                             {item.specs}
                                         </p>
                                     </div>
-                                    <div className="w-8 h-8 rounded-full bg-slate-800 text-slate-400 group-hover:bg-emerald-600 group-hover:text-white flex items-center justify-center transition-colors shrink-0 ml-2">
+                                    <div className="w-8 h-8 rounded-full bg-slate-800 text-slate-400 group-hover:bg-blue-600 group-hover:text-white flex items-center justify-center transition-colors shrink-0 ml-2">
                                         <Eye className="w-4 h-4" />
                                     </div>
                                 </div>
@@ -614,7 +639,7 @@ export const LandingPage: React.FC = () => {
             <section className="py-20 bg-slate-50 text-slate-900 relative">
                 <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
                     <div className="text-center max-w-3xl mx-auto mb-14">
-                        <span className="bg-emerald-100 text-emerald-800 rounded-full px-4 py-1.5 text-xs font-bold border border-emerald-200 uppercase tracking-widest">
+                        <span className="bg-blue-100 text-blue-800 rounded-full px-4 py-1.5 text-xs font-bold border border-blue-200 uppercase tracking-widest">
                             Core Capabilities
                         </span>
                         <BlurText
@@ -632,32 +657,32 @@ export const LandingPage: React.FC = () => {
                             {
                                 icon: MapPin,
                                 title: 'Interactive Plot Map',
-                                desc: 'Color-coded plot markers (Available, Reserved, Occupied, Full) with real-time detail popups.',
+                                desc: 'Every lot drawn with its live availability — available, occupied or full — straight from the contracts held against it.',
                             },
                             {
                                 icon: Compass,
                                 title: 'Pathfinding Directions',
-                                desc: 'Calculates the exact shortest path from cemetery entry gates to specific memorial lots.',
+                                desc: 'Calculates the shortest walking route along the pathway network from the nearest node to a specific memorial lot.',
                             },
                             {
                                 icon: FileText,
                                 title: 'Digital Public Inquiry',
-                                desc: 'Easy online submission form for lot reservation requests, pricing queries, and assistance.',
+                                desc: 'Submit an inquiry for a specific lot, or a general request, directly to the RCC Memorial Clerks.',
                             },
                             {
                                 icon: CheckCircle,
                                 title: 'Deceased Records Directory',
-                                desc: 'Search burial logs, section allocations, and official internment records.',
+                                desc: 'Find an interred person by name and go straight to their lot, section and grave box.',
                             },
                             {
                                 icon: FileCheck,
-                                title: 'Contract & Payment Ledger',
-                                desc: 'Role-based workflows for RCC clerks to generate contracts, log payments, and issue receipts.',
+                                title: 'Contracts & Payments',
+                                desc: 'Role-based workflows for RCC Clerks to raise contracts, record payments against them, and issue receipts.',
                             },
                             {
                                 icon: Shield,
                                 title: 'Role-Based Access Control',
-                                desc: 'Strict authorization levels for Super Admin, RCC Clerks, Engineers, and Field Staff.',
+                                desc: 'Strict authorization levels for Super Admins, RCC Clerks, and Engineers — enforced on the server, not just in the interface.',
                             },
                         ].map((feature, idx) => {
                             const Icon = feature.icon;
@@ -670,7 +695,7 @@ export const LandingPage: React.FC = () => {
                                     transition={{ duration: 0.8, delay: idx * 0.1 }}
                                     className="bg-white rounded-2xl p-6 hover:shadow-md transition-all duration-300 border border-slate-200/80"
                                 >
-                                    <div className="w-12 h-12 rounded-xl bg-emerald-100 border border-emerald-200 flex items-center justify-center text-emerald-800 mb-4">
+                                    <div className="w-12 h-12 rounded-xl bg-blue-100 border border-blue-200 flex items-center justify-center text-blue-800 mb-4">
                                         <Icon className="w-6 h-6" />
                                     </div>
                                     <h3 className="text-lg font-bold font-heading text-slate-900 mb-2">
@@ -690,7 +715,7 @@ export const LandingPage: React.FC = () => {
             <section className="py-20 bg-white text-slate-900 border-t border-slate-200 relative">
                 <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
                     <div className="text-center max-w-3xl mx-auto mb-14">
-                        <span className="bg-emerald-100 text-emerald-800 rounded-full px-4 py-1.5 text-xs font-bold border border-emerald-200 uppercase tracking-widest">
+                        <span className="bg-blue-100 text-blue-800 rounded-full px-4 py-1.5 text-xs font-bold border border-blue-200 uppercase tracking-widest">
                             Simple Step-by-Step
                         </span>
                         <BlurText
@@ -703,20 +728,20 @@ export const LandingPage: React.FC = () => {
                         {[
                             {
                                 step: '01',
-                                title: 'Browse & Select Memorial Lot',
-                                desc: 'Search our database of Lawn, Mausoleum, and Terrace lots across Sections A-D with transparent pricing.',
+                                title: 'Browse & Select a Memorial Lot',
+                                desc: 'Open the interactive map to search individual, family, and multi-levelled tomb lots across the published cemeteries. Each lot shows its live availability.',
                                 image: cemeteryLawnImg,
                             },
                             {
                                 step: '02',
-                                title: 'Submit Inquiry or Reservation',
-                                desc: 'Fill out a quick digital inquiry form or visit our administration office for reservation steps.',
+                                title: 'Submit the Inquirer Form',
+                                desc: 'Choose your lot type and cemetery, and the form computes the ordinance fee live. Submit it, then bring the Death Certificate and payment to the office for the clerk to review.',
                                 image: mausoleumImg,
                             },
                             {
                                 step: '03',
-                                title: 'Navigate & Visit with Map',
-                                desc: 'Access interactive maps on your smartphone for turn-by-turn walking directions straight to the lot.',
+                                title: 'Locate & Walk to the Grave',
+                                desc: 'Search the person by name on the memorial map to zoom to their grave box and calculate the shortest walking route from the nearest pathway node.',
                                 image: pathwayImg,
                             },
                         ].map((item, idx) => (
@@ -726,7 +751,7 @@ export const LandingPage: React.FC = () => {
                                 whileInView={{ filter: 'blur(0px)', opacity: 1, y: 0 }}
                                 viewport={{ once: true, amount: 0.2 }}
                                 transition={{ duration: 0.8, delay: idx * 0.15 }}
-                                className="bg-slate-50 rounded-2xl border border-slate-200 hover:border-emerald-500/50 transition-all duration-300 overflow-hidden flex flex-col group"
+                                className="bg-slate-50 rounded-2xl border border-slate-200 hover:border-blue-500/50 transition-all duration-300 overflow-hidden flex flex-col group"
                             >
                                 <div className="h-48 overflow-hidden relative">
                                     <img
@@ -735,7 +760,7 @@ export const LandingPage: React.FC = () => {
                                         className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
                                     />
                                     <div className="absolute inset-0 bg-gradient-to-t from-slate-900/50 to-transparent"></div>
-                                    <div className="absolute bottom-4 left-4 w-12 h-12 rounded-xl bg-emerald-600 text-white flex items-center justify-center text-lg font-black font-heading shadow-md">
+                                    <div className="absolute bottom-4 left-4 w-12 h-12 rounded-xl bg-blue-600 text-white flex items-center justify-center text-lg font-black font-heading shadow-md">
                                         {item.step}
                                     </div>
                                 </div>
@@ -753,157 +778,74 @@ export const LandingPage: React.FC = () => {
                 </div>
             </section>
 
-            {/* SECTION 4.5: AMENITIES */}
+            {/* SECTION 4.5: CEMETERY DIRECTORY — live records, no hand-written copy */}
+            {cemeteries.length > 0 && (
             <section className="py-20 bg-slate-50 text-slate-900 border-t border-slate-200 relative">
                 <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
                     <div className="text-center max-w-3xl mx-auto mb-14">
-                        <span className="bg-emerald-100 text-emerald-800 rounded-full px-4 py-1.5 text-xs font-bold border border-emerald-200 uppercase tracking-widest">
-                            Park Amenities
+                        <span className="bg-blue-100 text-blue-800 rounded-full px-4 py-1.5 text-xs font-bold border border-blue-200 uppercase tracking-widest">
+                            Published Cemeteries
                         </span>
                         <BlurText
-                            text="Facilities for Your Comfort"
+                            text="Cemeteries on the Interactive Map"
                             className="text-3xl sm:text-5xl font-heading italic font-bold text-slate-900 mt-4 mb-4"
                         />
                         <p className="text-slate-600 text-sm sm:text-base leading-relaxed">
-                            We provide essential facilities to ensure that every visit is
-                            comfortable, peaceful, and secure for all families and guests.
+                            These are the cemeteries currently published on the interactive map. Each
+                            one is drawn with its saved boundary, its lots, and its walkway network.
                         </p>
                     </div>
 
-                    <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-6">
-                        {[
-                            {
-                                icon: Car,
-                                title: 'Ample Parking',
-                                desc: 'Spacious and secure parking areas located near all major sections.',
-                                image: cemeteryMemorialBgImg,
-                            },
-                            {
-                                icon: Shield,
-                                title: '24/7 Security',
-                                desc: 'Round-the-clock security personnel and surveillance for your safety.',
-                                image: terracesImg,
-                            },
-                            {
-                                icon: Heart,
-                                title: 'Interfaith Chapel',
-                                desc: 'A quiet sanctuary open to all faiths for prayer and reflection.',
-                                image: chapelImg,
-                            },
-                            {
-                                icon: Coffee,
-                                title: 'Rest Areas',
-                                desc: 'Shaded gazebos and comfortable seating areas across the park grounds.',
-                                image: flowerGardenImg,
-                            },
-                        ].map((item, idx) => {
-                            const Icon = item.icon;
-                            return (
-                                <motion.div
-                                    key={idx}
-                                    initial={{ opacity: 0, y: 20 }}
-                                    whileInView={{ opacity: 1, y: 0 }}
-                                    viewport={{ once: true, amount: 0.2 }}
-                                    transition={{ duration: 0.8, delay: idx * 0.1 }}
-                                    className="bg-white rounded-2xl border border-slate-200 hover:border-emerald-500/50 hover:shadow-lg transition-all duration-300 overflow-hidden group flex flex-col"
-                                >
-                                    <div className="h-40 overflow-hidden relative">
-                                        <img
-                                            src={item.image}
-                                            alt={item.title}
-                                            className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
-                                        />
-                                        <div className="absolute inset-0 bg-slate-900/20 group-hover:bg-slate-900/10 transition-colors"></div>
-                                        <div className="absolute top-4 left-4 w-10 h-10 rounded-full bg-white/90 backdrop-blur-sm flex items-center justify-center text-emerald-700 shadow-sm">
-                                            <Icon className="w-5 h-5" />
-                                        </div>
-                                    </div>
-                                    <div className="p-6 text-center flex-1">
-                                        <h3 className="text-lg font-bold font-heading text-slate-900 mb-2">
-                                            {item.title}
-                                        </h3>
-                                        <p className="text-xs text-slate-600 leading-relaxed">
-                                            {item.desc}
-                                        </p>
-                                    </div>
-                                </motion.div>
-                            );
-                        })}
-                    </div>
-                </div>
-            </section>
-
-            {/* SECTION 4.6: TESTIMONIALS */}
-            <section className="py-20 bg-white text-slate-900 border-t border-slate-200 relative overflow-hidden">
-                <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 relative z-10">
-                    <div className="text-center max-w-3xl mx-auto mb-14">
-                        <span className="bg-emerald-100 text-emerald-800 rounded-full px-4 py-1.5 text-xs font-bold border border-emerald-200 uppercase tracking-widest">
-                            Families We've Served
-                        </span>
-                        <BlurText
-                            text="Words of Comfort"
-                            className="text-3xl sm:text-5xl font-heading italic font-bold text-slate-900 mt-4 mb-4"
-                        />
-                        <p className="text-slate-600 text-sm sm:text-base leading-relaxed">
-                            We take pride in providing a dignified and serene resting place for your
-                            loved ones, supported by compassionate service.
-                        </p>
-                    </div>
-
-                    <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
-                        {[
-                            {
-                                text: 'Himlayan Memorial Park has provided our family with so much peace. The grounds are always immaculately kept, and the staff treated us with the utmost respect during our most difficult time.',
-                                author: 'Maria Santos',
-                                role: 'Family Representative',
-                            },
-                            {
-                                text: "The interactive map is a lifesaver. We have older relatives who find it hard to walk around, and being able to find the exact plot and the shortest path beforehand made our All Souls' Day visit stress-free.",
-                                author: 'Antonio Reyes',
-                                role: 'Visitor',
-                            },
-                            {
-                                text: 'Securing a family mausoleum lot was seamless. The administration was transparent with the pricing, and the location in the East Wing is truly beautiful and peaceful.',
-                                author: 'Elena Cruz',
-                                role: 'Lot Owner',
-                            },
-                        ].map((testimonial, idx) => (
+                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
+                        {cemeteries.map((cemetery, idx) => (
                             <motion.div
-                                key={idx}
+                                key={cemetery.id}
                                 initial={{ opacity: 0, y: 20 }}
                                 whileInView={{ opacity: 1, y: 0 }}
                                 viewport={{ once: true, amount: 0.2 }}
-                                transition={{ duration: 0.8, delay: idx * 0.15 }}
-                                className="bg-slate-50 rounded-2xl p-8 border border-slate-200 relative"
+                                transition={{ duration: 0.8, delay: idx * 0.1 }}
+                                className="bg-white rounded-2xl border border-slate-200 hover:border-blue-500/50 hover:shadow-lg transition-all duration-300 overflow-hidden group flex flex-col"
                             >
-                                <Quote className="absolute top-6 right-6 w-10 h-10 text-emerald-100" />
-                                <div className="flex gap-1 mb-4 text-emerald-500">
-                                    <Star className="w-4 h-4 fill-current" />
-                                    <Star className="w-4 h-4 fill-current" />
-                                    <Star className="w-4 h-4 fill-current" />
-                                    <Star className="w-4 h-4 fill-current" />
-                                    <Star className="w-4 h-4 fill-current" />
+                                <div className="h-40 overflow-hidden relative">
+                                    <img
+                                        src={cemeteryMemorialBgImg}
+                                        alt={cemetery.name}
+                                        className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
+                                    />
+                                    <div className="absolute inset-0 bg-blue-950/35 group-hover:bg-blue-950/25 transition-colors"></div>
+                                    <div className="absolute top-4 left-4 w-10 h-10 rounded-full bg-white/90 backdrop-blur-sm flex items-center justify-center text-blue-700 shadow-sm">
+                                        <MapPin className="w-5 h-5" />
+                                    </div>
                                 </div>
-                                <p className="text-slate-700 text-sm leading-relaxed mb-6 italic relative z-10">
-                                    "{testimonial.text}"
-                                </p>
-                                <div>
-                                    <p className="font-bold font-heading text-slate-900">
-                                        {testimonial.author}
+                                <div className="p-6 text-center flex-1 flex flex-col">
+                                    <h3 className="text-lg font-bold font-heading text-slate-900 mb-2">
+                                        {cemetery.name}
+                                    </h3>
+                                    <p className="text-xs text-slate-600 leading-relaxed flex-1">
+                                        {cemetery.location ?? 'Location not recorded.'}
                                     </p>
-                                    <p className="text-xs text-slate-500">{testimonial.role}</p>
+                                    {mapEnabled && (
+                                        <button
+                                            onClick={() => router.visit('/map')}
+                                            className="mt-4 text-xs font-bold text-blue-800 hover:text-blue-900 inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                                        >
+                                            <span>Open on the map</span>
+                                            <ArrowRight className="w-3.5 h-3.5 transition-transform group-hover:translate-x-1" />
+                                        </button>
+                                    )}
                                 </div>
                             </motion.div>
                         ))}
                     </div>
                 </div>
             </section>
+            )}
 
             {/* SECTION 4.7: FAQ */}
             <section className="py-20 bg-slate-50 text-slate-900 border-t border-slate-200 relative">
                 <div className="max-w-3xl mx-auto px-4 sm:px-6 lg:px-8">
                     <div className="text-center mb-14">
-                        <span className="bg-emerald-100 text-emerald-800 rounded-full px-4 py-1.5 text-xs font-bold border border-emerald-200 uppercase tracking-widest">
+                        <span className="bg-blue-100 text-blue-800 rounded-full px-4 py-1.5 text-xs font-bold border border-blue-200 uppercase tracking-widest">
                             Got Questions?
                         </span>
                         <BlurText
@@ -914,60 +856,74 @@ export const LandingPage: React.FC = () => {
 
                     <div className="space-y-4">
                         <FAQItem
-                            question="What are the visiting hours of the cemetery?"
-                            answer="Himlayan Memorial Park is open to visitors daily from 6:00 AM to 6:00 PM. The administrative office is open from 8:00 AM to 5:00 PM, Monday through Saturday."
+                            question="How do I find a loved one who is buried here?"
+                            answer="Use the Find a loved one search box at the top of this page, or the search bar on the memorial map. Type any part of the person's name and pick them from the results — the map zooms to their grave box, shows the lot and section, and calculates the shortest walking route from the nearest pathway node."
                         />
                         <FAQItem
-                            question="How do I purchase a memorial lot?"
-                            answer="You can begin the process by browsing our available lots on the interactive map. Once you find a preferred lot, you can submit an inquiry through our website, or visit our administration office to speak with a counselor who will guide you through the payment and contracting process."
+                            question="How do I request a memorial lot?"
+                            answer="Open the Inquirer Form, choose an individual or family lot and the cemetery, and submit it. You will be given a reference ID. Then bring the Death Certificate and payment for your chosen lot to the office, where the RCC Memorial Clerk reviews your submission and assigns the next available lot."
                         />
                         <FAQItem
-                            question="Are there maintenance fees for the lots?"
-                            answer="Yes, a perpetual care fund contribution is included in the purchase price to ensure the continuous maintenance of the lawn, pathways, and common areas. No monthly maintenance fees will be collected thereafter."
+                            question="Where do the prices come from?"
+                            answer="From the active municipal ordinance. Individual lots carry the fixed new-lot fee. Family lots are charged on their total area (2 sq m per lot) over the ordinance term, at the ordinance rate per square metre per year. The Inquirer Form shows the current figure, and the same schedule is what the office works from."
                         />
                         <FAQItem
-                            question="Can we design our own mausoleum?"
-                            answer="Yes, for Family Mausoleum lots, families may hire their own contractors and architects. However, all designs must be submitted to the park's engineering office for review to ensure they comply with our height and structural guidelines."
+                            question="What do the lot types mean?"
+                            answer="An individual lot is a single 1 m × 2 m (2 sq m) ground lot. A family lot is a group of up to five 2 sq m ground lots rented over the ordinance term. A multi-levelled tomb is an apartment-type structure whose burial spaces are recorded and assigned per levelled stack, with up to eight spaces per stack."
+                        />
+                        <FAQItem
+                            question="How do I know if a lot is still available?"
+                            answer="Availability is not typed in by hand. A lot shows as available when no active contract is held against it, occupied while contracts are open, and full once the active contracts reach its capacity. Draft and cancelled contracts are excluded, so what you see on the map matches what the office holds."
                         />
                     </div>
                 </div>
             </section>
 
             {/* SECTION 5: WHY HIMLAYAN (CTA) */}
-            <section className="relative py-24 bg-emerald-950 text-white text-center overflow-hidden">
+            <section className="relative py-24 bg-blue-950 text-white text-center overflow-hidden">
                 <div className="absolute inset-0 z-0 overflow-hidden">
                     <img
                         src={cemeteryMemorialBgImg}
                         alt="Himlayan Memorial Park Cemetery Background"
                         className="w-full h-full object-cover filter blur-md scale-105 opacity-45"
                     />
-                    <div className="absolute inset-0 bg-gradient-to-b from-emerald-950/80 via-emerald-900/65 to-emerald-950/85" />
+                    <div className="absolute inset-0 bg-gradient-to-b from-blue-950/80 via-blue-900/65 to-blue-950/85" />
                 </div>
 
                 <div className="relative z-10 max-w-4xl mx-auto px-4">
-                    <span className="bg-emerald-800 text-emerald-100 rounded-full px-4 py-1.5 text-xs font-bold border border-emerald-700 uppercase tracking-widest mb-4 inline-block">
+                    <span className="bg-blue-800 text-blue-100 rounded-full px-4 py-1.5 text-xs font-bold border border-blue-700 uppercase tracking-widest mb-4 inline-block">
                         Why Himlayan
                     </span>
                     <BlurText
                         text="Built to Serve Families & Community"
                         className="text-3xl sm:text-6xl font-heading italic font-bold text-white mb-6"
                     />
-                    <p className="text-emerald-100 text-sm sm:text-base max-w-2xl mx-auto mb-10 font-normal">
-                        Providing peace of mind through organized digital records, respectful
-                        cemetery maintenance, and open public mapping.
+                    <p className="text-blue-100 text-sm sm:text-base max-w-2xl mx-auto mb-10 font-normal">
+                        One record per lot and per contract, so the availability you read on the map
+                        is the availability the office holds.
                     </p>
 
                     <div className="flex flex-wrap justify-center gap-4">
-                        <button
-                            onClick={handleNavigateToMap}
-                            className="bg-white text-emerald-950 hover:bg-slate-100 rounded-full px-8 py-4 font-bold shadow-lg transition-transform hover:scale-105 cursor-pointer"
-                        >
-                            Browse the Memorial Map
-                        </button>
+                        {mapEnabled && (
+                            <button
+                                onClick={handleNavigateToMap}
+                                className="bg-white text-blue-950 hover:bg-slate-100 rounded-full px-8 py-4 font-bold shadow-lg transition-transform hover:scale-105 cursor-pointer"
+                            >
+                                Browse the Memorial Map
+                            </button>
+                        )}
+                        {inquirerFormEnabled && (
+                            <button
+                                onClick={() => router.visit('/inquirer-form')}
+                                className="bg-blue-800 hover:bg-blue-700 text-white rounded-full px-8 py-4 font-bold border border-blue-600 transition-all cursor-pointer"
+                            >
+                                Start an Inquirer Form
+                            </button>
+                        )}
                         {inquiryEnabled && (
                             <button
                                 onClick={() => router.visit('/inquiry')}
-                                className="bg-emerald-800 hover:bg-emerald-700 text-white rounded-full px-8 py-4 font-bold border border-emerald-600 transition-all cursor-pointer"
+                                className="bg-white/10 hover:bg-white/20 text-white rounded-full px-8 py-4 font-bold border border-blue-400/60 backdrop-blur-md transition-all cursor-pointer"
                             >
                                 Submit an Inquiry
                             </button>
@@ -976,48 +932,52 @@ export const LandingPage: React.FC = () => {
                 </div>
             </section>
 
-            {/* SECTION 6: NEWSLETTER / QUICK INQUIRY */}
-            {stayUpdatedEnabled && (
+            {/* SECTION 6: NEXT STEPS */}
+            {(inquirerFormEnabled || inquiryEnabled) && (
             <section className="py-20 bg-white border-t border-slate-200">
                 <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8">
                     <div className="bg-slate-900 rounded-3xl p-8 sm:p-12 relative overflow-hidden shadow-2xl">
-                        <div className="absolute top-0 right-0 -mr-16 -mt-16 w-64 h-64 bg-emerald-600/20 rounded-full blur-3xl pointer-events-none" />
-                        <div className="absolute bottom-0 left-0 -ml-16 -mb-16 w-48 h-48 bg-emerald-800/30 rounded-full blur-2xl pointer-events-none" />
+                        <div className="absolute top-0 right-0 -mr-16 -mt-16 w-64 h-64 bg-blue-600/20 rounded-full blur-3xl pointer-events-none" />
+                        <div className="absolute bottom-0 left-0 -ml-16 -mb-16 w-48 h-48 bg-blue-800/30 rounded-full blur-2xl pointer-events-none" />
 
                         <div className="relative z-10 text-center">
                             <h2 className="text-2xl sm:text-4xl font-heading italic font-bold text-white mb-4">
-                                Stay Updated or Request Info
+                                Ready to Take the Next Step?
                             </h2>
-                            <p className="text-emerald-100/80 text-sm sm:text-base max-w-2xl mx-auto mb-8 font-normal">
-                                Join our newsletter for park updates, community events, or submit
-                                your email to request an official pricing brochure.
+                            <p className="text-blue-100/80 text-sm sm:text-base max-w-2xl mx-auto mb-8 font-normal">
+                                Start with the Inquirer Form for a burial request — it computes the
+                                current ordinance fee and assigns you a reference ID. Use the inquiry
+                                form if you only want to ask about a specific lot.
                             </p>
 
-                            <form
-                                onSubmit={(e) => {
-                                    e.preventDefault();
-                                    alert(
-                                        'Thank you for subscribing! We will send updates to your email.',
-                                    );
-                                }}
-                                className="flex flex-col sm:flex-row gap-3 max-w-lg mx-auto"
-                            >
-                                <input
-                                    type="email"
-                                    placeholder="Enter your email address..."
-                                    required
-                                    className="flex-1 bg-slate-800 border border-slate-700 text-white rounded-xl px-4 py-3 sm:py-4 focus:outline-none focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500 transition-colors"
-                                />
-                                <button
-                                    type="submit"
-                                    className="bg-emerald-600 hover:bg-emerald-500 text-white font-bold px-6 py-3 sm:py-4 rounded-xl flex items-center justify-center gap-2 transition-colors shrink-0 cursor-pointer"
-                                >
-                                    <span>Subscribe</span>
-                                    <Send className="w-4 h-4" />
-                                </button>
-                            </form>
+                            <div className="flex flex-col sm:flex-row gap-3 max-w-lg mx-auto">
+                                {inquirerFormEnabled && (
+                                    <button
+                                        type="button"
+                                        onClick={() => router.visit('/inquirer-form')}
+                                        className="flex-1 bg-blue-600 hover:bg-blue-500 text-white font-bold px-6 py-3 sm:py-4 rounded-xl flex items-center justify-center gap-2 transition-colors cursor-pointer"
+                                    >
+                                        <span>Start an Inquirer Form</span>
+                                        <Send className="w-4 h-4" />
+                                    </button>
+                                )}
+                                {inquiryEnabled && (
+                                    <button
+                                        type="button"
+                                        onClick={() => router.visit('/inquiry')}
+                                        className={`px-6 py-3 sm:py-4 rounded-xl font-bold flex items-center justify-center gap-2 transition-colors cursor-pointer ${
+                                            inquirerFormEnabled
+                                                ? 'bg-slate-800 hover:bg-slate-700 text-white border border-slate-700'
+                                                : 'bg-blue-600 hover:bg-blue-500 text-white flex-1'
+                                        }`}
+                                    >
+                                        <span>Ask an Inquiry</span>
+                                        <Send className="w-4 h-4" />
+                                    </button>
+                                )}
+                            </div>
                             <p className="text-slate-400 text-[10px] mt-4">
-                                We respect your privacy. No spam, ever.
+                                Both forms go straight to the RCC Memorial Clerks. No account needed.
                             </p>
                         </div>
                     </div>
@@ -1026,61 +986,29 @@ export const LandingPage: React.FC = () => {
             )}
 
             {/* DETAILED BLACK FOOTER */}
+            {/* DETAILED BLACK FOOTER */}
             <footer className="bg-slate-950 text-slate-300 py-16 sm:py-20 border-t border-slate-900 font-body relative overflow-hidden">
                 <div className="absolute inset-0 pointer-events-none">
-                    <div className="absolute top-0 right-1/4 w-96 h-96 bg-emerald-900/10 rounded-full blur-3xl"></div>
-                    <div className="absolute bottom-0 left-1/4 w-64 h-64 bg-emerald-800/10 rounded-full blur-3xl"></div>
+                    <div className="absolute top-0 right-1/4 w-96 h-96 bg-blue-900/10 rounded-full blur-3xl"></div>
+                    <div className="absolute bottom-0 left-1/4 w-64 h-64 bg-blue-800/10 rounded-full blur-3xl"></div>
                 </div>
                 <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 relative z-10">
-                    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-12 lg:gap-8 mb-16">
+                    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-12 lg:gap-8 mb-16">
                         {/* Brand Column */}
                         <div className="space-y-6">
                             <div className="flex items-center gap-3 text-white">
-                                <div className="w-10 h-10 rounded-xl bg-emerald-500/20 flex items-center justify-center border border-emerald-500/30">
-                                    <Trees className="w-6 h-6 text-emerald-400" />
+                                <div className="w-10 h-10 rounded-xl bg-blue-500/20 flex items-center justify-center border border-blue-500/30">
+                                    <Trees className="w-6 h-6 text-blue-400" />
                                 </div>
                                 <span className="font-heading italic font-bold text-xl tracking-wide">
                                     Himlayan
                                 </span>
                             </div>
                             <p className="text-sm text-slate-400 leading-relaxed max-w-xs">
-                                A serene resting place providing comprehensive memorial services,
-                                meticulous groundskeeping, and dignified care for your loved ones.
+                                The public memorial map and cemetery records system for Himlayan
+                                Memorial Park — lot availability, deceased records, and burial
+                                requests, all read from the same live records the office uses.
                             </p>
-                            <div className="flex gap-4">
-                                <a
-                                    href="#"
-                                    className="w-10 h-10 rounded-full bg-slate-900 border border-slate-800 flex items-center justify-center hover:bg-emerald-500 hover:text-white transition-colors text-slate-400"
-                                >
-                                    <span className="sr-only">Facebook</span>
-                                    <svg
-                                        className="w-5 h-5"
-                                        fill="currentColor"
-                                        viewBox="0 0 24 24"
-                                        aria-hidden="true"
-                                    >
-                                        <path
-                                            fillRule="evenodd"
-                                            d="M22 12c0-5.523-4.477-10-10-10S2 6.477 2 12c0 4.991 3.657 9.128 8.438 9.878v-6.987h-2.54V12h2.54V9.797c0-2.506 1.492-3.89 3.777-3.89 1.094 0 2.238.195 2.238.195v2.46h-1.26c-1.243 0-1.63.771-1.63 1.562V12h2.773l-.443 2.89h-2.33v6.988C18.343 21.128 22 16.991 22 12z"
-                                            clipRule="evenodd"
-                                        />
-                                    </svg>
-                                </a>
-                                <a
-                                    href="#"
-                                    className="w-10 h-10 rounded-full bg-slate-900 border border-slate-800 flex items-center justify-center hover:bg-emerald-500 hover:text-white transition-colors text-slate-400"
-                                >
-                                    <span className="sr-only">Twitter</span>
-                                    <svg
-                                        className="w-5 h-5"
-                                        fill="currentColor"
-                                        viewBox="0 0 24 24"
-                                        aria-hidden="true"
-                                    >
-                                        <path d="M8.29 20.251c7.547 0 11.675-6.253 11.675-11.675 0-.178 0-.355-.012-.53A8.348 8.348 0 0022 5.92a8.19 8.19 0 01-2.357.646 4.118 4.118 0 001.804-2.27 8.224 8.224 0 01-2.605.996 4.107 4.107 0 00-6.993 3.743 11.65 11.65 0 01-8.457-4.287 4.106 4.106 0 001.27 5.477A4.072 4.072 0 012.8 9.713v.052a4.105 4.105 0 003.292 4.022 4.095 4.095 0 01-1.853.07 4.108 4.108 0 003.834 2.85A8.233 8.233 0 012 18.407a11.616 11.616 0 006.29 1.84" />
-                                    </svg>
-                                </a>
-                            </div>
                         </div>
 
                         {/* Quick Links */}
@@ -1092,7 +1020,7 @@ export const LandingPage: React.FC = () => {
                                 <li>
                                     <a
                                         href="/"
-                                        className="text-sm text-slate-400 hover:text-emerald-400 transition-colors"
+                                        className="text-sm text-slate-400 hover:text-blue-400 transition-colors"
                                     >
                                         Home
                                     </a>
@@ -1101,9 +1029,19 @@ export const LandingPage: React.FC = () => {
                                     <li>
                                         <a
                                             href="/map"
-                                            className="text-sm text-slate-400 hover:text-emerald-400 transition-colors"
+                                            className="text-sm text-slate-400 hover:text-blue-400 transition-colors"
                                         >
                                             Interactive Map
+                                        </a>
+                                    </li>
+                                )}
+                                {inquirerFormEnabled && (
+                                    <li>
+                                        <a
+                                            href="/inquirer-form"
+                                            className="text-sm text-slate-400 hover:text-blue-400 transition-colors"
+                                        >
+                                            Inquirer Form
                                         </a>
                                     </li>
                                 )}
@@ -1111,7 +1049,7 @@ export const LandingPage: React.FC = () => {
                                     <li>
                                         <a
                                             href="/inquiry"
-                                            className="text-sm text-slate-400 hover:text-emerald-400 transition-colors"
+                                            className="text-sm text-slate-400 hover:text-blue-400 transition-colors"
                                         >
                                             Inquiry Form
                                         </a>
@@ -1120,47 +1058,45 @@ export const LandingPage: React.FC = () => {
                                 <li>
                                     <a
                                         href="/login"
-                                        className="text-sm text-slate-400 hover:text-emerald-400 transition-colors"
+                                        className="text-sm text-slate-400 hover:text-blue-400 transition-colors"
                                     >
-                                        Login / Portal
+                                        Staff Login
                                     </a>
                                 </li>
                             </ul>
                         </div>
 
-                        {/* Contact */}
+                        {/* Cemeteries — straight from the published map records */}
                         <div>
                             <h3 className="text-white font-heading font-bold mb-6 tracking-wide uppercase text-sm">
-                                Contact Office
+                                Published Cemeteries
                             </h3>
-                            <ul className="space-y-4">
-                                <li className="flex items-start gap-3 text-sm text-slate-400">
-                                    <MapPin className="w-5 h-5 text-emerald-500 shrink-0 mt-0.5" />
-                                    <span>
-                                        123 Memorial Drive, Serenity Park, Quezon City, Philippines
-                                    </span>
-                                </li>
-                                <li className="flex items-center gap-3 text-sm text-slate-400">
-                                    <svg
-                                        className="w-5 h-5 text-emerald-500 shrink-0"
-                                        fill="none"
-                                        viewBox="0 0 24 24"
-                                        stroke="currentColor"
-                                    >
-                                        <path
-                                            strokeLinecap="round"
-                                            strokeLinejoin="round"
-                                            strokeWidth={2}
-                                            d="M3 5a2 2 0 012-2h3.28a1 1 0 01.948.684l1.498 4.493a1 1 0 01-.502 1.21l-2.257 1.13a11.042 11.042 0 005.516 5.516l1.13-2.257a1 1 0 011.21-.502l4.493 1.498a1 1 0 01.684.949V19a2 2 0 01-2 2h-1C9.716 21 3 14.284 3 6V5z"
-                                        />
-                                    </svg>
-                                    <span>(02) 8-123-4567</span>
-                                </li>
-                                <li className="flex items-center gap-3 text-sm text-slate-400">
-                                    <Send className="w-5 h-5 text-emerald-500 shrink-0" />
-                                    <span>info@himlayanpark.com</span>
-                                </li>
-                            </ul>
+                            {cemeteries.length > 0 ? (
+                                <ul className="space-y-4">
+                                    {cemeteries.map((cemetery) => (
+                                        <li
+                                            key={cemetery.id}
+                                            className="flex items-start gap-3 text-sm text-slate-400"
+                                        >
+                                            <MapPin className="w-5 h-5 text-blue-500 shrink-0 mt-0.5" />
+                                            <span>
+                                                <span className="block font-semibold text-slate-300">
+                                                    {cemetery.name}
+                                                </span>
+                                                {cemetery.location && (
+                                                    <span className="block text-xs text-slate-500">
+                                                        {cemetery.location}
+                                                    </span>
+                                                )}
+                                            </span>
+                                        </li>
+                                    ))}
+                                </ul>
+                            ) : (
+                                <p className="text-sm text-slate-500">
+                                    No cemeteries are published on the map yet.
+                                </p>
+                            )}
                         </div>
                     </div>
 
@@ -1168,17 +1104,10 @@ export const LandingPage: React.FC = () => {
                         <p className="text-xs text-slate-500">
                             © 2026 Himlayan Cemetery Management System. All Rights Reserved.
                         </p>
-                        <div className="flex gap-6 text-xs text-slate-500">
-                            <a href="#" className="hover:text-slate-300 transition-colors">
-                                Privacy Policy
-                            </a>
-                            <a href="#" className="hover:text-slate-300 transition-colors">
-                                Terms of Service
-                            </a>
-                            <a href="#" className="hover:text-slate-300 transition-colors">
-                                Cookie Policy
-                            </a>
-                        </div>
+                        <p className="text-xs text-slate-500">
+                            Lot availability, pricing and cemetery records are read live from the
+                            system.
+                        </p>
                     </div>
                 </div>
             </footer>
@@ -1208,10 +1137,10 @@ export const LandingPage: React.FC = () => {
                                     className="w-full h-full object-cover"
                                 />
                                 <div className="absolute top-4 left-4 flex items-center gap-2">
-                                    <span className="bg-emerald-700 text-white text-xs font-bold px-3 py-1 rounded-full shadow-md">
-                                        {selectedGalleryItem.section}
+                                    <span className="bg-blue-700 text-white text-xs font-bold px-3 py-1 rounded-full shadow-md">
+                                        {selectedGalleryItem.badge}
                                     </span>
-                                    <span className="bg-slate-900/90 text-emerald-300 text-xs font-bold px-3 py-1 rounded-full border border-emerald-500/40">
+                                    <span className="bg-slate-900/90 text-blue-300 text-xs font-bold px-3 py-1 rounded-full border border-blue-500/40">
                                         {selectedGalleryItem.category}
                                     </span>
                                 </div>
@@ -1222,7 +1151,7 @@ export const LandingPage: React.FC = () => {
                                     <h3 className="text-2xl font-heading italic font-bold text-white mb-1">
                                         {selectedGalleryItem.title}
                                     </h3>
-                                    <p className="text-xs font-semibold text-emerald-400 uppercase tracking-wider">
+                                    <p className="text-xs font-semibold text-blue-400 uppercase tracking-wider">
                                         {selectedGalleryItem.specs}
                                     </p>
                                 </div>
@@ -1237,10 +1166,10 @@ export const LandingPage: React.FC = () => {
                                             setSelectedGalleryItem(null);
                                             router.visit('/map');
                                         }}
-                                        className="bg-emerald-600 hover:bg-emerald-500 text-white font-bold px-6 py-3 rounded-xl text-xs flex items-center gap-2 shadow-lg transition-all cursor-pointer"
+                                        className="bg-blue-600 hover:bg-blue-500 text-white font-bold px-6 py-3 rounded-xl text-xs flex items-center gap-2 shadow-lg transition-all cursor-pointer"
                                     >
-                                        <MapPin className="w-4 h-4 text-emerald-300" />
-                                        <span>View {selectedGalleryItem.section} on the Map</span>
+                                        <MapPin className="w-4 h-4 text-blue-300" />
+                                        <span>View these lots on the Map</span>
                                     </button>
                                 </div>
                             </div>

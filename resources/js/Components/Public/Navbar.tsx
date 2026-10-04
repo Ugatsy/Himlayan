@@ -84,7 +84,7 @@ export const Navbar: React.FC = () => {
                                 href={link.path}
                                 className={`flex items-center gap-1.5 px-4 py-2 rounded-full text-xs font-body font-semibold transition-all ${
                                     isActive
-                                        ? 'bg-emerald-700 text-white shadow-sm'
+                                        ? 'bg-blue-700 text-white shadow-sm'
                                         : 'text-slate-600 hover:text-slate-900 hover:bg-slate-200/60'
                                 }`}
                             >
@@ -100,7 +100,7 @@ export const Navbar: React.FC = () => {
                             href="/inquirer-form"
                             className={`flex items-center gap-1.5 px-4 py-2 rounded-full text-xs font-body font-semibold transition-all ${
                                 currentPath === '/inquirer-form'
-                                    ? 'bg-emerald-700 text-white shadow-sm'
+                                    ? 'bg-blue-700 text-white shadow-sm'
                                     : 'text-slate-600 hover:text-slate-900 hover:bg-slate-200/60'
                             }`}
                         >
@@ -116,7 +116,7 @@ export const Navbar: React.FC = () => {
                         <Link
                             // RBAC: engineers go to their own portal, staff to the admin dashboard.
                             href={user.role === 'engineer' ? '/engineer' : user.role === 'rcc' ? '/rcc/dashboard' : '/admin/dashboard'}
-                            className="bg-emerald-700 hover:bg-emerald-800 text-white rounded-full px-5 py-2.5 text-xs font-semibold flex items-center gap-2 shadow-sm transition-all"
+                            className="bg-blue-700 hover:bg-blue-800 text-white rounded-full px-5 py-2.5 text-xs font-semibold flex items-center gap-2 shadow-sm transition-all"
                         >
                             <LayoutDashboard className="w-3.5 h-3.5" />
                             <span>{user.role === 'engineer' ? 'My Workspace' : 'Dashboard'}</span>

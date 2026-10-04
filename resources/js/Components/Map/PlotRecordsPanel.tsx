@@ -9,7 +9,7 @@ function formatDate(value?: string | null): string | null {
 }
 
 function contractStatusClass(status?: string): string {
-  if (status === 'approved' || status === 'released') return 'bg-emerald-100 text-emerald-800';
+  if (status === 'approved' || status === 'released') return 'bg-blue-100 text-blue-800';
   if (status === 'pending_approval') return 'bg-amber-100 text-amber-800';
   if (status === 'cancelled') return 'bg-slate-100 text-slate-500';
   return 'bg-blue-100 text-blue-800';
@@ -42,13 +42,13 @@ export default function PlotRecordsPanel({ plot, burials = [] }: PlotRecordsPane
       <div className="bg-slate-50 border border-slate-200/90 rounded-xl p-3 text-xs space-y-1.5">
         <div className="flex items-center justify-between font-bold text-slate-800 border-b border-slate-200 pb-1.5">
           <span className="flex items-center gap-1.5">
-            <FileText className="w-4 h-4 text-emerald-600 shrink-0" />
+            <FileText className="w-4 h-4 text-blue-600 shrink-0" />
             <span>Plot Record</span>
           </span>
           <span
             className={`text-[9px] font-bold px-1.5 py-0.5 rounded-full uppercase ${
               plot.computed_status === 'available'
-                ? 'bg-emerald-100 text-emerald-800'
+                ? 'bg-blue-100 text-blue-800'
                 : plot.computed_status === 'full'
                   ? 'bg-rose-100 text-rose-800'
                   : 'bg-amber-100 text-amber-800'
@@ -87,7 +87,7 @@ export default function PlotRecordsPanel({ plot, burials = [] }: PlotRecordsPane
         <div className="bg-slate-50 border border-slate-200/90 rounded-xl p-3 space-y-2 text-xs">
           <div className="flex items-center justify-between font-bold text-slate-800 border-b border-slate-200 pb-1.5">
             <span className="flex items-center gap-1.5">
-              <User className="w-4 h-4 text-emerald-600 shrink-0" />
+              <User className="w-4 h-4 text-blue-600 shrink-0" />
               <span>Occupants</span>
             </span>
             <span className="text-[10px] font-normal text-slate-400">
@@ -104,7 +104,7 @@ export default function PlotRecordsPanel({ plot, burials = [] }: PlotRecordsPane
                     className={
                       o.label === 'Available'
                         ? 'text-slate-400 italic'
-                        : 'font-bold text-emerald-800 truncate'
+                        : 'font-bold text-blue-800 truncate'
                     }
                   >
                     {o.label}
@@ -128,7 +128,7 @@ export default function PlotRecordsPanel({ plot, burials = [] }: PlotRecordsPane
       <div className="bg-slate-50 border border-slate-200/90 rounded-xl p-3 space-y-2 text-xs">
         <div className="flex items-center justify-between">
           <span className="font-bold text-slate-800 text-[11px] uppercase tracking-wider flex items-center gap-1">
-            <FileText className="w-3.5 h-3.5 text-emerald-600" />
+            <FileText className="w-3.5 h-3.5 text-blue-600" />
             <span>Contracts &amp; Deceased</span>
             <span className="text-[9px] font-normal text-slate-400 ml-1">({contracts.length})</span>
           </span>
@@ -152,7 +152,7 @@ export default function PlotRecordsPanel({ plot, burials = [] }: PlotRecordsPane
                 </div>
                 {c.deceased ? (
                   <div className="pl-4 space-y-0.5">
-                    <p className="font-semibold text-emerald-800 text-[11px]">
+                    <p className="font-semibold text-blue-800 text-[11px]">
                       {c.deceased.full_name || 'Unknown'}
                     </p>
                     {formatDate(c.deceased.date_of_birth) && (
@@ -179,7 +179,7 @@ export default function PlotRecordsPanel({ plot, burials = [] }: PlotRecordsPane
       <div className="bg-slate-50 border border-slate-200/90 rounded-xl p-3 space-y-2 text-xs">
         <div className="flex items-center justify-between font-bold text-slate-800 border-b border-slate-200 pb-1.5">
           <span className="flex items-center gap-1.5">
-            <CalendarDays className="w-4 h-4 text-emerald-600 shrink-0" />
+            <CalendarDays className="w-4 h-4 text-blue-600 shrink-0" />
             <span>Burial Records</span>
           </span>
           <span className="text-[10px] font-normal text-slate-400">({plotBurials.length})</span>
@@ -195,7 +195,7 @@ export default function PlotRecordsPanel({ plot, burials = [] }: PlotRecordsPane
                   Burial: {formatDate(b.burial_date) || 'To be scheduled'}
                 </p>
                 {b.burial_status && (
-                  <span className="inline-block text-[9px] font-bold px-1.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 uppercase">
+                  <span className="inline-block text-[9px] font-bold px-1.5 py-0.5 rounded-full bg-blue-100 text-blue-800 uppercase">
                     {b.burial_status.replace(/_/g, ' ')}
                   </span>
                 )}
