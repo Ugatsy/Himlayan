@@ -66,11 +66,15 @@ function savePrefs(prefs: WorkspacePreferences) {
 }
 
 export function useWorkspaceState() {
-  const [mode, setMode] = useState<WorkspaceMode>(() => loadPrefs().mode);
-  const [layerLockState, setLayerLockState] = useState<Record<EditableLayer, boolean>>(() => loadPrefs().layerLockState);
-  const [layerVisibility, setLayerVisibility] = useState<LayerVisibility>(() => loadPrefs().layerVisibility);
-  const [activePlacementTool, setActivePlacementTool] = useState<PlacementTool>(() => loadPrefs().activePlacementTool);
-  const [toolVisibility, setToolVisibility] = useState<ToolVisibility>(() => loadPrefs().toolVisibility);
+  // One localStorage read + JSON.parse per mount. The five initializers below
+  // each used to call `loadPrefs()` on their own — five reads, five parses, and
+  // five independent chances to disagree if another tab wrote in between.
+  const [initialPrefs] = useState<WorkspacePreferences>(loadPrefs);
+  const [mode, setMode] = useState<WorkspaceMode>(initialPrefs.mode);
+  const [layerLockState, setLayerLockState] = useState<Record<EditableLayer, boolean>>(initialPrefs.layerLockState);
+  const [layerVisibility, setLayerVisibility] = useState<LayerVisibility>(initialPrefs.layerVisibility);
+  const [activePlacementTool, setActivePlacementTool] = useState<PlacementTool>(initialPrefs.activePlacementTool);
+  const [toolVisibility, setToolVisibility] = useState<ToolVisibility>(initialPrefs.toolVisibility);
 
   // Persist on every change
   useEffect(() => {

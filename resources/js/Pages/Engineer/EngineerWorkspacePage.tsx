@@ -167,7 +167,12 @@ const MapViewConstraints: React.FC<{
   const map = useMap();
 
   useEffect(() => {
-    map.setMinZoom(19);
+    // Match the container's own minZoom so the two cannot disagree. These used
+    // to be 19 here and DEFAULT_MAP_ZOOM (16) everywhere else: Leaflet clamps
+    // the initial zoom up to the minimum, so the map could never actually open
+    // at its own default, and `maxBounds` around a whole park then fought the
+    // clamped viewport.
+    map.setMinZoom(DEFAULT_MAP_ZOOM);
     map.options.maxBoundsViscosity = 0.8;
 
     const activeBorders = plots.filter((p) => p.lot_type === 'border' && (p.cemetery_id || DEFAULT_CEMETERY_ID) === activeCemeteryId);
@@ -188,22 +193,12 @@ const MapViewConstraints: React.FC<{
     }
   }, [map, activeCemeteryId, polygonCoords, plots]);
 
-  useEffect(() => {
-    if (map.getZoom() <= 19) {
-      map.dragging.disable();
-    } else {
-      map.dragging.enable();
-    }
-    const onZoom = () => {
-      if (map.getZoom() <= 19) {
-        map.dragging.disable();
-      } else {
-        map.dragging.enable();
-      }
-    };
-    map.on('zoomend', onZoom);
-    return () => { map.off('zoomend', onZoom); };
-  }, [map]);
+  // Panning is intentionally left entirely to `dragging={true}` on
+  // MapContainer. This used to toggle `map.dragging` off at or below zoom 19,
+  // which combined with the minZoom mismatch above meant panning was disabled
+  // at the only zoom the map could be at — the view looked stuck. The
+  // maxBounds above is what keeps the engineer inside the cemetery; suppressing
+  // the drag gesture on top of that only broke the one control they had.
 
   return null;
 };
@@ -283,14 +278,22 @@ const CadPreviewBoxes: React.FC<{
   );
 };
 
+/**
+ * Current zoom level, as React state.
+ *
+ * Subscribes to `zoomend`, not `zoom`: Leaflet fires `zoom` on every frame of a
+ * scroll-wheel pinch or a `flyTo` animation, and each one re-rendered every plot
+ * icon in the workspace. `zoomend` fires once, when the camera has settled, which
+ * is the only moment the rendered icon sizes are actually correct for.
+ */
 const useMapZoom = (map: L.Map | null) => {
-  const [zoom, setZoom] = useState(map ? map.getZoom() : 16);
+  const [zoom, setZoom] = useState(map ? map.getZoom() : DEFAULT_MAP_ZOOM);
   useEffect(() => {
     if (!map) return;
     setZoom(map.getZoom());
-    const onZoom = () => setZoom(map.getZoom());
-    map.on('zoom', onZoom);
-    return () => { map.off('zoom', onZoom); }
+    const onZoomEnd = () => setZoom(map.getZoom());
+    map.on('zoomend', onZoomEnd);
+    return () => { map.off('zoomend', onZoomEnd); }
   }, [map]);
   return zoom;
 };
@@ -729,63 +732,83 @@ const PlotEditorOverlay: React.FC<{
   const [pos, setPos] = useState({ x: -9999, y: -9999 });
   const isDragActiveRef = useRef(false);
 
+  /**
+   * The marker instance this overlay is actually listening to.
+   *
+   * Markers are replaced whenever their icon re-renders (the parent's ref
+   * callback runs null -> new instance), and the effect below does not re-run
+   * for that: `plot.id`, `plot.lat` and `plot.lng` are unchanged. Holding the
+   * instance in a closure local meant cleanup detached from whatever the
+   * effect had captured — the replaced marker kept its `drag`/`dragend`
+   * listeners for the rest of the session while the live one had none.
+   * Detaching through this ref instead releases exactly what was attached.
+   */
+  const foundMarkerRef = useRef<L.Marker | null>(null);
+
   useEffect(() => {
     if (!map) return;
+    // Narrowed alias: the hoisted functions below are not closures over the
+    // guard, so they see `map` as `L.Map | null`.
+    const activeMap = map;
 
-    let targetMarker: L.Marker | null = marker;
+    // Hint only — a hint that is no longer on the map must not win, or the
+    // search below never runs and we listen to a dead marker forever.
+    let hintMarker: L.Marker | null = marker;
 
-    const findMarker = () => {
-      if (targetMarker) return targetMarker;
-      map.eachLayer((layer) => {
+    function findMarker(): L.Marker | null {
+      if (hintMarker && activeMap.hasLayer(hintMarker)) return hintMarker;
+      activeMap.eachLayer((layer) => {
         if (layer instanceof L.Marker && (layer as any).plotId === plot.id) {
-          targetMarker = layer as L.Marker;
+          hintMarker = layer as L.Marker;
         }
       });
-      return targetMarker;
-    };
+      return hintMarker;
+    }
 
-    const updatePos = () => {
+    function detach() {
+      const attached = foundMarkerRef.current;
+      if (!attached) return;
+      attached.off('drag', updatePos);
+      attached.off('dragend', updatePos);
+      foundMarkerRef.current = null;
+    }
+
+    function attach(m: L.Marker) {
+      if (foundMarkerRef.current === m) return;
+      detach();
+      foundMarkerRef.current = m;
+      m.on('drag', updatePos);
+      m.on('dragend', updatePos);
+    }
+
+    function updatePos() {
       const activeMarker = findMarker();
+      // Self-heal a marker swap the effect never saw: the next map interaction
+      // re-attaches to the live instance instead of the removed one.
+      if (activeMarker) attach(activeMarker);
       const latlng = activeMarker ? activeMarker.getLatLng() : L.latLng(plot.lat || 0, plot.lng || 0);
-      const pt = map.latLngToContainerPoint(latlng);
+      const pt = activeMap.latLngToContainerPoint(latlng);
       setPos({ x: pt.x, y: pt.y });
-    };
+    }
 
     updatePos();
 
     map.on('zoom move zoomend moveend', updatePos);
 
-    const activeMarker = findMarker();
-    if (activeMarker) {
-      activeMarker.on('drag', updatePos);
-      activeMarker.on('dragend', updatePos);
-    } else {
-      const timer = setTimeout(() => {
-        const m = findMarker();
-        if (m) {
-          m.on('drag', updatePos);
-          m.on('dragend', updatePos);
-          updatePos();
-        }
-      }, 50);
+    if (!foundMarkerRef.current) {
+      const timer = setTimeout(() => updatePos(), 50);
       return () => {
         clearTimeout(timer);
         map.off('zoom move zoomend moveend', updatePos);
-        if (targetMarker) {
-          (targetMarker as L.Marker).off('drag', updatePos);
-          (targetMarker as L.Marker).off('dragend', updatePos);
-        }
+        detach();
       };
     }
 
     return () => {
       map.off('zoom move zoomend moveend', updatePos);
-      if (targetMarker) {
-        (targetMarker as L.Marker).off('drag', updatePos);
-        (targetMarker as L.Marker).off('dragend', updatePos);
-      }
+      detach();
     };
-  }, [map, plot.id, plot.lat, plot.lng]);
+  }, [map, marker, plot.id, plot.lat, plot.lng]);
 
   if (!map) return null;
   if (plot.lot_type === 'block') return null;
@@ -1337,7 +1360,11 @@ const createPlotIcon = (
 ) => {
   const { id, computed_status, lot_type: lotType, lot_view: lotView, rotation, color: customColor, capacity } = plot;
   const status = computed_status;
-  const key = `${id}_${status}_${lotType}_${lotView ?? ''}_${plot.width}_${plot.height}_${rotation}_${customColor || ''}_${isSelected ? 1 : 0}_${zoomLevel}_${capacity}_${plot.stacks_count ?? ''}_${isEntrance ? 1 : 0}_${showAvailable ? 1 : 0}_${showOccupied ? 1 : 0}`;
+  // `is_accessible` has to be in the key: it selects the walkable-node fill
+  // (#14b8a6) versus the grey of a closed one, so two nodes that differ only in
+  // accessibility used to share a cache entry and render identically until the
+  // cache happened to clear.
+  const key = `${id}_${status}_${lotType}_${lotView ?? ''}_${plot.width}_${plot.height}_${rotation}_${customColor || ''}_${isSelected ? 1 : 0}_${zoomLevel}_${capacity}_${plot.stacks_count ?? ''}_${isEntrance ? 1 : 0}_${showAvailable ? 1 : 0}_${showOccupied ? 1 : 0}_${plot.is_accessible === false ? 1 : 0}`;
   if (iconCache.has(key)) {
     return iconCache.get(key)!;
   }
@@ -1891,7 +1918,6 @@ export default function EngineerWorkspacePage() {
   const [plotContextMenu, setPlotContextMenu] = useState<{ x: number; y: number; plotId: string } | null>(null);
   const contextMenuCardRef = useRef<HTMLDivElement | null>(null);
   const [contextMenuCardSize, setContextMenuCardSize] = useState<{ w: number; h: number } | null>(null);
-  const [searchQuery, setSearchQuery] = useState('');
   const [isShiftPressed, setIsShiftPressed] = useState(false);
   const [deleteConfirmState, setDeleteConfirmState] = useState<{
     isOpen: boolean;
@@ -4623,6 +4649,21 @@ export default function EngineerWorkspacePage() {
     }
   };
 
+  // Every collection `DataTransferController::export` writes and
+  // `DataTransferController::import` accepts (`data.version` + `data.plots`
+  // are required there; the rest are nullable).
+  const IMPORT_BUNDLE_COLLECTIONS = [
+    'cemetery_maps',
+    'ordinances',
+    'apartment_stacks',
+    'path_nodes',
+    'border_nodes',
+    'blocks',
+    'path_connections',
+    'plot_connections',
+    'reference_images',
+  ] as const;
+
   const handleImportFilePicked = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     e.target.value = '';
@@ -4636,8 +4677,19 @@ export default function EngineerWorkspacePage() {
       return;
     }
 
-    if (!parsed || typeof parsed !== 'object' || !Array.isArray((parsed as { plots?: unknown }).plots)) {
-      alert('Invalid file ΓÇö this does not look like a Himlayan map-data export.');
+    const bundle = (parsed ?? {}) as Record<string, unknown>;
+    const malformed: string[] = [];
+    if (!Number.isInteger(bundle.version)) malformed.push('version');
+    if (!Array.isArray(bundle.plots)) malformed.push('plots');
+    for (const key of IMPORT_BUNDLE_COLLECTIONS) {
+      if (bundle[key] !== undefined && !Array.isArray(bundle[key])) malformed.push(key);
+    }
+    // Checked *before* the confirmation prompt: `import()` rejects anything
+    // without an integer `version` and a `plots` array (422), and the prompt
+    // promises an irreversible overwrite, so a file that cannot be imported
+    // should never reach it.
+    if (malformed.length > 0) {
+      alert('Invalid file: missing or malformed field(s): ' + malformed.join(', ') + '. This does not look like a Himlayan map-data export.');
       return;
     }
 
@@ -4676,9 +4728,45 @@ export default function EngineerWorkspacePage() {
 
     const toGeoCoords = (lat: number, lng: number): [number, number] => [lng, lat];
 
+    const plotProperties = (p: Plot) => ({
+      id: p.id,
+      plot_number: p.plot_number,
+      name: p.name ?? null,
+      section: p.section,
+      lot_type: p.lot_type,
+      status: p.computed_status,
+      capacity: p.capacity,
+      occupant_count: p.occupant_count,
+      price: p.price ?? null,
+      width: p.width ?? null,
+      height: p.height ?? null,
+      rotation: p.rotation ?? 0,
+      color: p.color ?? null,
+      cemetery_id: p.cemetery_id ?? DEFAULT_CEMETERY_ID,
+      occupants: p.occupants ?? [],
+      notes: p.notes ?? null,
+    });
+
     const plotToFeature = (p: Plot) => {
       const lat = p.lat ?? FALLBACK_PLOT_LAT;
       const lng = p.lng ?? FALLBACK_PLOT_LNG;
+      const properties = plotProperties(p);
+
+      // Blocks store their real outline in `polygon_vertices` — an arbitrary
+      // drawn polygon. The rectangle path below would flatten it to
+      // width/height/rotation (and `defaultPlotSize` when those are null), so
+      // export the drawn shape instead.
+      const vertices = p.polygon_vertices;
+      if (vertices && vertices.length >= 3) {
+        const ring: Array<[number, number]> = vertices.map(([vLat, vLng]) => toGeoCoords(vLat, vLng));
+        ring.push(ring[0]!);
+        return {
+          type: 'Feature',
+          geometry: { type: 'Polygon', coordinates: [ring] },
+          properties,
+        };
+      }
+
       // Width/height are real-world meters; convert half-extents to degrees.
       const w = p.width || defaultPlotSize(p.lot_type).w;
       const h = p.height || defaultPlotSize(p.lot_type).h;
@@ -4704,24 +4792,7 @@ export default function EngineerWorkspacePage() {
       return {
         type: 'Feature',
         geometry: { type: 'Polygon', coordinates: [corners] },
-        properties: {
-          id: p.id,
-          plot_number: p.plot_number,
-          name: p.name ?? null,
-          section: p.section,
-          lot_type: p.lot_type,
-          status: p.computed_status,
-          capacity: p.capacity,
-          occupant_count: p.occupant_count,
-          price: p.price ?? null,
-          width: p.width ?? null,
-          height: p.height ?? null,
-          rotation: p.rotation ?? 0,
-          color: p.color ?? null,
-          cemetery_id: p.cemetery_id ?? DEFAULT_CEMETERY_ID,
-          occupants: p.occupants ?? [],
-          notes: p.notes ?? null,
-        },
+        properties,
       };
     };
 
@@ -5325,10 +5396,20 @@ export default function EngineerWorkspacePage() {
       fetchReferenceImages();
     };
     window.addEventListener('himlayan_plots_updated', handleRemoteUpdate);
-    window.addEventListener('storage', handleRemoteUpdate);
+    // `storage` fires in this tab for a write made in *another* one, and it fires
+    // for every key that changed — workspace prefs, the theme, anything. It used
+    // to reload the entire map for all of them, so opening the workspace in two
+    // tabs and toggling a layer in one would yank the map out from under an
+    // engineer mid-edit in the other. Only react to the key that means "plots
+    // changed".
+    const handleStorage = (event: StorageEvent) => {
+      if (event.key !== null && event.key !== PLOTS_UPDATED_STORAGE_KEY) return;
+      handleRemoteUpdate();
+    };
+    window.addEventListener('storage', handleStorage);
     return () => {
       window.removeEventListener('himlayan_plots_updated', handleRemoteUpdate);
-      window.removeEventListener('storage', handleRemoteUpdate);
+      window.removeEventListener('storage', handleStorage);
     };
   }, []);
 
@@ -5603,12 +5684,23 @@ export default function EngineerWorkspacePage() {
     }
   }, [plots, activeCemeteryId]);
 
-  const handleSaveBoundary = async () => {
+  // Optional overrides exist because `confirmUpdateCemeteryName` renames in the
+  // same tick it posts: the setters it calls have not landed in state yet, so
+  // without them this closure would happily re-save the *old* name/location.
+  const handleSaveBoundary = async (overrides?: {
+    name?: string;
+    location?: string;
+    geojsonText?: string;
+  }) => {
     // The sentinel is the client-side "Unassigned plots" bucket, not a cemetery,
     // so there is no boundary row to write. Posting here created a real
     // `cemeteries` record named after the sentinel, which then showed up in the
     // picker as a genuine park the engineer had never created.
     if (apiCemeteryId(activeCemeteryId) === null) return;
+
+    const nameToSave = overrides?.name ?? cemeteryName;
+    const locationToSave = overrides?.location ?? location;
+    const geojsonToSave = overrides?.geojsonText ?? geojsonText;
 
     setSaving(true);
     setSavedSuccess(false);
@@ -5621,7 +5713,7 @@ export default function EngineerWorkspacePage() {
           features: [
             {
               type: 'Feature',
-              properties: { name: cemeteryName, location },
+              properties: { name: nameToSave, location: locationToSave },
               geometry: {
                 type: 'Polygon',
                 coordinates: [polygonCoords.map((c) => [c[1], c[0]])],
@@ -5631,7 +5723,7 @@ export default function EngineerWorkspacePage() {
         };
       } else {
         try {
-          parsedJson = JSON.parse(geojsonText);
+          parsedJson = JSON.parse(geojsonToSave);
         } catch (e) {
           parsedJson = { type: 'FeatureCollection', features: [] };
         }
@@ -5639,13 +5731,13 @@ export default function EngineerWorkspacePage() {
 
       const currentCemetery = cemeteries.find((c) => c.id === activeCemeteryId);
       const res = await window.axios.post('/api/cemetery-map', {
-        name: cemeteryName,
+        name: nameToSave,
         description,
         boundary_data: parsedJson,
         cemetery_id: activeCemeteryId,
         lat: currentCemetery?.center?.[0],
         lng: currentCemetery?.center?.[1],
-        location: currentCemetery?.location,
+        location: overrides?.location ?? currentCemetery?.location,
         zoom: currentCemetery?.zoom,
       });
 
@@ -5801,10 +5893,6 @@ export default function EngineerWorkspacePage() {
       }
     }
 
-    setPolygonCoords([]);
-    setNeedsBorderNode(true);
-    setActiveGisTool('border');
-
     if (map) {
       map.flyTo([lat, lon], miniMapZoom, { duration: FLY_DURATION_SECONDS });
     }
@@ -5817,7 +5905,6 @@ export default function EngineerWorkspacePage() {
       features: [],
     };
     const newGeoStr = JSON.stringify(newGeoJson, null, 2);
-    setGeojsonText(newGeoStr);
 
     const newId = 'cemetery-' + Date.now();
     const newCemeteryItem = {
@@ -5832,6 +5919,19 @@ export default function EngineerWorkspacePage() {
 
     setCemeteries((prev) => [...prev, newCemeteryItem]);
     setActiveCemeteryId(newId);
+
+    // Boundary state is cleared *after* the switch, never before it.
+    //
+    // `polygonCoords` / `geojsonText` belong to whichever cemetery is active, so
+    // clearing them while the previous one is still selected reads as a boundary
+    // edit for that park — the auto-save effect would then be one `length >= 3`
+    // away from persisting an empty polygon over the boundary the engineer was
+    // just working in. Scoped to the new id first, the same setters can only
+    // mean "this cemetery starts with no boundary".
+    setPolygonCoords([]);
+    setGeojsonText(newGeoStr);
+    setNeedsBorderNode(true);
+    setActiveGisTool('border');
 
     try {
       await window.axios.post('/api/cemetery-map', {
@@ -5928,19 +6028,22 @@ export default function EngineerWorkspacePage() {
       )
     );
 
+    // Persist it. Without this the rename lived only in React state and reverted
+    // on reload; the same cemetery-map POST also rewrites the boundary's
+    // `properties.name`/`location`, so the two stay in step. Skipped by
+    // `handleSaveBoundary` itself for the sentinel (local-only by design).
+    handleSaveBoundary({ name: updatedName, location: updatedLoc, geojsonText: updatedGeoStr });
+
     setShowEditCemeteryConfirm(false);
     setEditCemeteryConfirmWord('');
     setEditCemeteryConfirmError('');
     setShowEditCemeteryModal(false);
   };
 
-  const filteredPlots = plots.filter((p) => {
-    if ((p.cemetery_id || DEFAULT_CEMETERY_ID) !== activeCemeteryId) return false;
-    return searchQuery
-      ? p.plot_number.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        p.section.toLowerCase().includes(searchQuery.toLowerCase())
-      : true;
-  });
+  // Cemetery scope only: `searchQuery` used to filter by plot number/section
+  // here, but nothing ever called its setter, so the query was pinned to ''
+  // and the branch was dead code. A real plot search needs an input to drive it.
+  const filteredPlots = plots.filter((p) => (p.cemetery_id || DEFAULT_CEMETERY_ID) === activeCemeteryId);
 
   const handleUpdateSelection = (id: string, updates: any) => {
     // If the plot is still under a temporary id that has since been swapped to its
@@ -6455,7 +6558,7 @@ export default function EngineerWorkspacePage() {
           center={DEFAULT_MAP_CENTER}
           zoom={DEFAULT_MAP_ZOOM}
           maxZoom={24}
-          minZoom={19}
+          minZoom={DEFAULT_MAP_ZOOM}
           maxBoundsViscosity={0.8}
           scrollWheelZoom={true}
           dragging={true}
