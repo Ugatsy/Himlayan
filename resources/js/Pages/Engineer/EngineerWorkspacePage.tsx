@@ -91,6 +91,7 @@ import {
   pixelsPerMeter,
   PLOT_MIN_PX,
   DUPLICATE_SINGLE_OFFSET,
+  UNASSIGNED_CEMETERY_NAME,
 } from '@/constants/geo';
 import {
   Wrench,
@@ -389,6 +390,21 @@ const replaceCemeteryConnections = (
   incoming: WorkspaceConnection[],
   cemeteryId: string,
 ): WorkspaceConnection[] => mergeServerConnections(current, incoming, cemeteryId);
+
+/**
+ * Convert a local cemetery scope into the value an API expects.
+ *
+ * `DEFAULT_CEMETERY_ID` is a client-side grouping bucket for markers that have
+ * no cemetery of their own — it is labelled "Unassigned plots" in the picker and
+ * is not a record in the database. Sending it as a `cemetery_id` writes a scope
+ * that no cemetery row owns, which is how walkway nodes ended up needing a
+ * cemetery scope to be deleted and then refusing to delete.
+ *
+ * Every write-side `cemetery_id` goes through this. Reads may use the sentinel
+ * freely, because "no scope" is exactly what they need to match on.
+ */
+const apiCemeteryId = (id: string | undefined): string | null =>
+  id && id !== DEFAULT_CEMETERY_ID ? id : null;
 
 // Helper: point-in-polygon algorithm for cemetery boundary check
 const isPointInPolygon = (point: [number, number], polygon: [number, number][]): boolean => {
@@ -2061,6 +2077,16 @@ export default function EngineerWorkspacePage() {
     setRefImageRedoStack([]);
   };
 
+  /**
+   * The cemetery scope to send when undo/redo deletes a plot from the server.
+   *
+   * The plot's own scope wins, because undo can run after the user has switched
+   * parks; the active cemetery is only a fallback for the sentinel ("Unassigned")
+   * bucket, which `apiCemeteryId` maps to null.
+   */
+  const plotDeleteScope = (p: Plot): string | undefined =>
+    apiCemeteryId(plotScopeOf(p)) ?? apiCemeteryId(activeCemeteryId) ?? undefined;
+
   const handleUndo = async () => {
     if (undoStack.length === 0 && refImageUndoStack.length === 0) return;
 
@@ -2114,7 +2140,11 @@ export default function EngineerWorkspacePage() {
         ...toDelete.map(async (p) => {
           try {
             if (isGisMarker(p.lot_type)) {
-              await deleteGisMarker(p.id, p.lot_type);
+              // Scope is mandatory for walkway nodes: `deleteGisMarker` throws
+              // without one, and the throw was swallowed by this try/catch — so
+              // undoing a path-node deletion restored it locally while the server
+              // row survived and the next poll brought it straight back.
+              await deleteGisMarker(p.id, p.lot_type, plotDeleteScope(p));
             } else {
               await window.axios.delete('/api/plots/' + p.id);
             }
@@ -2125,7 +2155,13 @@ export default function EngineerWorkspacePage() {
         ...toRestore.map(async (p) => {
           try {
             if (isGisMarker(p.lot_type)) {
-              await createGisMarker(p);
+              // Restore through the resolved scope: the snapshot may carry the
+              // picker sentinel, and `path_nodes.cemetery_id` is required — with
+              // no scope there is nothing valid to POST, while the row is
+              // already back in local state.
+              const scope = apiCemeteryId(p.cemetery_id ?? activeCemeteryId);
+              if (gisKindOf(p.lot_type) === 'path' && scope === null) return;
+              await createGisMarker({ ...p, cemetery_id: scope ?? undefined });
             } else {
               await window.axios.post('/api/plots', {
                 id: p.id,
@@ -2137,6 +2173,7 @@ export default function EngineerWorkspacePage() {
                 status: p.status,
                 lat: p.lat,
                 lng: p.lng,
+                cemetery_id: apiCemeteryId(p.cemetery_id ?? activeCemeteryId),
                 notes: p.notes || 'Restored via Undo.'
               });
             }
@@ -2275,7 +2312,9 @@ export default function EngineerWorkspacePage() {
         ...toDelete.map(async (p) => {
           try {
             if (isGisMarker(p.lot_type)) {
-              await deleteGisMarker(p.id, p.lot_type);
+              // See handleUndo: the cemetery scope is what makes a walkway-node
+              // delete actually reach the server instead of throwing here.
+              await deleteGisMarker(p.id, p.lot_type, plotDeleteScope(p));
             } else {
               await window.axios.delete('/api/plots/' + p.id);
             }
@@ -2286,7 +2325,11 @@ export default function EngineerWorkspacePage() {
         ...toRestore.map(async (p) => {
           try {
             if (isGisMarker(p.lot_type)) {
-              await createGisMarker(p);
+              // Same rule as undo: restore through the resolved scope, and skip
+              // a walkway node that has no scope to save under.
+              const scope = apiCemeteryId(p.cemetery_id ?? activeCemeteryId);
+              if (gisKindOf(p.lot_type) === 'path' && scope === null) return;
+              await createGisMarker({ ...p, cemetery_id: scope ?? undefined });
             } else {
               await window.axios.post('/api/plots', {
                 id: p.id,
@@ -2298,6 +2341,7 @@ export default function EngineerWorkspacePage() {
                 status: p.status,
                 lat: p.lat,
                 lng: p.lng,
+                cemetery_id: apiCemeteryId(p.cemetery_id ?? activeCemeteryId),
                 notes: p.notes || 'Restored via Redo.'
               });
             }
@@ -3485,14 +3529,21 @@ export default function EngineerWorkspacePage() {
     try {
       const existingPlotNumbers = new Set(plots.map((p) => p.plot_number));
       const created: Plot[] = [];
+      let skippedUnscoped = 0;
       for (let i = 0; i < unlocked.length; i++) {
         const plot = unlocked[i];
         const pos = targets[i];
         const nextPlotNumber = nextDuplicatePlotNumber(plot.plot_number, existingPlotNumbers);
         // Border perimeter markers duplicate as walkway points; everything else keeps its type.
         const targetLotType = plot.lot_type === 'border' ? 'path' : plot.lot_type;
+        // The copy inherits the source's scope, never the picker sentinel.
+        const dupScope = apiCemeteryId(plot.cemetery_id || activeCemeteryId);
 
         if (isGisMarker(targetLotType)) {
+          if (gisKindOf(targetLotType) === 'path' && dupScope === null) {
+            skippedUnscoped += 1;
+            continue;
+          }
           const saved = await createGisMarker({
             ...plot,
             id: undefined as unknown as string,
@@ -3500,7 +3551,7 @@ export default function EngineerWorkspacePage() {
             lot_type: targetLotType,
             lat: pos.lat,
             lng: pos.lng,
-            cemetery_id: plot.cemetery_id || activeCemeteryId,
+            cemetery_id: dupScope ?? undefined,
           });
           if (saved) created.push(saved);
         } else {
@@ -3518,7 +3569,7 @@ export default function EngineerWorkspacePage() {
             height: plot.height,
             rotation: plot.rotation,
             color: plot.color,
-            cemetery_id: plot.cemetery_id || activeCemeteryId,
+            cemetery_id: dupScope,
             notes: `Duplicated from Lot #${plot.plot_number}`,
           });
           if (res.data?.success && res.data.data) {
@@ -3527,6 +3578,11 @@ export default function EngineerWorkspacePage() {
         }
       }
 
+      if (skippedUnscoped > 0) {
+        alert(
+          `${skippedUnscoped} walkway duplicate(s) were skipped: select a cemetery first so the nodes have a scope to save under.`,
+        );
+      }
       if (created.length === 0) return;
 
       setPlots((prev) => [...created, ...prev]);
@@ -3692,6 +3748,7 @@ export default function EngineerWorkspacePage() {
 
       const boundary = getActiveBoundaryPolygon(plots, activeCemeteryId, polygonCoords);
       const existingPlotNumbers = new Set(plots.map((p) => p.plot_number));
+      let skippedUnscoped = 0;
 
       const promises = plotsToDuplicate.map(async (plot, index) => {
         // Place each copy beside its original (to its right) at the current zoom level.
@@ -3712,12 +3769,21 @@ export default function EngineerWorkspacePage() {
         }
 
         const nextPlotNumber = plot.lot_type === 'border' ? `Border-${Date.now().toString().slice(-4)}-${index}` : nextDuplicatePlotNumber(plot.plot_number, existingPlotNumbers);
+        // Inherit the source's scope; the picker sentinel is never a real one.
+        const dupScope = apiCemeteryId(plot.cemetery_id || activeCemeteryId);
+        if (isGisMarker(plot.lot_type) && gisKindOf(plot.lot_type) === 'path' && dupScope === null) {
+          // `path_nodes.cemetery_id` is required, so an unscoped walkway node
+          // has no valid payload. Nothing is on screen yet, so skip the create
+          // instead of letting the 422 abort the whole duplicate batch.
+          skippedUnscoped += 1;
+          return null;
+        }
         const dupSource: Plot = {
           ...plot,
           plot_number: nextPlotNumber,
           lat: offsetLat,
           lng: offsetLng,
-          cemetery_id: plot.cemetery_id || activeCemeteryId,
+          cemetery_id: dupScope ?? undefined,
         };
         let newPlot: Plot | null = null;
         if (isGisMarker(plot.lot_type)) {
@@ -3735,7 +3801,7 @@ export default function EngineerWorkspacePage() {
             rotation: plot.rotation,
             width: plot.width,
             height: plot.height,
-            cemetery_id: plot.cemetery_id || activeCemeteryId,
+            cemetery_id: dupScope,
             notes: `Duplicated from Lot #${plot.plot_number}`
           });
           if (res.data?.success && res.data.data) {
@@ -3750,6 +3816,11 @@ export default function EngineerWorkspacePage() {
       });
       const results = await Promise.all(promises);
       const validResults = results.filter((r): r is Plot => r !== null);
+      if (skippedUnscoped > 0) {
+        alert(
+          `${skippedUnscoped} walkway duplicate(s) were skipped: select a cemetery first so the nodes have a scope to save under.`,
+        );
+      }
       if (validResults.length > 0) {
         setPlots((prev) => [...validResults, ...prev]);
         setSelectedPlots(validResults);
@@ -3942,8 +4013,10 @@ export default function EngineerWorkspacePage() {
     setDrawingVertices([]);
     setDrawingMouseLatLng(null);
 
-    // Persist to server
-    createGisMarker(optimisticPlot).then((saved) => {
+    // Persist to server. The local row keeps `currentCemeteryId` so it stays in
+    // the active picker bucket, but the payload strips the sentinel: writing it
+    // would store a scope no cemetery row owns.
+    createGisMarker({ ...optimisticPlot, cemetery_id: apiCemeteryId(currentCemeteryId) ?? undefined }).then((saved) => {
       if (!saved) return;
       tempIdSwapRef.current.set(tempId, saved.id);
       pendingTempIdsRef.current.delete(tempId);
@@ -4148,11 +4221,23 @@ export default function EngineerWorkspacePage() {
       lng: latlng.lng,
       width: customW || defaultPlotSize(lotType).w,
       height: customH || defaultPlotSize(lotType).h,
-      cemetery_id: activeCemeteryId,
+      // This draft is the *payload* for createGisMarker, so it must not carry
+      // the sentinel. A walkway node written under `default-himlayan` could not
+      // later be deleted, because deleteGisMarker refuses to delete a path node
+      // without the cemetery scope it belongs to.
+      cemetery_id: apiCemeteryId(activeCemeteryId) ?? undefined,
     };
 
     // GIS markers (border / block / path / entrance) persist in their own tables.
     if (isGisMarker(lotType)) {
+      // `markerDraft` already had the sentinel stripped to `undefined`, and
+      // `pathNodePayload` turns that into `cemetery_id: null` — which the
+      // `required` rule on `path_nodes.cemetery_id` rejects with a 422 and
+      // rolls the optimistic node back. Under "Unassigned plots" there is no
+      // scope to send, so keep the node on the map and skip the POST.
+      if (gisKindOf(lotType) === 'path' && apiCemeteryId(activeCemeteryId) === null) {
+        return;
+      }
       createGisMarker(markerDraft).then((saved) => {
         if (!saved) return;
         tempIdSwapRef.current.set(tempId, saved.id);
@@ -4229,7 +4314,10 @@ export default function EngineerWorkspacePage() {
       lng: latlng.lng,
       width: customW || defaultPlotSize(lotType).w,
       height: customH || defaultPlotSize(lotType).h,
-      cemetery_id: activeCemeteryId,
+      // `apiCemeteryId` so the sentinel is never persisted as a cemetery. The
+      // local `optimisticPlot` above keeps the real scope, because the UI filter
+      // still needs to bucket it under "Unassigned plots".
+      cemetery_id: apiCemeteryId(activeCemeteryId),
       block_id: assignedBlockId ?? null,
       notes: `Created via GIS ${tool} tool.`
     }).then((res) => {
@@ -4353,7 +4441,7 @@ export default function EngineerWorkspacePage() {
           width: Math.round(p.width),
           height: Math.round(p.height),
           rotation: Math.round(p.rotation),
-          cemetery_id: activeCemeteryId,
+          cemetery_id: apiCemeteryId(activeCemeteryId),
           notes: `Imported from CAD layout (${result.fileName})`,
         }).then((res) => {
           if (res.data?.success && res.data.data) {
@@ -5146,8 +5234,8 @@ export default function EngineerWorkspacePage() {
           setCemeteries([
             {
               id: DEFAULT_CEMETERY_ID,
-              name: 'Himlayan Memorial Park',
-              location: 'Metro Manila',
+              name: UNASSIGNED_CEMETERY_NAME,
+              location: '',
               polygonCoords: polygonCoords,
               geojsonText: defGeoStr,
               center: DEFAULT_MAP_CENTER,
@@ -5189,8 +5277,11 @@ export default function EngineerWorkspacePage() {
                 id: conn.id,
                 fromId: conn.from_plot_id,
                 toId: conn.to_plot_id,
-                // Stamped with the cemetery this fetch was scoped to, so the row
-                // is never treated as unscoped (and synced into another park).
+                // The scope the row came back under, never the sentinel. A
+                // server row already knows its real cemetery; stamping the
+                // sentinel here made it look like a row belonging to another
+                // park, so the merge kept it *alongside* the correctly-scoped
+                // copy and the edge set doubled on every load.
                 cemetery_id: conn.cemetery_id || cemeteryForLoad,
               }))
             : [];
@@ -5378,31 +5469,54 @@ export default function EngineerWorkspacePage() {
   const handleConfirmDeleteCemetery = async () => {
     if (!cemeteryToDelete) return;
     const targetId = cemeteryToDelete.id;
+    // Backstop for the hidden control: "Unassigned plots" is a client-side
+    // bucket, not a cemetery row. Deleting it would take every plot with no
+    // cemetery of its own with it, and there is no server row to remove.
+    if (targetId === DEFAULT_CEMETERY_ID) {
+      setCemeteryToDelete(null);
+      setShowDeleteCemeteryPrompt(false);
+      return;
+    }
+    const targetScope = apiCemeteryId(targetId) ?? undefined;
 
     // Filter out target plots
-    const targetPlots = plots.filter(
-      (p) => (p.cemetery_id || DEFAULT_CEMETERY_ID) === targetId || (targetId === DEFAULT_CEMETERY_ID && !p.cemetery_id)
-    );
+    const targetPlots = plots.filter((p) => plotScopeOf(p) === targetId);
 
-    for (const p of targetPlots) {
-      try {
+    // Deleting in parallel rather than one awaited loop: a sequential walk
+    // meant a cemetery with many walkway nodes issued hundreds of round trips
+    // one after another, and the first rejection decided how long the whole
+    // operation took. `allSettled` keeps every failure visible in the log
+    // without letting one bad row abandon the rest of the cemetery.
+    const results = await Promise.allSettled(
+      targetPlots.map(async (p) => {
         if (isGisMarker(p.lot_type)) {
-          await deleteGisMarker(p.id, p.lot_type);
-          continue;
+          // The scope is mandatory for walkway nodes: `deleteGisMarker` refuses
+          // to delete one without it, and the error was swallowed by the
+          // per-row try/catch — so deleting a cemetery quietly left its pathway
+          // behind with no visible cause.
+          await deleteGisMarker(p.id, p.lot_type, targetScope);
+          return;
         }
         await window.axios.delete('/api/plots/' + p.id);
-      } catch (err: any) {
-        console.error('Failed to delete plot:', err?.response?.data || err);
-      }
-    }
-
-    setPlots((prev) =>
-      prev.filter(
-        (p) =>
-          (p.cemetery_id || DEFAULT_CEMETERY_ID) !== targetId &&
-          !(targetId === DEFAULT_CEMETERY_ID && !p.cemetery_id)
-      )
+      })
     );
+
+    results.forEach((result, index) => {
+      if (result.status === 'rejected') {
+        console.error(
+          'Failed to delete plot:',
+          (result.reason as { response?: { data?: unknown } })?.response?.data ?? result.reason,
+          targetPlots[index]?.id
+        );
+      }
+    });
+
+    setPlots((prev) => prev.filter((p) => plotScopeOf(p) !== targetId));
+    // Edges are not a server-owned child of the cemetery on the client — the
+    // editor holds plot adjacency and walkway routing in one list — so the
+    // deleted cemetery's edges have to be dropped locally too, or they keep
+    // rendering as lines to markers that no longer exist.
+    setConnections((prev) => prev.filter((c) => scopeOf(c) !== targetId));
 
     const remaining = cemeteries.filter((c) => c.id !== targetId);
     setCemeteries(remaining);
@@ -5490,6 +5604,12 @@ export default function EngineerWorkspacePage() {
   }, [plots, activeCemeteryId]);
 
   const handleSaveBoundary = async () => {
+    // The sentinel is the client-side "Unassigned plots" bucket, not a cemetery,
+    // so there is no boundary row to write. Posting here created a real
+    // `cemeteries` record named after the sentinel, which then showed up in the
+    // picker as a genuine park the engineer had never created.
+    if (apiCemeteryId(activeCemeteryId) === null) return;
+
     setSaving(true);
     setSavedSuccess(false);
     try {
@@ -6265,18 +6385,20 @@ export default function EngineerWorkspacePage() {
                       >
                         <Pencil className="w-3.5 h-3.5" />
                       </button>
-                      <button
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          setCemeteryToDelete(cem);
-                          setDeleteCemeteryConfirmWord('');
-                          setShowDeleteCemeteryPrompt(true);
-                        }}
-                        className="p-1 text-muted-fg hover:text-destructive hover:bg-destructive/10 rounded-full transition-colors cursor-pointer"
-                        title="Delete Cemetery"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
+                      {cem.id !== DEFAULT_CEMETERY_ID && (
+                        <button
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setCemeteryToDelete(cem);
+                            setDeleteCemeteryConfirmWord('');
+                            setShowDeleteCemeteryPrompt(true);
+                          }}
+                          className="p-1 text-muted-fg hover:text-destructive hover:bg-destructive/10 rounded-full transition-colors cursor-pointer"
+                          title="Delete Cemetery"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      )}
                     </div>
                   </div>
                 );

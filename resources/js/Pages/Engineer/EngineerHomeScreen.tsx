@@ -20,7 +20,7 @@ import {
   Unlock,
 } from 'lucide-react';
 import { MapContainer, TileLayer, Polygon, Marker, useMap, useMapEvents } from 'react-leaflet';
-import { DEFAULT_MAP_CENTER, UNASSIGNED_CEMETERY_NAME } from '@/constants/geo';
+import { DEFAULT_CEMETERY_ID, DEFAULT_MAP_CENTER, UNASSIGNED_CEMETERY_NAME } from '@/constants/geo';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 
@@ -167,6 +167,7 @@ const EngineerHomeScreenInner: React.FC = () => {
   const [showDeleteModal, setShowDeleteModal] = useState(false);
   const [cemeteryToDelete, setCemeteryToDelete] = useState<CemeteryItem | null>(null);
   const [deleteCemeteryConfirmWord, setDeleteCemeteryConfirmWord] = useState('');
+  const [deleteCemeteryError, setDeleteCemeteryError] = useState('');
 
   // Logout Confirmation Modal
   const [showLogoutModal, setShowLogoutModal] = useState(false);
@@ -213,10 +214,10 @@ const EngineerHomeScreenInner: React.FC = () => {
       const plotsList: any[] = plotsRes.data?.data ?? [];
       const hasBaselinePlots = plotsList.some((p: any) => !p.cemetery_id);
       if (built.length === 0 || hasBaselinePlots) {
-        const already = built.some((c) => c.id === 'default-himlayan');
+        const already = built.some((c) => c.id === DEFAULT_CEMETERY_ID);
         if (hasBaselinePlots && !already) {
           built.push({
-            id: 'default-himlayan',
+            id: DEFAULT_CEMETERY_ID,
             name: UNASSIGNED_CEMETERY_NAME,
             location: '',
             polygonCoords: [],
@@ -232,7 +233,7 @@ const EngineerHomeScreenInner: React.FC = () => {
       built.forEach((c) => {
         const id = c.id;
         const count = plotsList.filter(
-          (p: any) => (p.cemetery_id || 'default-himlayan') === id
+          (p: any) => (p.cemetery_id || DEFAULT_CEMETERY_ID) === id
         ).length;
         c.plotCount = count;
       });
@@ -448,15 +449,34 @@ const EngineerHomeScreenInner: React.FC = () => {
 
   const handleConfirmDelete = async () => {
     if (!cemeteryToDelete) return;
+    // "Unassigned plots" is a client-side bucket, not a cemetery row: there is
+    // nothing to delete server-side, and dropping it here would hide every plot
+    // that has no cemetery of its own.
+    if (cemeteryToDelete.id === DEFAULT_CEMETERY_ID) {
+      setShowDeleteModal(false);
+      setCemeteryToDelete(null);
+      setDeleteCemeteryConfirmWord('');
+      setDeleteCemeteryError('');
+      return;
+    }
     try {
       await window.axios.delete('/api/cemetery-map', {
         data: { cemetery_id: cemeteryToDelete.id },
       });
     } catch (err) {
       console.error('Error deleting cemetery:', err);
+      // The card may only disappear once the server has confirmed it. Dropping
+      // it here showed a cemetery as deleted while its rows were still there,
+      // and the next reload brought it straight back.
+      setDeleteCemeteryError(
+        (err as { response?: { data?: { error?: string } } })?.response?.data?.error ??
+          'Could not delete the cemetery. Nothing was removed.',
+      );
+      return;
     }
     const updatedList = cemeteries.filter((c) => c.id !== cemeteryToDelete.id);
     setCemeteries(updatedList);
+    setDeleteCemeteryError('');
     setShowDeleteModal(false);
     setCemeteryToDelete(null);
     setDeleteCemeteryConfirmWord('');
@@ -643,17 +663,20 @@ const EngineerHomeScreenInner: React.FC = () => {
                     >
                       <Pencil className="w-3 h-3" />
                     </button>
-                    <button
-                      onClick={() => {
-                        setCemeteryToDelete(cem);
-                        setDeleteCemeteryConfirmWord('');
-                        setShowDeleteModal(true);
-                      }}
-                      className="p-1.5 bg-card/90 hover:bg-card text-slate-700 hover:text-rose-600 rounded-full shadow-md backdrop-blur-md transition-all cursor-pointer"
-                      title="Delete Cemetery"
-                    >
-                      <Trash2 className="w-3 h-3" />
-                    </button>
+                    {cem.id !== DEFAULT_CEMETERY_ID && (
+                      <button
+                        onClick={() => {
+                          setCemeteryToDelete(cem);
+                          setDeleteCemeteryConfirmWord('');
+                          setDeleteCemeteryError('');
+                          setShowDeleteModal(true);
+                        }}
+                        className="p-1.5 bg-card/90 hover:bg-card text-slate-700 hover:text-rose-600 rounded-full shadow-md backdrop-blur-md transition-all cursor-pointer"
+                        title="Delete Cemetery"
+                      >
+                        <Trash2 className="w-3 h-3" />
+                      </button>
+                    )}
                   </div>
 
                   {/* Bottom Map Overlay Details */}
@@ -1101,11 +1124,17 @@ const EngineerHomeScreenInner: React.FC = () => {
                   className="w-full bg-slate-50 border border-slate-300 rounded-xl px-3.5 py-2.5 text-xs text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-rose-500 focus:bg-card transition-all"
                 />
               </div>
+              {deleteCemeteryError && (
+                <p className="mb-4 rounded-xl bg-rose-50 border border-rose-200 px-3.5 py-2.5 text-xs font-semibold text-rose-700 text-left leading-relaxed">
+                  {deleteCemeteryError}
+                </p>
+              )}
               <div className="flex items-center justify-center gap-3">
                 <button
                   onClick={() => {
                     setShowDeleteModal(false);
                     setDeleteCemeteryConfirmWord('');
+                    setDeleteCemeteryError('');
                   }}
                   className="px-5 py-2 rounded-xl border border-slate-200 text-xs font-bold text-slate-600 hover:bg-slate-50"
                 >
