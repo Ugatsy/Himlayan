@@ -105,6 +105,27 @@ export function pixelsPerMeter(lat: number, zoomLevel: number): number {
 }
 
 /**
+ * Screen-space floor for a plot footprint, in pixels.
+ *
+ * A lot's on-screen size is derived from its real size in metres, so it shrinks
+ * as the engineer zooms out. At this latitude a standard 2.5 x 3 m lot works out
+ * to roughly 1 px at zoom 16, 2 px at 17 and 4 px at 18 — still on the map, but
+ * invisible in practice and impossible to grab or drag. That is why zooming out
+ * to take in a whole park used to make every lot vanish while the border nodes
+ * stayed put.
+ *
+ * lib/pathNetwork.ts already floors its node and entrance markers for exactly
+ * this reason (PATH_NODE_MIN_PX, PATH_ENTRANCE_MIN_PX); this is the same floor
+ * for lot footprints, so all three marker families agree on a minimum target.
+ *
+ * A floor only, never a ceiling: zoomed in, a lot must keep its true geographic
+ * size or it could not be positioned against its neighbours. Only `scale`,
+ * `baseW` and `baseH` are used for metre <-> pixel conversion, so flooring the
+ * rendered box never shifts where a drag lands.
+ */
+export const PLOT_MIN_PX = 10;
+
+/**
  * Layout metrics for the public Interactive Map's pathfinding surface.
  *
  * These live here, beside the geometry constants, because they are the same

@@ -81,6 +81,7 @@ import {
   PATH_SEGMENT_SNAP_METERS,
   PATH_MIN_SEGMENT_METERS,
   pixelsPerMeter,
+  PLOT_MIN_PX,
   DUPLICATE_SINGLE_OFFSET,
 } from '@/constants/geo';
 import {
@@ -487,6 +488,12 @@ const defaultPlotSize = (lotType: Plot['lot_type']): { w: number; h: number } =>
 // footprint keeps covering that same footprint at every zoom level — zooming
 // changes the view, never the geographic size. `scale` is also consumed by
 // the resize handles (screen px -> meters) and edge anchoring math.
+//
+// `w`/`h` are the *rendered* box and carry a PLOT_MIN_PX floor so a lot stays
+// visible and grabbable when zoomed out (see geo.ts). `scale`, `baseW` and
+// `baseH` are returned unfloored, because every metre <-> pixel conversion the
+// editor does must keep using the true geographic ratio — otherwise a drag
+// computed from the floored box would land in the wrong place.
 const calcPlotDimensions = (plot: Plot, zoomLevel: number) => {
   const { lot_type: lotType, width, height } = plot;
 
@@ -495,8 +502,8 @@ const calcPlotDimensions = (plot: Plot, zoomLevel: number) => {
   const baseW = width || defaultPlotSize(lotType).w;
   const baseH = height || defaultPlotSize(lotType).h;
 
-  const w = baseW * scale;
-  const h = baseH * scale;
+  const w = Math.max(baseW * scale, PLOT_MIN_PX);
+  const h = Math.max(baseH * scale, PLOT_MIN_PX);
 
   return { w, h, scale, baseW, baseH };
 };
@@ -1355,13 +1362,15 @@ const createPlotIcon = (
       iconAnchor: [nodeSize / 2, nodeSize / 2],
     });
   } else if (lotType === 'border') {
-    const borderW = Math.max(w, 9);
-    const borderH = Math.max(h, 9);
+    // No separate floor here: calcPlotDimensions already floors every branch
+    // at PLOT_MIN_PX. This branch used to carry the only `Math.max(w, 9)` in
+    // the function, which is why border nodes stayed visible at low zoom while
+    // every other marker shrank to sub-pixel.
     icon = L.divIcon({
       className: 'custom-engineer-plot-marker',
-      html: `<div style="background-color: #10b981; border-radius: 50%; border: 2px solid #047857; box-shadow: 0 0 8px #10b981; cursor: pointer; width: ${borderW}px; height: ${borderH}px; transform: rotate(${r}deg); ${activeStyle}"></div>`,
-      iconSize: [borderW, borderH],
-      iconAnchor: [borderW / 2, borderH / 2],
+      html: `<div style="background-color: #10b981; border-radius: 50%; border: 2px solid #047857; box-shadow: 0 0 8px #10b981; cursor: pointer; width: ${w}px; height: ${h}px; transform: rotate(${r}deg); ${activeStyle}"></div>`,
+      iconSize: [w, h],
+      iconAnchor: [w / 2, h / 2],
     });
   } else if (view === 'apartment') {
     // Show the number of stack positions, not deceased capacity.

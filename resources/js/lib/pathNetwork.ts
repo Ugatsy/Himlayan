@@ -837,8 +837,16 @@ export const PATH_ENTRANCE_MIN_PX = 5;
 /** Radius (px) ceiling for an entrance marker. */
 export const PATH_ENTRANCE_MAX_PX = 9;
 
-/** Never shrink a node below this radius (px) — it has to stay clickable. */
-export const PATH_NODE_MIN_PX = 3;
+/**
+ * Never shrink a node below this radius (px) — it has to stay clickable.
+ *
+ * 5 px radius = a 10 px diameter, which matches PLOT_MIN_PX in constants/geo.ts
+ * so lot footprints and walkway nodes share one minimum target size. At the
+ * cemetery's own configured zoom (16) a 1 m node works out to well under a pixel
+ * of true geographic size, so without this floor the nodes were on the map but
+ * effectively invisible and impossible to grab.
+ */
+export const PATH_NODE_MIN_PX = 5;
 
 /** Never grow a node past this radius (px), so zooming in cannot produce a giant disc. */
 export const PATH_NODE_MAX_PX = 12;
