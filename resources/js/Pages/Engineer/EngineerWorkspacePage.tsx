@@ -702,8 +702,14 @@ const PlotEditorOverlay: React.FC<{
   locked?: boolean,
   marker?: L.Marker | null,
   activeGisTool?: string,
-  editorDragRef?: React.MutableRefObject<boolean>
-}> = ({ plot, map, onUpdate, zoomLevel, onDelete, ignoreMapClickRef, hideControls = false, locked = false, marker = null, activeGisTool, editorDragRef }) => {
+  editorDragRef?: React.MutableRefObject<boolean>,
+  /**
+   * Cleared next to `editorDragRef` in `onUp`, so the parent's "one undo frame
+   * per gesture" flag is dropped on *every* path that ends a gesture — including
+   * one that never reached `handleUpdateSelection` again.
+   */
+  dragUndoSnapshotRef?: React.MutableRefObject<boolean>
+}> = ({ plot, map, onUpdate, zoomLevel, onDelete, ignoreMapClickRef, hideControls = false, locked = false, marker = null, activeGisTool, editorDragRef, dragUndoSnapshotRef }) => {
   const [pos, setPos] = useState({ x: -9999, y: -9999 });
   const isDragActiveRef = useRef(false);
 
@@ -888,6 +894,9 @@ const PlotEditorOverlay: React.FC<{
       if (editorDragRef) {
         editorDragRef.current = false;
       }
+      if (dragUndoSnapshotRef) {
+        dragUndoSnapshotRef.current = false;
+      }
 
       if (map && map.dragging) {
         map.dragging.enable();
@@ -1060,8 +1069,10 @@ const MultiSelectOverlay: React.FC<{
   onDelete: () => void;
   onUpdate: (id: string, updates: any) => void;
   editorDragRef?: React.MutableRefObject<boolean>;
+  /** See PlotEditorOverlay: cleared with `editorDragRef` when the gesture ends. */
+  dragUndoSnapshotRef?: React.MutableRefObject<boolean>;
   lockedPlotIds?: Set<string>;
-}> = ({ plots, map, zoomLevel, ignoreMapClickRef, onDelete, onUpdate, editorDragRef, lockedPlotIds }) => {
+}> = ({ plots, map, zoomLevel, ignoreMapClickRef, onDelete, onUpdate, editorDragRef, dragUndoSnapshotRef, lockedPlotIds }) => {
   const isRotatingRef = useRef(false);
   const rotationRef = useRef(0);
   const baseBoundsRef = useRef<{ x: number; y: number; w: number; h: number } | null>(null);
@@ -1181,6 +1192,9 @@ const MultiSelectOverlay: React.FC<{
       isRotatingRef.current = false;
       if (editorDragRef) {
         editorDragRef.current = false;
+      }
+      if (dragUndoSnapshotRef) {
+        dragUndoSnapshotRef.current = false;
       }
       rotationRef.current = 0;
       onUpdate(anchorId, { rotation: currentRotation, _isFinal: true });
@@ -1819,6 +1833,20 @@ export default function EngineerWorkspacePage() {
   );
 
   /**
+   * Plots with an unsaved local edit.
+   *
+   * A collaboration poll must not overwrite these. The poll is what used to
+   * silently revert an engineer's work every 8 seconds: the merge preserved only
+   * `width/height/lat/lng/rotation`, so `polygon_vertices`, `notes`, `color`,
+   * `plot_number`, `capacity`, `is_accessible` and `lot_view` all snapped back
+   * to the server's copy mid-edit.
+   *
+   * An id is added by `markDirty` when a handler mutates a plot locally, and
+   * removed by `markClean` once that plot's save has been confirmed.
+   */
+  const dirtyPlotIdsRef = useRef<Set<string>>(new Set());
+
+  /**
    * True while a collaboration poll is committing.
    *
    * The poll writes into `connections`, which re-arms the debounced replace-all
@@ -1875,6 +1903,17 @@ export default function EngineerWorkspacePage() {
   const dragStartPlotsPositionsRef = useRef<Record<string, { lat: number; lng: number }>>({});
   const dragOtherMarkersRef = useRef<{ layer: L.Marker; initialLat: number; initialLng: number }[]>([]);
   const dragStartRotationsRef = useRef<Record<string, number>>({});
+  /**
+   * True from the first `handleUpdateSelection` of a resize/rotate drag until
+   * its `_isFinal` update.
+   *
+   * A drag emits one update per mousemove. Snapshotting in any single one of
+   * them would put the mid-drag geometry on the undo stack and make Ctrl+Z stop
+   * one pixel into the move instead of restoring the whole gesture, so the one
+   * snapshot for the gesture is taken on its first update, before any of them
+   * have mutated local state.
+   */
+  const dragUndoSnapshotTakenRef = useRef(false);
   const dragLastGoodPosRef = useRef<{ lat: number; lng: number } | null>(null);
   const isDraggingRef = useRef(false);
   // True while a resize/rotate handle drag is in progress (PlotEditorOverlay /
@@ -1890,6 +1929,22 @@ export default function EngineerWorkspacePage() {
   // would drop the optimistic plot (not yet on the server), and the background
   // POST callback would then treat it as user-deleted and remove the record.
   const pendingTempIdsRef = useRef<Set<string>>(new Set());
+
+  /**
+   * Flag a plot as carrying an unsaved local edit, so a collaboration poll
+   * leaves it alone. Called by every handler that mutates a plot locally.
+   *
+   * Stable identity matters: these are called from handlers that other effects
+   * depend on, so an inline arrow would be a new function on every render.
+   */
+  const markDirty = useCallback((id: string) => {
+    dirtyPlotIdsRef.current.add(id);
+  }, []);
+
+  /** Clear the flag once the plot's save has been confirmed by the server. */
+  const markClean = useCallback((id: string) => {
+    dirtyPlotIdsRef.current.delete(id);
+  }, []);
   const lastFlownCemeteryRef = useRef<string | null>(null);
   const markerRefs = useRef<Map<string, L.Marker>>(new Map());
   const polygonLoadedFromServerRef = useRef<boolean>(false);
@@ -2037,9 +2092,17 @@ export default function EngineerWorkspacePage() {
       const toUpdate = previousPlots.filter((prevP) => {
         const currP = currentMap.get(prevP.id);
         if (!currP) return false;
+        // `rotation`, `width` and `height` belong here too. They are real,
+        // persisted geometry — a resize or a rotate is an edit the engineer can
+        // see on the map — but leaving them out meant undo restored them only in
+        // local state: the UI snapped back while the server kept the newer size,
+        // and the next poll or reload re-applied it.
         return (
           prevP.lat !== currP.lat ||
           prevP.lng !== currP.lng ||
+          prevP.rotation !== currP.rotation ||
+          prevP.width !== currP.width ||
+          prevP.height !== currP.height ||
           prevP.status !== currP.status ||
           prevP.lot_type !== currP.lot_type ||
           prevP.capacity !== currP.capacity ||
@@ -2085,11 +2148,20 @@ export default function EngineerWorkspacePage() {
           try {
             if (!p.id.startsWith('plot-new-')) {
               if (isGisMarker(p.lot_type)) {
-                await updateGisMarker(p, { lat: p.lat, lng: p.lng, rotation: p.rotation });
+                await updateGisMarker(p, {
+                  lat: p.lat,
+                  lng: p.lng,
+                  rotation: p.rotation,
+                  width: p.width,
+                  height: p.height,
+                });
               } else {
                 await window.axios.put('/api/plots/' + p.id, {
                   lat: p.lat,
                   lng: p.lng,
+                  rotation: p.rotation,
+                  width: p.width,
+                  height: p.height,
                   lot_type: p.lot_type,
                   capacity: p.capacity,
                   price: p.price,
@@ -2180,6 +2252,24 @@ export default function EngineerWorkspacePage() {
     try {
       const toDelete = currentPlots.filter((p) => !nextMap.has(p.id) && !p.id.startsWith('plot-new-'));
       const toRestore = nextPlots.filter((p) => !currentMap.has(p.id));
+      // Redo had no update pass at all, so redoing a resize or a rotate moved
+      // the markers in the UI and left the server on the pre-redo geometry —
+      // which the next poll then pulled straight back. Mirrors handleUndo.
+      const toUpdate = nextPlots.filter((nextP) => {
+        const currP = currentMap.get(nextP.id);
+        if (!currP) return false;
+        return (
+          nextP.lat !== currP.lat ||
+          nextP.lng !== currP.lng ||
+          nextP.rotation !== currP.rotation ||
+          nextP.width !== currP.width ||
+          nextP.height !== currP.height ||
+          nextP.status !== currP.status ||
+          nextP.lot_type !== currP.lot_type ||
+          nextP.capacity !== currP.capacity ||
+          nextP.price !== currP.price
+        );
+      });
 
       await Promise.all([
         ...toDelete.map(async (p) => {
@@ -2213,6 +2303,34 @@ export default function EngineerWorkspacePage() {
             }
           } catch (err: any) {
             console.error(`Redo failed restoring plot ${p.plot_number}:`, err);
+          }
+        }),
+        ...toUpdate.map(async (p) => {
+          try {
+            if (!p.id.startsWith('plot-new-')) {
+              if (isGisMarker(p.lot_type)) {
+                await updateGisMarker(p, {
+                  lat: p.lat,
+                  lng: p.lng,
+                  rotation: p.rotation,
+                  width: p.width,
+                  height: p.height,
+                });
+              } else {
+                await window.axios.put('/api/plots/' + p.id, {
+                  lat: p.lat,
+                  lng: p.lng,
+                  rotation: p.rotation,
+                  width: p.width,
+                  height: p.height,
+                  lot_type: p.lot_type,
+                  capacity: p.capacity,
+                  price: p.price,
+                });
+              }
+            }
+          } catch (err: any) {
+            console.error(`Redo failed for plot ${p.id}:`, err?.response?.data || err);
           }
         })
       ]);
@@ -3679,12 +3797,33 @@ export default function EngineerWorkspacePage() {
     }
   };
 
+  /**
+   * Persist a change to a plot's own fields.
+   *
+   * Deliberately does NOT snapshot the undo stack. This is called from text
+   * inputs, so snapshotting here meant every keystroke pushed an undo frame:
+   * typing a ten-character plot number buried nine no-op steps in the history and
+   * one Ctrl+Z reverted a single character instead of the whole edit. Callers
+   * that represent a real commit (a Save button, a blur) snapshot explicitly.
+   *
+   * The plot is marked dirty for the duration of the request so a collaboration
+   * poll landing mid-flight cannot overwrite the edit with the server's older
+   * copy, then cleaned once the server has confirmed it.
+   */
   const updatePlotField = async (plotId: string, fields: Partial<Plot>) => {
     const resolvedId = tempIdSwapRef.current.get(plotId) || plotId;
-    if (resolvedId.startsWith('plot-new-')) return;
+    // The dirty flag is owned entirely by this function: it is set before the
+    // first await and cleared in `finally`, so it cannot be left up when the
+    // request is skipped, rejects, or the id turns out to be a temp one. Callers
+    // must not pre-mark — a flag set outside and never cleared would exclude that
+    // plot from every future collaboration poll.
+    markDirty(plotId);
+    if (resolvedId.startsWith('plot-new-')) {
+      markClean(plotId);
+      return;
+    }
     const current = plots.find((p) => p.id === plotId || p.id === resolvedId);
     try {
-      saveToUndoStack();
       // GIS markers persist in border_nodes / path_nodes, not plots.
       if (current && isGisMarker(current.lot_type)) {
         await updateGisMarker({ ...current, id: resolvedId }, fields);
@@ -3704,6 +3843,8 @@ export default function EngineerWorkspacePage() {
     } catch (err: any) {
       console.error('Failed to update plot fields:', err?.response?.data || err);
       console.error('HTTP status:', err?.response?.status);
+    } finally {
+      markClean(plotId);
     }
   };
 
@@ -3713,6 +3854,9 @@ export default function EngineerWorkspacePage() {
     if (!targetBlock) return;
     const oldName = targetBlock.plot_number;
 
+    // The single snapshot for this edit. It used to be taken here *and* again
+    // inside updatePlotField, so one rename pushed two identical frames and the
+    // first Ctrl+Z appeared to do nothing.
     saveToUndoStack();
     setPlots((prev) =>
       prev.map((p) => {
@@ -3726,6 +3870,8 @@ export default function EngineerWorkspacePage() {
         return p;
       })
     );
+    // updatePlotField marks this id clean when its own request settles, so the
+    // dirty flag does not outlive the save.
     updatePlotField(blockId, { plot_number: newName, section: newName });
   };
 
@@ -5026,6 +5172,7 @@ export default function EngineerWorkspacePage() {
               mergeServerPlots(prev, remoteActive, {
                 cemeteryId: cemeteryForLoad,
                 pendingIds: pendingTempIdsRef.current,
+                dirtyIds: dirtyPlotIdsRef.current,
               })
             );
           } finally {
@@ -5132,6 +5279,7 @@ export default function EngineerWorkspacePage() {
               mergeServerPlots(prev, incomingForCemetery, {
                 cemeteryId: cemeteryAtSync,
                 pendingIds: pendingTempIdsRef.current,
+                dirtyIds: dirtyPlotIdsRef.current,
               })
             );
           } finally {
@@ -5679,11 +5827,35 @@ export default function EngineerWorkspacePage() {
     // real server id (background save completed mid-drag), redirect the update so
     // the resize/move is applied to the live block instead of being dropped.
     const targetId = tempIdSwapRef.current.get(id) || id;
+    const isFinal = Boolean((updates as any)._isFinal);
+
+    // Recovery for a gesture that never reported `_isFinal` (mouseup released
+    // outside the window, so `onUp` never ran and never cleared `editorDragRef`).
+    // `editorDragRef` is set in `startDrag`/`startRotate` and cleared in `onUp`
+    // *before* the final `onUpdate` — so an update arriving with no gesture in
+    // flight means the previous gesture's flag was left up, and holding it would
+    // make the next drag skip its snapshot.
+    if (!isFinal && !editorDragRef.current) {
+      dragUndoSnapshotTakenRef.current = false;
+    }
+
+    // One snapshot for the whole gesture, taken before the first local mutation
+    // and never on the final update (whose flag is already up from the moves).
+    const beginDragUndoSnapshot = () => {
+      if (isFinal || dragUndoSnapshotTakenRef.current) return;
+      dragUndoSnapshotTakenRef.current = true;
+      saveToUndoStack();
+    };
+
     const isMulti = selectedPlots.length > 1 && selectedPlots.some((item) => item.id === targetId);
     if (isMulti) {
       // Filter out locked-layer plots — they cannot be rotated or moved
       const unlockedPlots = selectedPlots.filter((item) => !ws.isLayerLocked[lotTypeToLayer(item.lot_type)]);
+      // Nothing below mutates state, so snapshot only after this: an all-locked
+      // selection must not push a frame that Ctrl+Z could not visibly undo.
       if (unlockedPlots.length === 0) return;
+
+      beginDragUndoSnapshot();
 
       if (Object.keys(dragStartRotationsRef.current).length === 0) {
         const initialRotations: Record<string, number> = {};
@@ -5760,8 +5932,10 @@ export default function EngineerWorkspacePage() {
         });
         dragStartRotationsRef.current = {};
         dragStartPlotsPositionsRef.current = {};
+        dragUndoSnapshotTakenRef.current = false;
       }
     } else {
+      beginDragUndoSnapshot();
       setPlots((prev) => prev.map((item) => (item.id === targetId ? { ...item, ...updates } : item)));
       setSelectedPlots((prev) => prev.map((item) => (item.id === targetId ? { ...item, ...updates } : item)));
       setSelectedPlot((prev) => (prev && prev.id === targetId ? { ...prev, ...updates } : prev));
@@ -5769,6 +5943,7 @@ export default function EngineerWorkspacePage() {
       if ((updates as any)._isFinal) {
         const { _isFinal, ...cleanUpdates } = updates as any;
         updatePlotField(targetId, cleanUpdates);
+        dragUndoSnapshotTakenRef.current = false;
       }
     }
   };
@@ -6245,6 +6420,7 @@ ignoreMapClickRef={ignoreMapClickRef}
                    onDelete={() => removeMultiplePlots(selectedPlots)}
                    onUpdate={handleUpdateSelection}
                    editorDragRef={editorDragRef}
+                   dragUndoSnapshotRef={dragUndoSnapshotTakenRef}
                    lockedPlotIds={new Set(selectedPlots.filter((p) => ws.isLayerLocked[lotTypeToLayer(p.lot_type)]).map((p) => p.id))}
                  />
               );
@@ -6263,6 +6439,7 @@ ignoreMapClickRef={ignoreMapClickRef}
                 locked={ws.isLayerLocked[lotTypeToLayer(p.lot_type)]}
                 activeGisTool={activeGisTool}
                 editorDragRef={editorDragRef}
+                dragUndoSnapshotRef={dragUndoSnapshotTakenRef}
                 onUpdate={handleUpdateSelection}
               />
             ));
@@ -6695,6 +6872,11 @@ ignoreMapClickRef={ignoreMapClickRef}
                               const dy = curPt.y - blockDragRef.current.startClientPt.y;
                               if (dx * dx + dy * dy > 25) {
                                 blockDragDidDragRef.current = true;
+                                // The drag is real now, and this is still the last
+                                // frame before the vertices move — snapshot here so
+                                // the whole block move is one undo step (mousedown
+                                // that never drags must not push a dead frame).
+                                saveToUndoStack();
                               } else {
                                 return;
                               }
@@ -6836,6 +7018,9 @@ ignoreMapClickRef={ignoreMapClickRef}
                             // Save original vertices on first drag event for potential revert
                             if (!blockPreDragVerticesRef.current.has(plot.id)) {
                               blockPreDragVerticesRef.current.set(plot.id, vertices.map((v) => [...v] as [number, number]));
+                              // First frame of this vertex drag, still pre-move: one
+                              // snapshot for the whole drag, not one per drag event.
+                              saveToUndoStack();
                             }
                             const pos = e.target.getLatLng();
                             const newVerts = [...vertices];
@@ -7117,6 +7302,12 @@ ignoreMapClickRef={ignoreMapClickRef}
                     }
                   }
 
+                  // These PUTs bypass updatePlotField, so flag the moved plots
+                  // here: a collaboration poll landing between this dragend and
+                  // the responses would otherwise merge the server's older
+                  // coordinates straight back over the drop.
+                  activeSelection.forEach((p) => markDirty(p.id));
+
                   try {
                     await Promise.all(
                       activeSelection.map(async (p) => {
@@ -7136,50 +7327,58 @@ ignoreMapClickRef={ignoreMapClickRef}
                         });
                       })
                     );
-                  } catch (err: any) {
-                    console.error('Failed to update plot positions after drag:', err?.response?.data || err);
-                  }
 
-                  // Adopt the containing block's name as the section when a plot is dragged into a block box,
-                  // and revert to the lot-type default section when dragged out of one.
-                  const draggedBlocks = plots.filter((b) => b.lot_type === 'block' && (b.cemetery_id || DEFAULT_CEMETERY_ID) === activeCemeteryId);
-                  const defaultSectionForLotType = (lotType: Plot['lot_type']): string => {
-                    if (lotType === 'apartment') return 'C';
-                    if (lotType === 'family') return 'B';
-                    return 'A';
-                  };
-                  const sectionUpdates = new Map<string, string>();
-                  activeSelection.forEach((p) => {
-                    if (p.lot_type === 'block' || p.lot_type === 'border' || p.lot_type === 'entrance' || p.lot_type === 'path') return;
-                    const coords = finalPositionsMap.get(p.id);
-                    if (!coords) return;
-                    const containingBlock = draggedBlocks.find((b) => isPointInBlockBox(coords.lat, coords.lng, b, map, zoomLevel));
-                    if (containingBlock && p.section !== containingBlock.plot_number) {
-                      sectionUpdates.set(p.id, containingBlock.plot_number);
-                    } else if (!containingBlock) {
-                      const defaultSection = defaultSectionForLotType(p.lot_type);
-                      const isBlockSection = draggedBlocks.some((b) => b.plot_number === p.section);
-                      if (isBlockSection && p.section !== defaultSection) {
-                        sectionUpdates.set(p.id, defaultSection);
+                    // Adopt the containing block's name as the section when a plot is dragged into a block box,
+                    // and revert to the lot-type default section when dragged out of one.
+                    const draggedBlocks = plots.filter((b) => b.lot_type === 'block' && (b.cemetery_id || DEFAULT_CEMETERY_ID) === activeCemeteryId);
+                    const defaultSectionForLotType = (lotType: Plot['lot_type']): string => {
+                      if (lotType === 'apartment') return 'C';
+                      if (lotType === 'family') return 'B';
+                      return 'A';
+                    };
+                    const sectionUpdates = new Map<string, string>();
+                    activeSelection.forEach((p) => {
+                      if (p.lot_type === 'block' || p.lot_type === 'border' || p.lot_type === 'entrance' || p.lot_type === 'path') return;
+                      const coords = finalPositionsMap.get(p.id);
+                      if (!coords) return;
+                      const containingBlock = draggedBlocks.find((b) => isPointInBlockBox(coords.lat, coords.lng, b, map, zoomLevel));
+                      if (containingBlock && p.section !== containingBlock.plot_number) {
+                        sectionUpdates.set(p.id, containingBlock.plot_number);
+                      } else if (!containingBlock) {
+                        const defaultSection = defaultSectionForLotType(p.lot_type);
+                        const isBlockSection = draggedBlocks.some((b) => b.plot_number === p.section);
+                        if (isBlockSection && p.section !== defaultSection) {
+                          sectionUpdates.set(p.id, defaultSection);
+                        }
+                      }
+                    });
+
+                    if (sectionUpdates.size > 0) {
+                      const sectionMap = Object.fromEntries(sectionUpdates);
+                      setPlots((prev) => prev.map((pl) => sectionMap[pl.id] ? { ...pl, section: sectionMap[pl.id] } : pl));
+                      setSelectedPlots((prev) => prev.map((pl) => sectionMap[pl.id] ? { ...pl, section: sectionMap[pl.id] } : pl));
+                      setSelectedPlot((p) => p && sectionMap[p.id] ? { ...p, section: sectionMap[p.id] } : p);
+                      try {
+                        await Promise.all(
+                          Array.from(sectionUpdates).map(async ([pid, section]) => {
+                            const resolvedId = tempIdSwapRef.current.get(pid) || pid;
+                            await window.axios.put('/api/plots/' + resolvedId, { section });
+                          })
+                        );
+                      } catch (err: any) {
+                        console.error('Failed to update plot sections after drag:', err?.response?.data || err);
                       }
                     }
-                  });
-
-                  if (sectionUpdates.size > 0) {
-                    const sectionMap = Object.fromEntries(sectionUpdates);
-                    setPlots((prev) => prev.map((pl) => sectionMap[pl.id] ? { ...pl, section: sectionMap[pl.id] } : pl));
-                    setSelectedPlots((prev) => prev.map((pl) => sectionMap[pl.id] ? { ...pl, section: sectionMap[pl.id] } : pl));
-                    setSelectedPlot((p) => p && sectionMap[p.id] ? { ...p, section: sectionMap[p.id] } : p);
-                    try {
-                      await Promise.all(
-                        Array.from(sectionUpdates).map(async ([pid, section]) => {
-                          const resolvedId = tempIdSwapRef.current.get(pid) || pid;
-                          await window.axios.put('/api/plots/' + resolvedId, { section });
-                        })
-                      );
-                    } catch (err: any) {
-                      console.error('Failed to update plot sections after drag:', err?.response?.data || err);
-                    }
+                  } catch (err: any) {
+                    console.error('Failed to update plot positions after drag:', err?.response?.data || err);
+                  } finally {
+                    // `finally`, not a trailing line: the section pass and the
+                    // coordinate pass both sit between `markDirty` and here, and
+                    // anything thrown in between — including the local block /
+                    // section computation, which the inner catches do not cover —
+                    // would otherwise strand these ids as permanently dirty and
+                    // invisible to every later collaboration poll.
+                    activeSelection.forEach((p) => markClean(p.id));
                   }
 
                   dragStartLatLngRef.current = null;
@@ -7638,7 +7837,12 @@ ignoreMapClickRef={ignoreMapClickRef}
                       <button
                         key={c}
                         type="button"
-                        onClick={() => updatePlotField(activePlot.id, { color: c })}
+                        onClick={() => {
+                          // A swatch click is one discrete edit, so it is one
+                          // undo step. updatePlotField no longer snapshots.
+                          saveToUndoStack();
+                          updatePlotField(activePlot.id, { color: c });
+                        }}
                         className={`w-6 h-6 rounded-full cursor-pointer transition-transform border-2 ${
                           (activePlot.color || '#facc15') === c ? 'scale-110 border-primary shadow-xs' : 'border-white hover:scale-105'
                         }`}
@@ -7737,6 +7941,9 @@ ignoreMapClickRef={ignoreMapClickRef}
                       onBlur={(e) => {
                         const value = e.target.value.trim();
                         if (value !== (activePlot.name || '')) {
+                          // Blur is the commit point for this field, so the whole
+                          // typed name is a single undo step.
+                          saveToUndoStack();
                           updatePlotField(activePlot.id, { name: value || undefined });
                         }
                       }}
@@ -8036,7 +8243,10 @@ ignoreMapClickRef={ignoreMapClickRef}
                 </div>
                 <div className="grid grid-cols-2 gap-1.5">
                   <button
-                    onClick={() => updatePlotField(activePlot.id, { lot_type: 'single' })}
+                    onClick={() => {
+                      saveToUndoStack();
+                      updatePlotField(activePlot.id, { lot_type: 'single' });
+                    }}
                     className={`py-1 rounded-lg border text-[10px] font-semibold flex items-center justify-center gap-1 transition-all cursor-pointer ${
                       activePlot.lot_type === 'single'
                         ? 'border-primary bg-primary/10 text-primary font-bold'
@@ -8048,7 +8258,10 @@ ignoreMapClickRef={ignoreMapClickRef}
                   </button>
 
                   <button
-                    onClick={() => updatePlotField(activePlot.id, { lot_type: 'family' })}
+                    onClick={() => {
+                      saveToUndoStack();
+                      updatePlotField(activePlot.id, { lot_type: 'family' });
+                    }}
                     className={`py-1 rounded-lg border text-[10px] font-semibold flex items-center justify-center gap-1 transition-all cursor-pointer ${
                       activePlot.lot_type === 'family'
                         ? 'border-primary bg-primary/10 text-primary font-bold'
@@ -9234,6 +9447,9 @@ ignoreMapClickRef={ignoreMapClickRef}
                       Object.entries(rawPayload).forEach(([k, v]) => {
                         if (v !== null && v !== undefined) payload[k] = v;
                       });
+                      // This button is the commit point for every field in the
+                      // modal, so the whole edit is one undo step.
+                      saveToUndoStack();
                       await updatePlotField(editingPlotDetails.id, payload as unknown as Plot);
                       setEditingPlotDetails(null);
                     } catch (err: any) {
