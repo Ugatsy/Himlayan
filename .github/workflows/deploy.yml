@@ -64,17 +64,26 @@ jobs:
             set -e
             cd /home/u565688252/domains/solano-lgu-himlayan.com/laravel-app
 
-            # The deploy mutates the *live* document root in place: git pull
-            # rewrites app/, composer install rewrites vendor/, and the cache
-            # steps below delete and recreate bootstrap/cache/*.php. A request
-            # that lands mid-swap boots against a half-written tree and dies
-            # with a 500 — which is what the Engineer workspace saw (all seven
-            # of its bootstrap API calls failing at once, then recovering on
-            # their own). Maintenance mode answers 503 with Retry-After for the
-            # duration instead. The trap guarantees `up` runs even if a step
-            # below fails, so the site can never be left offline.
-            php artisan down --render="errors::503" --retry=30
-            trap 'php artisan up --no-interaction >/dev/null 2>&1 || true' EXIT
+            # The deploy rewrites the *live* tree in place: git pull replaces
+            # app/, composer install replaces vendor/, and the cache steps below
+            # delete and recreate bootstrap/cache/*.php. A request landing
+            # mid-swap boots against a half-written tree and dies with a 500 —
+            # which is what the Engineer workspace saw: its entire bootstrap API
+            # batch failing at once, then recovering on its own.
+            #
+            # This raises the maintenance flag with a plain shell write rather
+            # than `artisan down`. That is deliberate: `artisan down` has to
+            # boot the very application the next two commands are about to pull
+            # apart, so it runs at the least reliable moment possible and can
+            # fail for exactly the reason it was needed. FileBasedMaintenanceMode
+            # only does file_exists() on this path (see
+            # Illuminate/Foundation/FileBasedMaintenanceMode), and
+            # PreventRequestsDuringMaintenance turns it into a 503 +
+            # Retry-After for JSON callers, so no PHP boot is required.
+            printf '{"time":%s,"status":503,"retry":30}' "$(date +%s)" > storage/framework/down
+            # Unconditional restore: `rm -f` cannot fail, so no failed step can
+            # leave the site offline.
+            trap 'rm -f storage/framework/down' EXIT
 
             # Pull the latest PHP/code changes
             git pull origin master
@@ -94,6 +103,7 @@ jobs:
             rm -rf ../public_html/build/*
             cp -r public/build/* ../public_html/build/
 
-            php artisan up --no-interaction
+            rm -f storage/framework/down
+            trap - EXIT
 
             echo "Deploy complete"

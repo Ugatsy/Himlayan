@@ -4629,11 +4629,24 @@ export default function EngineerWorkspacePage() {
   }, [plots, activeCemeteryId, polygonCoords, saveToUndoStack]);
 
   // --- Reference Image API helpers ---
-  const fetchReferenceImages = useCallback(async () => {
+  //
+  // A failed load must never silently empty the list. The workspace fetches
+  // while a deploy may be rewriting the tree underneath it, and an early
+  // transient 5xx left `referenceImages` empty — which reads to the user as
+  // "my uploaded overlay was deleted", even though the row and the file are
+  // both intact on the server. On failure the previous state is left untouched
+  // and the request is retried a few times before giving up.
+  const fetchReferenceImages = useCallback(async (attempt = 0) => {
     try {
       const res = await window.axios.get('/api/reference-images', { params: { cemetery_id: activeCemeteryId } });
       if (res.data?.success) setReferenceImages(res.data.data);
     } catch (err) {
+      if (attempt < 4) {
+        const delay = 600 * (attempt + 1);
+        console.warn(`Failed to fetch reference images (attempt ${attempt + 1}), retrying in ${delay}ms`);
+        setTimeout(() => { void fetchReferenceImages(attempt + 1); }, delay);
+        return;
+      }
       console.error('Failed to fetch reference images:', err);
     }
   }, [activeCemeteryId]);

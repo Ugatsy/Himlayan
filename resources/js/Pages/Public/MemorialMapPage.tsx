@@ -1343,13 +1343,29 @@ const handleSelectSuggestion = (suggestion: {
                             loadedCemeteries.find((c) => (c.cemetery_id || c.id) === DEFAULT_CEMETERY_ID) ??
                             loadedCemeteries[0];
 
-                        // Only the embed locks the cemetery scope here. On the
-                        // public map the cemetery is derived from the search
-                        // result, so forcing it would put the walkway network and
-                        // the boundary highlight out of step with the plot.
+                        // Seed the cemetery scope here on BOTH surfaces, not
+                        // just the embed. The green walkway network is scoped to
+                        // the active cemetery, and on the public map nothing
+                        // seeded that scope before a search — so `activeCemeteryId`
+                        // was null, the scoped walkway loader bailed out, and the
+                        // network rendered as zero polylines on first paint. The
+                        // map opened showing lots with no paths at all, which
+                        // read as "this cemetery is not walkable" rather than
+                        // "no one has searched yet".
+                        //
+                        // This is safe to do publicly because it only sets the
+                        // *initial* value, inside the once-only initial pin:
+                        //   - selecting a plot re-derives it from that plot
+                        //     (selectPlotInCemetery -> resolveActiveCemetery),
+                        //     so searching someone in another park still wins;
+                        //   - the blue route still requires a selected plot, so
+                        //     seeding a cemetery cannot fabricate a walk;
+                        //   - every visual consumer of selectedCemeteryKey is
+                        //     behind an `isEmbedded` guard, so no public
+                        //     highlight can drift out of step with the seed.
                         if (target) {
                             const key = target.cemetery_id || target.id;
-                            if (isEmbedded) setSelectedCemeteryKey(key);
+                            setSelectedCemeteryKey(key);
 
                             const bounds = computeCemeteryBounds(key, loadedPlots, loadedCemeteries);
                             if (bounds) {
