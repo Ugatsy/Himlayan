@@ -7,7 +7,7 @@ import type { UserNotification } from '@/types';
 import AccountMenu from '@/Components/AccountMenu';
 import { filterNavByFeatures, navItemsForRole, roleContextFor } from '@/lib/dashboardNav';
 import solanoLguSealImg from '@/assets/images/solano_lgu_seal.jpg';
-import himlayanLogoImg from '@/assets/images/himlayan.png';
+import { HimlayanMark } from '@/Components/Brand/HimlayanMark';
 
 interface AuthenticatedLayoutProps {
     header?: ReactNode;
@@ -141,11 +141,7 @@ export default function AuthenticatedLayout({
                                     <span className="text-[10px] font-bold uppercase tracking-wider text-primary-fg/60">
                                         Himlayan Memorial Park
                                     </span>
-                                    <img
-                                        src={himlayanLogoImg}
-                                        alt="Himlayan ng Bayan Logo"
-                                        className="h-14 sm:h-16 max-w-[170px] sm:max-w-[200px] object-contain opacity-95"
-                                    />
+                                    <HimlayanMark height={26} alt="Himlayan ng Bayan Logo" className="opacity-95" />
                                 </div>
                             )}
                         </Link>

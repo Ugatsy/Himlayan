@@ -1561,7 +1561,14 @@ const handleSelectSuggestion = (suggestion: {
                                                 </div>
                                                 <div className="text-[11px] text-slate-500 mt-0.5 font-medium flex items-center gap-1">
                                                     <MapPin className="w-3 h-3 text-blue-600 inline shrink-0" />
-                                                    <span>Himlayan Memorial Park • Section {item.section}</span>
+                                                    {/* Labelled from the plot's own record. This used to prefix every
+                                                        suggestion with a hardcoded "Himlayan Memorial
+                                                        Park", which named a cemetery that may not
+                                                        exist in the account at all. */}
+                                                    <span>
+                                                        Lot {item.plotNumber}
+                                                        {item.section ? ` • Section ${item.section}` : ''}
+                                                    </span>
                                                     {item.dateStr && ` (${item.dateStr})`}
                                                 </div>
                                             </div>

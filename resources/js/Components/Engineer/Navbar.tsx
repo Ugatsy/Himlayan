@@ -1,13 +1,13 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { Link, router, usePage } from '@inertiajs/react';
 import { motion, AnimatePresence } from 'motion/react';
-import { ArrowRight, MapPin, LogIn, LogOut, Wrench, Home, Shield, User, Mail, Pencil, Camera, Check, X, Lock, RotateCcw, RotateCw, Bell, Trash2, Calendar, CheckCircle2, Plus, UserPlus, Copy, Sparkles, Link as LinkIcon, Download, Map as MapIcon } from 'lucide-react';
+import { ArrowRight, MapPin, LogIn, LogOut, Wrench, Home, Shield, User, Mail, Pencil, Camera, Check, X, Lock, Bell, Trash2, CheckCircle2, Plus, UserPlus, Copy, Sparkles, Link as LinkIcon } from 'lucide-react';
 import type { AuthUser } from '@/types/inertia';
 import type { UserNotification } from '@/types';
 import PasswordChangeSection from '@/Components/PasswordChangeSection';
 
 import solanoLguSealImg from '@/assets/images/solano_lgu_seal.jpg';
-import himlayanLogoOfficialImg from '@/assets/images/himlayan.png';
+import { HimlayanMark } from '@/Components/Brand/HimlayanMark';
 import engineerAvatarImg from '@/assets/images/untitled_design_1784969951289.jpg';
 
 interface Collaborator {
@@ -23,25 +23,20 @@ interface Collaborator {
 }
 
 interface NavbarProps {
-  onUndo?: () => void;
-  onRedo?: () => void;
-  canUndo?: boolean;
-  canRedo?: boolean;
   onLogout?: () => void;
   cemeteryId?: string;
-  cemeteries?: Array<{ id: string; name: string }>;
-  onDownloadCemetery?: (cemeteryId: string) => void;
 }
 
+/**
+ * Application / navigation header for the Engineer workspace.
+ *
+ * Purely navigational on purpose: map editing controls (mode tools, undo/redo,
+ * import/export, reference-image upload) live in the map canvas chrome — the
+ * right-hand editing tool rail and the left management sidebar.
+ */
 export const Navbar: React.FC<NavbarProps> = ({
-  onUndo,
-  onRedo,
-  canUndo = false,
-  canRedo = false,
   onLogout,
   cemeteryId,
-  cemeteries = [],
-  onDownloadCemetery,
 }) => {
   const [scrolled, setScrolled] = useState(false);
   const [showProfileModal, setShowProfileModal] = useState(false);
@@ -61,9 +56,6 @@ export const Navbar: React.FC<NavbarProps> = ({
 
   const [showNotifications, setShowNotifications] = useState(false);
   const notificationsRef = useRef<HTMLDivElement>(null);
-
-  const [showDownloadMenu, setShowDownloadMenu] = useState(false);
-  const downloadMenuRef = useRef<HTMLDivElement>(null);
 
   const [notifications, setNotifications] = useState<UserNotification[]>([]);
 
@@ -173,9 +165,6 @@ export const Navbar: React.FC<NavbarProps> = ({
       }
       if (notificationsRef.current && !notificationsRef.current.contains(event.target as Node)) {
         setShowNotifications(false);
-      }
-      if (downloadMenuRef.current && !downloadMenuRef.current.contains(event.target as Node)) {
-        setShowDownloadMenu(false);
       }
       if (inviteModalRef.current && !inviteModalRef.current.contains(event.target as Node)) {
         setShowInviteModal(false);
@@ -310,11 +299,7 @@ export const Navbar: React.FC<NavbarProps> = ({
           />
           <span className="text-border font-light text-lg sm:text-xl select-none px-0.5">|</span>
           <div className="flex items-center">
-            <img
-              src={himlayanLogoOfficialImg}
-              alt="Himlayan ng Bayan Logo"
-              className="h-9 sm:h-10 max-w-[180px] sm:max-w-[220px] object-contain group-hover:opacity-90 transition-opacity"
-            />
+            <HimlayanMark height={28} alt="Himlayan ng Bayan Logo" className="transition-opacity group-hover:opacity-90" />
           </div>
           {user?.role === 'engineer' && currentPath === '/engineer/workspace' && (
             <>
@@ -364,46 +349,17 @@ export const Navbar: React.FC<NavbarProps> = ({
                   onChange={handleAvatarChange}
                 />
 
-                {/* Undo, Redo & Notification Bell Action Buttons (Left side of circular avatar frame) */}
+                {/* Notification Bell */}
                 <div className="flex items-center gap-1.5 mr-1" ref={notificationsRef}>
-                  {/* Undo Button */}
-                  <button
-                    onClick={onUndo}
-                    disabled={!canUndo}
-                    className={`p-2 rounded-full border transition-all cursor-pointer ${
-                      canUndo
-                        ? 'text-muted-fg hover:text-foreground hover:bg-muted border-transparent '
-                        : 'text-muted-fg border-transparent cursor-not-allowed opacity-40'
-                    }`}
-                    title="Undo Action (Ctrl+Z)"
-                  >
-                    <RotateCcw className="w-4 h-4" />
-                  </button>
-
-                  {/* Redo Button */}
-                  <button
-                    onClick={onRedo}
-                    disabled={!canRedo}
-                    className={`p-2 rounded-full border transition-all cursor-pointer ${
-                      canRedo
-                        ? 'text-muted-fg hover:text-foreground hover:bg-muted border-transparent '
-                        : 'text-muted-fg border-transparent cursor-not-allowed opacity-40'
-                    }`}
-                    title="Redo Action (Ctrl+Y)"
-                  >
-                    <RotateCw className="w-4 h-4" />
-                  </button>
-
-                  {/* Notification Bell Button */}
                   <div className="relative">
                     <button
                       onClick={() => setShowNotifications(!showNotifications)}
-className="relative p-2 rounded-full text-muted-fg hover:text-foreground hover:bg-muted border border-transparent transition-all cursor-pointer focus:outline-none"
-                    title="Engineer Notifications"
-                  >
-                    <Bell className="w-4 h-4" />
-                    {unreadCount > 0 && (
-                      <span className="absolute -top-1 -right-1 w-4 h-4 bg-destructive text-white rounded-full text-[9px] font-bold flex items-center justify-center animate-pulse shadow-xs">
+                      className="relative p-2 rounded-full text-muted-fg hover:text-foreground hover:bg-muted border border-transparent transition-all cursor-pointer focus:outline-none"
+                      title="Engineer Notifications"
+                    >
+                      <Bell className="w-4 h-4" />
+                      {unreadCount > 0 && (
+                        <span className="absolute -top-1 -right-1 w-4 h-4 bg-destructive text-white rounded-full text-[9px] font-bold flex items-center justify-center animate-pulse shadow-xs">
                           {unreadCount}
                         </span>
                       )}
@@ -495,70 +451,6 @@ className="relative p-2 rounded-full text-muted-fg hover:text-foreground hover:b
                   </div>
                 </div>
 
-                {/* Download Cemetery Status Button */}
-                <div className="relative" ref={downloadMenuRef}>
-                  <button
-                    onClick={() => setShowDownloadMenu(!showDownloadMenu)}
-                    className="relative p-2 rounded-full text-muted-fg hover:text-foreground hover:bg-muted border border-transparent transition-all cursor-pointer focus:outline-none"
-                    title="Download cemetery status (GeoJSON)"
-                  >
-                    <Download className="w-4 h-4" />
-                  </button>
-
-                  <AnimatePresence>
-                    {showDownloadMenu && (
-                      <motion.div
-                        initial={{ opacity: 0, y: 10, scale: 0.95 }}
-                        animate={{ opacity: 1, y: 0, scale: 1 }}
-                        exit={{ opacity: 0, y: 10, scale: 0.95 }}
-                        transition={{ duration: 0.18 }}
-                        className="absolute right-0 top-12 w-72 bg-card rounded-lg shadow-xl border border-border p-4 text-foreground z-50 font-body"
-                      >
-                        <div className="flex items-center justify-between pb-3 border-b border-border">
-                          <div className="flex items-center gap-2">
-                            <div className="w-8 h-8 rounded-lg bg-primary/10 text-primary flex items-center justify-center shrink-0 font-bold">
-                              <Download className="w-4 h-4" />
-                            </div>
-                            <div>
-                              <h4 className="font-display font-bold text-foreground text-sm">Download Cemetery Status</h4>
-                              <p className="text-[11px] text-muted-fg font-medium">Exports placed assets as GeoJSON</p>
-                            </div>
-                          </div>
-                        </div>
-
-                        <div className="max-h-72 overflow-y-auto py-2 space-y-1.5 pr-0.5">
-                          {cemeteries.length === 0 ? (
-                            <div className="py-6 text-center text-muted-fg text-xs">
-                              No cemeteries available yet
-                            </div>
-                          ) : (
-                            cemeteries.map((cem) => (
-                              <div
-                                key={cem.id}
-                                className="flex items-center justify-between gap-2 p-2.5 rounded-xl border border-border bg-muted/70 hover:bg-muted hover:border-border transition-all"
-                              >
-                                <div className="flex items-center gap-2 min-w-0">
-                                  <MapIcon className="w-4 h-4 text-muted-fg shrink-0" />
-                                  <span className="text-xs font-semibold text-muted-fg truncate">{cem.name}</span>
-                                </div>
-                                <button
-                                  onClick={() => {
-                                    setShowDownloadMenu(false);
-                                    onDownloadCemetery?.(cem.id);
-                                  }}
-                                  className="bg-primary hover:bg-primary-dark text-white text-[11px] font-bold px-2.5 py-1.5 rounded-lg transition-all cursor-pointer flex items-center gap-1 shrink-0 " title={`Download ${cem.name} status`}
-                                >
-                                  <Download className="w-3 h-3" />
-                                  <span>Download</span>
-                                </button>
-                              </div>
-                            ))
-                          )}
-                        </div>
-                      </motion.div>
-                    )}
-                  </AnimatePresence>
-                </div>
 
                 {/* Compact Canva-Style Avatar Stack & Green Plus Button */}
                 <div className="flex items-center -space-x-3.5">

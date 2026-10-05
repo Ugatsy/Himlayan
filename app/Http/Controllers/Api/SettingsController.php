@@ -20,16 +20,23 @@ class SettingsController extends Controller
     /**
      * Every System Configuration key with its shipped default.
      *
+     * All defaults are empty strings on purpose. The system must not invent a
+     * cemetery identity: `cemetery_name` used to fall back to "Himlayan
+     * Memorial Park", which meant an unconfigured install rendered a plausible
+     * - but entirely fictional - cemetery name in the public footer and the
+     * admin metrics. The public pages now show nothing until an administrator
+     * fills in Admin -> System Configuration.
+     *
      * `default_department` is staff-facing only — it pre-fills the Institution
      * field when an administrator adds a staff account — so it is kept out of
      * PUBLIC_KEYS below.
      */
     private const DEFAULTS = [
-        'cemetery_name' => 'Himlayan Memorial Park',
+        'cemetery_name' => '',
         'address' => '',
-        'office_contact' => '+63 2 8922 4500',
-        'visiting_hours' => 'Monday to Sunday: 6:00 AM - 6:00 PM',
-        'default_department' => 'Himlayan Admin',
+        'office_contact' => '',
+        'visiting_hours' => '',
+        'default_department' => '',
     ];
 
     /**

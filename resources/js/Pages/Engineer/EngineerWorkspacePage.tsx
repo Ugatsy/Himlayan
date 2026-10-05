@@ -1,12 +1,14 @@
 import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import { router, usePage } from '@inertiajs/react';
 import { motion, AnimatePresence } from 'motion/react';
-import { MapContainer, TileLayer, Polygon, Polyline, CircleMarker, Marker, Popup, Pane, useMap, useMapEvents, ZoomControl } from 'react-leaflet';
+import { MapContainer, TileLayer, Polygon, Polyline, CircleMarker, Marker, Popup, Pane, useMap, useMapEvents } from 'react-leaflet';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import { Navbar } from '@/Components/Engineer/Navbar';
 import CadLayoutImportButton, { type CadImportResult } from '@/Components/Engineer/CadLayoutImportButton';
+import EditingToolRail from '@/Components/Engineer/EditingToolRail';
 import LayerManagementPanel from '@/Components/Engineer/LayerManagementPanel';
+import MapStatusBar, { type TileProvider } from '@/Components/Engineer/MapStatusBar';
 import ReferenceImagesPanel from '@/Components/Engineer/ReferenceImagesPanel';
 import RotatedImageOverlay from '@/Components/Engineer/RotatedImageOverlay';
 import { useWorkspaceState } from '@/hooks/useWorkspaceState';
@@ -69,6 +71,7 @@ import {
   DEFAULT_CEMETERY_ID,
   DEFAULT_MAP_CENTER,
   DEFAULT_HIMLAYAN_POLYGON,
+  UNASSIGNED_CEMETERY_NAME,
   FALLBACK_PLOT_LAT,
   FALLBACK_PLOT_LNG,
   FLY_DURATION_SECONDS,
@@ -90,8 +93,6 @@ import {
   Layers,
   Compass,
   CheckCircle2,
-  Globe,
-  Sliders,
   MapPin,
   X,
   Edit3,
@@ -99,9 +100,8 @@ import {
   Search,
   Plus,
   Building2,
-  Download,
-  ChevronUp,
-  ChevronDown,
+  ChevronLeft,
+  ChevronRight,
   User,
   Copy,
   Trash2,
@@ -109,7 +109,6 @@ import {
   RotateCw,
   Pencil,
   LogOut,
-  DoorOpen,
   Share2,
   Unlink,
   Upload,
@@ -117,9 +116,6 @@ import {
   Camera,
   Lock,
   Unlock,
-  MousePointer2,
-  Hand,
-  Image,
   FileText,
   Calendar,
   Link2,
@@ -285,52 +281,6 @@ const useMapZoom = (map: L.Map | null) => {
     return () => { map.off('zoom', onZoom); }
   }, [map]);
   return zoom;
-};
-
-// Bottom-right lat/lng readout shown to the left of the zoom control. Uses the
-// dashboard navy surface (`primary`) so it reads as application chrome rather
-// than as terminal output — same panel treatment as the Admin/RCC shells.
-const MapCoordsReadout: React.FC = () => {
-  const map = useMap();
-  const [coords, setCoords] = useState<[number, number]>([map.getCenter().lat, map.getCenter().lng]);
-  const [zoom, setZoom] = useState(map.getZoom());
-  const hoveringRef = useRef(false);
-
-  useEffect(() => {
-    const syncCenter = () => {
-      if (!hoveringRef.current) {
-        const c = map.getCenter();
-        setCoords([c.lat, c.lng]);
-      }
-    };
-    const onMove = (e: L.LeafletMouseEvent) => {
-      hoveringRef.current = true;
-      setCoords([e.latlng.lat, e.latlng.lng]);
-    };
-    const onOut = () => {
-      hoveringRef.current = false;
-      syncCenter();
-    };
-    const onZoom = () => setZoom(map.getZoom());
-    map.on('mousemove', onMove);
-    map.on('mouseout', onOut);
-    map.on('moveend', syncCenter);
-    map.on('zoomend', onZoom);
-    return () => {
-      map.off('mousemove', onMove);
-      map.off('mouseout', onOut);
-      map.off('moveend', syncCenter);
-      map.off('zoomend', onZoom);
-    };
-  }, [map]);
-
-  return (
-    <div className="absolute z-[1000] bottom-4 right-4 sm:right-8 px-3 py-1.5 rounded-full bg-primary text-primary-fg text-[11px] font-mono font-bold border border-primary-dark shadow-lg pointer-events-none select-none whitespace-nowrap">
-      <span className="text-primary-fg/70">Lat:</span> {coords[0].toFixed(5)}
-      <span className="text-primary-fg/70 ml-2">Lng:</span> {coords[1].toFixed(5)}
-      <span className="text-primary-fg/70 ml-2">Zoom:</span> {zoom}
-    </div>
-  );
 };
 
 type WorkspaceConnection = { id: string; fromId: string; toId: string; cemetery_id?: string };
@@ -1395,8 +1345,7 @@ const createPlotIcon = (
   return icon;
 };
 
-type TileProvider = 'osm' | 'satellite' | 'topo';
-
+// `TileProvider` is declared by the bottom status bar, which owns the switcher.
 const TILE_URLS: Record<TileProvider, { url: string; attribution: string; name: string; maxNativeZoom: number }> = {
   osm: {
     name: 'OpenStreetMap Standard',
@@ -1758,8 +1707,19 @@ export default function EngineerWorkspacePage() {
 
   // Map Tile & Panel State
   const [activeTile, setActiveTile] = useState<TileProvider>('osm');
-  const [isLegendOpen, setIsLegendOpen] = useState(true);
+  // Left management sidebar: fully collapsed off-canvas, but its content is
+  // never unmounted — collapsing only hides it so the map reclaims the space.
+  const [isSidebarOpen, setIsSidebarOpen] = useState(true);
   const [activeGisTool, setActiveGisTool] = useState<'standard' | 'apartment' | 'ground' | 'block' | 'entrance' | 'point' | 'border' | 'select' | 'pan' | 'fill'>('border');
+
+  // The sidebar is an overlay, so the map container itself never changes size —
+  // but re-measure once the slide settles so Leaflet re-reads the client rect
+  // and any newly revealed tiles start loading.
+  useEffect(() => {
+    if (!map) return;
+    const timer = setTimeout(() => map.invalidateSize({ animate: false }), 240);
+    return () => clearTimeout(timer);
+  }, [isSidebarOpen, map]);
 
   // Block polygon drawing state: vertex-by-vertex polygon creation
   const [drawingVertices, setDrawingVertices] = useState<Array<[number, number]>>([]);
@@ -1778,8 +1738,8 @@ export default function EngineerWorkspacePage() {
   }>>([
     {
       id: DEFAULT_CEMETERY_ID,
-      name: 'Himlayan Memorial Park',
-      location: 'Metro Manila',
+      name: UNASSIGNED_CEMETERY_NAME,
+      location: '',
       polygonCoords: DEFAULT_HIMLAYAN_POLYGON,
       geojsonText: '',
       center: DEFAULT_MAP_CENTER,
@@ -4277,8 +4237,8 @@ export default function EngineerWorkspacePage() {
   }, [ws.activePlacementTool, ws.mode, drawingVertices.length, finishBlockPolygon]);
 
   // Boundary Metadata State
-  const [cemeteryName, setCemeteryName] = useState('Himlayan Memorial Park');
-  const [location, setLocation] = useState('Metro Manila');
+  const [cemeteryName, setCemeteryName] = useState('');
+  const [location, setLocation] = useState('');
   const [description, setDescription] = useState('Official surveyed boundary perimeter and sector outlines.');
   const [geojsonText, setGeojsonText] = useState('');
   const [saving, setSaving] = useState(false);
@@ -4286,8 +4246,9 @@ export default function EngineerWorkspacePage() {
 
 
   // ---- Full data export / import (backup & restore across environments) ----
+  // The single Export / Import pair, surfaced by the right-hand editing rail's
+  // DATA group. The hidden file input that the rail clicks lives with it.
   const [isTransferring, setIsTransferring] = useState(false);
-  const importFileInputRef = useRef<HTMLInputElement | null>(null);
 
   const handleExportAllData = async () => {
     try {
@@ -4349,132 +4310,6 @@ export default function EngineerWorkspacePage() {
     } finally {
       setIsTransferring(false);
     }
-  };
-
-  const handleDownloadCemetery = (cemeteryId: string) => {    const cemetery = cemeteries.find((c) => c.id === cemeteryId);
-    if (!cemetery) {
-      console.error('Cemetery not found:', cemeteryId);
-      return;
-    }
-
-    const cemeteryPlots = plots.filter((p) => (p.cemetery_id || DEFAULT_CEMETERY_ID) === cemeteryId);
-    const cemeteryPlotIds = new Set(cemeteryPlots.map((p) => p.id));
-    const cemeteryConnections = connections
-      .filter((c) => !c.cemetery_id || c.cemetery_id === cemeteryId)
-      .filter((c) => cemeteryPlotIds.has(c.fromId) && cemeteryPlotIds.has(c.toId));
-
-    const toGeoCoords = (lat: number, lng: number): [number, number] => [lng, lat];
-
-    const plotToFeature = (p: Plot) => {
-      const lat = p.lat ?? FALLBACK_PLOT_LAT;
-      const lng = p.lng ?? FALLBACK_PLOT_LNG;
-      // Width/height are real-world meters; convert half-extents to degrees.
-      const w = p.width || defaultPlotSize(p.lot_type).w;
-      const h = p.height || defaultPlotSize(p.lot_type).h;
-      const rot = ((p.rotation || 0) * Math.PI) / 180;
-      const metersPerDegLat = 111320;
-      const metersPerDegLng = metersPerDegLat * Math.cos((lat * Math.PI) / 180);
-      const dx = (w / 2) / metersPerDegLng;
-      const dy = (h / 2) / metersPerDegLat;
-      const c = Math.cos(rot);
-      const s = Math.sin(rot);
-      const local: Array<[number, number]> = [
-        [-dx, -dy],
-        [dx, -dy],
-        [dx, dy],
-        [-dx, dy],
-      ];
-      const corners: Array<[number, number]> = local.map(([lx, ly]) => {
-        const latOff = -ly * c + lx * s;
-        const lngOff = lx * c + ly * s;
-        return toGeoCoords(lat + latOff, lng + lngOff);
-      });
-      corners.push(corners[0]!);
-      return {
-        type: 'Feature',
-        geometry: { type: 'Polygon', coordinates: [corners] },
-        properties: {
-          id: p.id,
-          plot_number: p.plot_number,
-          name: p.name ?? null,
-          section: p.section,
-          lot_type: p.lot_type,
-          status: p.computed_status,
-          capacity: p.capacity,
-          occupant_count: p.occupant_count,
-          price: p.price ?? null,
-          width: p.width ?? null,
-          height: p.height ?? null,
-          rotation: p.rotation ?? 0,
-          color: p.color ?? null,
-          cemetery_id: p.cemetery_id ?? DEFAULT_CEMETERY_ID,
-          occupants: p.occupants ?? [],
-          notes: p.notes ?? null,
-        },
-      };
-    };
-
-    const features: Array<Record<string, unknown>> = [];
-
-    if (cemetery.polygonCoords.length >= 3) {
-      const boundaryCoords: Array<[number, number]> = [
-        ...cemetery.polygonCoords.map(([lat, lng]) => toGeoCoords(lat, lng)),
-      ];
-      boundaryCoords.push(boundaryCoords[0]!);
-      features.push({
-        type: 'Feature',
-        geometry: { type: 'Polygon', coordinates: [boundaryCoords] },
-        properties: {
-          role: 'cemetery_boundary',
-          cemetery_id: cemeteryId,
-          name: cemetery.name,
-          location: cemetery.location,
-        },
-      });
-    }
-
-    cemeteryPlots.forEach((p) => features.push(plotToFeature(p)));
-
-    cemeteryConnections.forEach((c) => {
-      const from = cemeteryPlots.find((p) => p.id === c.fromId);
-      const to = cemeteryPlots.find((p) => p.id === c.toId);
-      if (!from || !to) return;
-      features.push({
-        type: 'Feature',
-        geometry: {
-          type: 'LineString',
-          coordinates: [
-            toGeoCoords(from.lat ?? FALLBACK_PLOT_LAT, from.lng ?? FALLBACK_PLOT_LNG),
-            toGeoCoords(to.lat ?? FALLBACK_PLOT_LAT, to.lng ?? FALLBACK_PLOT_LNG),
-          ],
-        },
-        properties: {
-          role: 'plot_connection',
-          from_plot_id: c.fromId,
-          to_plot_id: c.toId,
-          cemetery_id: cemeteryId,
-        },
-      });
-    });
-
-    const geojson = {
-      type: 'FeatureCollection',
-      name: cemetery.name,
-      cemetery_id: cemeteryId,
-      exported_at: new Date().toISOString(),
-      features,
-    };
-
-    const blob = new Blob([JSON.stringify(geojson, null, 2)], { type: 'application/geo+json' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    const safeName = cemetery.name.replace(/[^a-z0-9]+/gi, '-').replace(/^-+|-+$/g, '') || 'cemetery';
-    a.href = url;
-    a.download = `${safeName}-status.geojson`;
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
-    URL.revokeObjectURL(url);
   };
 
 
@@ -4736,8 +4571,8 @@ export default function EngineerWorkspacePage() {
       const mapLng = parseFloat(m.lng);
       return {
         id: m.cemetery_id || m.id,
-        name: props.name || m.name || 'Himlayan Memorial Park',
-        location: m.location || props.location || 'Metro Manila',
+        name: props.name || m.name || UNASSIGNED_CEMETERY_NAME,
+        location: m.location || props.location || '',
         polygonCoords,
         geojsonText: JSON.stringify(m.boundary_data || { type: 'FeatureCollection', features: [] }, null, 2),
         center: !isNaN(mapLat) && !isNaN(mapLng) ? ([mapLat, mapLng] as [number, number]) : first,
@@ -4784,8 +4619,8 @@ export default function EngineerWorkspacePage() {
           if (hasBaselinePlots && !built.some((c: { id: string }) => c.id === DEFAULT_CEMETERY_ID)) {
             built.push({
               id: DEFAULT_CEMETERY_ID,
-              name: 'Himlayan Memorial Park',
-              location: 'Metro Manila',
+              name: UNASSIGNED_CEMETERY_NAME,
+              location: '',
               polygonCoords: DEFAULT_HIMLAYAN_POLYGON,
               geojsonText: '',
               center: DEFAULT_CENTER,
@@ -4857,8 +4692,8 @@ export default function EngineerWorkspacePage() {
           setCemeteries([
             {
               id: DEFAULT_CEMETERY_ID,
-              name: 'Himlayan Memorial Park',
-              location: 'Metro Manila',
+              name: UNASSIGNED_CEMETERY_NAME,
+              location: '',
               polygonCoords: polygonCoords,
               geojsonText: defGeoStr,
               center: DEFAULT_MAP_CENTER,
@@ -5629,15 +5464,10 @@ export default function EngineerWorkspacePage() {
 
   return (
     <div className="h-screen w-screen bg-background font-body text-foreground flex flex-col relative overflow-hidden">
-      {/* Top Header Navbar */}
+      {/* Top Header Navbar — navigation + account only; map controls live in the
+          canvas chrome below (right tool rail / left sidebar / bottom bar). */}
       <Navbar
-        onUndo={handleUndo}
-        onRedo={handleRedo}
-        canUndo={undoStack.length > 0 || refImageUndoStack.length > 0}
-        canRedo={redoStack.length > 0 || refImageRedoStack.length > 0}
         cemeteryId={activeCemeteryId}
-        cemeteries={cemeteries.map((c) => ({ id: c.id, name: c.name }))}
-        onDownloadCemetery={handleDownloadCemetery}
       />
 
       {/* Main Full View OpenStreetMap Container */}
@@ -5820,193 +5650,177 @@ export default function EngineerWorkspacePage() {
           </div>
         )}
 
-        {/* Floating Top Right Save Control Stack (Outside Header) */}
+        {/* ===== Left Sidebar — collapsible management column =====
+            Cemeteries / Layers / Reference Images. It floats over the map, so
+            collapsing it only slides it off-canvas; the content stays mounted and
+            the map underneath simply becomes reachable again. */}
         <div
-          onMouseDown={(e) => e.stopPropagation()}
-          onMouseUp={(e) => e.stopPropagation()}
-          onClick={(e) => e.stopPropagation()}
-          className="absolute top-4 right-4 sm:right-8 z-30 flex flex-col items-end gap-2"
+          className={`absolute top-4 left-4 sm:left-8 z-30 transition-transform duration-200 ease-out motion-reduce:transition-none ${
+            isSidebarOpen ? 'translate-x-0' : '-translate-x-[115%]'
+          }`}
         >
-          <div className="flex items-center gap-2">
-            {/* Export / Import full map data (backup & restore) */}
-            <button
-              onClick={handleExportAllData}
-              disabled={isTransferring}
-              title="Download every plot, node, connection, and cemetery boundary as a JSON backup"
-              className="bg-primary/95 backdrop-blur-md hover:bg-primary-dark text-primary-fg font-bold text-xs py-2.5 px-3 rounded-xl shadow-xl flex items-center gap-2 border border-primary-dark transition-all cursor-pointer disabled:opacity-50"
+          <div className="flex items-start gap-2 pointer-events-none">
+            {/* The height cap reserves the bottom lane for the legend/basemap
+                bar, so the two floating surfaces can never stack on each
+                other; the column scrolls when its panels exceed it. */}
+            <div
+              onMouseDown={(e) => e.stopPropagation()}
+              onMouseUp={(e) => e.stopPropagation()}
+              onClick={(e) => e.stopPropagation()}
+              className="pointer-events-auto flex flex-col gap-2 w-[17rem] max-w-[calc(100vw-6rem)] overflow-y-auto max-h-[calc(100vh-12rem)] pr-0.5"
             >
-              <Download className="w-4 h-4 text-primary-fg/80" />
-              <span>{isTransferring ? 'Working…' : 'Export Data'}</span>
-            </button>
-            <button
-              onClick={() => importFileInputRef.current?.click()}
-              disabled={isTransferring}
-              title="Restore plots, nodes, connections, and boundaries from a JSON backup"
-              className="bg-primary/95 backdrop-blur-md hover:bg-primary-dark text-primary-fg font-bold text-xs py-2.5 px-3 rounded-xl shadow-xl flex items-center gap-2 border border-primary-dark transition-all cursor-pointer disabled:opacity-50"
-            >
-              <Upload className="w-4 h-4 text-secondary" />
-              <span>{isTransferring ? 'Working…' : 'Import Data'}</span>
-            </button>
-            <input
-              ref={importFileInputRef}
-              type="file"
-              accept="application/json,.json"
-              className="hidden"
-              onChange={handleImportFilePicked}
+              {/* Cemetery Tabs */}
+              <div className="bg-primary/95 backdrop-blur-md border border-primary-dark rounded-lg p-3 shadow-xl space-y-2 text-primary-fg">
+              {/* Top Back Link */}
+              <div className="flex items-center justify-between pb-2 border-b border-primary-fg/15 px-1">
+                <button
+                  onClick={() => router.visit('/engineer')}
+                  className="text-xs font-bold text-secondary hover:text-secondary/80 flex items-center gap-1.5 transition-colors group/back cursor-pointer"
+                >
+                  <ArrowLeft className="w-3.5 h-3.5 group-hover/back:-translate-x-1 transition-transform" />
+                  <span>All Cemeteries</span>
+                </button>
+                <span className="text-[10px] text-primary-fg/60 font-mono">
+                  {cemeteries.length} Total
+                </span>
+              </div>
+
+              {/* Render all cemetery tabs */}
+              <div className="space-y-1.5 max-h-60 overflow-y-auto pr-0.5">
+                {cemeteries.map((cem) => {
+                  const isActive = cem.id === activeCemeteryId;
+                  return (
+                    <div
+                      key={cem.id}
+                      onClick={() => {
+                        setActiveCemeteryId(cem.id);
+                        setCemeteryName(cem.name);
+                        setLocation(cem.location);
+                        setPolygonCoords(cem.polygonCoords);
+                        setGeojsonText(cem.geojsonText);
+                        setNeedsBorderNode(cem.polygonCoords.length === 0);
+                        if (map && cem.center) {
+                          map.flyTo(cem.center, cem.zoom ?? DEFAULT_MAP_ZOOM, { duration: FLY_DURATION_SECONDS });
+                        }
+                      }}
+                      className={`w-full text-foreground rounded-full px-4 py-2.5 text-xs font-bold font-body flex items-center justify-between shadow-sm border transition-all cursor-pointer ${
+                        isActive
+                          ? 'bg-primary text-primary-fg border-primary-dark'
+                          : 'bg-card text-foreground border-border hover:bg-muted hover:border-primary/40'
+                      }`}
+                    >
+                      <div className="flex items-center gap-2 truncate">
+                        <span className={`w-2.5 h-2.5 rounded-full ${isActive ? 'bg-secondary animate-pulse' : 'bg-muted-fg'} shrink-0`} />
+                        <span className="truncate font-bold">{cem.name}</span>
+                      </div>
+                      <div className="flex items-center gap-1.5 shrink-0 ml-1.5" onClick={(e) => e.stopPropagation()}>
+                        <button
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setActiveCemeteryId(cem.id);
+                            setCemeteryName(cem.name);
+                            setLocation(cem.location);
+                            setPolygonCoords(cem.polygonCoords);
+                            setGeojsonText(cem.geojsonText);
+                            setEditCemeteryNameInput(cem.name);
+                            setShowEditCemeteryModal(true);
+                          }}
+                          className="p-1 text-muted-fg hover:text-primary hover:bg-primary/10 rounded-full transition-colors cursor-pointer"
+                          title="Edit Cemetery Name"
+                        >
+                          <Pencil className="w-3.5 h-3.5" />
+                        </button>
+                        <button
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setCemeteryToDelete(cem);
+                            setDeleteCemeteryConfirmWord('');
+                            setShowDeleteCemeteryPrompt(true);
+                          }}
+                          className="p-1 text-muted-fg hover:text-destructive hover:bg-destructive/10 rounded-full transition-colors cursor-pointer"
+                          title="Delete Cemetery"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+
+              {/* Button: Add new cemetery map */}
+              <button
+                onClick={() => {
+                  setNewCemeteryNameInput('');
+                  setNewLocationInput('');
+                  setSelectedLocationCoords(null);
+                  setLocationSuggestions([]);
+                  setMiniMapZoom(DEFAULT_MAP_ZOOM);
+                  setShowAddModal(true);
+                }}
+                className="w-full text-primary-fg rounded-full px-4 py-2.5 text-xs font-bold font-body flex items-center justify-between shadow-sm border transition-all cursor-pointer border border-primary-fg/20 bg-primary-fg/5 hover:bg-primary-fg/10"
+              >
+                <span className="text-primary-fg font-bold pl-1">Add new cemetery map</span>
+                <div className="w-6 h-6 rounded-full bg-secondary text-secondary-fg flex items-center justify-center shadow-xs shrink-0">
+                  <Plus className="w-3.5 h-3.5 stroke-[2.5]" />
+                </div>
+              </button>
+            </div>
+
+            {/* Layer Management Panel (visibility + tool + lock) */}
+            <LayerManagementPanel
+              visibility={ws.layerVisibility}
+              onToggleLayer={ws.toggleLayer}
+              toolVisibility={ws.toolVisibility}
+              onToggleTool={ws.toggleTool}
+              layerLockState={ws.layerLockState}
+              onLockLayer={ws.lockLayer}
+              onUnlockLayer={ws.unlockLayer}
+              onShowAll={ws.showAllLayers}
+              onHideAll={ws.hideAllLayers}
+              onReset={ws.resetLayers}
             />
 
-            {/* Add Reference Image Button (left of Save) */}
+            {/* Reference Images Panel */}
+            <ReferenceImagesPanel
+              images={referenceImages}
+              selectedId={selectedRefImageId}
+              onSelect={setSelectedRefImageId}
+              onUpdate={handleUpdateReferenceImage}
+              onDelete={handleDeleteReferenceImage}
+              onUpload={handleUploadReferenceImage}
+              isUploading={isUploadingRefImage}
+            />
+
+            </div>
+
+            {/* Collapse control on the sidebar edge */}
             <button
-              onClick={() => {
-                const input = document.createElement('input');
-                input.type = 'file';
-                input.accept = '.png,.jpg,.jpeg,.webp';
-                input.onchange = (e) => {
-                  const file = (e.target as HTMLInputElement).files?.[0];
-                  if (file) handleUploadReferenceImage(file);
-                };
-                input.click();
-              }}
-              disabled={isUploadingRefImage}
-              title="Upload a reference image (PNG/JPG/WebP) to trace over the map"
-              className="bg-primary/95 backdrop-blur-md hover:bg-primary-dark text-primary-fg font-bold text-xs py-2.5 px-4 rounded-xl shadow-xl flex items-center gap-2 border border-primary-dark transition-all cursor-pointer disabled:opacity-50"
+              onClick={() => setIsSidebarOpen(false)}
+              title="Hide sidebar — give the map the full width"
+              aria-label="Hide management sidebar"
+              className="pointer-events-auto mt-1 h-8 w-8 shrink-0 rounded-full bg-primary/95 backdrop-blur-md border border-primary-dark text-primary-fg shadow-lg flex items-center justify-center hover:bg-primary-dark transition-colors cursor-pointer"
             >
-              <Image className="w-4 h-4 text-violet-300" />
-              <span>{isUploadingRefImage ? 'Uploading…' : 'Add Reference Image'}</span>
+              <ChevronLeft className="w-4 h-4" />
             </button>
           </div>
         </div>
-        {/* ===== Left Sidebar — single absolutely-positioned column ===== */}
-        <div
-          onMouseDown={(e) => e.stopPropagation()}
-          onMouseUp={(e) => e.stopPropagation()}
-          onClick={(e) => e.stopPropagation()}
-          className="absolute top-4 left-4 sm:left-8 z-30 flex flex-col gap-2 max-w-xs w-full overflow-y-auto max-h-[calc(100vh-2rem)]"
-        >
-          {/* Cemetery Tabs */}
-          <div className="bg-primary/95 backdrop-blur-md border border-primary-dark rounded-lg p-3 shadow-xl space-y-2 text-primary-fg">
-            {/* Top Back Link */}
-            <div className="flex items-center justify-between pb-2 border-b border-primary-fg/15 px-1">
-              <button
-                onClick={() => router.visit('/engineer')}
-                className="text-xs font-bold text-secondary hover:text-secondary/80 flex items-center gap-1.5 transition-colors group/back cursor-pointer"
-              >
-                <ArrowLeft className="w-3.5 h-3.5 group-hover/back:-translate-x-1 transition-transform" />
-                <span>All Cemeteries</span>
-              </button>
-              <span className="text-[10px] text-primary-fg/60 font-mono">
-                {cemeteries.length} Total
-              </span>
-            </div>
 
-            {/* Render all cemetery tabs */}
-            <div className="space-y-1.5 max-h-60 overflow-y-auto pr-0.5">
-              {cemeteries.map((cem) => {
-                const isActive = cem.id === activeCemeteryId;
-                return (
-                  <div
-                    key={cem.id}
-                    onClick={() => {
-                      setActiveCemeteryId(cem.id);
-                      setCemeteryName(cem.name);
-                      setLocation(cem.location);
-                      setPolygonCoords(cem.polygonCoords);
-                      setGeojsonText(cem.geojsonText);
-                      setNeedsBorderNode(cem.polygonCoords.length === 0);
-                      if (map && cem.center) {
-                        map.flyTo(cem.center, cem.zoom ?? DEFAULT_MAP_ZOOM, { duration: FLY_DURATION_SECONDS });
-                      }
-                    }}
-                    className={`w-full text-foreground rounded-full px-4 py-2.5 text-xs font-bold font-body flex items-center justify-between shadow-sm border transition-all cursor-pointer ${
-                      isActive
-                        ? 'bg-primary text-primary-fg border-primary-dark'
-                        : 'bg-card text-foreground border-border hover:bg-muted hover:border-primary/40'
-                    }`}
-                  >
-                    <div className="flex items-center gap-2 truncate">
-                      <span className={`w-2.5 h-2.5 rounded-full ${isActive ? 'bg-secondary animate-pulse' : 'bg-muted-fg'} shrink-0`} />
-                      <span className="truncate font-bold">{cem.name}</span>
-                    </div>
-                    <div className="flex items-center gap-1.5 shrink-0 ml-1.5" onClick={(e) => e.stopPropagation()}>
-                      <button
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          setActiveCemeteryId(cem.id);
-                          setCemeteryName(cem.name);
-                          setLocation(cem.location);
-                          setPolygonCoords(cem.polygonCoords);
-                          setGeojsonText(cem.geojsonText);
-                          setEditCemeteryNameInput(cem.name);
-                          setShowEditCemeteryModal(true);
-                        }}
-                        className="p-1 text-muted-fg hover:text-primary hover:bg-primary/10 rounded-full transition-colors cursor-pointer"
-                        title="Edit Cemetery Name"
-                      >
-                        <Pencil className="w-3.5 h-3.5" />
-                      </button>
-                      <button
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          setCemeteryToDelete(cem);
-                          setDeleteCemeteryConfirmWord('');
-                          setShowDeleteCemeteryPrompt(true);
-                        }}
-                        className="p-1 text-muted-fg hover:text-destructive hover:bg-destructive/10 rounded-full transition-colors cursor-pointer"
-                        title="Delete Cemetery"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-
-            {/* Button: Add new cemetery map */}
-            <button
-              onClick={() => {
-                setNewCemeteryNameInput('');
-                setNewLocationInput('');
-                setSelectedLocationCoords(null);
-                setLocationSuggestions([]);
-                setMiniMapZoom(DEFAULT_MAP_ZOOM);
-                setShowAddModal(true);
-              }}
-              className="w-full text-primary-fg rounded-full px-4 py-2.5 text-xs font-bold font-body flex items-center justify-between shadow-sm border transition-all cursor-pointer border border-primary-fg/20 bg-primary-fg/5 hover:bg-primary-fg/10"
-            >
-              <span className="text-primary-fg font-bold pl-1">Add new cemetery map</span>
-              <div className="w-6 h-6 rounded-full bg-secondary text-secondary-fg flex items-center justify-center shadow-xs shrink-0">
-                <Plus className="w-3.5 h-3.5 stroke-[2.5]" />
-              </div>
-            </button>
-          </div>
-
-          {/* Layer Management Panel (visibility + tool + lock) */}
-          <LayerManagementPanel
-            visibility={ws.layerVisibility}
-            onToggleLayer={ws.toggleLayer}
-            toolVisibility={ws.toolVisibility}
-            onToggleTool={ws.toggleTool}
-            layerLockState={ws.layerLockState}
-            onLockLayer={ws.lockLayer}
-            onUnlockLayer={ws.unlockLayer}
-            onShowAll={ws.showAllLayers}
-            onHideAll={ws.hideAllLayers}
-            onReset={ws.resetLayers}
-          />
-
-          {/* Reference Images Panel */}
-          <ReferenceImagesPanel
-            images={referenceImages}
-            selectedId={selectedRefImageId}
-            onSelect={setSelectedRefImageId}
-            onUpdate={handleUpdateReferenceImage}
-            onDelete={handleDeleteReferenceImage}
-            onUpload={handleUploadReferenceImage}
-            isUploading={isUploadingRefImage}
-          />
-
-        </div>
+        {/* Collapsed-state restore tab, pinned to the left edge of the map */}
+        {!isSidebarOpen && (
+          <button
+            onClick={() => setIsSidebarOpen(true)}
+            title="Show management sidebar"
+            aria-label="Show management sidebar"
+            aria-expanded={false}
+            className="absolute left-0 top-1/2 -translate-y-1/2 z-30 flex items-center gap-1.5 rounded-r-xl border border-l-0 border-primary-dark bg-primary/95 backdrop-blur-md py-3 pl-2 pr-1.5 text-primary-fg shadow-lg hover:bg-primary-dark transition-colors cursor-pointer"
+          >
+            <ChevronRight className="w-4 h-4 shrink-0" />
+            <span className="text-[10px] font-bold uppercase tracking-[0.14em] [writing-mode:vertical-rl]">
+              Workspace
+            </span>
+          </button>
+        )}
 
         <MapContainer
           center={DEFAULT_MAP_CENTER}
@@ -6024,8 +5838,8 @@ export default function EngineerWorkspacePage() {
           className={`h-full w-full z-10 ${isShiftPressed || ws.isSelectMode || activeGisTool === 'block' ? 'cursor-crosshair' : ''}`}
           style={{ height: '100%', width: '100%' }}
         >
-          <ZoomControl position="bottomright" />
-          <MapCoordsReadout />
+          {/* No Leaflet zoomControl / coordinate readout: the engineer map keeps
+              wheel + pinch zoom only, and the debug readout is not shipped. */}
           <MapResizer />
           <MapViewConstraints
             activeCemeteryId={activeCemeteryId}
@@ -7176,115 +6990,19 @@ ignoreMapClickRef={ignoreMapClickRef}
 
 
 
-        {/* Floating Bottom Right: Legend + Tile Layer Selector */}
-        <div
-          onMouseDown={(e) => e.stopPropagation()}
-          onMouseUp={(e) => e.stopPropagation()}
-          onClick={(e) => e.stopPropagation()}
-          className="absolute bottom-16 right-4 sm:right-8 z-30 flex flex-col items-end gap-3"
-        >
-          {/* Legend Box */}
-          <div className="bg-primary/95 backdrop-blur-md border border-primary-dark rounded-xl p-3 shadow-xl w-56 sm:w-60 overflow-hidden text-primary-fg transition-all">
-            <div
-              onClick={() => setIsLegendOpen(!isLegendOpen)}
-              className="px-1 py-2 flex items-center justify-between cursor-pointer hover:bg-primary-fg/10 transition-colors border-b border-primary-fg/15"
-            >
-              <span className="font-display text-base font-semibold text-primary-fg tracking-tight">
-                Legend:
-              </span>
-              {isLegendOpen ? (
-                <ChevronUp className="w-5 h-5 text-primary-fg/70 stroke-[2.2]" />
-              ) : (
-                <ChevronDown className="w-5 h-5 text-primary-fg/70 stroke-[2.2]" />
-              )}
-            </div>
-            {isLegendOpen && (
-              <div className="divide-y divide-primary-fg/15 text-xs sm:text-sm font-body">
-                {showAvailable && (
-                  <div className="px-1 py-2.5 flex items-center justify-between">
-                    <div className="flex items-center gap-2">
-                      <span className="text-secondary font-bold">•</span>
-                      <span className="text-primary-fg/80 font-medium">Available</span>
-                    </div>
-                    <div className="w-4 h-5 bg-[#00c853] rounded-[2px] shadow-2xs" />
-                  </div>
-                )}
-                {showOccupied && (
-                  <div className="px-1 py-2.5 flex items-center justify-between">
-                    <div className="flex items-center gap-2">
-                      <span className="text-secondary font-bold">•</span>
-                      <span className="text-primary-fg/80 font-medium">Occupied</span>
-                    </div>
-                    <div className="w-4 h-5 bg-[#ff1744] rounded-[2px] shadow-2xs" />
-                  </div>
-                )}
-                <div className="px-1 py-2.5 flex items-center justify-between">
-                  <div className="flex items-center gap-2">
-                    <span className="text-secondary font-bold">•</span>
-                    <span className="text-primary-fg/80 font-medium">Apartment Type</span>
-                  </div>
-                  <div className="w-5 h-6 border-2 border-primary-fg/70 rounded-[3px] bg-transparent flex items-center justify-center font-bold text-xs text-primary-fg">2</div>
-                </div>
-                <div className="px-1 py-2.5 flex items-center justify-between">
-                  <div className="flex items-center gap-2">
-                    <span className="text-secondary font-bold">•</span>
-<span className="text-primary-fg/80 font-medium">Ground Type</span>
-                  </div>
-                  <div className="w-5 h-6 border-2 border-primary-fg/70 rounded-[3px] bg-transparent flex items-center justify-center">
-                    <div className="w-2.5 h-2.5 border-[1.5px] border-primary-fg/70 rotate-45" />
-                  </div>
-                </div>
-                <div className="px-1 py-2 flex items-center justify-between bg-primary-fg/10">
-                  <div className="flex items-center gap-2">
-                    <span className="text-secondary font-bold">•</span>
-                    <span className="text-primary-fg font-bold text-xs">Entrance Node</span>
-                  </div>
-                  <div className="w-5 h-5 rounded-full border-2 border-amber-500 bg-teal-600 shadow-2xs flex items-center justify-center shrink-0">
-                    <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="#ffffff" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-                      <path d="M18 20V6a2 2 0 0 0-2-2H8a2 2 0 0 0-2 2v14"/>
-                      <path d="M2 20h20"/>
-                    </svg>
-                  </div>
-                </div>
-                <div className="px-1 py-2.5 flex items-center justify-between">
-                  <div className="flex items-center gap-2">
-                    <span className="text-secondary font-bold">•</span>
-                    <span className="text-primary-fg/80 font-medium">Path</span>
-                  </div>
-                  <div className="w-5 h-5 rounded-full border-2 border-teal-700 bg-teal-500 shadow-2xs" />
-                </div>
-                <div className="px-1 py-2.5 flex items-center justify-between">
-                  <div className="flex items-center gap-2">
-                    <span className="text-secondary font-bold">•</span>
-                    <span className="text-primary-fg/80 font-medium">Border</span>
-                  </div>
-                  <div className="w-5 h-5 rounded-full border-2 border-emerald-700 bg-emerald-500 shadow-2xs" />
-                </div>
-              </div>
-            )}
-          </div>
-
-          {/* Floating Tile Layer Selector */}
-          <div className="bg-primary/95 backdrop-blur-md border border-primary-dark rounded-lg p-2.5 shadow-xl flex items-center gap-2 text-primary-fg">
-            <Globe className="w-4 h-4 text-secondary ml-1.5" />
-            <span className="text-xs font-semibold text-primary-fg/80 hidden sm:inline">Layer:</span>
-            {(['osm', 'satellite', 'topo'] as TileProvider[]).map((layer) => (
-              <button
-                key={layer}
-                onClick={() => setActiveTile(layer)}
-                className={`px-3 py-1.5 rounded-xl text-xs font-semibold capitalize transition-all cursor-pointer ${
-                  activeTile === layer
-                    ? 'bg-secondary text-secondary-fg shadow-sm'
-                    : 'bg-primary-fg/10 text-primary-fg/80 hover:bg-primary-fg/20'
-                }`}
-              >
-                {layer}
-              </button>
-            ))}
-          </div>
+        {/* ===== Bottom strip: permanent horizontal legend + basemap switcher =====
+            Centred inside the space left of the tool rail so it can never be
+            overlapped by it. */}
+        <div className="absolute bottom-3 left-3 right-[4.75rem] z-30 flex justify-center pointer-events-none">
+          <MapStatusBar
+            showAvailable={showAvailable}
+            showOccupied={showOccupied}
+            activeTile={activeTile}
+            onTileChange={setActiveTile}
+          />
         </div>
 
-        {/* Please add border node instruction box (appears on top of the toolbar) */}
+        {/* Please add border node instruction box (sits above the bottom status bar) */}
         {needsBorderNode && (
           <div className="absolute bottom-28 left-1/2 -translate-x-1/2 z-30 bg-primary/95 text-primary-fg px-4 py-2 rounded-lg shadow-xl border border-secondary/40 flex items-center gap-2.5 text-xs font-bold pointer-events-none">
             <span className="w-2.5 h-2.5 rounded-full bg-secondary animate-ping shrink-0" />
@@ -7292,211 +7010,28 @@ ignoreMapClickRef={ignoreMapClickRef}
           </div>
         )}
 
-        {/* Floating Bottom Center GIS Drawing Toolbar */}
-        <div
-          onMouseDown={(e) => e.stopPropagation()}
-          onMouseUp={(e) => e.stopPropagation()}
-          onClick={(e) => e.stopPropagation()}
-          className="absolute bottom-6 left-1/2 -translate-x-1/2 z-30 bg-card/95 backdrop-blur-md rounded-full shadow-[0_12px_36px_rgba(0,0,0,0.16)] border border-border px-6 py-2.5 flex items-center gap-4 transition-all group/toolbar"
-        >
-          {/* Draggable Helper Text */}
-          <div className="absolute -top-8 left-1/2 -translate-x-1/2 bg-primary text-primary-fg text-[10px] px-2.5 py-1 rounded-full opacity-0 group-hover/toolbar:opacity-100 transition-opacity duration-200 pointer-events-none whitespace-nowrap shadow-md font-semibold">
-            Drag & drop or press [1-7] to equip tools | A=Select W=Pan
-          </div>
-
-          {/* Select Mode (always visible) */}
-          <button
-            onClick={() => ws.setSelectMode()}
-            title="Select (A)"
-            className={`p-2 rounded-xl transition-all duration-200 flex items-center justify-center relative ${
-              ws.mode === 'select'
-                ? 'bg-primary text-primary-fg shadow-sm scale-105'
-                : 'text-muted-fg hover:text-foreground hover:bg-muted opacity-80 hover:opacity-100'
-            }`}
-          >
-            <MousePointer2 size={18} className="pointer-events-none" />
-          </button>
-
-          {/* Pan Mode (always visible) */}
-          <button
-            onClick={() => ws.setPanMode()}
-            title="Pan (W)"
-            className={`p-2 rounded-xl transition-all duration-200 flex items-center justify-center relative ${
-              ws.mode === 'pan'
-                ? 'bg-primary text-primary-fg shadow-sm scale-105'
-                : 'text-muted-fg hover:text-foreground hover:bg-muted opacity-80 hover:opacity-100'
-            }`}
-          >
-            <Hand size={18} className="pointer-events-none" />
-          </button>
-
-          {/* Vertical Divider */}
-          <div className="w-[1px] h-7 bg-border" />
-
-          {/* Tool 1: Standard Plot (Rectangle Outline) */}
-          {isToolEnabled('standard') && ws.isToolVisible('standard') && (
-            <button
-              onClick={() => ws.setActivePlacementTool('standard')}
-              onDragStart={(e) => handleDragStart(e, 'standard')}
-              draggable={true}
-              title="Standard Plot Tool (Shortcut: Key [1])"
-                className={`p-2 rounded-xl transition-all duration-200 flex items-center justify-center cursor-grab active:cursor-grabbing relative ${
-                  ws.activePlacementTool === 'standard' && ws.mode === 'place'
-                    ? 'bg-primary text-primary-fg shadow-sm scale-105'
-                    : 'text-muted-fg hover:text-foreground hover:bg-muted opacity-80 hover:opacity-100'
-                }`}
-            >
-              <div className="w-[18px] h-[30px] border-[1.5px] border-current rounded-[1.5px] bg-transparent pointer-events-none" />
-              <span className="absolute -bottom-1 -right-1 bg-foreground text-white font-mono text-[9px] font-extrabold px-1 rounded shadow-2xs border border-border pointer-events-none">
-                1
-              </span>
-            </button>
-          )}
-
-          {/* Tool 2: Apartment Type Plot (Double Box with 2) */}
-          {isToolEnabled('apartment') && ws.isToolVisible('apartment') && (
-            <button
-              onClick={() => ws.setActivePlacementTool('apartment')}
-              onDragStart={(e) => handleDragStart(e, 'apartment')}
-              draggable={true}
-              title="Apartment Type Plot Tool (Shortcut: Key [2])"
-                className={`p-2 rounded-xl transition-all duration-200 flex items-center justify-center cursor-grab active:cursor-grabbing relative ${
-                  ws.activePlacementTool === 'apartment' && ws.mode === 'place'
-                    ? 'bg-primary text-primary-fg shadow-sm scale-105'
-                    : 'text-muted-fg hover:text-foreground hover:bg-muted opacity-80 hover:opacity-100'
-                }`}
-            >
-              <div className="w-[18px] h-[30px] border-[1.5px] border-current rounded-[1.5px] bg-transparent p-[1.5px] flex items-center justify-center pointer-events-none">
-                <div className="w-full h-full border border-current rounded-[1px] flex items-center justify-center">
-                  <span className="font-sans font-extrabold text-[11px] text-current leading-none">2</span>
-                </div>
-              </div>
-              <span className="absolute -bottom-1 -right-1 bg-foreground text-white font-mono text-[9px] font-extrabold px-1 rounded shadow-2xs border border-border pointer-events-none">
-                2
-              </span>
-            </button>
-          )}
-
-          {/* Tool 3: Ground Type Plot (Box with Diamond) */}
-          {isToolEnabled('ground') && ws.isToolVisible('ground') && (
-            <button
-              onClick={() => ws.setActivePlacementTool('ground')}
-              onDragStart={(e) => handleDragStart(e, 'ground')}
-              draggable={true}
-              title="Ground Type Plot Tool (Shortcut: Key [3])"
-              className={`p-2 rounded-xl transition-all duration-200 flex items-center justify-center cursor-grab active:cursor-grabbing relative ${
-                ws.activePlacementTool === 'ground' && ws.mode === 'place'
-                  ? 'bg-primary text-primary-fg shadow-sm scale-105'
-                  : 'text-muted-fg hover:text-foreground hover:bg-muted opacity-80 hover:opacity-100'
-              }`}
-            >
-              <div className="w-[18px] h-[30px] border-[1.5px] border-current rounded-[1.5px] bg-transparent flex items-center justify-center pointer-events-none">
-                <div className="w-2.5 h-2.5 border-[1.5px] border-current rotate-45 bg-transparent" />
-              </div>
-              <span className="absolute -bottom-1 -right-1 bg-foreground text-white font-mono text-[9px] font-extrabold px-1 rounded shadow-2xs border border-border pointer-events-none">
-                3
-              </span>
-            </button>
-          )}
-
-          {/* Vertical Divider — plots vs pathing */}
-          <div className="w-[1px] h-7 bg-border" />
-
-          {/* Tool 4: Entrance Node Circle */}
-          {isToolEnabled('entrance') && ws.isToolVisible('entrance') && (
-            <button
-              onClick={() => ws.setActivePlacementTool('entrance')}
-              onDragStart={(e) => handleDragStart(e, 'entrance')}
-              draggable={true}
-              title="Entrance Node Tool (Shortcut: Key [4])"
-              className={`p-2 rounded-xl transition-all duration-200 flex items-center justify-center cursor-grab active:cursor-grabbing relative ${
-                ws.activePlacementTool === 'entrance' && ws.mode === 'place'
-                  ? 'bg-primary text-primary-fg shadow-sm scale-105'
-                  : 'text-muted-fg hover:text-foreground hover:bg-muted opacity-80 hover:opacity-100'
-              }`}
-            >
-              <div className="w-6 h-6 border-2 border-[#0d9488] rounded-full bg-transparent flex items-center justify-center pointer-events-none shadow-[0_0_6px_rgba(13,148,136,0.6)]">
-                <div className="w-3.5 h-3.5 rounded-full bg-[#0d9488] flex items-center justify-center">
-                  <DoorOpen className="w-2.5 h-2.5 text-white pointer-events-none" />
-                </div>
-              </div>
-              <span className="absolute -bottom-1 -right-1 bg-foreground text-white font-mono text-[9px] font-extrabold px-1 rounded shadow-2xs border border-border pointer-events-none">
-                4
-              </span>
-            </button>
-          )}
-
-          {/* Tool 5: Path (click to add points to the walkway being drawn).
-              Deliberately NOT drag-and-droppable: a drop would create a single
-              isolated node with no routing edges — a graph vertex A* can never
-              traverse. The Block tool is non-draggable for the same reason. */}
-          {isToolEnabled('point') && ws.isToolVisible('point') && (
-            <button
-              onClick={() => { ws.setActivePlacementTool('point'); ws.setPlaceMode(); }}
-              title="Path Tool — click the map to add points, Enter to finish (Shortcut: Key [5])"
-              className={`p-2 rounded-xl transition-all duration-200 flex items-center justify-center cursor-pointer relative ${
-                ws.activePlacementTool === 'point' && ws.mode === 'place'
-                  ? 'bg-primary text-primary-fg shadow-sm scale-105'
-                  : 'text-muted-fg hover:text-foreground hover:bg-muted opacity-80 hover:opacity-100'
-              }`}
-            >
-              <div className="w-6 h-6 border-[1.5px] border-current rounded-full bg-transparent flex items-center justify-center pointer-events-none">
-                <div className="w-3.5 h-3.5 rounded-full bg-[#009bb4]" />
-              </div>
-              <span className="absolute -bottom-1 -right-1 bg-foreground text-white font-mono text-[9px] font-extrabold px-1 rounded shadow-2xs border border-border pointer-events-none">
-                5
-              </span>
-            </button>
-          )}
-
-          {/* Vertical Divider — pathing vs polygon */}
-          <div className="w-[1px] h-7 bg-border" />
-
-          {/* Tool 6: Block Border Tool (click to activate, then click map to draw polygon vertices) */}
-          {isToolEnabled('block') && ws.isToolVisible('block') && (
-            <button
-              onClick={() => { ws.setActivePlacementTool('block'); ws.setPlaceMode(); }}
-              title="Block Border Tool — click map to place polygon vertices (Shortcut: Key [6])"
-              className={`p-2 rounded-xl transition-all duration-200 flex items-center justify-center cursor-pointer relative ${
-                ws.activePlacementTool === 'block' && ws.mode === 'place'
-                  ? 'bg-primary text-primary-fg shadow-sm scale-105'
-                  : 'text-muted-fg hover:text-foreground hover:bg-muted opacity-80 hover:opacity-100'
-              }`}
-            >
-              <div className="w-[28px] h-[22px] border-2 border-dashed border-amber-500 rounded-[3px] bg-amber-500/20 flex items-center justify-center font-mono font-black text-[9px] text-amber-700 pointer-events-none">
-                A-1
-              </div>
-              <span className="absolute -bottom-1 -right-1 bg-foreground text-white font-mono text-[9px] font-extrabold px-1 rounded shadow-2xs border border-border pointer-events-none">
-                6
-              </span>
-            </button>
-          )}
-
-          {/* Tool 7: Border Point Tool */}
-          {isToolEnabled('border') && ws.isToolVisible('border') && (
-            <button
-              onClick={() => ws.setActivePlacementTool('border')}
-              onDragStart={(e) => handleDragStart(e, 'border')}
-              draggable={true}
-              title="Border Tool (Shortcut: Key [7])"
-              className={`p-2 rounded-xl transition-all duration-200 flex items-center justify-center cursor-grab active:cursor-grabbing relative ${
-                ws.activePlacementTool === 'border' && ws.mode === 'place'
-                  ? 'bg-primary text-primary-fg shadow-sm scale-105'
-                  : 'text-muted-fg hover:text-foreground hover:bg-muted opacity-80 hover:opacity-100'
-              }`}
-            >
-              <div className="w-6 h-6 border-[1.5px] border-current rounded-full bg-transparent flex items-center justify-center pointer-events-none">
-                <div className="w-3.5 h-3.5 rounded-full bg-[#10b981]" />
-              </div>
-              <span className="absolute -bottom-1 -right-1 bg-foreground text-white font-mono text-[9px] font-extrabold px-1 rounded shadow-2xs border border-border pointer-events-none">
-                7
-              </span>
-            </button>
-          )}
-
-          {/* Vertical Divider */}
-          <div className="w-[1px] h-7 bg-border mx-1" />
-        </div>
+        {/* ===== Right rail — Editing Tools =====
+            Nav / Create / History / Data, stacked vertically on the right edge.
+            Independent of the left sidebar: collapsing the sidebar never hides
+            this rail. */}
+        <EditingToolRail
+          mode={ws.mode}
+          activePlacementTool={ws.activePlacementTool}
+          isToolEnabled={isToolEnabled}
+          isToolVisible={ws.isToolVisible}
+          onSelectMode={ws.setSelectMode}
+          onPanMode={ws.setPanMode}
+          onPlaceMode={ws.setPlaceMode}
+          onActivateTool={ws.setActivePlacementTool}
+          onDragStart={handleDragStart}
+          canUndo={undoStack.length > 0 || refImageUndoStack.length > 0}
+          canRedo={redoStack.length > 0 || refImageRedoStack.length > 0}
+          onUndo={handleUndo}
+          onRedo={handleRedo}
+          isTransferring={isTransferring}
+          onImportChange={handleImportFilePicked}
+          onExport={handleExportAllData}
+        />
         {cadImportError && (
           <div
             onMouseDown={(e) => e.stopPropagation()}

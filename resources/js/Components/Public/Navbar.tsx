@@ -2,7 +2,7 @@ import React from 'react';
 import { Link, usePage } from '@inertiajs/react';
 import { motion } from 'motion/react';
 import { Home, MapPin, ClipboardList, LogIn, LayoutDashboard } from 'lucide-react';
-import himlayanLogoImg from '@/assets/images/himlayan.png';
+import { HimlayanMark } from '@/Components/Brand/HimlayanMark';
 import type { AuthUser } from '../../types/inertia';
 
 /**
@@ -91,16 +91,10 @@ export const Navbar: React.FC = () => {
                     <div className="flex min-w-0 items-center gap-2.5">
                         {/* The Himlayan mark owns the header; the Municipality of
                             Solano seal belongs to the page, in the hero.
-                            Its wordmark is white and its wreath gold, so it needs
-                            no filter on navy. The asset is a 500×500 canvas whose
-                            visible mark is only the middle 328×229, so it is
-                            sized generously to compensate for the transparent
-                            padding — h-9 would render it illegibly small. */}
-                        <img
-                            src={himlayanLogoImg}
-                            alt="Himlayan"
-                            className="h-14 w-14 shrink-0 object-contain"
-                        />
+                            HimlayanMark crops the asset's transparent padding so
+                            38px is the wordmark itself rather than 38px of mostly
+                            empty canvas. */}
+                        <HimlayanMark height={38} />
                         <p className="truncate font-heading text-sm font-bold text-navy-fg">
                             Himlayan
                         </p>

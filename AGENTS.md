@@ -107,6 +107,23 @@ These were deliberately removed. Their tables, routes, pages, components and fea
 
 `feature:map`, `feature:inquiry`, `feature:inquirer_form`, `feature:gallery` and `feature:stay_updated` are the remaining public tools; the remaining RCC modules are `dashboard`, `records`, `contracts`, `reports`, `map`, `map_editor`, `plots`, `pathways`, `audit`, `ordinance`.
 
+## Engineer Editing Workspace layout
+
+`Pages/Engineer/EngineerWorkspacePage.tsx` composes four floating regions over a full-bleed `MapContainer`. Keep them independent — a change to one must not disturb another.
+
+| Region | Where it lives | Notes |
+| --- | --- | --- |
+| Header | `Components/Engineer/Navbar.tsx` | **Navigation + account only** — logos, "ENGINEER EDITING WORKSPACE", notifications, avatar, logout. Do not add editing controls here. |
+| Left — Cemeteries / Layers / Reference Images | inline in the page (`isSidebarOpen`) | Collapsible drawer. Collapsing only translates it off-canvas (`-translate-x-[115%]`); content stays mounted. Collapsed state leaves a `WORKSPACE` restore tab on the left edge. |
+| Right — Editing Tools | `Components/Engineer/EditingToolRail.tsx` | The single home for Nav / Create / History / Data, incl. **the only** undo, redo, import and export controls. |
+| Bottom — Legend + Basemap | `Components/Engineer/MapStatusBar.tsx` | Permanent horizontal bar, never collapsible. Also owns the exported `TileProvider` type. |
+
+- **One control, one place.** There is exactly one Import, one Export, one Undo, one Redo and one "add reference image" (`ReferenceImagesPanel`'s `+ Add`). The header's former Undo/Redo cluster, `Download Cemetery Status` GeoJSON menu, top-right `Export Data`/`Import Data`/`Add Reference Image` stack, the collapsible legend chevron, Leaflet `<ZoomControl>` and the `MapCoordsReadout` lat/lng/zoom pill were all removed — do not reintroduce them.
+- **Height caps reserve the bottom lane.** The left column is `max-h-[calc(100vh-12rem)]` and the rail `max-h-[calc(100vh-9rem)]` precisely so neither can slide under the bottom bar; the bar's own container is `right-[4.75rem]` to stay clear of the 56px rail. Raise one and you reintroduce overlap.
+- The map container is `h-full w-full` behind the overlays, so the sidebar never resizes it — `invalidateSize` after the slide is belt-and-braces, not a layout dependency.
+- Tool glyphs in the rail encode on-map lot semantics (double box = apartment, diamond = ground, `A-1` dashed = block, coloured dots = entrance/path/border). They are carried over verbatim from the old bottom toolbar; swap them only alongside the legend swatches in `MapStatusBar`.
+- Drag-and-drop placement is bound to the Leaflet container (`MapEventsCapture`'s DOM `dragover`/`drop` listeners), **not** to the toolbar, so the rail can move anywhere without affecting it. Path and Block stay click-only by design — see the comment in `handleDomDrop`.
+
 ## Google OAuth gotchas (`redirect_uri_mismatch`)
 
 - Google rejects the request with `Error 400: redirect_uri_mismatch` **before it ever reaches this app** when the `redirect_uri` it receives isn't registered verbatim in the Google Cloud Console OAuth client. Two separate URIs are in play:

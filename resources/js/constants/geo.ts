@@ -6,6 +6,19 @@
 /** Default cemetery id used when a plot/map has no cemetery assignment. */
 export const DEFAULT_CEMETERY_ID = 'default-himlayan';
 
+/**
+ * Label for the `DEFAULT_CEMETERY_ID` scope in the cemetery picker.
+ *
+ * `DEFAULT_CEMETERY_ID` is an internal scoping sentinel — it is what plots that
+ * have no `cemetery_id` fall back to — and it is not a real cemetery. It used to
+ * be labelled "Himlayan Memorial Park" at "Metro Manila", which made the
+ * placeholder read as a genuine record and left engineers adding boundary
+ * geometry to a cemetery that was never theirs. Nothing here is persisted: the
+ * label is purely so the UI can say, honestly, that these plots are not yet
+ * assigned to a cemetery of their own.
+ */
+export const UNASSIGNED_CEMETERY_NAME = 'Unassigned plots';
+
 /** Default map view center (Himlayan Memorial Park). */
 export const DEFAULT_MAP_CENTER: [number, number] = [16.52559, 121.18897];
 

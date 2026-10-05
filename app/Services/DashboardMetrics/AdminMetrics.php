@@ -198,7 +198,7 @@ class AdminMetrics
     {
         return [
             'settings' => [
-                'cemetery_name' => Setting::get('cemetery_name', 'Himlayan Memorial Park'),
+                'cemetery_name' => Setting::get('cemetery_name', ''),
                 'address' => Setting::get('address', ''),
                 'office_contact' => Setting::get('office_contact', ''),
                 'visiting_hours' => Setting::get('visiting_hours', ''),

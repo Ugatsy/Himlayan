@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use App\Models\ActivityLog;
 use App\Models\CemeteryMap;
+use App\Models\Setting;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
@@ -64,10 +65,17 @@ class CemeteryMapController extends Controller
                 'zoom' => $data['zoom'] ?? $map->zoom,
             ]);
         } else {
+            // A map must never be given an invented name. This used to fall back
+            // to "Himlayan Memorial Park Master Boundary", so saving a map
+            // without typing a name silently produced a plausible-looking but
+            // fictional cemetery that then showed on the public map. Fall back
+            // to the configured cemetery name, and leave it null if the
+            // administrator has not set one yet — the UI labels an unnamed map
+            // as such rather than inventing one.
             $map = CemeteryMap::create([
                 'id' => 'map-'.Str::uuid(),
                 'cemetery_id' => $cemeteryId,
-                'name' => $data['name'] ?? $previous?->name ?? 'Himlayan Memorial Park Master Boundary',
+                'name' => $data['name'] ?? $previous?->name ?? (Setting::get('cemetery_name') ?: null),
                 'description' => $data['description'] ?? $previous?->description,
                 'image' => $data['image'] ?? null,
                 'boundary_data' => $data['boundary_data'] ?? $previous?->boundary_data ?? [],

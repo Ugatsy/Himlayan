@@ -4,7 +4,7 @@ import { motion } from 'motion/react';
 import { UserPlus, CheckCircle2, Sparkles, MapPin, LogIn, ShieldCheck } from 'lucide-react';
 import type { AuthUser } from '@/types/inertia';
 import solanoLguSealImg from '@/assets/images/solano_lgu_seal.jpg';
-import himlayanLogoOfficialImg from '@/assets/images/himlayan.png';
+import { HimlayanMark } from '@/Components/Brand/HimlayanMark';
 
 interface InvitePreview {
     data?: {
@@ -83,11 +83,7 @@ export default function InviteAcceptPage({ inviteToken }: { inviteToken: string 
                     className="w-10 h-10 rounded-full object-cover border border-white/10 shadow-lg"
                 />
                 <span className="text-white/30 font-light text-xl select-none">|</span>
-                <img
-                    src={himlayanLogoOfficialImg}
-                    alt="Himlayan ng Bayan Logo"
-                    className="h-9 max-w-[200px] object-contain opacity-90"
-                />
+                <HimlayanMark height={28} alt="Himlayan ng Bayan Logo" className="opacity-90" />
             </div>
 
             <main className="relative z-10 flex-1 flex items-center justify-center p-4">

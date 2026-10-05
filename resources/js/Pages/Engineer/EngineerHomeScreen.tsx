@@ -20,7 +20,7 @@ import {
   Unlock,
 } from 'lucide-react';
 import { MapContainer, TileLayer, Polygon, Marker, useMap, useMapEvents } from 'react-leaflet';
-import { DEFAULT_MAP_CENTER } from '@/constants/geo';
+import { DEFAULT_MAP_CENTER, UNASSIGNED_CEMETERY_NAME } from '@/constants/geo';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 
@@ -198,8 +198,8 @@ const EngineerHomeScreenInner: React.FC = () => {
           const mapLng = parseFloat(m.lng);
           built.push({
             id: m.cemetery_id || m.id,
-            name: props2.name || m.name || 'Himlayan Memorial Park',
-            location: m.location || props2.location || 'Solano, Nueva Vizcaya',
+            name: props2.name || m.name || UNASSIGNED_CEMETERY_NAME,
+            location: m.location || props2.location || '',
             polygonCoords,
             geojsonText: JSON.stringify(m.boundary_data || { type: 'FeatureCollection', features: [] }, null, 2),
             center: !isNaN(mapLat) && !isNaN(mapLng) ? ([mapLat, mapLng] as [number, number]) : first,
@@ -217,8 +217,8 @@ const EngineerHomeScreenInner: React.FC = () => {
         if (hasBaselinePlots && !already) {
           built.push({
             id: 'default-himlayan',
-            name: 'Himlayan Memorial Park',
-            location: 'Solano, Nueva Vizcaya',
+            name: UNASSIGNED_CEMETERY_NAME,
+            location: '',
             polygonCoords: [],
             geojsonText: '',
             center: DEFAULT_CENTER,
