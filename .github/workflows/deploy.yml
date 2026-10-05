@@ -8,7 +8,9 @@ on:
 jobs:
   build-and-deploy:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    # Raised from 15 to accommodate the lint + typecheck gates now that they
+    # run on every push to master.
+    timeout-minutes: 20
 
     steps:
       - name: Checkout code
@@ -20,10 +22,20 @@ jobs:
           node-version: '22'
           cache: 'npm'
 
-      - name: Install dependencies and build
-        run: |
-          npm ci
-          npm run build
+      - name: Install dependencies
+        run: npm ci
+
+      # Gate the deploy on the same checks CI runs. A lint error or a type
+      # error must fail the job here rather than ship broken assets to
+      # production.
+      - name: Lint
+        run: npm run lint
+
+      - name: Typecheck
+        run: npm run typecheck
+
+      - name: Build
+        run: npm run build
 
       - name: Verify build output
         run: |

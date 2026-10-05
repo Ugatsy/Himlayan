@@ -1,12 +1,20 @@
 import React, { useEffect, useState } from 'react';
 import { Link, usePage } from '@inertiajs/react';
 import { motion } from 'motion/react';
-import { MapPin } from 'lucide-react';
+import { Clock, MapPin, Phone } from 'lucide-react';
 import solanoLguSealImg from '@/assets/images/solano_lgu_seal.jpg';
 
 /**
  * Public footer — rendered by every visitor-facing page (landing, inquiry,
  * inquirer form, and the map page's own layout).
+ *
+ * The office details block is read from System Configuration
+ * (Admin → System Configuration / Administrative Settings), so editing the
+ * cemetery name, address, office contact or visiting hours updates the public
+ * site without a redeploy. Only that public-safe subset is fetched —
+ * `GET /api/settings/public` deliberately omits the staff-facing
+ * `default_department`. Each row hides itself when its value is blank rather
+ * than printing an empty row.
  *
  * The quick links are gated on the same feature flags as the navbar, and the
  * cemetery column reads `/api/cemetery-map` directly rather than taking it as
@@ -21,6 +29,13 @@ interface FooterCemetery {
     location: string | null;
 }
 
+interface OfficeDetails {
+    cemeteryName: string;
+    address: string;
+    officeContact: string;
+    visitingHours: string;
+}
+
 export const Footer: React.FC = () => {
     const { props } = usePage();
     const features = props.features;
@@ -30,6 +45,7 @@ export const Footer: React.FC = () => {
     const inquirerFormEnabled = features?.tools?.inquirer_form?.enabled ?? true;
 
     const [cemeteries, setCemeteries] = useState<FooterCemetery[]>([]);
+    const [office, setOffice] = useState<OfficeDetails | null>(null);
 
     useEffect(() => {
         let cancelled = false;
@@ -51,13 +67,47 @@ export const Footer: React.FC = () => {
             }
         };
 
+        const loadOffice = async () => {
+            try {
+                const res = await window.axios.get('/api/settings/public');
+                if (!cancelled && res.data?.success) {
+                    const data = res.data.data ?? {};
+                    setOffice({
+                        cemeteryName: data.cemetery_name ?? '',
+                        address: data.address ?? '',
+                        officeContact: data.office_contact ?? '',
+                        visitingHours: data.visiting_hours ?? '',
+                    });
+                }
+            } catch {
+                // Never block the footer on this — the columns simply stay empty.
+            }
+        };
+
         loadCemeteries();
+        loadOffice();
         window.addEventListener('himlayan_plots_updated', loadCemeteries);
         return () => {
             cancelled = true;
             window.removeEventListener('himlayan_plots_updated', loadCemeteries);
         };
     }, []);
+
+    const officeRows = [
+        { key: 'address', label: 'Address', icon: MapPin, value: office?.address ?? '' },
+        {
+            key: 'officeContact',
+            label: 'Office Contact',
+            icon: Phone,
+            value: office?.officeContact ?? '',
+        },
+        {
+            key: 'visitingHours',
+            label: 'Visiting Hours',
+            icon: Clock,
+            value: office?.visitingHours ?? '',
+        },
+    ].filter((row) => row.value.trim() !== '');
 
     return (
         <motion.footer
@@ -81,9 +131,9 @@ export const Footer: React.FC = () => {
                                 alt=""
                                 className="h-10 w-10 rounded-full object-cover ring-2 ring-gold/50"
                             />
-                            <div className="leading-tight">
+                            <div className="min-w-0 leading-tight">
                                 <p className="font-heading text-lg font-bold italic text-navy-fg">
-                                    Himlayan
+                                    {office?.cemeteryName || 'Himlayan'}
                                 </p>
                                 <p className="text-[11px] text-navy-fg/60">
                                     Municipality of Solano, Nueva Vizcaya
@@ -156,8 +206,30 @@ export const Footer: React.FC = () => {
                     </div>
                 </div>
 
+                {/* Office details, read live from System Configuration so the
+                    office edits these in one place (Admin → Administrative
+                    Settings) and the public site follows. */}
+                {officeRows.length > 0 && (
+                    <dl className="mt-12 grid grid-cols-1 gap-px overflow-hidden rounded-2xl border border-white/10 bg-white/10 sm:grid-cols-3">
+                        {officeRows.map((row) => (
+                            <div key={row.key} className="bg-navy px-5 py-4">
+                                <dt className="flex items-center gap-2 text-[10px] font-bold uppercase tracking-[0.2em] text-gold">
+                                    <row.icon className="h-3.5 w-3.5 shrink-0" />
+                                    {row.label}
+                                </dt>
+                                <dd className="mt-2 text-sm leading-relaxed text-navy-fg/80">
+                                    {row.value}
+                                </dd>
+                            </div>
+                        ))}
+                    </dl>
+                )}
+
                 <div className="mt-12 flex flex-col items-center justify-between gap-3 border-t border-white/10 pt-6 text-center text-xs text-navy-fg/50 sm:flex-row sm:text-left">
-                    <p>&copy; {new Date().getFullYear()} Himlayan Cemetery Management System.</p>
+                    <p>
+                        &copy; {new Date().getFullYear()}{' '}
+                        {office?.cemeteryName || 'Himlayan Cemetery Management System'}.
+                    </p>
                     <p>Lot availability, pricing and cemetery records are read live from the system.</p>
                 </div>
             </div>

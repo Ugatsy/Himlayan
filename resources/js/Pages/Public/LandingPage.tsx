@@ -172,7 +172,6 @@ export const LandingPage: React.FC = () => {
                     onSubmit={handleSearchSubmit}
                     isSuggestionOpen={isSuggestionOpen}
                     onSuggestionOpenChange={setIsSuggestionOpen}
-                    inquirerFormEnabled={inquirerFormEnabled}
                 />
 
                 <Stats mapUsageCount={mapUsageCount} availablePlotsCount={availablePlotsCount} />

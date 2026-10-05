@@ -2,7 +2,7 @@ import React from 'react';
 import { Link, usePage } from '@inertiajs/react';
 import { motion } from 'motion/react';
 import { Home, MapPin, ClipboardList, LogIn, LayoutDashboard } from 'lucide-react';
-import solanoLguSealImg from '@/assets/images/solano_lgu_seal.jpg';
+import himlayanLogoImg from '@/assets/images/himlayan.png';
 import type { AuthUser } from '../../types/inertia';
 
 /**
@@ -10,7 +10,7 @@ import type { AuthUser } from '../../types/inertia';
  * inquirer form).
  *
  * Navy bar, gold seam. Three zones on desktop:
- *   left    — the LGU seal and the office it belongs to
+ *   left    — the LGU seal and the municipality it belongs to
  *   centre  — the labelled pill nav, absolutely centred in the bar
  *   right   — the account entry (Login, or Dashboard when signed in)
  *
@@ -88,18 +88,22 @@ export const Navbar: React.FC = () => {
                 <span className="pointer-events-none absolute inset-x-0 bottom-0 h-px bg-gradient-to-r from-transparent via-gold/70 to-transparent" />
 
                 <div className="relative mx-auto grid h-full max-w-7xl grid-cols-[minmax(0,1fr)_auto] items-center gap-3 px-4 md:grid-cols-[1fr_auto_1fr] md:px-8">
-                    <div className="flex min-w-0 items-center gap-3">
+                    <div className="flex min-w-0 items-center gap-2.5">
+                        {/* The Himlayan mark owns the header; the Municipality of
+                            Solano seal belongs to the page, in the hero.
+                            Its wordmark is white and its wreath gold, so it needs
+                            no filter on navy. The asset is a 500×500 canvas whose
+                            visible mark is only the middle 328×229, so it is
+                            sized generously to compensate for the transparent
+                            padding — h-9 would render it illegibly small. */}
                         <img
-                            src={solanoLguSealImg}
-                            alt="LGU Solano seal"
-                            className="h-9 w-9 shrink-0 rounded-full object-cover ring-2 ring-gold/60"
+                            src={himlayanLogoImg}
+                            alt="Himlayan"
+                            className="h-14 w-14 shrink-0 object-contain"
                         />
-                        <div className="min-w-0 leading-tight text-navy-fg">
-                            <p className="truncate font-heading text-sm font-bold">Municipality of Solano</p>
-                            <p className="truncate text-[11px] text-navy-fg/70">
-                                Nueva Vizcaya &middot; Memorial Office
-                            </p>
-                        </div>
+                        <p className="truncate font-heading text-sm font-bold text-navy-fg">
+                            Himlayan
+                        </p>
                     </div>
 
                     <nav

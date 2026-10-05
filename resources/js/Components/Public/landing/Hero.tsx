@@ -1,12 +1,10 @@
 import React from 'react';
-import { router } from '@inertiajs/react';
 import { motion } from 'motion/react';
-import { ClipboardList, MapPin } from 'lucide-react';
 import { BlurText } from '@/Components/Public/BlurText';
 import { HeroSearch, type LovedOneSuggestion } from './HeroSearch';
 
 import municipalHallImg from '@/assets/images/Solano_Municipal_Hall.jpg';
-import himlayanLogoImg from '@/assets/images/himlayan.png';
+import solanoLguSealImg from '@/assets/images/solano_lgu_seal.jpg';
 
 interface HeroProps {
     query: string;
@@ -16,7 +14,6 @@ interface HeroProps {
     onSubmit: (event: React.FormEvent) => void;
     isSuggestionOpen: boolean;
     onSuggestionOpenChange: (open: boolean) => void;
-    inquirerFormEnabled: boolean;
 }
 
 /**
@@ -26,14 +23,15 @@ interface HeroProps {
  * vignette, so the hall reads as the seat of government behind the portal
  * rather than competing with the type.
  *
- * The Himlayan wordmark is a transparent PNG, so it sits straight on the
- * backdrop — no card. It is near-black with gold flourishes, which would vanish
- * on navy, so it is knocked to white with `brightness-0 invert` (the same
- * treatment the dashboard sidebars already use) rather than being boxed in a
- * light panel.
+ * The Municipality of Solano seal is the mark that belongs on the page — the
+ * Himlayan wordmark owns the header instead. The seal ships as a square JPEG
+ * with a white ground, so it is cropped to a circle with `object-cover` rather
+ * than floated as a white square, and ringed in gold to match the header seam.
  *
- * Reveal order — logo, then subhead, then the search pill, then the shortcuts,
- * then the trust bar — is staggered so the page assembles itself once on load.
+ * Reveal order — seal, then subhead, then the search pill, then the trust bar —
+ * is staggered so the page assembles itself once on load. Both section links
+ * that used to sit under the search were removed; the navbar, the footer and
+ * the closing call to action all still reach the map and the inquirer form.
  */
 export const Hero: React.FC<HeroProps> = ({
     query,
@@ -43,7 +41,6 @@ export const Hero: React.FC<HeroProps> = ({
     onSubmit,
     isSuggestionOpen,
     onSuggestionOpenChange,
-    inquirerFormEnabled,
 }) => (
     <section className="relative flex min-h-[100svh] w-full items-center justify-center overflow-hidden bg-navy pt-24">
         <img
@@ -69,13 +66,13 @@ export const Hero: React.FC<HeroProps> = ({
                 initial={{ filter: 'blur(10px)', opacity: 0, y: 20 }}
                 animate={{ filter: 'blur(0px)', opacity: 1, y: 0 }}
                 transition={{ duration: 0.8, delay: 0.2 }}
-                src={himlayanLogoImg}
-                alt="Himlayan"
-                className="mb-6 h-24 w-auto brightness-0 invert drop-shadow-[0_4px_18px_rgba(0,0,0,0.55)] sm:h-28"
+                src={solanoLguSealImg}
+                alt="Municipality of Solano seal"
+                className="mb-5 h-36 w-36 rounded-full object-cover shadow-[0_8px_40px_rgba(0,0,0,0.55)] ring-2 ring-gold/60 sm:mb-6 sm:h-44 sm:w-44 md:h-52 md:w-52"
             />
 
             <p className="mb-3 text-[11px] font-bold uppercase tracking-[0.3em] text-gold">
-                Solano Public Cemetery Portal
+                Municipality of Solano
             </p>
 
             <BlurText
@@ -105,37 +102,17 @@ export const Hero: React.FC<HeroProps> = ({
             />
 
             <motion.div
-                initial={{ filter: 'blur(10px)', opacity: 0, y: 20 }}
-                animate={{ filter: 'blur(0px)', opacity: 1, y: 0 }}
-                transition={{ duration: 0.8, delay: 0.9 }}
-                className="mb-10 flex flex-wrap justify-center gap-3"
-            >
-                <button
-                    type="button"
-                    onClick={() => router.visit('/map')}
-                    className="flex cursor-pointer items-center gap-2 rounded-full border border-white/25 bg-navy/70 px-5 py-2.5 text-xs font-semibold text-navy-fg shadow-lg backdrop-blur-md transition-all hover:scale-105 hover:bg-navy-soft/80"
-                >
-                    <MapPin className="h-3.5 w-3.5 text-gold" />
-                    <span>View Interactive Map</span>
-                </button>
-                {inquirerFormEnabled && (
-                    <button
-                        type="button"
-                        onClick={() => router.visit('/inquirer-form')}
-                        className="flex cursor-pointer items-center gap-2 rounded-full border border-white/25 bg-navy/70 px-5 py-2.5 text-xs font-semibold text-navy-fg shadow-lg backdrop-blur-md transition-all hover:scale-105 hover:bg-navy-soft/80"
-                    >
-                        <ClipboardList className="h-3.5 w-3.5 text-gold" />
-                        <span>Start an Inquirer Form</span>
-                    </button>
-                )}
-            </motion.div>
-
-            <motion.div
                 initial={{ opacity: 0 }}
                 animate={{ opacity: 1 }}
                 transition={{ duration: 1, delay: 1.1 }}
+                className="w-full max-w-sm sm:max-w-none"
             >
-                <span className="rounded-full border border-white/15 bg-navy-deep/70 px-6 py-2.5 text-[11px] font-bold uppercase tracking-[0.25em] text-gold-soft shadow-xl backdrop-blur-md">
+                {/* Below sm this string is ~44 glyphs; at the desktop tracking
+                    it cannot fit a phone and used to overflow the pill. Full
+                    width with tighter tracking lets it wrap to two centred
+                    lines, and the corner radius softens so a two-line pill does
+                    not read as a lozenge. */}
+                <span className="block w-full rounded-2xl border border-white/15 bg-navy-deep/70 px-5 py-2.5 text-center text-[10px] font-bold uppercase leading-relaxed tracking-[0.12em] text-gold-soft shadow-xl backdrop-blur-md sm:w-auto sm:rounded-full sm:px-6 sm:text-[11px] sm:tracking-[0.25em]">
                     Serving Families with Integrity &amp; Dignity
                 </span>
             </motion.div>

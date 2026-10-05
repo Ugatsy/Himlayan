@@ -16,7 +16,6 @@ import {
     AlertTriangle,
 } from 'lucide-react';
 import { Navbar } from '@/Components/Public/Navbar';
-import { Footer } from '@/Components/Public/Footer';
 import { formatMiddleName } from '@/lib/clientFormat';
 import { formatPeso, formatPesoRate } from '@/lib/money';
 
@@ -762,8 +761,6 @@ export const InquirerFormPage: React.FC = () => {
                     </motion.div>
                 </div>
             )}
-
-            <Footer />
         </div>
     );
 };

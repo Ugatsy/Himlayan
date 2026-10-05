@@ -3,7 +3,6 @@ import { usePage } from '@inertiajs/react';
 import { MapContainer, TileLayer, Marker, Popup, Polyline, Polygon, useMap, ZoomControl } from 'react-leaflet';
 import L from 'leaflet';
 import { Navbar } from '@/Components/Public/Navbar';
-import { Footer } from '@/Components/Public/Footer';
 import EmbedMapToolbar, { type MapBlockRow } from '@/Components/Map/EmbedMapToolbar';
 import CemeteriesNavigator from '@/Components/Map/CemeteriesNavigator';
 import PlotRecordsPanel from '@/Components/Map/PlotRecordsPanel';
@@ -1476,10 +1475,8 @@ const handleSelectSuggestion = (suggestion: {
 
     return (
         <div
-            className={`bg-parchment text-ink font-body flex flex-col ${
-                /* Standalone: the map keeps an explicit viewport-derived height so
-                 * the footer below it can never squeeze the Leaflet pane. */
-                isEmbedded ? 'h-full overflow-hidden' : 'min-h-screen pt-20'
+            className={`bg-parchment text-ink font-body flex flex-col overflow-hidden ${
+                isEmbedded ? 'h-full' : 'min-h-screen pt-20 h-screen'
             }`}
         >
             {!isEmbedded && <Navbar />}
@@ -1509,13 +1506,7 @@ const handleSelectSuggestion = (suggestion: {
                 </div>
             )}
 
-            {/* The map pane is a fixed viewport-derived height so the public
-                footer can be appended below without resizing Leaflet. */}
-            <div
-                className={`relative flex flex-col-reverse overflow-hidden lg:flex-row ${
-                    isEmbedded ? 'flex-1' : 'h-[calc(100vh-5rem)]'
-                }`}
-            >
+            <div className="flex-1 flex flex-col-reverse lg:flex-row relative overflow-hidden">
                 {/* Map Container (Main View Area) */}
                 <div className="flex-1 h-full relative">
                     {/* Bottom Center Search Bar Overlay — public "Find a loved one" only */}
@@ -2292,8 +2283,6 @@ const handleSelectSuggestion = (suggestion: {
                     </div>
                 )}
             </div>
-
-            {!isEmbedded && <Footer />}
         </div>
     );
 };

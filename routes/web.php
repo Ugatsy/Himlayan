@@ -183,6 +183,11 @@ Route::prefix('api')->middleware('web')->group(function () {
     Route::get('path-connections', [PathNodeController::class, 'connections'])->middleware('feature:map');
     Route::get('reference-images', [ReferenceImageController::class, 'index'])->middleware('feature:map');
     Route::get('cemetery-map', [CemeteryMapController::class, 'show'])->middleware('feature:map');
+    // Public System Configuration block for the public pages (cemetery name,
+    // address, office contact, visiting hours). Ungated by design — it is a
+    // strict subset of the admin settings and never exposes
+    // `default_department`. The admin reader stays role:super_admin below.
+    Route::get('settings/public', [SettingsController::class, 'publicInfo']);
     Route::get('stats/map-usage', [MapUsageController::class, 'show'])->middleware('feature:map');
     Route::post('stats/map-usage/increment', [MapUsageController::class, 'increment'])->middleware('feature:map');
     Route::post('inquiries', [InquiryController::class, 'store'])->middleware('feature:inquiry');

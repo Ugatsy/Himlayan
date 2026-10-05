@@ -17,35 +17,82 @@ class SettingsController extends Controller
 
     private const CACHE_TTL_SECONDS = 3600;
 
+    /**
+     * Every System Configuration key with its shipped default.
+     *
+     * `default_department` is staff-facing only — it pre-fills the Institution
+     * field when an administrator adds a staff account — so it is kept out of
+     * PUBLIC_KEYS below.
+     */
+    private const DEFAULTS = [
+        'cemetery_name' => 'Himlayan Memorial Park',
+        'address' => '',
+        'office_contact' => '+63 2 8922 4500',
+        'visiting_hours' => 'Monday to Sunday: 6:00 AM - 6:00 PM',
+        'default_department' => 'Himlayan Admin',
+    ];
+
+    /**
+     * The subset safe to serve to an anonymous visitor. The admin Settings page
+     * documents the cemetery name, address, office contact and visiting hours as
+     * printed on public pages (see FIELD_IMPACT there), which is what the public
+     * footer renders.
+     */
+    private const PUBLIC_KEYS = [
+        'cemetery_name',
+        'address',
+        'office_contact',
+        'visiting_hours',
+    ];
+
+    /** Read-through cache shared by the admin and public readers. */
+    private function cachedSettings(): array
+    {
+        return Cache::remember(self::CACHE_KEY, self::CACHE_TTL_SECONDS, function () {
+            $settings = [];
+            foreach (self::DEFAULTS as $key => $default) {
+                $settings[$key] = Setting::get($key, $default);
+            }
+
+            return $settings;
+        });
+    }
+
     public function index(): JsonResponse
     {
-        $settings = Cache::remember(self::CACHE_KEY, self::CACHE_TTL_SECONDS, function () {
-            return [
-                'cemetery_name' => Setting::get('cemetery_name', 'Himlayan Memorial Park'),
-                'address' => Setting::get('address', ''),
-                'office_contact' => Setting::get('office_contact', '+63 2 8922 4500'),
-                'visiting_hours' => Setting::get('visiting_hours', 'Monday to Sunday: 6:00 AM - 6:00 PM'),
-                'default_department' => Setting::get('default_department', 'Himlayan Admin'),
-            ];
-        });
-
         return response()->json([
             'success' => true,
-            'data' => $settings,
+            'data' => $this->cachedSettings(),
+        ]);
+    }
+
+    /**
+     * Public, unauthenticated reader for the public pages.
+     *
+     * Separate from index() rather than relaxing the role middleware on it:
+     * index() also returns `default_department`, which has no business being
+     * readable by a guest.
+     */
+    public function publicInfo(): JsonResponse
+    {
+        return response()->json([
+            'success' => true,
+            'data' => array_intersect_key(
+                $this->cachedSettings(),
+                array_flip(self::PUBLIC_KEYS),
+            ),
         ]);
     }
 
     public function update(Request $request): JsonResponse
     {
-        $data = $request->validate([
-            'cemetery_name' => ['nullable', 'string'],
-            'address' => ['nullable', 'string'],
-            'office_contact' => ['nullable', 'string'],
-            'visiting_hours' => ['nullable', 'string'],
-            'default_department' => ['nullable', 'string'],
-        ]);
+        $rules = [];
+        foreach (array_keys(self::DEFAULTS) as $key) {
+            $rules[$key] = ['nullable', 'string'];
+        }
+        $data = $request->validate($rules);
 
-        foreach (['cemetery_name', 'address', 'office_contact', 'visiting_hours', 'default_department'] as $key) {
+        foreach (array_keys(self::DEFAULTS) as $key) {
             if ($request->filled($key)) {
                 Setting::set($key, $request->input($key));
             }
@@ -55,19 +102,9 @@ class SettingsController extends Controller
 
         ActivityLog::record('UPDATE_SETTINGS', 'Settings', 'System administrative settings updated', $request);
 
-        $settings = Cache::remember(self::CACHE_KEY, self::CACHE_TTL_SECONDS, function () {
-            return [
-                'cemetery_name' => Setting::get('cemetery_name'),
-                'address' => Setting::get('address'),
-                'office_contact' => Setting::get('office_contact'),
-                'visiting_hours' => Setting::get('visiting_hours'),
-                'default_department' => Setting::get('default_department'),
-            ];
-        });
-
         return response()->json([
             'success' => true,
-            'data' => $settings,
+            'data' => $this->cachedSettings(),
         ]);
     }
 

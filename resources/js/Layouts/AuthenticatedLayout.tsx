@@ -144,7 +144,7 @@ export default function AuthenticatedLayout({
                                     <img
                                         src={himlayanLogoImg}
                                         alt="Himlayan ng Bayan Logo"
-                                        className="h-7 sm:h-8 max-w-[170px] sm:max-w-[200px] object-contain brightness-0 invert opacity-95"
+                                        className="h-14 sm:h-16 max-w-[170px] sm:max-w-[200px] object-contain opacity-95"
                                     />
                                 </div>
                             )}
