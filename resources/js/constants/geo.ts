@@ -43,6 +43,18 @@ export const FOCUS_ZOOM_LEVEL = 17;
 export const DEFAULT_MAP_ZOOM = 16;
 
 /**
+ * How often the Engineer workspace re-reads the server while idle, in ms.
+ *
+ * This exists so two engineers working the same park converge without a manual
+ * refresh. The interval is deliberately not a "keep the view fresh" dial: it is
+ * paired with a structural no-op check (lib/workspaceMerge.ts) so a poll that
+ * finds nothing new changes no state and therefore triggers no writes. Without
+ * that pairing this timer was the direct cause of a replace-all write of the
+ * entire connection graph every 8 seconds, forever.
+ */
+export const COLLAB_POLL_INTERVAL_MS = 8000;
+
+/**
  * Walkway snapping tolerances, in REAL METERS.
  *
  * The editor works at zoom 19-21 where one screen pixel is roughly 0.2 m, so a

@@ -36,6 +36,13 @@ import {
   type ChainNode,
 } from '@/lib/gisApi';
 import {
+  mergeServerConnections,
+  mergeServerPlots,
+  plotScopeOf,
+  PLOTS_UPDATED_STORAGE_KEY,
+  scopeOf,
+} from '@/lib/workspaceMerge';
+import {
   buildWalkwayRuns,
   connectedChain,
   connectionRejectionMessage,
@@ -77,6 +84,7 @@ import {
   MIN_BORDER_PLOTS,
   MIN_POLYGON_POINTS,
   DEFAULT_MAP_ZOOM,
+  COLLAB_POLL_INTERVAL_MS,
   PATH_NODE_SNAP_METERS,
   PATH_SEGMENT_SNAP_METERS,
   PATH_MIN_SEGMENT_METERS,
@@ -369,15 +377,18 @@ const PATH_TOOL_MODES: Array<{ id: PathToolMode; label: string; hint: string }> 
  * `incoming` MUST already contain every edge of the cemetery — plot adjacency
  * AND walkway edges. Calling this once per source replaces the whole list each
  * time, so two calls would make the second erase the first.
+ *
+ * Scope comparison goes through `scopeOf`, so rows held without an explicit
+ * `cemetery_id` count as belonging to the sentinel scope instead of being kept
+ * as if they were another park's. And the merge returns the *previous* array
+ * reference when the result is structurally identical, which is what stops a
+ * poll that changed nothing from re-arming the debounced replace-all writer.
  */
 const replaceCemeteryConnections = (
   current: WorkspaceConnection[],
   incoming: WorkspaceConnection[],
   cemeteryId: string,
-): WorkspaceConnection[] => {
-  const otherCemeteries = current.filter((c) => c.cemetery_id && c.cemetery_id !== cemeteryId);
-  return [...otherCemeteries, ...incoming];
-};
+): WorkspaceConnection[] => mergeServerConnections(current, incoming, cemeteryId);
 
 // Helper: point-in-polygon algorithm for cemetery boundary check
 const isPointInPolygon = (point: [number, number], polygon: [number, number][]): boolean => {
@@ -1790,7 +1801,36 @@ export default function EngineerWorkspacePage() {
       center: DEFAULT_MAP_CENTER,
     }
   ]);
-  const [activeCemeteryId, setActiveCemeteryId] = useState(DEFAULT_CEMETERY_ID);
+  /**
+   * The cemetery to scope this session to.
+   *
+   * Seeded synchronously from `?cemeteryId=` so the very first render already
+   * knows the real target. It used to start as the `default-himlayan` sentinel
+   * and only be corrected from inside the async mount loader, which meant the
+   * poll effect below fired once against the sentinel and again against the real
+   * id — every one of its six endpoints fetched twice on load.
+   *
+   * A `?cemeteryId=` that does not match a known cemetery is still corrected
+   * later, by the loader's own validation; seeding optimistically only decides
+   * which scope the *first* request uses.
+   */
+  const [activeCemeteryId, setActiveCemeteryId] = useState(
+    () => new URLSearchParams(window.location.search).get('cemeteryId') ?? DEFAULT_CEMETERY_ID
+  );
+
+  /**
+   * True while a collaboration poll is committing.
+   *
+   * The poll writes into `connections`, which re-arms the debounced replace-all
+   * writer that persists the entire edge graph. A poll must never be the reason
+   * the whole graph is written back, so the writer stands down for the duration.
+   * The structural comparison in `mergeServerConnections` should make this
+   * unnecessary; it is the backstop for any field that still churns.
+   */
+  const pollOriginRef = useRef(false);
+
+  /** False until the mount loader has validated which cemetery is real. */
+  const cemeteryResolvedRef = useRef(false);
 
   const [plots, setPlots] = useState<Plot[]>([]);
   const [selectedPlot, setSelectedPlot] = useState<Plot | null>(null);
@@ -4906,7 +4946,7 @@ export default function EngineerWorkspacePage() {
           );
 
           const hasData = (id: string) =>
-            plotsList.some((p) => (p.cemetery_id || DEFAULT_CEMETERY_ID) === id);
+            plotsList.some((p) => plotScopeOf(p) === id);
 
           const urlCemeteryId = new URLSearchParams(window.location.search).get('cemeteryId');
 
@@ -4924,6 +4964,12 @@ export default function EngineerWorkspacePage() {
             const prevHasData = built.some((c) => c.id === prev && hasData(c.id));
             return prevHasData ? prev : target.id;
           });
+          // The id is now validated against the cemeteries that actually exist,
+          // so a collaboration poll may start. Until this flips, `activeCemeteryId`
+          // could still be the unvalidated value seeded from the URL, and polling
+          // it would scope the first round of requests to a cemetery that does
+          // not exist.
+          cemeteryResolvedRef.current = true;
           setCemeteryName(target.name);
           setLocation(target.location);
           setDescription((target as any).description || '');
@@ -4961,46 +5007,29 @@ export default function EngineerWorkspacePage() {
               center: DEFAULT_MAP_CENTER,
             }
           ]);
+          cemeteryResolvedRef.current = true;
         }
 
         if (plotsRes.data?.success) {
-          if (isDraggingRef.current || editorDragRef.current) {
-            // A drag is in progress; keep the locally-edited plots untouched.
-            setPlots((prev) => {
-              const activeIds = new Set(
-                prev
-                  .filter((p) => (p.cemetery_id || DEFAULT_CEMETERY_ID) === activeCemeteryId)
-                  .map((p) => p.id)
-              );
-              if (activeIds.size === 0) return prev;
-              const remote = allMarkers as Plot[];
-              const remoteActive = remote.filter(
-                (p) => (p.cemetery_id || DEFAULT_CEMETERY_ID) === activeCemeteryId
-              );
-              const localActive = prev.filter(
-                (p) => (p.cemetery_id || DEFAULT_CEMETERY_ID) === activeCemeteryId
-              );
-              const localActiveById = new Map(localActive.map((p) => [p.id, p]));
-              const newRemote = remoteActive.filter((p) => !localActiveById.has(p.id));
-              const prevOthers = prev.filter(
-                (p) => (p.cemetery_id || DEFAULT_CEMETERY_ID) !== activeCemeteryId
-              );
-              return [...prevOthers, ...localActive, ...newRemote];
-            });
-          } else {
-            // Full replace with server data, but keep optimistic plots whose
-            // server save is still in flight so a freshly-placed box does not
-            // vanish (and get deleted by the POST callback) during a remote
-            // update.
-            setPlots((prev) => {
-              const serverPlots = allMarkers as Plot[];
-              const serverIds = new Set(serverPlots.map((p) => p.id));
-              const pendingLocals = prev.filter(
-                (p) => pendingTempIdsRef.current.has(p.id) && !serverIds.has(p.id)
-              );
-              if (pendingLocals.length === 0) return serverPlots;
-              return [...serverPlots, ...pendingLocals];
-            });
+          // The same merge the collaboration poll uses. It used to be two
+          // hand-written branches here — one for "a drag is in flight", one for
+          // a full replace — and neither of them knew about an unsaved *field*
+          // edit. A contract saved in another tab dispatched
+          // `himlayan_plots_updated`, this loader re-ran, and the full-replace
+          // branch discarded every local edit that was not mid-drag.
+          const remoteActive = (allMarkers as Plot[]).filter(
+            (p) => plotScopeOf(p) === cemeteryForLoad
+          );
+          pollOriginRef.current = true;
+          try {
+            setPlots((prev) =>
+              mergeServerPlots(prev, remoteActive, {
+                cemeteryId: cemeteryForLoad,
+                pendingIds: pendingTempIdsRef.current,
+              })
+            );
+          } finally {
+            pollOriginRef.current = false;
           }
         }
 
@@ -5032,13 +5061,18 @@ export default function EngineerWorkspacePage() {
 
         // Never overwrite an unsynced local connection change.
         if (!connectionsDirtyRef.current) {
-          setConnections((prev) =>
-            replaceCemeteryConnections(
-              prev,
-              [...loadedPlotConnections, ...loadedPathConnections],
-              cemeteryForLoad,
-            ),
-          );
+          pollOriginRef.current = true;
+          try {
+            setConnections((prev) =>
+              replaceCemeteryConnections(
+                prev,
+                [...loadedPlotConnections, ...loadedPathConnections],
+                cemeteryForLoad,
+              )
+            );
+          } finally {
+            pollOriginRef.current = false;
+          }
         }
       } catch (err: any) {
         console.error('Failed to load engineer workspace data:', err?.response?.data || err);
@@ -5065,8 +5099,13 @@ export default function EngineerWorkspacePage() {
   // local user is actively dragging or placing something.
   useEffect(() => {
     if (!activeCemeteryId) return;
+
     const sync = async () => {
       if (isDraggingRef.current || editorDragRef.current) return;
+      // A backgrounded tab has nobody watching it; polling there just burns
+      // requests and re-renders for a view that is not on screen.
+      if (typeof document !== 'undefined' && document.hidden) return;
+
       const cemeteryAtSync = activeCemeteryId;
       try {
         const [plotsRes, connRes, bordersRes, blocksRes, pathNodesRes, pathConnsRes] = await Promise.all([
@@ -5085,41 +5124,19 @@ export default function EngineerWorkspacePage() {
         if (plotsRes.data?.success || gisMarkersSync.length > 0) {
           const incoming = [...((plotsRes.data?.data ?? []) as Plot[]), ...gisMarkersSync];
           const incomingForCemetery = incoming.filter(
-            (p) => (p.cemetery_id || DEFAULT_CEMETERY_ID) === cemeteryAtSync
+            (p) => plotScopeOf(p) === cemeteryAtSync
           );
-          setPlots((prev) => {
-            const prevActive = prev.filter(
-              (p) => (p.cemetery_id || DEFAULT_CEMETERY_ID) === activeCemeteryId
+          pollOriginRef.current = true;
+          try {
+            setPlots((prev) =>
+              mergeServerPlots(prev, incomingForCemetery, {
+                cemeteryId: cemeteryAtSync,
+                pendingIds: pendingTempIdsRef.current,
+              })
             );
-            const prevOthers = prev.filter(
-              (p) => (p.cemetery_id || DEFAULT_CEMETERY_ID) !== activeCemeteryId
-            );
-            if (prevActive.length === 0 && incomingForCemetery.length === 0) return prev;
-            // Preserve local geometry for plots that already exist locally so a
-            // sync that lands mid-resize/rotate cannot snap the box back to the
-            // server's persisted size. New remote plots are still added.
-            const localById = new Map(prevActive.map((p) => [p.id, p]));
-            const merged = incomingForCemetery.map((p) => {
-              const local = localById.get(p.id);
-              if (!local) return p;
-              return {
-                ...p,
-                width: local.width,
-                height: local.height,
-                lat: local.lat,
-                lng: local.lng,
-                rotation: local.rotation,
-              };
-            });
-            // Keep optimistic plots whose server save is still in flight: they
-            // are not in the server payload yet, but dropping them now makes the
-            // background POST callback think the user deleted the box.
-            const incomingIds = new Set(incomingForCemetery.map((p) => p.id));
-            const pendingLocals = prevActive.filter(
-              (p) => pendingTempIdsRef.current.has(p.id) && !incomingIds.has(p.id)
-            );
-            return [...prevOthers, ...merged, ...pendingLocals];
-          });
+          } finally {
+            pollOriginRef.current = false;
+          }
         }
         // One combined replacement for the whole cemetery. Plot adjacency and
         // walkway edges live in different tables but share this one list, so
@@ -5150,21 +5167,52 @@ export default function EngineerWorkspacePage() {
         // Skipped while a local connection change is still unsynced, otherwise
         // the poll would overwrite the engineer's in-flight edit.
         if (!connectionsDirtyRef.current && (hasServerConnections || hasServerPathConnections)) {
-          setConnections((prev) =>
-            replaceCemeteryConnections(
-              prev,
-              [...serverPlotConnections, ...serverPathConnections],
-              cemeteryAtSync,
-            ),
-          );
+          pollOriginRef.current = true;
+          try {
+            setConnections((prev) =>
+              replaceCemeteryConnections(
+                prev,
+                [...serverPlotConnections, ...serverPathConnections],
+                cemeteryAtSync,
+              )
+            );
+          } finally {
+            pollOriginRef.current = false;
+          }
         }
       } catch {
         // Silent: a transient network error should not interrupt the session.
       }
     };
-    sync();
-    const timer = setInterval(sync, 8000);
-    return () => clearInterval(timer);
+
+    // One interval per effect, restarted on resume rather than added to, so a
+    // backgrounded tab cannot accumulate duplicate timers.
+    let timer: ReturnType<typeof setInterval> | null = null;
+    const startTimer = () => {
+      if (timer !== null) return;
+      timer = setInterval(sync, COLLAB_POLL_INTERVAL_MS);
+    };
+    const stopTimer = () => {
+      if (timer === null) return;
+      clearInterval(timer);
+      timer = null;
+    };
+    const handleVisibility = () => {
+      if (typeof document === 'undefined') return;
+      if (document.hidden) {
+        stopTimer();
+      } else {
+        sync();
+        startTimer();
+      }
+    };
+
+    startTimer();
+    document.addEventListener('visibilitychange', handleVisibility);
+    return () => {
+      stopTimer();
+      document.removeEventListener('visibilitychange', handleVisibility);
+    };
   }, [activeCemeteryId]);
 
   // Fly to the active cemetery whenever the map becomes available or the selection changes
@@ -5410,12 +5458,13 @@ export default function EngineerWorkspacePage() {
           const p = plotsConnSyncRef.current.find((m) => m.id === id);
           return gisKindOf(p?.lot_type);
         };
-        // Strictly the active cemetery. Every connection created or loaded by
-        // this editor carries a cemetery_id, so an unscoped row can only be
-        // legacy data — and letting it through here would write another park's
-        // edge into this cemetery.
+        // Strictly the active cemetery, matched through `scopeOf` so an edge the
+        // editor is holding without an explicit cemetery_id is recognised as
+        // belonging to the sentinel scope instead of being filtered out. Testing
+        // `c.cemetery_id === cemeteryAtSync` directly dropped exactly those rows,
+        // which is what made the written graph disagree with the drawn one.
         const resolved = connections
-          .filter((c) => c.cemetery_id === cemeteryAtSync)
+          .filter((c) => scopeOf(c) === cemeteryAtSync)
           .map((c) => ({
             fromId: tempIdSwapRef.current.get(c.fromId) || c.fromId,
             toId: tempIdSwapRef.current.get(c.toId) || c.toId,
