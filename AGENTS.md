@@ -67,7 +67,7 @@ routes/
 ## Coding Standards ("NASA-grade")
 
 - **TypeScript strict**: `npm run typecheck` (`tsc --noEmit`) must pass clean. No `any`, no `!` assertions.
-- **`npm run lint` runs ESLint with `--max-warnings 0`** over `Engineer/EngineerWorkspacePage.tsx`, `Public/MemorialMapPage.tsx`, `constants/geo.ts` and `lib/pathNetwork.ts`. The retired `Public/LotDetailPage.tsx` was dropped from that list — keep it in sync with files that still exist.
+- **`npm run lint` runs ESLint with `--max-warnings 0`** over two pages (`Engineer/EngineerWorkspacePage.tsx`, `Public/MemorialMapPage.tsx`), the shared libs (`constants/geo.ts`, `lib/pathNetwork.ts`, `lib/gisApi.ts`, `lib/directionsCopy.ts`, `lib/offlineMapHtml.ts`), the two layout hooks (`hooks/useMediaQuery.ts`, `hooks/useIsDesktop.ts`) and every file in `Components/Map/` (`MapResizer`, `RouteFitController`, `FocusPointController`, `MapRouteOverlay`, `PathfindingNavigator`, `NavigatorDetailsTab`, `NavigatorDirectionsTab`, `NavigatorOfflineTab`, `LegendChip`, `LovedOneSearch`). The retired `Public/LotDetailPage.tsx` was dropped from that list, and its stale entry was removed from the `files` array in `eslint.config.js` as well: keep both the lint script and that config array in sync with files that actually exist.
 - **PHP**: follow Laravel conventions; return types on all methods; type hints on params.
 - **RBAC is enforced server-side** via `EnsureUserRole` middleware (`role:`), not just in the UI.
 - **Naming**: `handle{Action}` for event handlers; snake_case DB columns; camelCase JS.
@@ -78,7 +78,7 @@ routes/
 npm run typecheck
 npm run lint
 ```
-The `Engineer/EngineerWorkspacePage.tsx`, `Public/MemorialMapPage.tsx`, and `constants/geo.ts` are runs against `--max-warnings 0` in the lint script.
+The `Engineer/EngineerWorkspacePage.tsx`, `Public/MemorialMapPage.tsx`, and `constants/geo.ts` are runs against `--max-warnings 0` in the lint script. Every file under `resources/js/Components/Map/` and `resources/js/hooks/` is linted there too, so a new map component is not covered until it is added to both the `lint` script and the matching `files` array in `eslint.config.js`.
 
 ## Postgres gotchas (the DB is Postgres, not MySQL)
 
@@ -109,20 +109,21 @@ These were deliberately removed. Their tables, routes, pages, components and fea
 
 ## Engineer Editing Workspace layout
 
-`Pages/Engineer/EngineerWorkspacePage.tsx` composes four floating regions over a full-bleed `MapContainer`. Keep them independent — a change to one must not disturb another.
+`Pages/Engineer/EngineerWorkspacePage.tsx` renders one floating bottom toolbar and a left management column over a full-bleed `MapContainer`. Keep them independent — a change to one must not disturb another.
+
+The header is `fixed` and the page offsets the map with `mt-16 sm:mt-20` + `h-[calc(100vh-64px)] sm:h-[calc(100vh-80px)]`; those two must stay consistent or a gap appears under the header.
 
 | Region | Where it lives | Notes |
 | --- | --- | --- |
-| Header | `Components/Engineer/Navbar.tsx` | **Navigation + account only** — logos, "ENGINEER EDITING WORKSPACE", notifications, avatar, logout. Do not add editing controls here. |
-| Left — Cemeteries / Layers / Reference Images | inline in the page (`isSidebarOpen`) | Collapsible drawer. Collapsing only translates it off-canvas (`-translate-x-[115%]`); content stays mounted. Collapsed state leaves a `WORKSPACE` restore tab on the left edge. |
-| Right — Editing Tools | `Components/Engineer/EditingToolRail.tsx` | The single home for Nav / Create / History / Data, incl. **the only** undo, redo, import and export controls. |
-| Bottom — Legend + Basemap | `Components/Engineer/MapStatusBar.tsx` | Permanent horizontal bar, never collapsible. Also owns the exported `TileProvider` type. |
+| Header | `Components/Engineer/Navbar.tsx` | Carries **undo / redo**, the **Download Cemetery Status** GeoJSON menu, notifications, avatar and logout, in addition to navigation. Editing tools live in the bottom toolbar. |
+| Left — Cemeteries / Layers / Reference Images | inline in the page | Navy (`bg-primary/95`) column at `left-4 sm:left-8`; `LayerManagementPanel` + `ReferenceImagesPanel` sit under the cemetery tabs. Not collapsible. |
+| Bottom centre — editing tools | inline in the page | The `Floating Bottom Center GIS Drawing Toolbar`. **The only** Select/Pan and 1-7 placement tools; each button carries its key in its `title` (e.g. `Shortcut: Key [3]`) and a corner number badge. Standard/Apartment/Ground/Entrance/Border are `draggable`; **Path and Block are click-only** — a drop would strand a vertex with no edges or a block with no `polygon_vertices`. |
+| Bottom right — basemap + legend | `Components/Engineer/MapStatusBar.tsx` | Owns the OSM/Satellite/Topo switcher and the **legend chip → popover** (local `useState`). Also exports `TileProvider`, which `TILE_URLS` in the page consumes. Sits at `bottom-16 right-4 sm:right-8`, above the toolbar. |
 
-- **One control, one place.** There is exactly one Import, one Export, one Undo, one Redo and one "add reference image" (`ReferenceImagesPanel`'s `+ Add`). The header's former Undo/Redo cluster, `Download Cemetery Status` GeoJSON menu, top-right `Export Data`/`Import Data`/`Add Reference Image` stack, the collapsible legend chevron, Leaflet `<ZoomControl>` and the `MapCoordsReadout` lat/lng/zoom pill were all removed — do not reintroduce them.
-- **Height caps reserve the bottom lane.** The left column is `max-h-[calc(100vh-12rem)]` and the rail `max-h-[calc(100vh-9rem)]` precisely so neither can slide under the bottom bar; the bar's own container is `right-[4.75rem]` to stay clear of the 56px rail. Raise one and you reintroduce overlap.
-- The map container is `h-full w-full` behind the overlays, so the sidebar never resizes it — `invalidateSize` after the slide is belt-and-braces, not a layout dependency.
-- Tool glyphs in the rail encode on-map lot semantics (double box = apartment, diamond = ground, `A-1` dashed = block, coloured dots = entrance/path/border). They are carried over verbatim from the old bottom toolbar; swap them only alongside the legend swatches in `MapStatusBar`.
-- Drag-and-drop placement is bound to the Leaflet container (`MapEventsCapture`'s DOM `dragover`/`drop` listeners), **not** to the toolbar, so the rail can move anywhere without affecting it. Path and Block stay click-only by design — see the comment in `handleDomDrop`.
+- **One control, one place.** Undo/Redo live in the header; Import/Export Data and *Add Reference Image* were removed from both header and top-right stack — the legend and tool surfaces are the only map chrome here, and there is no separate import/export entry point in this layout.
+- **Tool glyphs encode on-map lot semantics** (18×30 outline, 18×30 double-box "2", 18×30 diamond, 24px entrance ring, 24px path ring, 28×22 dashed `A-1`, 24px border ring) and mirror the markers the map draws. Swapping them requires swapping the legend swatches in `MapStatusBar` with them.
+- Drag-and-drop placement is bound to the Leaflet container (`MapEventsCapture`'s DOM `dragover`/`drop` listeners), **not** to the toolbar, so the toolbar can move anywhere without affecting it. See the comment in `handleDomDrop` for the Block/Path exclusions.
+- The map container is `h-full w-full` behind the overlays, so no panel ever resizes it.
 
 ## Google OAuth gotchas (`redirect_uri_mismatch`)
 

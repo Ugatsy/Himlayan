@@ -159,6 +159,37 @@
 }
 
 /*
+ * Keep Leaflet's bottom corner controls clear of the pathfinding sheet.
+ *
+ * The attribution control and the (removed) zoom control both live in
+ * `.leaflet-bottom`, which Leaflet pins to the bottom of the map container. On
+ * the public map that bottom edge is covered by the navigator sheet and, below
+ * `md`, by the fixed bottom tab bar underneath it, so the attribution ends up
+ * invisible exactly where a visitor is most likely to want to read it or tap to
+ * reach the OSM credit.
+ *
+ * The sheet is an absolutely positioned overlay rather than a sibling that
+ * reflows the map, so it reports its own height and the page writes it into
+ * `--map-bottom-inset` on the map wrapper. Lifting the control corner by exactly
+ * that much keeps it sitting on the map rather than on the sheet.
+ *
+ * The transition matches the sheet's own snap animation, so the attribution
+ * travels with the surface instead of jumping ahead of it. It is dropped
+ * entirely under `prefers-reduced-motion`, consistent with the rule already at
+ * the bottom of this file.
+ */
+.map-with-sheet .leaflet-bottom {
+    bottom: var(--map-bottom-inset, 0px);
+    transition: bottom 0.25s ease;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .map-with-sheet .leaflet-bottom {
+        transition: none;
+    }
+}
+
+/*
  * Walkway line hit targets.
  *
  * Leaflet gives interactive SVG paths `pointer-events: visiblePainted`, which

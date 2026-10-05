@@ -103,3 +103,151 @@ export function metersPerPixel(lat: number, zoomLevel: number): number {
 export function pixelsPerMeter(lat: number, zoomLevel: number): number {
   return 1 / metersPerPixel(lat, zoomLevel);
 }
+
+/**
+ * Layout metrics for the public Interactive Map's pathfinding surface.
+ *
+ * These live here, beside the geometry constants, because they are the same
+ * class of value: a number that several components must agree on exactly, and
+ * that must not be retyped as a literal at each use site. The navigator
+ * presentation (bottom sheet vs. side panel) reads them; the Leaflet camera
+ * reads the fit-padding ones so a framed route never hides behind the sheet.
+ */
+
+/**
+ * Width in pixels at which the navigator switches from a bottom sheet to a
+ * docked side panel. Matches Tailwind's `lg` breakpoint.
+ */
+export const DESKTOP_BREAKPOINT_PX = 1024;
+
+/**
+ * Height in pixels of the navigator sheet at its peek snap point: the grab
+ * handle plus the summary line, so the map is still readable behind it.
+ */
+export const NAV_SHEET_PEEK_PX = 130;
+
+/** Snap point height at half screen, as a viewport-height percentage. */
+export const NAV_SHEET_HALF_VH = 45;
+
+/** Snap point height at full screen, as a viewport-height percentage. */
+export const NAV_SHEET_FULL_VH = 80;
+
+/**
+ * Width in pixels of the docked side panel at and above DESKTOP_BREAKPOINT_PX.
+ * Matches Tailwind's `w-96`.
+ */
+export const NAV_SIDE_PANEL_PX = 384;
+
+/**
+ * Height in pixels the public bottom tab bar occupies, inset included. The
+ * sheet's peek point has to clear it so the two never overlap; the bar itself
+ * is `bottom-3` with roughly 68px of content above it.
+ */
+export const NAV_BOTTOM_BAR_PX = 84;
+
+/**
+ * Uniform padding in pixels applied when framing the walking route, so the
+ * route never touches the map edge under a panel or sheet.
+ */
+export const ROUTE_FIT_PADDING_PX = 24;
+
+/**
+ * Upper zoom bound for a route fit. Tight enough to frame a single walkway
+ * leg, loose enough that a long cross-cemetery walk does not over-magnify.
+ */
+export const ROUTE_FIT_MAX_ZOOM = 24;
+
+/**
+ * Colour of the walkway network as a whole, drawn whenever a cemetery's pathways
+ * are in view whether or not anyone has been searched for.
+ *
+ * Green is the "available network" colour: it matches the emerald the rest of
+ * the public pages use for a confirmed, walkable thing, and it is the opposite
+ * hue to the blue route so the two cannot be confused at a glance. The legend's
+ * Path swatch and the generated offline map read these same constants, so the
+ * three cannot drift apart.
+ */
+export const WALKWAY_COLOR = '#22c55e';
+
+/**
+ * Colour of the walkway segments that make up the route to a searched grave.
+ *
+ * Blue is the route colour throughout the app, including the route line in the
+ * generated offline map and the destination pin. When a search resolves, the
+ * segments on the route are re-drawn in this colour on top of the green network,
+ * so the route reads as the network recoloured rather than as a second,
+ * unrelated line floating above it.
+ */
+export const ROUTE_COLOR = '#1d4ed8';
+
+/**
+ * Colour of the casing drawn under the route, so a blue route stays legible
+ * where it crosses the green network it follows.
+ */
+export const ROUTE_CASING_COLOR = '#ffffff';
+
+/**
+ * Largest absolute latitude a coordinate may carry.
+ *
+ * Sanity bound on a deep-linked coordinate pair. Not a precision bound: the
+ * point is to refuse a pair that clearly is not a real place.
+ */
+export const MAX_ABS_LATITUDE = 90;
+
+/**
+ * Largest absolute longitude a coordinate may carry.
+ */
+export const MAX_ABS_LONGITUDE = 180;
+
+/**
+ * How far, in degrees, a deep-linked point may sit from the map's default
+ * centre and still be treated as a genuine "get directions to this spot" link.
+ *
+ * Roughly 1 degree is about 111km of latitude, which is several times the span
+ * of a municipal cemetery and still wide enough for any lot in it. This is the
+ * check that actually catches the `0, 0` case, because `0` sits comfortably
+ * inside the MAX_ABS_* range above and so a range test alone lets it through.
+ *
+ * Without it, `0,0` is "the nearest grave to the Atlantic", which selects the
+ * southernmost, westernmost lot in the cemetery.
+ */
+export const DEEP_LINK_CENTER_TOLERANCE_DEG = 1;
+
+/**
+ * Width in pixels at which the public bottom tab bar disappears.
+ *
+ * The bar is `md:hidden`, so it only exists strictly below this width. The
+ * navigator sheet and the route fit both have to reserve room for it, and the
+ * reservation has to be conditional on exactly this breakpoint or the two
+ * surfaces will either overlap on a tablet or leave a dead gap on a phone.
+ */
+export const MD_BREAKPOINT_PX = 768;
+
+/**
+ * Height in pixels of the public map's stacked top overlays.
+ *
+ * The loved-one search sits at the top of the map and the legend chip sits
+ * directly beneath it. Framing a route has to reserve this much at the top, or
+ * the gate end of the line disappears behind the search bar.
+ */
+export const MAP_TOP_OVERLAY_PX = 120;
+
+/**
+ * Duration in seconds of the navigator sheet's snap animation.
+ *
+ * Short by design: a sheet is a direct response to a tap or a flick, and a
+ * slower transition reads as lag. Also the duration of the CSS transition on the
+ * map's attribution offset, which has to match so the two surfaces move
+ * together.
+ */
+export const SHEET_SNAP_DURATION_S = 0.25;
+
+/**
+ * Flick speed in pixels per second that commits a sheet drag to the next or
+ * previous snap point, regardless of how far it was actually dragged.
+ *
+ * A slow drag releases on proximity to the nearest snap; a fast one is treated
+ * as a deliberate flick. Without this threshold, a short fast flick toward the
+ * top snaps back down, which is what makes a sheet feel unresponsive.
+ */
+export const SHEET_DRAG_VELOCITY_PX_S = 500;

@@ -37,11 +37,34 @@ export default function Modal({
         '2xl': 'sm:max-w-2xl',
     }[maxWidth];
 
-    const dialogClass = `fixed inset-0 z-50 flex items-center overflow-y-auto px-4 py-6 sm:px-0 ${
+    /**
+     * The overlay is its own scroll container and vertically centred with
+     * `my-auto` on the panel rather than `items-center` on the overlay.
+     *
+     * This is the whole reason a modal built on this component scrolls on a
+     * phone. `align-items: center` on a flex container whose child is TALLER
+     * than the container overflows in BOTH directions: the child's top edge
+     * lands above the scroll origin, where it cannot be scrolled to. The
+     * symptom is a card whose heading is missing and whose footer is missing,
+     * with a scrollbar that appears to do nothing at the top. `items-start`
+     * plus `my-auto` on the panel centres the child when it fits and collapses
+     * to zero when it does not, so an over-tall child simply extends downwards
+     * from a reachable origin and the overlay scrolls it.
+     *
+     * The panel itself is deliberately NOT height-capped. It has `overflow-hidden`
+     * for its own rounded corners, so capping it would CLIP the content instead
+     * of scrolling it. A consumer whose content is tall enough to need its own
+     * scroll area must put the height cap and `overflow-y-auto` on an inner
+     * element, which is what DeceasedRecordsContent does at 85dvh. `dvh` rather
+     * than `vh` matters for the same reason: on a mobile browser `100vh` is the
+     * viewport with its toolbars hidden, so a `vh`-based cap hides the Close
+     * button under the address bar.
+     */
+    const dialogClass = `fixed inset-0 z-50 flex items-start overflow-y-auto px-4 py-6 sm:px-0 ${
         isStatic ? '' : 'transform transition-all'
     }`;
 
-    const panelClass = `relative z-10 mb-6 overflow-hidden rounded-lg shadow-xl sm:mx-auto sm:w-full ${maxWidthClass} ${
+    const panelClass = `relative z-10 my-auto overflow-hidden rounded-lg shadow-xl sm:mx-auto sm:w-full ${maxWidthClass} ${
         isStatic ? 'bg-card border border-border' : 'transform bg-white transition-all'
     }`;
 

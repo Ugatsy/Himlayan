@@ -42,7 +42,6 @@ export default tseslint.config(
     files: [
       'resources/js/Pages/Engineer/EngineerWorkspacePage.tsx',
       'resources/js/Pages/Public/MemorialMapPage.tsx',
-      'resources/js/Pages/Public/LotDetailPage.tsx',
     ],
     rules: {
       // Focus this pass on the geometry-constant guard only.

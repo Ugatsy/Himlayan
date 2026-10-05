@@ -599,6 +599,27 @@ export interface PathStep {
     nodeId: string;
     lat: number;
     lng: number;
-    label?: string;
+    /**
+     * Human name for this step, or null when the walkway node carries no
+     * label. The routing service deliberately leaves an unlabelled walkway node
+     * null rather than falling back to its id, so a caller must never render
+     * this without first deciding what to say when it is missing.
+     */
+    label?: string | null;
+    /**
+     * The walkway node's own name, preserved unchanged even after `label` has
+     * been turned into a sentence.
+     *
+     * `condenseSteps` decides what to merge by asking whether a node was named
+     * at all, and a rewritten sentence always looks named, so nothing would ever
+     * collapse. The raw value is what that decision is made from.
+     */
+    nodeLabel?: string | null;
     distanceFromPrevious: number;
+    /**
+     * Display class of a condensed step, assigned by `condenseSteps()`:
+     * the gate the walk starts from, a leg along the walkway, or the short
+     * final step off the walkway onto the visitor's lot.
+     */
+    kind?: 'gate' | 'walk' | 'approach';
 }

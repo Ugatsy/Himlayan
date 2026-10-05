@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 import { formatClientName, formatMiddleName } from '@/lib/clientFormat';
 import { downloadCsv, downloadXlsx } from '@/lib/reportExport';
+import Modal from '@/Components/Modal';
 
 interface DeceasedRecordContract {
   id: string;
@@ -375,15 +376,48 @@ export default function DeceasedRecordsContent() {
         </div>
       </div>
 
-      {/* MODAL: VIEW DETAILS */}
+      {/*
+        MODAL: VIEW DETAILS
+
+        Built on the shared <Modal>, not a hand-rolled `fixed inset-0` div. The
+        hand-rolled version worked on a desktop and broke on a phone for four
+        separate reasons, all of which the shared component already handles:
+
+          1. No scroll. The card is ~500px tall before the contract block, which
+             fits a laptop and overflows a phone. Without `overflow-y-auto`
+             anywhere in the chain, the bottom of the card (the Close button,
+             and the contract and plot rows that matter most) was simply
+             unreachable, and because the panel was centred, both the top and the
+             bottom were clipped at once.
+          2. No Escape, no click-outside, no focus trap. The only way out was
+             the two buttons inside the card, so on a phone, where the card fills
+             the screen, "get me out" depended on hitting a 28px target.
+          3. No body scroll lock. The page behind scrolled under the overlay
+             while the card stayed put, which reads as the card being stuck.
+          4. `max-w-lg` with `w-full` and no height cap. On a narrow phone the
+             two-column detail grid collapsed to ~150px per cell and wrapped
+             names mid-word.
+
+        `motion="static"` is deliberate: the authenticated dashboards are
+        motion-free by design (see `.dashboard-scope` in app.css), and an
+        animated dialog is the one place that reads as a website rather than a
+        records system.
+      */}
       {selectedRecord && (
-        <div className="fixed inset-0 z-50 bg-black/40 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="bg-card border border-border rounded-md max-w-lg w-full p-6 space-y-4 text-foreground shadow-2xl relative overflow-hidden">
-            <div className="absolute top-0 left-0 right-0 h-1.5 bg-primary" />
-            <div className="flex items-center justify-between border-b border-border pb-2">
-              <h3 className="text-lg font-display italic font-bold text-foreground">Deceased Record Card</h3>
-              <button onClick={() => setSelectedRecord(null)} className="p-1 hover:bg-muted rounded-md">
-                <X className="w-4 h-4 text-muted-fg" />
+        <Modal show={selectedRecord !== null} onClose={() => setSelectedRecord(null)} maxWidth="lg" motion="static">
+          <div className="relative max-h-[85dvh] overflow-y-auto overscroll-contain p-5 sm:p-6 space-y-4 text-foreground">
+            <div className="absolute top-0 left-0 right-0 h-1.5 bg-primary" aria-hidden="true" />
+            <div className="flex items-center justify-between gap-3 border-b border-border pb-2">
+              <h3 className="text-base sm:text-lg font-display italic font-bold text-foreground">
+                Deceased Record Card
+              </h3>
+              <button
+                type="button"
+                onClick={() => setSelectedRecord(null)}
+                aria-label="Close record detail"
+                className="p-2 -m-1 hover:bg-muted rounded-md cursor-pointer shrink-0"
+              >
+                <X className="w-4 h-4 text-muted-fg" aria-hidden="true" />
               </button>
             </div>
 
@@ -398,7 +432,9 @@ export default function DeceasedRecordsContent() {
                 </div>
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
+              {/* One column on a phone: two 150px cells truncated dates and names
+                  at exactly the width a visitor most needs to read them. */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div className="bg-muted p-3 rounded-md border border-border">
                   <span className="text-muted-fg text-[10px] uppercase tracking-wider block">Gender</span>
                   <span className="text-foreground block font-bold mt-1">{capitalizeGender(selectedRecord.gender)}</span>
@@ -420,7 +456,7 @@ export default function DeceasedRecordsContent() {
               {selectedRecord.contract && (
                 <div className="bg-success/5 p-3.5 rounded-md border border-success/25 space-y-2">
                   <span className="text-primary text-[10px] uppercase tracking-wider block font-bold flex items-center gap-1"><FileText className="w-3 h-3" /> Contract Information</span>
-                  <div className="grid grid-cols-2 gap-3">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div>
                       <span className="text-muted-fg text-[10px] uppercase tracking-wider block">Contract #</span>
                       <span className="font-bold text-foreground block mt-0.5">{selectedRecord.contract.contract_number || 'N/A'}</span>
@@ -438,12 +474,16 @@ export default function DeceasedRecordsContent() {
                   {selectedRecord.contract.plot && (
                     <div className="pt-2 border-t border-primary/25">
                       <span className="text-muted-fg text-[10px] uppercase tracking-wider block flex items-center gap-1"><MapPin className="w-3 h-3" /> Plot Information</span>
-                      <div className="flex items-center gap-2 mt-1">
+                      {/* Wraps on a phone: three inline bits at 10px do not fit
+                          a 320px screen without the lot number clipping. */}
+                      <div className="flex flex-wrap items-center gap-x-2 gap-y-1 mt-1">
                         <span className="px-2 py-0.5 rounded-md bg-primary/10 text-primary text-[10px] font-extrabold">
                           Lot #{selectedRecord.contract.plot.plot_number}
                         </span>
                         <span className="text-muted-fg font-medium">Section {selectedRecord.contract.plot.section}</span>
-                        <span className="text-muted-fg text-[10px]">({selectedRecord.contract.plot.lot_type.replace('_', ' ')})</span>
+                        <span className="text-muted-fg text-[10px]">
+                          ({String(selectedRecord.contract.plot.lot_type ?? '').replace('_', ' ')})
+                        </span>
                       </div>
                     </div>
                   )}
@@ -459,13 +499,14 @@ export default function DeceasedRecordsContent() {
             </div>
 
             <button
+              type="button"
               onClick={() => setSelectedRecord(null)}
-              className="w-full bg-muted hover:bg-border text-foreground font-bold py-2.5 rounded-md text-xs cursor-pointer"
+              className="w-full min-h-[44px] bg-muted hover:bg-border text-foreground font-bold py-2.5 rounded-md text-xs cursor-pointer"
             >
               Close Record Detail
             </button>
           </div>
-        </div>
+        </Modal>
       )}
     </div>
   );

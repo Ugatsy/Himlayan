@@ -30,7 +30,7 @@ class PathfindingService
     /**
      * Per-request graph memo, keyed by cemetery id (or '*' for unscoped).
      *
-     * @var array<string, array{nodes: array<string, array{id: string, lat: float, lng: float, label: string, nodeType: string}>, adjacency: array<string, array<string, int>>}>
+     * @var array<string, array{nodes: array<string, array{id: string, lat: float, lng: float, label: string|null, nodeType: string}>, adjacency: array<string, array<string, int>>}>
      */
     private array $graphs = [];
 
@@ -113,7 +113,12 @@ class PathfindingService
      * so a route can never leak across a cemetery boundary even if a stale
      * or hand-edited row says otherwise.
      *
-     * @return array{nodes: array<string, array{id: string, lat: float, lng: float, label: string, nodeType: string}>, adjacency: array<string, array<string, int>>}
+     * `label` is the engineer's own `node_label`, or 'Entrance' for an unlabelled
+     * gate. It is null for an unlabelled walkway node: a node id is an internal
+     * identifier, never something to hand a visitor, so the graph records that
+     * there is no human name instead of inventing one from the primary key.
+     *
+     * @return array{nodes: array<string, array{id: string, lat: float, lng: float, label: string|null, nodeType: string}>, adjacency: array<string, array<string, int>>}
      */
     public function graph(?string $cemeteryId = null): array
     {
@@ -127,7 +132,7 @@ class PathfindingService
             $nodeQuery->where('cemetery_id', $cemeteryId);
         }
 
-        /** @var array<string, array{id: string, lat: float, lng: float, label: string, nodeType: string}> $nodes */
+        /** @var array<string, array{id: string, lat: float, lng: float, label: string|null, nodeType: string}> $nodes */
         $nodes = [];
         foreach ($nodeQuery->get(['id', 'lat', 'lng', 'node_label', 'node_type']) as $node) {
             $nodeType = $node->node_type === 'entrance' ? 'entrance' : 'path';
@@ -135,7 +140,7 @@ class PathfindingService
                 'id' => $node->id,
                 'lat' => (float) $node->lat,
                 'lng' => (float) $node->lng,
-                'label' => $node->node_label ?: ($nodeType === 'entrance' ? 'Entrance' : $node->id),
+                'label' => $node->node_label ?: ($nodeType === 'entrance' ? 'Entrance' : null),
                 'nodeType' => $nodeType,
             ];
         }
@@ -190,7 +195,7 @@ class PathfindingService
      * has no connecting chain — never a fabricated straight line.
      *
      * @return array{
-     *     path: array<int, array{nodeId: string, lat: float, lng: float, label: string, distanceFromPrevious: int}>,
+     *     path: array<int, array{nodeId: string, lat: float, lng: float, label: string|null, distanceFromPrevious: int}>,
      *     totalDistance: int,
      *     nodesVisited: int,
      *     reachable: bool,
@@ -306,8 +311,8 @@ class PathfindingService
      *
      * @param  array<int, string>  $openSet
      * @param  array<string, int>  $gScore
-     * @param  array<string, array{id: string, lat: float, lng: float, label: string, nodeType: string}>  $nodes
-     * @param  array{id: string, lat: float, lng: float, label: string, nodeType: string}  $end
+     * @param  array<string, array{id: string, lat: float, lng: float, label: string|null, nodeType: string}>  $nodes
+     * @param  array{id: string, lat: float, lng: float, label: string|null, nodeType: string}  $end
      */
     private function lowestScore(array $openSet, array $gScore, array $nodes, array $end): string
     {
@@ -329,9 +334,9 @@ class PathfindingService
     }
 
     /**
-     * @param  array<string, array{id: string, lat: float, lng: float, label: string, nodeType: string}>  $nodes
-     * @param  array<string, string>  $cameFrom
-     * @return array{path: array<int, array{nodeId: string, lat: float, lng: float, label: string, distanceFromPrevious: int}>, totalDistance: int, nodesVisited: int, reachable: bool, reason: string|null}
+     * @param  array<string, array{id: string, lat: float, lng: float, label: string|null, nodeType: string}> $nodes
+     * @param  array<string, string> $cameFrom
+     * @return array{path: array<int, array{nodeId: string, lat: float, lng: float, label: string|null, distanceFromPrevious: int}>, totalDistance: int, nodesVisited: int, reachable: bool, reason: string|null}
      */
     private function reconstructPath(array $nodes, array $cameFrom, string $fromNodeId, string $toNodeId, int $nodesVisited): array
     {
@@ -386,7 +391,7 @@ class PathfindingService
     }
 
     /**
-     * @return array{path: array<int, array{nodeId: string, lat: float, lng: float, label: string, distanceFromPrevious: int}>, totalDistance: int, nodesVisited: int, reachable: bool, reason: string|null}
+     * @return array{path: array<int, array{nodeId: string, lat: float, lng: float, label: string|null, distanceFromPrevious: int}>, totalDistance: int, nodesVisited: int, reachable: bool, reason: string|null}
      */
     private function unreachable(string $reason, int $nodesVisited = 0): array
     {

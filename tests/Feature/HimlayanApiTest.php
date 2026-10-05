@@ -3,9 +3,12 @@
 namespace Tests\Feature;
 
 use App\Models\CemeteryMap;
+use App\Models\PathConnection;
+use App\Models\PathNode;
 use App\Models\Plot;
 use App\Models\Setting;
 use App\Models\User;
+use App\Services\PathfindingService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Http;
@@ -129,6 +132,15 @@ class HimlayanApiTest extends TestCase
         $this->assertSame('node-gate-1', $response->json('data.path.0.nodeId'));
         $this->assertSame('node-12', last($response->json('data.path'))['nodeId']);
 
+        // These three nodes are seeded with real labels, so the label carries
+        // the engineer's own name through rather than a node id. The case where
+        // a node has no label at all is covered by
+        // test_pathfinding_never_returns_a_node_id_as_a_label.
+        $this->assertSame(
+            ['Gate', 'N1', 'N12'],
+            array_column($response->json('data.path'), 'label'),
+        );
+
         // The route must follow the saved walkway (gate -> N1 -> N12), not a
         // straight line between the two endpoints.
         $this->assertSame(
@@ -138,6 +150,75 @@ class HimlayanApiTest extends TestCase
 
         $this->getJson('/api/pathfinding/find-path')
             ->assertStatus(400);
+    }
+
+    /**
+     * A node id is an internal identifier, never something to show a visitor.
+     *
+     * The graph used to fall back to the id when a walkway node had no label,
+     * which surfaced as "Continue along the pathway to pn-f7d6712c-...". An
+     * unlabelled walkway node now reports a null label so the client can say
+     * something human instead, while an unlabelled gate still reads as
+     * "Entrance" because that name is true of every entrance.
+     */
+    public function test_pathfinding_never_returns_a_node_id_as_a_label(): void
+    {
+        $nodes = [
+            ['id' => 'pn-unlabelled-gate', 'cemetery_id' => 'default-himlayan', 'lat' => 16.5180, 'lng' => 121.1806, 'node_label' => null, 'node_type' => 'entrance', 'is_accessible' => true],
+            ['id' => 'pn-f7d6712c-8b1a-4c02-9f77-0a1b2c3d4e5f', 'cemetery_id' => 'default-himlayan', 'lat' => 16.5181, 'lng' => 121.1807, 'node_label' => null, 'node_type' => 'path', 'is_accessible' => true],
+            ['id' => 'pn-labelled-end', 'cemetery_id' => 'default-himlayan', 'lat' => 16.5190, 'lng' => 121.1820, 'node_label' => 'Chapel Corner', 'node_type' => 'path', 'is_accessible' => true],
+        ];
+        foreach ($nodes as $node) {
+            PathNode::create($node);
+        }
+
+        PathConnection::create([
+            'id' => 'pc-label-1',
+            'cemetery_id' => 'default-himlayan',
+            'from_node_id' => 'pn-unlabelled-gate',
+            'to_node_id' => 'pn-f7d6712c-8b1a-4c02-9f77-0a1b2c3d4e5f',
+            'distance_weight' => 150,
+        ]);
+        PathConnection::create([
+            'id' => 'pc-label-2',
+            'cemetery_id' => 'default-himlayan',
+            'from_node_id' => 'pn-f7d6712c-8b1a-4c02-9f77-0a1b2c3d4e5f',
+            'to_node_id' => 'pn-labelled-end',
+            'distance_weight' => 200,
+        ]);
+
+        $response = $this->getJson(
+            '/api/pathfinding/find-path?cemetery_id=default-himlayan'
+            .'&from=pn-unlabelled-gate&to=pn-labelled-end'
+        );
+
+        $response->assertOk()->assertJsonPath('success', true);
+
+        $path = $response->json('data.path');
+
+        // An unlabelled walkway node reports no label at all rather than its id.
+        $this->assertSame(
+            ['Entrance', null, 'Chapel Corner'],
+            array_column($path, 'label'),
+        );
+
+        // The id is still returned as the node reference, which is what the
+        // client keys geometry on. It is simply never a label.
+        $this->assertSame(
+            ['pn-unlabelled-gate', 'pn-f7d6712c-8b1a-4c02-9f77-0a1b2c3d4e5f', 'pn-labelled-end'],
+            array_column($path, 'nodeId'),
+        );
+
+        foreach ($path as $step) {
+            $this->assertNotSame($step['nodeId'], $step['label']);
+        }
+
+        // The graph itself agrees, so anything reading it directly is safe too.
+        $graph = app(PathfindingService::class)->graph('default-himlayan');
+
+        $this->assertSame('Entrance', $graph['nodes']['pn-unlabelled-gate']['label']);
+        $this->assertNull($graph['nodes']['pn-f7d6712c-8b1a-4c02-9f77-0a1b2c3d4e5f']['label']);
+        $this->assertSame('Chapel Corner', $graph['nodes']['pn-labelled-end']['label']);
     }
 
     public function test_map_usage_and_cemetery_map_endpoints(): void

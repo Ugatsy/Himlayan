@@ -1,15 +1,27 @@
 import React, { useCallback, useEffect, useState, useMemo, useRef } from 'react';
 import { usePage } from '@inertiajs/react';
-import { MapContainer, TileLayer, Marker, Popup, Polyline, Polygon, useMap, ZoomControl } from 'react-leaflet';
+import { MapContainer, TileLayer, Marker, Popup, Polyline, Polygon, useMap } from 'react-leaflet';
 import L from 'leaflet';
 import { Navbar } from '@/Components/Public/Navbar';
 import EmbedMapToolbar, { type MapBlockRow } from '@/Components/Map/EmbedMapToolbar';
 import CemeteriesNavigator from '@/Components/Map/CemeteriesNavigator';
 import PlotRecordsPanel from '@/Components/Map/PlotRecordsPanel';
+import MapResizer from '@/Components/Map/MapResizer';
+import RouteFitController from '@/Components/Map/RouteFitController';
+import FocusPointController from '@/Components/Map/FocusPointController';
+import MapRouteOverlay from '@/Components/Map/MapRouteOverlay';
+import PathfindingNavigator from '@/Components/Map/PathfindingNavigator';
+import NavigatorDetailsTab from '@/Components/Map/NavigatorDetailsTab';
+import type { NavigatorLotStatus } from '@/Components/Map/NavigatorDetailsTab';
+import LegendChip from '@/Components/Map/LegendChip';
+import LovedOneSearch from '@/Components/Map/LovedOneSearch';
 import { Plot, PathStep, PathNode, Burial, PlotConnection, ReferenceImage, CemeteryMap } from '@/types';
 import { incrementMapUsageCount } from '@/utils/mapUsageTracker';
-import { buildWalkwayRuns } from '@/lib/pathNetwork';
+import { buildWalkwayRuns, type LatLng } from '@/lib/pathNetwork';
 import { formatPeso } from '@/lib/money';
+import { condenseSteps, describeStep } from '@/lib/directionsCopy';
+import { buildOfflineMapHtml } from '@/lib/offlineMapHtml';
+import { useIsDesktop, useHasBottomTabBar } from '@/hooks/useIsDesktop';
 import {
     DEFAULT_CEMETERY_ID,
     DEFAULT_MAP_CENTER,
@@ -18,19 +30,21 @@ import {
     DEFAULT_MAP_ZOOM,
     FOCUS_ZOOM_LEVEL,
     pixelsPerMeter,
+    MAP_TOP_OVERLAY_PX,
+    NAV_BOTTOM_BAR_PX,
+    WALKWAY_COLOR,
+    ROUTE_COLOR,
+    MAX_ABS_LATITUDE,
+    MAX_ABS_LONGITUDE,
+    DEEP_LINK_CENTER_TOLERANCE_DEG,
 } from '@/constants/geo';
 import {
     MapPin,
     Navigation,
-    ArrowRight,
-    Search,
-    Download,
-    X,
     Calendar,
-    ChevronUp,
-    ChevronDown,
     ChevronRight,
     ChevronLeft,
+    X,
 } from 'lucide-react';
 
 // Custom Map FlyTo Controller
@@ -348,12 +362,14 @@ const buildCemeteryPathSteps = (
         return { steps: [], totalDistance: 0 };
     }
 
+    // Each step keeps the server's own label in `nodeLabel` and gets a sentence
+    // in `label`. Both are needed: the sentence is what a visitor reads, and the
+    // untouched label is how `condenseSteps` later recognises an unnamed node
+    // and merges the stretches between named ones.
     const steps: PathStep[] = route.steps.map((step, index) => ({
         ...step,
-        label:
-            index === 0
-                ? `Start at ${gateLabel || step.label || 'the gate'}`
-                : `Continue along the pathway to ${step.label || 'the next node'}`,
+        nodeLabel: step.label ?? null,
+        label: describeStep(step, index, gateLabel),
     }));
 
     let distance = route.totalDistance;
@@ -368,6 +384,9 @@ const buildCemeteryPathSteps = (
                 nodeId: `approach-${target.id}`,
                 lat,
                 lng,
+                // The approach step names the lot, not a walkway node, so it is
+                // its own human label rather than a copy of one.
+                nodeLabel: `Walk onto Lot #${target.plot_number}`,
                 label: `Walk onto Lot #${target.plot_number}`,
                 distanceFromPrevious: approach,
             });
@@ -513,9 +532,28 @@ const legendItems = ({ showAvailable, showOccupied, isEmbedded, hasBlocks }: {
             ),
         },
         {
+            // Reads the same constant the walkway polyline does, so the legend
+            // cannot describe a colour the map is not drawing.
             label: 'Path',
             show: true,
-            swatch: <span className="w-2.5 h-2.5 rounded-full border-2 border-teal-700 bg-teal-500 shrink-0" />,
+            swatch: (
+                <span
+                    className="w-2.5 h-2.5 rounded-full border-2 shrink-0"
+                    style={{ backgroundColor: WALKWAY_COLOR, borderColor: WALKWAY_COLOR }}
+                />
+            ),
+        },
+        {
+            // The route is the same network recoloured, so the legend names both
+            // states rather than implying the blue line is a different feature.
+            label: 'Route',
+            show: true,
+            swatch: (
+                <span
+                    className="w-2.5 h-2.5 rounded-full border-2 shrink-0"
+                    style={{ backgroundColor: ROUTE_COLOR, borderColor: ROUTE_COLOR }}
+                />
+            ),
         },
         {
             label: 'Border',
@@ -585,6 +623,17 @@ export const MemorialMapPage: React.FC = () => {
     /** Staff embed (/rcc/map): no public Navbar, fill layout content area. */
     const isEmbedded = url.startsWith('/rcc');
 
+    /**
+     * Which navigator layout is in play, and whether the fixed public bottom tab
+     * bar is on screen underneath it.
+     *
+     * Both are needed here rather than only inside the navigator, because the
+     * page owns the map and the map has to reserve room for whatever the
+     * navigator is covering.
+     */
+    const isDesktop = useIsDesktop();
+    const hasBottomTabBar = useHasBottomTabBar();
+
     const mapVisibility = props.mapVisibility;
     const showPrices = mapVisibility?.prices?.enabled ?? true;
     const showDeceasedNames = mapVisibility?.deceased_names?.enabled ?? true;
@@ -601,8 +650,21 @@ export const MemorialMapPage: React.FC = () => {
     const [referenceImages, setReferenceImages] = useState<ReferenceImage[]>([]);
     const [selectedPlot, setSelectedPlot] = useState<Plot | null>(null);
     const [zoomLevel, setZoomLevel] = useState(19);
-    const [isLegendOpen, setIsLegendOpen] = useState(true);
     const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
+
+    /**
+     * Pixels of the map currently covered from below by an overlay, and the point
+     * the Directions pager has asked the map to show.
+     *
+     * `mapBottomInsetPx` is reported by the navigator. It is written into a CSS
+     * variable on the map wrapper so Leaflet's own bottom corner (the OSM
+     * attribution) can be lifted clear of the sheet, and read here so the route
+     * fit can reserve the same space. Two consumers, one number, so the
+     * attribution and the framed route can never disagree about how much of the
+     * map is hidden.
+     */
+    const [mapBottomInsetPx, setMapBottomInsetPx] = useState(0);
+    const [focusPoint, setFocusPoint] = useState<LatLng | null>(null);
 
     // Map Pan / Zoom FlyTo
     const [flyToCenter, setFlyToCenter] = useState<[number, number] | null>(null);
@@ -614,7 +676,6 @@ export const MemorialMapPage: React.FC = () => {
     const [selectedDeceasedName, setSelectedDeceasedName] = useState<string | null>(null);
     const [searchFeedback, setSearchFeedback] = useState<string | null>(null);
     const [isDropdownOpen, setIsDropdownOpen] = useState(false);
-    const dropdownRef = useRef<HTMLDivElement>(null);
 
     // RCC embed: plot search + cemetery/block navigation state
     const [blocks, setBlocks] = useState<MapBlockRow[]>([]);
@@ -781,19 +842,34 @@ export const MemorialMapPage: React.FC = () => {
 
     // Walking path steps already include routing to the target plot via the
     // cemetery's saved walkway network.
+    //
+    // `extendedPathSteps` is the FULL route, one entry per walkway vertex, and
+    // is what the drawn route line and the downloaded offline map consume. The
+    // drawn line has to follow every vertex or it would cut corners the visitor
+    // is not actually walking.
     const extendedPathSteps = pathSteps;
     const extendedTotalDistance = totalDistance;
 
-    // Close dropdown on click outside
-    useEffect(() => {
-        const handleClickOutside = (event: MouseEvent) => {
-            if (dropdownRef.current && !dropdownRef.current.contains(event.target as Node)) {
-                setIsDropdownOpen(false);
-            }
-        };
-        document.addEventListener('mousedown', handleClickOutside);
-        return () => document.removeEventListener('mousedown', handleClickOutside);
-    }, []);
+    /**
+     * Whether this cemetery has a mapped walkway at all.
+     *
+     * Read from the scoped nodes rather than from `showSidebar`. The network is
+     * now always drawn, so the question is no longer "has anyone been searched
+     * for" but "is there anything to draw", which is what a cemetery with no
+     * pathways yet actually needs to know so it can skip the work rather than
+     * rendering nothing and looking broken.
+     */
+    const hasWalkwayNetwork = scopedPathNodes.length > 0;
+
+    /**
+     * `extendedPathSteps` condensed for DISPLAY.
+     *
+     * A cross-cemetery walk crosses dozens of unlabelled junctions, and thirty
+     * identical "Continue along the walkway" rows tell the visitor nothing, so
+     * each run of them collapses into one row carrying the distance walked.
+     * Distances still total the same walk. Never use this for geometry.
+     */
+    const displaySteps = useMemo(() => condenseSteps(extendedPathSteps), [extendedPathSteps]);
 
     /**
      * One deceased match for the "Find a loved one" search.
@@ -1058,8 +1134,90 @@ const handleSelectSuggestion = (suggestion: {
         setSelectedDeceasedName(null);
         setSearchFeedback(null);
         setMapSearchQuery('');
+        // Stops the Directions pager from holding the map on the last point of
+        // a route that no longer exists.
+        setFocusPoint(null);
     };
 
+    /**
+     * Pixels of map covered from below, for the route fit and the attribution.
+     *
+     * The sheet reports its own height, and below `md` the fixed bottom tab bar
+     * sits underneath it, so the two add up. On desktop the sheet is a sibling
+     * of the map rather than an overlay and reports 0, and the tab bar does not
+     * exist at all, so both terms drop out and nothing is reserved.
+     */
+    const mapBottomInset = useMemo(
+        () => mapBottomInsetPx + (hasBottomTabBar && !isDesktop ? NAV_BOTTOM_BAR_PX : 0),
+        [mapBottomInsetPx, hasBottomTabBar, isDesktop],
+    );
+
+    /** Reserved space above the route, under the search bar and legend chip. */
+    const routeFitInset = useMemo(
+        () => ({ top: MAP_TOP_OVERLAY_PX, bottom: mapBottomInset }),
+        [mapBottomInset],
+    );
+
+    const handleStepFocus = useCallback((step: PathStep | null) => {
+        setFocusPoint(step ? [step.lat, step.lng] : null);
+    }, []);
+
+    /** Plot availability, narrowed to the badge the navigator renders. */
+    const navigatorStatus: NavigatorLotStatus | null = useMemo(() => {
+        if (!selectedPlot) return null;
+        const status = selectedPlot.computed_status;
+        if (status === 'occupied') return 'Occupied';
+        if (status === 'full') return 'Full';
+        return 'Available';
+    }, [selectedPlot]);
+
+    /** The gate the walk starts from, for the Details tab and the overlay badge. */
+    const gateSummaryLabel = useMemo(() => {
+        const entrance = findEntrancePlot(cemeteryPlots);
+        if (!entrance) return null;
+        return `${entrance.name || `Gate ${entrance.plot_number}`} • Section ${entrance.section}`;
+    }, [cemeteryPlots]);
+
+    /**
+     * The offline-map QR image URL, or null when it must not be loaded.
+     *
+     * Null on a phone is deliberate and is enforced by not computing the URL at
+     * all rather than by hiding an already-loaded image: the QR is served by a
+     * third party, and a visitor on mobile is the one most likely to be tracked
+     * by having their grave search sent off-site. The Download button is
+     * unaffected and remains on every device.
+     */
+    const qrSrc = useMemo(() => {
+        if (isEmbedded || !isDesktop || !selectedPlot) return null;
+        const target =
+            selectedDeceasedName ||
+            selectedBurial?.deceased_name ||
+            selectedPlot.occupants?.find((o) => o.label !== 'Available')?.label ||
+            `Lot #${selectedPlot.plot_number || 'A-01'}`;
+        return (
+            'https://api.qrserver.com/v1/create-qr-code/?size=180x180&data=' +
+            encodeURIComponent(
+                window.location.origin +
+                    '/map?search=' +
+                    encodeURIComponent(target) +
+                    '&download=1',
+            ) +
+            '&color=064e3b'
+        );
+    }, [isEmbedded, isDesktop, selectedPlot, selectedDeceasedName, selectedBurial]);
+
+    /**
+     * Download a standalone offline map of the selected grave.
+     *
+     * Assembles the data the generated file needs, hands it to
+     * `buildOfflineMapHtml()` (lib/offlineMapHtml.ts, which owns the template and
+     * all of the escaping), then hands the resulting string to the browser as a
+     * Blob download.
+     *
+     * Geometry is taken from the FULL route, not the condensed display list, so
+     * the drawn path in the downloaded file follows the same walkway the live map
+     * does.
+     */
     const handleDownloadOfflineMap = () => {
         if (!selectedPlot) return;
 
@@ -1071,7 +1229,10 @@ const handleSelectSuggestion = (suggestion: {
 
         // Border polygon (placement-order chain)
         const borderPlots = cemeteryPlots.filter((p) => p.lot_type === 'border');
-        const borderCoords = orderPlotsByConnectionChain(borderPlots, cemeteryConnections).map((p) => [
+        const borderCoords: LatLng[] = orderPlotsByConnectionChain(
+            borderPlots,
+            cemeteryConnections,
+        ).map((p) => [
             p.lat || selectedPlot.lat || FALLBACK_PLOT_LAT,
             p.lng || selectedPlot.lng || FALLBACK_PLOT_LNG,
         ]);
@@ -1080,29 +1241,15 @@ const handleSelectSuggestion = (suggestion: {
         const entrance = findEntrancePlot(cemeteryPlots);
 
         // Walking path to the deceased box (from the computed route)
-        const pathCoords = extendedPathSteps
-            .map((s) => [s.lat, s.lng] as [number, number]);
+        const routeCoords: LatLng[] = extendedPathSteps.map((s) => [s.lat, s.lng]);
 
-        const targetCoords: [number, number] = [
+        const targetCoords: LatLng = [
             selectedPlot.lat || FALLBACK_PLOT_LAT,
             selectedPlot.lng || FALLBACK_PLOT_LNG,
         ];
 
-        const safeName = (name: string) =>
-            name.replace(/[<>&"']/g, (ch) => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', '"': '&quot;', "'": '&#39;' }[ch] as string));
-
-        const escJs = (val: unknown) =>
-            JSON.stringify(val).replace(/</g, '\\u003c').replace(/>/g, '\\u003e').replace(/&/g, '\\u0026');
-
-        const borderJson = escJs(borderCoords);
-        const pathJson = escJs(pathCoords);
-        const targetJson = escJs([targetCoords[0], targetCoords[1]]);
-        const entranceJson = entrance
-            ? escJs([entrance.lat || targetCoords[0], entrance.lng || targetCoords[1]])
-            : 'null';
-        const nameJson = escJs(deceasedName);
-        const targetNumberJson = escJs(`Lot #${selectedPlot.plot_number}`);
-        const sectionJson = escJs(`Section ${selectedPlot.section}`);
+        // Marker colour for the destination lot, honouring the same plot
+        // visibility flags the on-map icons use.
         const targetStatus = selectedPlot.computed_status;
         const targetColor =
             targetStatus === 'available'
@@ -1110,103 +1257,23 @@ const handleSelectSuggestion = (suggestion: {
                 : targetStatus === 'full'
                     ? showOccupied ? '#f59e0b' : (showAvailable ? '#00c853' : '#94a3b8')
                     : showOccupied ? '#ff1744' : (showAvailable ? '#00c853' : '#94a3b8');
-        const colorJson = escJs(targetColor);
 
-        const htmlContent = `<!DOCTYPE html>
-<html>
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Himlayan Memorial Park - Offline Map</title>
-  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
-  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"><\/script>
-  <style>
-    html, body, #map { height: 100%; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; }
-    #map { z-index: 1; }
-    .header { position: absolute; top: 12px; left: 12px; right: 12px; z-index: 1000; background: rgba(6,78,59,0.95); color: #fff; border-radius: 14px; padding: 12px 16px; box-shadow: 0 6px 18px rgba(0,0,0,0.25); pointer-events: none; }
-    .header h1 { margin: 0; font-size: 15px; letter-spacing: 0.3px; }
-    .header p { margin: 3px 0 0; font-size: 11px; color: #a7f3d0; }
-    .legend { position: absolute; bottom: 18px; left: 12px; z-index: 1000; background: rgba(255,255,255,0.95); border: 1px solid #e2e8f0; border-radius: 12px; padding: 10px 14px; font-size: 11px; color: #0f172a; box-shadow: 0 4px 14px rgba(0,0,0,0.12); }
-    .legend div { display: flex; align-items: center; gap: 8px; margin: 4px 0; }
-    .dot { width: 12px; height: 12px; border-radius: 50%; display: inline-block; }
-    .swatch { width: 12px; height: 12px; border-radius: 2px; display: inline-block; }
-  </style>
-</head>
-<body>
-  <div class="header">
-    <h1>🏛️ Himlayan Memorial Park — Offline Map</h1>
-    <p>${safeName(deceasedName)} • ${safeName(selectedPlot.section ? `Section ${selectedPlot.section}` : '')} • ${safeName(`Lot #${selectedPlot.plot_number}`)}</p>
-  </div>
-  <div id="map"></div>
-  <div class="legend">
-    <div><span class="swatch" style="background:${safeName(targetColor)}; border:1px solid #fff;"></span> <strong>${safeName(deceasedName)}</strong> Grave Box</div>
-    ${entrance ? '<div><span class="dot" style="background:#0d9488; border:2px solid #f59e0b;"></span> Entrance</div>' : ''}
-    ${borderCoords.length >= 3 ? '<div><span class="swatch" style="background:#14b8a6;"></span> Cemetery Border</div>' : ''}
-    ${pathCoords.length >= 2 ? '<div><span style="width:16px; height:4px; background:#059669; border-radius:2px; display:inline-block;"></span> Walking Path</div>' : ''}
-  </div>
-  <script>
-    (function () {
-      var border = ${borderJson};
-      var path = ${pathJson};
-      var target = ${targetJson};
-      var entrance = ${entranceJson};
-      var name = ${nameJson};
-      var lotNumber = ${targetNumberJson};
-      var section = ${sectionJson};
-      var color = ${colorJson};
-
-      var points = [];
-      if (target) points.push(L.latLng(target[0], target[1]));
-      if (entrance) points.push(L.latLng(entrance[0], entrance[1]));
-      if (border.length >= 3) border.forEach(function (c) { points.push(L.latLng(c[0], c[1])); });
-      if (path.length >= 2) path.forEach(function (c) { points.push(L.latLng(c[0], c[1])); });
-
-      var map = L.map('map');
-      if (points.length > 0) {
-        map.fitBounds(L.latLngBounds(points).pad(0.15));
-      } else {
-        map.setView(DEFAULT_MAP_CENTER, DEFAULT_MAP_ZOOM);
-      }
-
-      L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-        attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
-        maxZoom: 24,
-        maxNativeZoom: 19
-      }).addTo(map);
-
-      if (border.length >= 3) {
-        L.polygon(border, { color: '#0d9488', weight: 3, fillColor: '#14b8a6', fillOpacity: 0.12, dashArray: '6, 6' }).addTo(map);
-      }
-
-      if (entrance) {
-        var entranceIcon = L.divIcon({
-          className: '',
-          html: '<div style="background-color:#0d9488; border-radius:50%; border:2.5px solid #f59e0b; box-shadow:0 0 10px #f59e0b, 0 0 5px #0d9488; width:22px; height:22px; display:flex; align-items:center; justify-content:center;"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M18 20V6a2 2 0 0 0-2-2H8a2 2 0 0 0-2 2v14"/><path d="M2 20h20"/><path d="M14 12v.01"/></svg></div>',
-          iconSize: [22, 22],
-          iconAnchor: [11, 11]
+        const htmlContent = buildOfflineMapHtml({
+            deceasedName,
+            borderCoords,
+            entranceCoords: entrance
+                ? [entrance.lat || targetCoords[0], entrance.lng || targetCoords[1]]
+                : null,
+            routeCoords,
+            targetCoords,
+            targetNumberLabel: `Lot #${selectedPlot.plot_number}`,
+            sectionLabel: selectedPlot.section ? `Section ${selectedPlot.section}` : '',
+            gateLabel: routeGateLabel,
+            targetColor,
+            defaultCenter: DEFAULT_MAP_CENTER,
+            defaultZoom: DEFAULT_MAP_ZOOM,
+            routeSteps: extendedPathSteps,
         });
-        L.marker(entrance, { icon: entranceIcon }).addTo(map).bindPopup('<strong>Entrance</strong><br/>Start your walk here.');
-      }
-
-      if (path.length >= 2) {
-        L.polyline(path, { color: '#059669', weight: 6, opacity: 0.95, dashArray: '8, 8' }).addTo(map);
-      }
-
-      if (target) {
-        var boxIcon = L.divIcon({
-          className: '',
-          html: '<div style="background-color:' + color + '; border:2px solid #ffffff; border-radius:3px; width:26px; height:34px; box-shadow:0 0 12px ' + color + ';"></div>',
-          iconSize: [26, 34],
-          iconAnchor: [13, 17]
-        });
-        var m = L.marker(target, { icon: boxIcon, zIndexOffset: 1000 }).addTo(map);
-        m.bindPopup('<strong>' + name + '</strong><br/>' + section + '<br/>' + lotNumber);
-        m.openPopup();
-      }
-    })();
-  <\/script>
-</body>
-</html>`;
 
         const blob = new Blob([htmlContent], { type: 'text/html' });
         const fileUrl = URL.createObjectURL(blob);
@@ -1433,10 +1500,55 @@ const handleSelectSuggestion = (suggestion: {
         return () => clearTimeout(t);
     }, [searchParams, selectedPlot]);
 
-    const polylinePositions: [number, number][] = extendedPathSteps.map((step) => [step.lat, step.lng]);
+    // Built from the FULL route, never from `displaySteps`: condensing drops
+    // intermediate vertices, and a route line drawn through the condensed list
+    // would no longer follow the walkway the visitor is told to walk.
+    const polylinePositions: LatLng[] = extendedPathSteps.map((step) => [step.lat, step.lng]);
 
-    // Deep link from a lot's "Get Directions" button: /map?toLat=&toLng=
-    // Selects the nearest lot so the walkway route above is computed for it.
+    /** Where the route starts, for the overlay's gate badge. Null with no route. */
+    const routeGateEndpoint = useMemo(() => {
+        if (polylinePositions.length < 2) return null;
+        const first = polylinePositions[0];
+        const entrance = findEntrancePlot(cemeteryPlots);
+        return {
+            lat: first[0],
+            lng: first[1],
+            label: routeGateLabel || entrance?.name || null,
+        };
+    }, [polylinePositions, cemeteryPlots, routeGateLabel]);
+
+    /**
+     * Where the route ends. Null unless a route exists, which is what keeps the
+     * overlay's lot pin from competing with the pulsing selected-plot highlight
+     * when there is no walk to describe.
+     */
+    const routeLotEndpoint = useMemo(() => {
+        if (polylinePositions.length < 2 || !selectedPlot) return null;
+        return {
+            lat: selectedPlot.lat ?? FALLBACK_PLOT_LAT,
+            lng: selectedPlot.lng ?? FALLBACK_PLOT_LNG,
+            number: selectedPlot.plot_number,
+        };
+    }, [polylinePositions, selectedPlot]);
+
+    /**
+     * Deep link from a lot's "Get Directions" button: /map?toLat=&toLng=
+     * Selects the nearest lot so the walkway route above is computed for it.
+     *
+     * BOTH parameters must be present and must parse as real coordinates before
+     * anything is selected.
+     *
+     * This guard checks for `null` explicitly rather than leaning on
+     * `Number.isFinite(Number(x))`. `URLSearchParams.get()` returns `null` for a
+     * missing key, and `Number(null)` is `0`, which IS finite. So the numeric
+     * check alone passed on a bare `/map` load and this effect then selected the
+     * grave nearest to lat 0, lng 0, which is somewhere in the Atlantic: the
+     * southernmost, westernmost lot in the cemetery, i.e. an apparently random
+     * grave, plus a fly-to and a route for a search nobody made.
+     *
+     * `undefined` does coerce to `NaN`, so this would only ever have been caught
+     * for a param that was present but unparseable.
+     */
     const deepLinkLat = searchParams.get('toLat');
     const deepLinkLng = searchParams.get('toLng');
     const deepLinkHandledRef = useRef(false);
@@ -1444,9 +1556,32 @@ const handleSelectSuggestion = (suggestion: {
     useEffect(() => {
         if (deepLinkHandledRef.current || plots.length === 0) return;
 
+        // No deep link at all: leave the map untouched and unselected.
+        //
+        // `== null` catches both `null` and `undefined`. A blank param is
+        // rejected too, because `Number('')` is `0` just as `Number(null)` is,
+        // so `?toLat=&toLng=` would otherwise reach the same bad path as a bare
+        // `/map`.
+        if (deepLinkLat == null || deepLinkLng == null) return;
+        if (deepLinkLat.trim() === '' || deepLinkLng.trim() === '') return;
+
         const lat = Number(deepLinkLat);
         const lng = Number(deepLinkLng);
         if (!Number.isFinite(lat) || !Number.isFinite(lng)) return;
+
+        // A pair that is not a real coordinate pair.
+        if (Math.abs(lat) > MAX_ABS_LATITUDE || Math.abs(lng) > MAX_ABS_LONGITUDE) return;
+
+        // A real coordinate that is nowhere near this cemetery. This is the check
+        // that catches `0, 0`, which passes the range test above because 0 is a
+        // legal latitude and longitude. Without it the effect still selects the
+        // grave nearest the point of origin in the Atlantic.
+        if (
+            Math.abs(lat - DEFAULT_MAP_CENTER[0]) > DEEP_LINK_CENTER_TOLERANCE_DEG ||
+            Math.abs(lng - DEFAULT_MAP_CENTER[1]) > DEEP_LINK_CENTER_TOLERANCE_DEG
+        ) {
+            return;
+        }
 
         deepLinkHandledRef.current = true;
 
@@ -1476,7 +1611,13 @@ const handleSelectSuggestion = (suggestion: {
     return (
         <div
             className={`bg-parchment text-ink font-body flex flex-col overflow-hidden ${
-                isEmbedded ? 'h-full' : 'min-h-screen pt-20 h-screen'
+                // Public: exactly the dynamic viewport, padded by the fixed
+                // header's own height. `h-screen` is 100vh, which on a mobile
+                // browser is the viewport with the toolbar hidden, so the map
+                // was taller than what the visitor could see and the sheet's
+                // full snap point rendered under the browser chrome.
+                // Embedded: the RCC layout already owns the height.
+                isEmbedded ? 'h-full' : 'h-[100dvh] pt-16'
             }`}
         >
             {!isEmbedded && <Navbar />}
@@ -1507,92 +1648,37 @@ const handleSelectSuggestion = (suggestion: {
             )}
 
             <div className="flex-1 flex flex-col-reverse lg:flex-row relative overflow-hidden">
-                {/* Map Container (Main View Area) */}
-                <div className="flex-1 h-full relative">
-                    {/* Bottom Center Search Bar Overlay — public "Find a loved one" only */}
+                {/* Map Container (Main View Area).
+                    `map-with-sheet` is what lets app.css lift Leaflet's bottom
+                    corner above the navigator, and the inset it reads is the
+                    same number the route fit reserves, so the attribution and
+                    the framed route can never disagree. */}
+                <div
+                    className={`flex-1 h-full relative ${
+                        isEmbedded ? '' : 'map-with-sheet'
+                    }`}
+                    style={
+                        isEmbedded
+                            ? undefined
+                            : ({ '--map-bottom-inset': `${mapBottomInset}px` } as React.CSSProperties)
+                    }
+                >
+                    {/* Public "Find a loved one" search, pinned to the top of the map. */}
                     {!isEmbedded && (
-                    <div
-                        className="absolute bottom-24 left-1/2 z-30 w-full max-w-xl -translate-x-1/2 px-4 pointer-events-auto md:bottom-6"
-                        ref={dropdownRef}
-                    >
-                        <form
+                        <LovedOneSearch
+                            className="absolute top-3 left-3 right-3 z-30 sm:left-1/2 sm:right-auto sm:w-full sm:max-w-xl sm:-translate-x-1/2"
+                            query={mapSearchQuery}
+                            onQueryChange={setMapSearchQuery}
                             onSubmit={handleLovedOneSearch}
-                            className="w-full bg-white/95 backdrop-blur-md rounded-full px-2 py-2 flex items-center gap-2 shadow-2xl border border-slate-200/90"
-                        >
-                            <Search className="w-5 h-5 text-blue-800 ml-3 shrink-0" />
-                            <input
-                                type="text"
-                                value={mapSearchQuery}
-                                onChange={(e) => {
-                                    setMapSearchQuery(e.target.value);
-                                    setIsDropdownOpen(true);
-                                }}
-                                onFocus={() => setIsDropdownOpen(true)}
-                                placeholder="Find a loved one (e.g. Maria, Santos)..."
-                                className="w-full bg-transparent text-slate-900 placeholder-slate-500 text-sm font-body focus:outline-none px-2 font-medium appearance-none border-none"
-                            />
-                            <button
-                                type="submit"
-                                className="bg-blue-700 hover:bg-blue-800 text-white rounded-full p-3 font-semibold shadow-md transition-transform hover:scale-105 shrink-0 cursor-pointer"
-                            >
-                                <ArrowRight className="w-4 h-4" />
-                            </button>
-                        </form>
-
-                        {/* Auto-suggest Dropdown Filter (Opens upwards above bottom search bar) */}
-                        {isDropdownOpen && mapSearchQuery.trim() !== '' && (
-                            <div className="absolute left-4 right-4 bottom-full mb-2 bg-white border border-slate-200/90 rounded-2xl shadow-2xl z-50 overflow-y-auto max-h-64 divide-y divide-slate-100 text-left animate-fadeIn">
-                                {searchSuggestions.length > 0 ? (
-                                    searchSuggestions.map((item) => (
-                                        <button
-                                            key={item.id}
-                                            type="button"
-                                            onClick={() => handleSelectSuggestion(item)}
-                                            className="w-full px-4 py-3 hover:bg-blue-50/70 flex items-center justify-between transition-colors group cursor-pointer"
-                                        >
-                                            <div>
-                                                <div className="text-xs font-bold text-slate-900 group-hover:text-blue-800 flex items-center gap-2">
-                                                    <span>{item.name}</span>
-                                                    {item.type === 'deceased' && (
-                                                        <span className="text-[9px] bg-blue-100 text-blue-800 border border-blue-300 px-1.5 py-0.2 rounded font-semibold uppercase">
-                                                            Deceased
-                                                        </span>
-                                                    )}
-                                                </div>
-                                                <div className="text-[11px] text-slate-500 mt-0.5 font-medium flex items-center gap-1">
-                                                    <MapPin className="w-3 h-3 text-blue-600 inline shrink-0" />
-                                                    {/* Labelled from the plot's own record. This used to prefix every
-                                                        suggestion with a hardcoded "Himlayan Memorial
-                                                        Park", which named a cemetery that may not
-                                                        exist in the account at all. */}
-                                                    <span>
-                                                        Lot {item.plotNumber}
-                                                        {item.section ? ` • Section ${item.section}` : ''}
-                                                    </span>
-                                                    {item.dateStr && ` (${item.dateStr})`}
-                                                </div>
-                                            </div>
-                                            <div className="flex items-center gap-1 text-xs font-semibold text-blue-700 group-hover:text-blue-800">
-                                                <span>Locate on Map</span>
-                                                <ArrowRight className="w-3.5 h-3.5 transition-transform group-hover:translate-x-1" />
-                                            </div>
-                                        </button>
-                                    ))
-                                ) : (
-                                    <div className="p-4 text-center text-xs text-slate-500 italic">
-                                        No matching records found for "{mapSearchQuery}". Try a first or last name like "Maria" or "Santos".
-                                    </div>
-                                )}
-                            </div>
-                        )}
-
-                        {searchFeedback && (
-                            <div className="text-xs font-medium text-blue-900 bg-white/95 backdrop-blur-md px-4 py-2 rounded-xl border border-blue-200 shadow-lg mt-2 text-center animate-fadeIn">
-                                {searchFeedback}
-                            </div>
-                        )}
-                    </div>
+                            suggestions={searchSuggestions}
+                            isOpen={isDropdownOpen}
+                            onOpen={() => setIsDropdownOpen(true)}
+                            onSelectSuggestion={handleSelectSuggestion}
+                            feedback={searchFeedback}
+                            onPointerOutside={() => setIsDropdownOpen(false)}
+                        />
                     )}
+
 
                     <MapContainer
                         center={defaultCenter}
@@ -1602,9 +1688,21 @@ const handleSelectSuggestion = (suggestion: {
                         zoomControl={false}
                         className="h-full w-full z-10"
                     >
-                        <ZoomControl position="bottomright" />
+                        {/* No Leaflet zoomControl: the +/- buttons are replaced by the
+                            navigator's own affordances and a native control sits on
+                            top of the overlays. Pinch and scroll zoom stay. */}
+                        <MapResizer />
                         <ZoomListener onZoom={setZoomLevel} />
                         <MapFlyToController center={flyToCenter} zoom={flyToZoom} bounds={flyToBounds} />
+
+                        {/* Framing the route is deliberately last in priority: the
+                            fly-to above answers an explicit selection and runs before
+                            any route exists, and this runs once the route arrives. */}
+                        <RouteFitController positions={polylinePositions} inset={routeFitInset} />
+
+                        {/* Pans for the Directions step pager. No zoom change, so
+                            paging a step does not fight the route fit's framing. */}
+                        <FocusPointController point={focusPoint} />
 
                         <TileLayer
                             attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
@@ -1716,31 +1814,41 @@ const handleSelectSuggestion = (suggestion: {
                             });
                         })()}
 
-{/* Walkway network — drawn from the same path_nodes / path_connections rows
-                            the Engineer Workspace edits, via the same helper,
-                            scoped to the cemetery in view.
-                            On the public map this is suppressed until a search
-                            selects a lot (showSidebar), so an unsearched map shows
-                            lots only. The RCC embed always keeps it — staff use it
-                            as a navigation tool. */}
-                        {(isEmbedded || showSidebar) &&
-                            walkwayRuns.map((run, index) => (
-                                <Polyline
-                                    key={`walkway-${index}`}
-                                    positions={run}
-                                    pathOptions={{
-                                        color: '#14b8a6',
-                                        weight: 3.5,
-                                        opacity: 0.9,
-                                        lineCap: 'round',
-                                        lineJoin: 'round',
-                                    }}
-                                />
-                            ))}
+{/*
+                            Walkway network. Drawn from the same
+                            path_nodes / path_connections rows the Engineer
+                            Workspace edits, via the same helper, scoped to the
+                            cemetery in view.
+
+                            ALWAYS drawn. It used to be gated on `showSidebar`, so
+                            the network only appeared once a lot was selected,
+                            which meant the map opened showing lots with no
+                            walkways at all: a visitor could not see that the
+                            cemetery was walkable, or where the paths ran, until
+                            they had already found someone. The network is now
+                            the map's base layer and is there on first paint.
+
+                            Green by default; the segments on a searched route
+                            are re-drawn blue by MapRouteOverlay below.
+                        */}
+                        {walkwayRuns.map((run, index) => (
+                            <Polyline
+                                key={`walkway-${index}`}
+                                positions={run}
+                                pathOptions={{
+                                    color: WALKWAY_COLOR,
+                                    weight: 3.5,
+                                    opacity: 0.9,
+                                    lineCap: 'round',
+                                    lineJoin: 'round',
+                                }}
+                            />
+                        ))}
 {/* Lot adjacency — connects lots to the walkway; drawn
                             faint and dashed so it is never mistaken for a route.
-                            Same public-map gate as the walkway network above. */}
-                        {(isEmbedded || showSidebar) &&
+                            Gated with the network it belongs to, so a connector
+                            never points at a walkway that is not on screen. */}
+                        {(isEmbedded || hasWalkwayNetwork) &&
                             (() => {
                                 const walkwayIds = scopedPathNodeIds;
 
@@ -1964,23 +2072,16 @@ const handleSelectSuggestion = (suggestion: {
                                 );
                             })()}
 
-                        {/* Calculated A* route. Only ever rendered for an active selection
-                            (polylinePositions is empty until a search picks a lot),
-                            and drawn as a white casing under a blue stroke so the
-                            real route reads clearly on top of the teal walkway
-                            network it follows. */}
-                        {polylinePositions.length > 0 && (
-                            <>
-                                <Polyline
-                                    positions={polylinePositions}
-                                    pathOptions={{ color: '#ffffff', weight: 11, opacity: 0.9, lineCap: 'round', lineJoin: 'round' }}
-                                />
-                                <Polyline
-                                    positions={polylinePositions}
-                                    pathOptions={{ color: '#1d4ed8', weight: 6, opacity: 1, dashArray: '10, 8', lineCap: 'round', lineJoin: 'round' }}
-                                />
-                            </>
-                        )}
+                        {/* The calculated route: its line plus its two ends. Lives in named
+                            panes so the line sits above ordinary overlays but
+                            below the route's own markers. The lot pin is only
+                            drawn when there is a route, otherwise the pulsing
+                            selected-plot highlight above stands on its own. */}
+                        <MapRouteOverlay
+                            positions={polylinePositions}
+                            gate={routeGateEndpoint}
+                            lot={routeLotEndpoint}
+                        />
                     </MapContainer>
 
                     {/* Floating Top Left Legend Box (Copied from Engineer Workspace) */}
@@ -2002,52 +2103,29 @@ const handleSelectSuggestion = (suggestion: {
                             />
                         )}
 
-                        {/* LEGEND — a single compact horizontal strip pinned top-left, the same size on
-                        phones and desktop. Wraps to a second row on very narrow
-                        screens rather than overflowing. Swatches are defined once in
-                        LEGEND_ITEMS below so the strip stays declarative. */}
-                        <div className="bg-white/95 backdrop-blur-md border border-slate-200/90 rounded-full shadow-lg px-1.5 py-1 flex items-center gap-1 flex-wrap max-w-[calc(100vw-2rem)]">
-                            <button
-                                onClick={() => setIsLegendOpen(!isLegendOpen)}
-                                aria-expanded={isLegendOpen}
-                                className="flex items-center gap-1 px-1.5 py-1 rounded-full hover:bg-slate-100 transition-colors cursor-pointer shrink-0"
-                            >
-                                <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
-                                    Legend
-                                </span>
-                                {isLegendOpen ? (
-                                    <ChevronUp className="w-3 h-3 text-slate-500" />
-                                ) : (
-                                    <ChevronDown className="w-3 h-3 text-slate-500" />
-                                )}
-                            </button>
-
-                            {isLegendOpen && (
-                                <>
-                                    <span className="w-px h-4 bg-slate-200 shrink-0" />
-                                    {legendItems({
-                                        showAvailable,
-                                        showOccupied,
-                                        isEmbedded,
-                                        hasBlocks: blocks.length > 0,
-                                    }).map((item) => (
-                                        <span
-                                            key={item.label}
-                                            className="flex items-center gap-1 px-1 py-0.5 shrink-0"
-                                        >
-                                            {item.swatch}
-                                            <span className="text-[10px] font-medium text-slate-700 whitespace-nowrap">
-                                                {item.label}
-                                            </span>
-                                        </span>
-                                    ))}
-                                </>
-                            )}
-                        </div>
+                        {/* LEGEND. A collapsed chip on the public map, sitting directly
+                        under the search bar so the two never overlap. In the
+                        embed the same chip shares this wrapper with the
+                        cemetery navigator, which stacks above it. */}
+                        <LegendChip
+                            items={legendItems({
+                                showAvailable,
+                                showOccupied,
+                                isEmbedded,
+                                hasBlocks: blocks.length > 0,
+                            })}
+                            className={
+                                isEmbedded
+                                    ? 'w-56 sm:w-60'
+                                    : 'absolute left-3 top-[4.5rem] z-30'
+                            }
+                        />
                     </div>
 
-                    {/* Floating Expand Toggle Button when collapsed */}
-                    {showSidebar && isSidebarCollapsed && (
+                    {/* Floating Expand Toggle Button when collapsed. Desktop only:
+                    the sheet has its own handle, so this would be a second way of
+                    opening the same thing on a phone. */}
+                    {!isEmbedded && isDesktop && showSidebar && isSidebarCollapsed && (
                         <button
                             onClick={() => setIsSidebarCollapsed(false)}
                             className="absolute top-4 right-4 sm:top-6 sm:right-6 z-30 bg-blue-800 hover:bg-blue-900 text-white font-bold px-4 py-2.5 rounded-xl shadow-2xl border border-blue-600 flex items-center gap-2 text-xs transition-all cursor-pointer hover:scale-105 active:scale-95 animate-fadeIn"
@@ -2058,12 +2136,49 @@ const handleSelectSuggestion = (suggestion: {
                             <ChevronLeft className="w-4 h-4" />
                         </button>
                     )}
+
+                    {/* The navigator itself. A bottom sheet below lg and a docked
+                    panel at lg and above, from one component. It reports its own
+                    height so the attribution above and the route fit below both
+                    reserve exactly the right amount. */}
+                    {!isEmbedded && showSidebar && !isSidebarCollapsed && selectedPlot && navigatorStatus && (
+                        <PathfindingNavigator
+                            resetKey={selectedPlot.id}
+                            title={`Grave Lot #${selectedPlot.plot_number}`}
+                            subtitle={`Himlayan Park • Section ${selectedPlot.section || 'A'} • Lot #${selectedPlot.plot_number}`}
+                            status={navigatorStatus}
+                            totalDistance={extendedTotalDistance}
+                            displaySteps={displaySteps}
+                            details={
+                                <NavigatorDetailsTab
+                                    plot={selectedPlot}
+                                    burials={burials}
+                                    selectedDeceasedName={selectedDeceasedName}
+                                    contractDeceasedName={contractDeceasedName}
+                                    contractDob={contractDob}
+                                    contractDod={contractDod}
+                                    status={navigatorStatus}
+                                    totalDistance={extendedTotalDistance}
+                                    showDeceasedNames={showDeceasedNames}
+                                    showDates={showDates}
+                                    onSelectOccupant={setSelectedDeceasedName}
+                                    gateSummary={gateSummaryLabel}
+                                />
+                            }
+                            onStepFocus={handleStepFocus}
+                            onDownload={handleDownloadOfflineMap}
+                            qrSrc={qrSrc}
+                            onClose={handleClearSelection}
+                            onCollapse={() => setIsSidebarCollapsed(true)}
+                            onHeightChange={setMapBottomInsetPx}
+                        />
+                    )}
                 </div>
 
-                {/* Right Side Pathfinding Navigator (appears when a plot or deceased name is
-                    searched / selected). Denser on phones — tighter padding, smaller
-                    type and QR — relaxing to the roomier desktop layout at lg. */}
-                {showSidebar && !isSidebarCollapsed && (
+                {/* The RCC embed's own panel. Deliberately unchanged: staff use this map as a
+                    records browser, not a wayfinding tool, and the public
+                    navigator above replaces it only for visitors. */}
+                {isEmbedded && showSidebar && !isSidebarCollapsed && (
                     <div className="w-full lg:w-96 bg-white border-t lg:border-t-0 lg:border-l border-slate-200 p-3 sm:p-4 lg:p-5 flex flex-col justify-between z-20 overflow-y-auto max-h-[50vh] lg:max-h-none shadow-xl animate-fadeIn">
                         <div className="space-y-3 lg:space-y-4">
                             {/* Header + Collapse & Close buttons */}
@@ -2184,42 +2299,6 @@ const handleSelectSuggestion = (suggestion: {
                                 <PlotRecordsPanel plot={selectedPlot} burials={burials} />
                             )}
 
-                            {/* QR Code Card — public visitors only. Smaller on phones so the whole
-                                    navigator fits without scrolling past the fold. */}
-                            {!isEmbedded && (
-                            <div className="bg-slate-50 border border-slate-200/90 rounded-2xl p-3 lg:p-4 flex flex-col items-center text-center space-y-2 lg:space-y-3">
-                                <div className="bg-white p-2 lg:p-3 rounded-xl border border-slate-200 shadow-sm">
-                                    <img
-                                        src={`https://api.qrserver.com/v1/create-qr-code/?size=180x180&data=${encodeURIComponent(
-                                            window.location.origin +
-                                                '/map?search=' +
-                                                encodeURIComponent(
-                                                        selectedDeceasedName ||
-                                                        selectedBurial?.deceased_name ||
-                                                        selectedPlot?.occupants?.find(o => o.label !== 'Available')?.label ||
-                                                        `Lot #${selectedPlot?.plot_number || 'A-01'}`,
-                                                ) +
-                                                '&download=1',
-                                        )}&color=064e3b`}
-                                        alt="Download Offline Map QR Code"
-                                        className="w-24 h-24 sm:w-28 lg:w-36 lg:h-36 rounded-lg"
-                                    />
-                                </div>
-                                <div>
-                                    <span className="text-[11px] lg:text-xs font-bold text-slate-900 block">Offline Map QR</span>
-                                    <p className="text-[10px] lg:text-[11px] text-slate-500 mt-0.5">
-                                        Scan with your camera to download an offline map of this grave location.
-                                    </p>
-                                </div>
-                                <button
-                                    onClick={handleDownloadOfflineMap}
-                                    className="w-full bg-blue-700 hover:bg-blue-800 text-white font-bold py-2 lg:py-2.5 px-4 rounded-xl text-[11px] lg:text-xs flex items-center justify-center gap-2 transition-all cursor-pointer shadow-md hover:scale-[1.02]"
-                                >
-                                    <Download className="w-3.5 h-3.5 lg:w-4 lg:h-4" />
-                                    <span>Download Offline Map</span>
-                                </button>
-                            </div>
-                            )}
 
                             {/* Starting Landmark / Gate */}
                             {(() => {
@@ -2268,8 +2347,13 @@ const handleSelectSuggestion = (suggestion: {
                                         <span className="text-[11px] font-semibold text-slate-600 block">
                                             Turn-by-Turn Steps:
                                         </span>
-                                        {extendedPathSteps.map((step, idx) => (
-                                            <div key={idx} className="flex items-start gap-2 text-xs text-slate-800">
+                                        {/* Reads `displaySteps`, the condensed route, so the
+                                        list is not dozens of identical rows. The `kind`
+                                        class lets a later pass style the gate and the
+                                        final approach differently without re-deriving
+                                        either from the node id. */}
+                                        {displaySteps.map((step, idx) => (
+                                            <div key={step.nodeId} className="flex items-start gap-2 text-xs text-slate-800">
                                                 <div className="w-5 h-5 rounded-full bg-blue-100 border border-blue-300 text-blue-800 flex items-center justify-center text-[10px] font-bold shrink-0 mt-0.5">
                                                     {idx + 1}
                                                 </div>

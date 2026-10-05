@@ -7,6 +7,7 @@ import 'leaflet/dist/leaflet.css';
 import { Navbar } from '@/Components/Engineer/Navbar';
 import CadLayoutImportButton, { type CadImportResult } from '@/Components/Engineer/CadLayoutImportButton';
 import LayerManagementPanel from '@/Components/Engineer/LayerManagementPanel';
+import MapStatusBar, { type TileProvider } from '@/Components/Engineer/MapStatusBar';
 import ReferenceImagesPanel from '@/Components/Engineer/ReferenceImagesPanel';
 import RotatedImageOverlay from '@/Components/Engineer/RotatedImageOverlay';
 import { useWorkspaceState } from '@/hooks/useWorkspaceState';
@@ -90,7 +91,6 @@ import {
   Layers,
   Compass,
   CheckCircle2,
-  Globe,
   Sliders,
   MapPin,
   X,
@@ -100,8 +100,6 @@ import {
   Plus,
   Building2,
   Download,
-  ChevronUp,
-  ChevronDown,
   User,
   Copy,
   Trash2,
@@ -1395,8 +1393,7 @@ const createPlotIcon = (
   return icon;
 };
 
-type TileProvider = 'osm' | 'satellite' | 'topo';
-
+// `TileProvider` is declared by the bottom status bar, which owns the switcher.
 const TILE_URLS: Record<TileProvider, { url: string; attribution: string; name: string; maxNativeZoom: number }> = {
   osm: {
     name: 'OpenStreetMap Standard',
@@ -1758,7 +1755,6 @@ export default function EngineerWorkspacePage() {
 
   // Map Tile & Panel State
   const [activeTile, setActiveTile] = useState<TileProvider>('osm');
-  const [isLegendOpen, setIsLegendOpen] = useState(true);
   const [activeGisTool, setActiveGisTool] = useState<'standard' | 'apartment' | 'ground' | 'block' | 'entrance' | 'point' | 'border' | 'select' | 'pan' | 'fill'>('border');
 
   // Block polygon drawing state: vertex-by-vertex polygon creation
@@ -7176,112 +7172,17 @@ ignoreMapClickRef={ignoreMapClickRef}
 
 
 
-        {/* Floating Bottom Right: Legend + Tile Layer Selector */}
-        <div
-          onMouseDown={(e) => e.stopPropagation()}
-          onMouseUp={(e) => e.stopPropagation()}
-          onClick={(e) => e.stopPropagation()}
-          className="absolute bottom-16 right-4 sm:right-8 z-30 flex flex-col items-end gap-3"
-        >
-          {/* Legend Box */}
-          <div className="bg-primary/95 backdrop-blur-md border border-primary-dark rounded-xl p-3 shadow-xl w-56 sm:w-60 overflow-hidden text-primary-fg transition-all">
-            <div
-              onClick={() => setIsLegendOpen(!isLegendOpen)}
-              className="px-1 py-2 flex items-center justify-between cursor-pointer hover:bg-primary-fg/10 transition-colors border-b border-primary-fg/15"
-            >
-              <span className="font-display text-base font-semibold text-primary-fg tracking-tight">
-                Legend:
-              </span>
-              {isLegendOpen ? (
-                <ChevronUp className="w-5 h-5 text-primary-fg/70 stroke-[2.2]" />
-              ) : (
-                <ChevronDown className="w-5 h-5 text-primary-fg/70 stroke-[2.2]" />
-              )}
-            </div>
-            {isLegendOpen && (
-              <div className="divide-y divide-primary-fg/15 text-xs sm:text-sm font-body">
-                {showAvailable && (
-                  <div className="px-1 py-2.5 flex items-center justify-between">
-                    <div className="flex items-center gap-2">
-                      <span className="text-secondary font-bold">•</span>
-                      <span className="text-primary-fg/80 font-medium">Available</span>
-                    </div>
-                    <div className="w-4 h-5 bg-[#00c853] rounded-[2px] shadow-2xs" />
-                  </div>
-                )}
-                {showOccupied && (
-                  <div className="px-1 py-2.5 flex items-center justify-between">
-                    <div className="flex items-center gap-2">
-                      <span className="text-secondary font-bold">•</span>
-                      <span className="text-primary-fg/80 font-medium">Occupied</span>
-                    </div>
-                    <div className="w-4 h-5 bg-[#ff1744] rounded-[2px] shadow-2xs" />
-                  </div>
-                )}
-                <div className="px-1 py-2.5 flex items-center justify-between">
-                  <div className="flex items-center gap-2">
-                    <span className="text-secondary font-bold">•</span>
-                    <span className="text-primary-fg/80 font-medium">Apartment Type</span>
-                  </div>
-                  <div className="w-5 h-6 border-2 border-primary-fg/70 rounded-[3px] bg-transparent flex items-center justify-center font-bold text-xs text-primary-fg">2</div>
-                </div>
-                <div className="px-1 py-2.5 flex items-center justify-between">
-                  <div className="flex items-center gap-2">
-                    <span className="text-secondary font-bold">•</span>
-<span className="text-primary-fg/80 font-medium">Ground Type</span>
-                  </div>
-                  <div className="w-5 h-6 border-2 border-primary-fg/70 rounded-[3px] bg-transparent flex items-center justify-center">
-                    <div className="w-2.5 h-2.5 border-[1.5px] border-primary-fg/70 rotate-45" />
-                  </div>
-                </div>
-                <div className="px-1 py-2 flex items-center justify-between bg-primary-fg/10">
-                  <div className="flex items-center gap-2">
-                    <span className="text-secondary font-bold">•</span>
-                    <span className="text-primary-fg font-bold text-xs">Entrance Node</span>
-                  </div>
-                  <div className="w-5 h-5 rounded-full border-2 border-amber-500 bg-teal-600 shadow-2xs flex items-center justify-center shrink-0">
-                    <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="#ffffff" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-                      <path d="M18 20V6a2 2 0 0 0-2-2H8a2 2 0 0 0-2 2v14"/>
-                      <path d="M2 20h20"/>
-                    </svg>
-                  </div>
-                </div>
-                <div className="px-1 py-2.5 flex items-center justify-between">
-                  <div className="flex items-center gap-2">
-                    <span className="text-secondary font-bold">•</span>
-                    <span className="text-primary-fg/80 font-medium">Path</span>
-                  </div>
-                  <div className="w-5 h-5 rounded-full border-2 border-teal-700 bg-teal-500 shadow-2xs" />
-                </div>
-                <div className="px-1 py-2.5 flex items-center justify-between">
-                  <div className="flex items-center gap-2">
-                    <span className="text-secondary font-bold">•</span>
-                    <span className="text-primary-fg/80 font-medium">Border</span>
-                  </div>
-                  <div className="w-5 h-5 rounded-full border-2 border-emerald-700 bg-emerald-500 shadow-2xs" />
-                </div>
-              </div>
-            )}
-          </div>
-
-          {/* Floating Tile Layer Selector */}
-          <div className="bg-primary/95 backdrop-blur-md border border-primary-dark rounded-lg p-2.5 shadow-xl flex items-center gap-2 text-primary-fg">
-            <Globe className="w-4 h-4 text-secondary ml-1.5" />
-            <span className="text-xs font-semibold text-primary-fg/80 hidden sm:inline">Layer:</span>
-            {(['osm', 'satellite', 'topo'] as TileProvider[]).map((layer) => (
-              <button
-                key={layer}
-                onClick={() => setActiveTile(layer)}
-                className={`px-3 py-1.5 rounded-xl text-xs font-semibold capitalize transition-all cursor-pointer ${
-                  activeTile === layer
-                    ? 'bg-secondary text-secondary-fg shadow-sm'
-                    : 'bg-primary-fg/10 text-primary-fg/80 hover:bg-primary-fg/20'
-                }`}
-              >
-                {layer}
-              </button>
-            ))}
-          </div>
+{/* Floating Bottom Right: Basemap switcher + Legend chip.
+            Position is the original pre-refactor slot, which clears the floating
+            bottom toolbar below. The controls themselves live in MapStatusBar,
+            where the legend is a chip that opens a popover. */}
+        <div className="absolute bottom-16 right-4 sm:right-8 z-30 flex flex-col items-end gap-3">
+          <MapStatusBar
+            showAvailable={showAvailable}
+            showOccupied={showOccupied}
+            activeTile={activeTile}
+            onTileChange={setActiveTile}
+          />
         </div>
 
         {/* Please add border node instruction box (appears on top of the toolbar) */}
