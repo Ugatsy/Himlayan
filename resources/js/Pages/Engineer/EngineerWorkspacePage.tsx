@@ -409,6 +409,36 @@ const replaceCemeteryConnections = (
 const apiCemeteryId = (id: string | undefined): string | null =>
   id && id !== DEFAULT_CEMETERY_ID ? id : null;
 
+/**
+ * A walkway node kept in local state instead of persisted.
+ *
+ * Used when the active scope is the sentinel: `path_nodes.cemetery_id` is
+ * `required`, so an unscoped node has no valid payload. The shape mirrors
+ * `normalizePathNode`, so a draft node renders and behaves exactly like a saved
+ * one. The id must be a `plot-new-` temp id registered in `pendingTempIdsRef`,
+ * which is what tells the collaboration poll to leave it alone — otherwise the
+ * next poll sees a row the server does not have and drops it.
+ */
+const makeLocalPathNode = (
+  id: string,
+  lat: number,
+  lng: number,
+  nodeType: 'path' | 'entrance' = 'path',
+  label?: string | null,
+): Plot => ({
+  id,
+  plot_number: label ?? id,
+  name: label ?? undefined,
+  section: 'A',
+  lat,
+  lng,
+  lot_type: nodeType,
+  capacity: 1,
+  status: 'available',
+  computed_status: 'available',
+  is_accessible: true,
+});
+
 // Helper: point-in-polygon algorithm for cemetery boundary check
 const isPointInPolygon = (point: [number, number], polygon: [number, number][]): boolean => {
   if (!polygon || polygon.length < 3) return true;
@@ -2666,6 +2696,37 @@ export default function EngineerWorkspacePage() {
    */
   const suppressNextConnectionSyncRef = useRef(false);
 
+  /**
+   * A walkway edge kept in local state instead of persisted.
+   *
+   * Same shape as an edge the server handed back, and the only way to draw a
+   * segment while "Unassigned plots" is active: there is no cemetery to POST it
+   * to, and `connectionSyncTimerRef`'s replace-all writer stands down for the
+   * same reason, so nothing later re-sends it either.
+   */
+  const addLocalPathEdge = useCallback(
+    (fromId: string, toId: string) => {
+      setConnections((prev) => {
+        const exists = prev.some(
+          (c) =>
+            (c.fromId === fromId && c.toId === toId) ||
+            (c.fromId === toId && c.toId === fromId),
+        );
+        if (exists) return prev;
+        return [
+          ...prev,
+          {
+            id: `conn-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`,
+            fromId,
+            toId,
+            cemetery_id: activeCemeteryId,
+          },
+        ];
+      });
+    },
+    [activeCemeteryId],
+  );
+
   /** Edge the engineer has picked by clicking its line, for Delete Segment. */
   const [selectedEdgeId, setSelectedEdgeId] = useState<string | null>(null);
 
@@ -2719,12 +2780,18 @@ export default function EngineerWorkspacePage() {
         // Address the edge by its endpoint pair as well as its row id: the pair
         // is what identifies the walkway, and the id can be stale if the network
         // was rewritten since the editor last read it.
-        await disconnectPathEdge({
-          cemeteryId: activeCemeteryId,
-          edgeId,
-          fromId: edge.fromId,
-          toId: edge.toId,
-        });
+        //
+        // Under "Unassigned plots" there is no cemetery to disconnect from, so
+        // the local removal *is* the delete: the edge was never written.
+        const scope = apiCemeteryId(activeCemeteryId);
+        if (scope !== null) {
+          await disconnectPathEdge({
+            cemeteryId: scope,
+            edgeId,
+            fromId: edge.fromId,
+            toId: edge.toId,
+          });
+        }
         setConnections((prev) =>
           prev.filter(
             (c) =>
@@ -2775,12 +2842,18 @@ export default function EngineerWorkspacePage() {
 
         if (doBridge) {
           suppressNextConnectionSyncRef.current = true;
-          const edge = await connectPathNodes({
-            cemeteryId: activeCemeteryId,
-            fromId: neighbors[0],
-            toId: neighbors[1],
-          });
-          adoptServerEdges([edge], activeCemeteryId);
+          const scope = apiCemeteryId(activeCemeteryId);
+          if (scope !== null) {
+            const edge = await connectPathNodes({
+              cemeteryId: scope,
+              fromId: neighbors[0],
+              toId: neighbors[1],
+            });
+            adoptServerEdges([edge], activeCemeteryId);
+          } else {
+            // No cemetery to write the re-join to; keep it in the local graph.
+            addLocalPathEdge(neighbors[0], neighbors[1]);
+          }
         }
 
         suppressNextConnectionSyncRef.current = true;
@@ -2801,7 +2874,7 @@ export default function EngineerWorkspacePage() {
         setPathBusy(false);
       }
     },
-    [pathVertices, pathEdges, activeCemeteryId, connectFromId, adoptServerEdges],
+    [pathVertices, pathEdges, activeCemeteryId, connectFromId, adoptServerEdges, addLocalPathEdge],
   );
 
   /** Add one standalone walkway node — no chain, no edges, ready to connect. */
@@ -2833,8 +2906,26 @@ export default function EngineerWorkspacePage() {
 
       setPathBusy(true);
       try {
+        const scope = apiCemeteryId(activeCemeteryId);
+        // `path_nodes.cemetery_id` is required, so an unscoped node has no
+        // valid payload. Keep it in local state instead — the row is registered
+        // as pending so the collaboration poll does not drop it.
+        if (scope === null) {
+          const tempId = `plot-new-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`;
+          pendingTempIdsRef.current.add(tempId);
+          const localNode = makeLocalPathNode(tempId, point[0], point[1]);
+          setPlots((prev) => [...prev, localNode]);
+          setSelectedPlot(localNode);
+          setSelectedPlots([]);
+          setPathStatus({
+            tone: 'info',
+            message: 'Node added (kept in this draft — select a cemetery to save it).',
+          });
+          return;
+        }
+
         const created = await createPathNode({
-          cemeteryId: activeCemeteryId,
+          cemeteryId: scope,
           lat: point[0],
           lng: point[1],
         });
@@ -2896,14 +2987,26 @@ export default function EngineerWorkspacePage() {
       setPathBusy(true);
       try {
         suppressNextConnectionSyncRef.current = true;
-        const edge = await connectPathNodes({
-          cemeteryId: activeCemeteryId,
-          fromId: connectFromId,
-          toId: nodeId,
-        });
-        adoptServerEdges([edge], activeCemeteryId);
+        const scope = apiCemeteryId(activeCemeteryId);
+        if (scope !== null) {
+          const edge = await connectPathNodes({
+            cemeteryId: scope,
+            fromId: connectFromId,
+            toId: nodeId,
+          });
+          adoptServerEdges([edge], activeCemeteryId);
+        } else {
+          // No cemetery to persist the edge under; keep it in the local graph.
+          addLocalPathEdge(connectFromId, nodeId);
+        }
         setConnectFromId(null);
-        setPathStatus({ tone: 'info', message: 'Nodes connected — A* can route across this segment.' });
+        setPathStatus({
+          tone: 'info',
+          message:
+            scope !== null
+              ? 'Nodes connected — A* can route across this segment.'
+              : 'Segment kept in this draft — select a cemetery to save it.',
+        });
       } catch (err) {
         setPathStatus({ tone: 'error', message: apiErrorMessage(err, 'Could not connect those nodes.') });
         setConnectFromId(null);
@@ -2911,7 +3014,7 @@ export default function EngineerWorkspacePage() {
         setPathBusy(false);
       }
     },
-    [connectFromId, pathVertices, pathEdges, activeCemeteryId, adoptServerEdges, plots],
+    [connectFromId, pathVertices, pathEdges, activeCemeteryId, adoptServerEdges, addLocalPathEdge, plots],
   );
 
   /**
@@ -2937,14 +3040,18 @@ export default function EngineerWorkspacePage() {
         return;
       }
 
-      // Validate locally first so an obviously degenerate split never costs a
-      // round trip; the server repeats the check regardless.
+      // Real ids up front: under a real cemetery this is only the pre-flight
+      // check (the server mints its own rows), but under the sentinel the very
+      // same computation *is* the split, so it has to produce usable ids.
+      const nodeId = `plot-new-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`;
+      const edgeAId = `conn-${Date.now()}-a-${Math.random().toString(36).substring(2, 6)}`;
+      const edgeBId = `conn-${Date.now()}-b-${Math.random().toString(36).substring(2, 6)}`;
       const probe = insertNodeOnEdge(
         edgeId,
         point,
         pathVertices,
         pathEdges,
-        { nodeId: 'probe', edgeAId: 'probe-a', edgeBId: 'probe-b', cemeteryId: activeCemeteryId },
+        { nodeId, edgeAId, edgeBId, cemeteryId: activeCemeteryId },
       );
       if (!probe.ok) {
         setPathStatus({
@@ -2958,22 +3065,45 @@ export default function EngineerWorkspacePage() {
       try {
         suppressNextConnectionSyncRef.current = true;
         const edge = pathEdges.find((e) => e.id === edgeId);
-        const result = await splitPathEdge({
-          cemeteryId: activeCemeteryId,
-          edgeId,
-          fromId: edge?.fromId,
-          toId: edge?.toId,
-          lat: point[0],
-          lng: point[1],
-        });
+        const scope = apiCemeteryId(activeCemeteryId);
 
-        const created = normalizePathNode(result.node as PathNode);
-        const added = result.connections.map((conn) => ({
-          id: conn.id,
-          fromId: conn.from_node_id,
-          toId: conn.to_node_id,
-          cemetery_id: activeCemeteryId,
-        }));
+        let created: Plot;
+        let added: Array<{ id: string; fromId: string; toId: string; cemetery_id?: string }>;
+
+        if (scope === null) {
+          // `path_nodes.cemetery_id` is required, so the split stays local:
+          // the node is registered pending, and both new segments are local
+          // edges the replace-all writer already refuses to send.
+          pendingTempIdsRef.current.add(nodeId);
+          created = makeLocalPathNode(
+            nodeId,
+            point[0],
+            point[1],
+            probe.vertex?.nodeType ?? 'path',
+            probe.vertex?.label ?? null,
+          );
+          added = [
+            { id: edgeAId, fromId: edge?.fromId ?? '', toId: nodeId, cemetery_id: activeCemeteryId },
+            { id: edgeBId, fromId: nodeId, toId: edge?.toId ?? '', cemetery_id: activeCemeteryId },
+          ];
+        } else {
+          const result = await splitPathEdge({
+            cemeteryId: scope,
+            edgeId,
+            fromId: edge?.fromId,
+            toId: edge?.toId,
+            lat: point[0],
+            lng: point[1],
+          });
+
+          created = normalizePathNode(result.node as PathNode);
+          added = result.connections.map((conn) => ({
+            id: conn.id,
+            fromId: conn.from_node_id,
+            toId: conn.to_node_id,
+            cemetery_id: activeCemeteryId,
+          }));
+        }
 
         setPlots((prev) => [...prev, created]);
         setConnections((prev) => [
@@ -2993,7 +3123,13 @@ export default function EngineerWorkspacePage() {
         setSelectedPlot(created);
         setSelectedPlots([]);
         setInsertPreview(null);
-        setPathStatus({ tone: 'info', message: 'Node inserted — drag it anywhere; both segments follow.' });
+        setPathStatus({
+          tone: 'info',
+          message:
+            scope === null
+              ? 'Node inserted (kept in this draft — select a cemetery to save it).'
+              : 'Node inserted — drag it anywhere; both segments follow.',
+        });
       } catch (err) {
         setPathStatus({ tone: 'error', message: apiErrorMessage(err, 'Could not insert the node.') });
       } finally {
@@ -3132,10 +3268,50 @@ export default function EngineerWorkspacePage() {
     // identity (and any other pathway feeding into it) is preserved.
     const reusesExisting = chain.some((node) => node.id);
 
+    const scope = apiCemeteryId(activeCemeteryId);
     try {
+      // Under "Unassigned plots" there is no cemetery to write the chain to, so
+      // it is applied locally instead: each new point becomes a pending
+      // `plot-new-` node and each pair becomes a local edge, which is exactly
+      // what the server would have returned minus the ids.
+      if (scope === null) {
+        const localNodes: ChainNode[] = chain.map((node) => {
+          const existing = node.id ? plots.find((p) => p.id === node.id) : undefined;
+          const id = node.id ?? `plot-new-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`;
+          if (!node.id) pendingTempIdsRef.current.add(id);
+          return {
+            id,
+            lat: node.lat,
+            lng: node.lng,
+            node_label: existing?.name ?? undefined,
+            node_type: existing?.lot_type === 'entrance' ? 'entrance' : 'path',
+            is_accessible: existing?.is_accessible ?? true,
+            cemetery_id: apiCemeteryId(existing?.cemetery_id) ?? undefined,
+            rotation: existing?.rotation,
+            width: existing?.width,
+            height: existing?.height,
+            color: existing?.color,
+          };
+        });
+        const localEdges: ChainEdge[] = localNodes.slice(0, -1).map((node, index) => ({
+          id: `conn-${Date.now()}-${index}-${Math.random().toString(36).substring(2, 6)}`,
+          from_node_id: node.id,
+          to_node_id: localNodes[index + 1].id,
+        }));
+
+        saveToUndoStack();
+        applySavedChain(localNodes, localEdges);
+        resetPathDraft();
+        setPathStatus({
+          tone: 'info',
+          message: `Pathway kept in this draft - ${localNodes.length} nodes, ${localEdges.length} segments. Select a cemetery to save it.`,
+        });
+        return;
+      }
+
       const result = reusesExisting
-        ? await updatePathway({ cemeteryId: activeCemeteryId, nodes: chain })
-        : await createPathway({ cemeteryId: activeCemeteryId, nodes: chain });
+        ? await updatePathway({ cemeteryId: scope, nodes: chain })
+        : await createPathway({ cemeteryId: scope, nodes: chain });
 
       // Only reconcile local state after the server actually committed, so a
       // failed request never leaves a phantom pathway on the map.
@@ -3152,7 +3328,7 @@ export default function EngineerWorkspacePage() {
         'Could not save the pathway.';
       setPathStatus({ tone: 'error', message });
     }
-  }, [pathDraft, activeCemeteryId, saveToUndoStack, applySavedChain, resetPathDraft]);
+  }, [pathDraft, plots, activeCemeteryId, saveToUndoStack, applySavedChain, resetPathDraft]);
 
   /** Every walkway node reachable from `nodeId` - the "path" a selection refers to. */
   const pathChainFor = useCallback(
@@ -5811,6 +5987,15 @@ export default function EngineerWorkspacePage() {
     connectionsDirtyRef.current = true;
     if (connectionSyncTimerRef.current) clearTimeout(connectionSyncTimerRef.current);
     connectionSyncTimerRef.current = setTimeout(async () => {
+      // A read must never be the reason the whole graph is written back. The
+      // merge helpers should mean no poll ever reaches this line, but this is
+      // the backstop: these two endpoints are replace-all, so a single spurious
+      // trigger deletes and recreates every edge in the cemetery.
+      if (pollOriginRef.current) {
+        connectionsDirtyRef.current = false;
+        return;
+      }
+
       const cemeteryAtSync = activeCemeteryId;
 
       try {
@@ -5832,10 +6017,26 @@ export default function EngineerWorkspacePage() {
           .filter((c) => !c.fromId.startsWith('plot-new-') && !c.toId.startsWith('plot-new-'));
         const { plotConnections, pathConnections } = splitConnections(resolved, kindFor);
 
-        // Both syncs are replace-all and MUST always be sent. Guarding them on
-        // a non-empty list meant removing the last connection never reached the
-        // database, leaving a stale edge that kept routing visitors down a
-        // walkway that no longer exists.
+        // Both syncs are replace-all and MUST always be sent for a real
+        // cemetery. Guarding them on a non-empty list meant removing the last
+        // connection never reached the database, leaving a stale edge that kept
+        // routing visitors down a walkway that no longer exists.
+        //
+        // Under the sentinel there is no cemetery to write to: both endpoints
+        // require a real `cemetery_id`, and `default-himlayan` is not one — it is
+        // the client-side "Unassigned plots" bucket. So the writer stands down
+        // instead of posting a scope that no cemetery row owns (which validated
+        // as a string, persisted the edges under a phantom park, and then made
+        // those edges impossible to delete, because deleting a walkway node
+        // requires the scope it was written with).
+        if (apiCemeteryId(cemeteryAtSync) === null) {
+          // Clear the flag as well: leaving it up would suppress the poll's
+          // connection replacement for every later cemetery too, because the
+          // flag is only ever consumed by a change this writer stands down for.
+          connectionsDirtyRef.current = false;
+          return;
+        }
+
         await Promise.all([
           window.axios.post('/api/plot-connections/sync', {
             cemetery_id: cemeteryAtSync,
