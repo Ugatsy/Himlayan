@@ -12,11 +12,13 @@ use App\Models\Plot;
 use App\Models\User;
 use App\Services\RentalComputationService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Tests\Support\SeedsOrdinanceSchedule;
 use Tests\TestCase;
 
 class GisMarkerSplitTest extends TestCase
 {
     use RefreshDatabase;
+    use SeedsOrdinanceSchedule;
 
     private function superAdmin(): User
     {
@@ -470,9 +472,9 @@ class GisMarkerSplitTest extends TestCase
 
     public function test_ordinance_price_endpoint_individual_fixed_family_per_sqm(): void
     {
-        // The ordinances table is populated by OrdinanceSeeder with the
-        // §8.2.2 schedule (GisMarkerSplitTest seeds nothing globally).
-        $this->seed(\Database\Seeders\OrdinanceSeeder::class);
+        // The §8.2.2 schedule is inserted row by row (GisMarkerSplitTest seeds
+        // nothing globally).
+        $this->seedOrdinanceSchedule();
         $active = Ordinance::query()->where('is_active', true)->firstOrFail();
         $this->assertNull($active->end_year);
         $this->assertSame(80.0, (float) $active->family_rate_per_sqm);

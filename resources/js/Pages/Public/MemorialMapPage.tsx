@@ -1320,35 +1320,64 @@ const handleSelectSuggestion = (suggestion: {
                 setPathNodes([]);
                 setPathConnections([]);
 
-                // RCC embed: pin the initial view to the cemetery border
-                // (default cemetery first, else the first saved boundary).
-                if (isEmbedded && !didInitialPinRef.current) {
-                    didInitialPinRef.current = true;
-                    const target =
-                        loadedCemeteries.find((c) => (c.cemetery_id || c.id) === DEFAULT_CEMETERY_ID) ??
-                        loadedCemeteries[0];
-                    if (target) {
-                        const key = target.cemetery_id || target.id;
-                        setSelectedCemeteryKey(key);
-                        const bounds = computeCemeteryBounds(key, loadedPlots, loadedCemeteries);
-                        if (bounds) {
-                            setFlyToBounds(bounds);
-                            setFlyToCenter(null);
-                        } else if (target.lat != null && target.lng != null) {
-                            setFlyToCenter([target.lat, target.lng]);
-                            setFlyToZoom(target.zoom ?? DEFAULT_MAP_ZOOM);
-                        }
-                    } else {
-                        // No cemetery map records — frame every border node instead.
-                        const allBorders = loadedPlots
-                            .filter((p) => p.lot_type === 'border' && p.lat != null && p.lng != null)
-                            .map((p) => [p.lat as number, p.lng as number] as [number, number]);
-                        if (allBorders.length >= 2) {
-                            setFlyToBounds(boundsFromPoints(allBorders));
-                            setFlyToCenter(null);
+/**
+                     * Open on the cemetery, not on the raw coordinate default.
+                     *
+                     * The public map used to start at DEFAULT_MAP_CENTER, a fixed
+                     * literal pair, and only the RCC embed framed the actual
+                     * premises. On the public map that meant the view could open
+                     * on empty ground while the cemetery sat off-screen, and the
+                     * visitor had to search before seeing where they were. This
+                     * runs the embed's framing on both surfaces, so the map opens
+                     * on the saved border, falling back to the boundary polygon,
+                     * then to the entrance, then to the default coordinate.
+                     *
+                     * Only ever once. `fetchData` also re-runs on a cross-tab
+                     * update, and re-framing then would yank the map out from
+                     * under someone who had panned away.
+                     */
+                    if (!didInitialPinRef.current) {
+                        didInitialPinRef.current = true;
+
+                        const target =
+                            loadedCemeteries.find((c) => (c.cemetery_id || c.id) === DEFAULT_CEMETERY_ID) ??
+                            loadedCemeteries[0];
+
+                        // Only the embed locks the cemetery scope here. On the
+                        // public map the cemetery is derived from the search
+                        // result, so forcing it would put the walkway network and
+                        // the boundary highlight out of step with the plot.
+                        if (target) {
+                            const key = target.cemetery_id || target.id;
+                            if (isEmbedded) setSelectedCemeteryKey(key);
+
+                            const bounds = computeCemeteryBounds(key, loadedPlots, loadedCemeteries);
+                            if (bounds) {
+                                setFlyToBounds(bounds);
+                                setFlyToCenter(null);
+                            } else if (target.lat != null && target.lng != null) {
+                                setFlyToCenter([target.lat, target.lng]);
+                                setFlyToZoom(target.zoom ?? DEFAULT_MAP_ZOOM);
+                            }
+                        } else {
+                            // No cemetery map records: frame the border nodes, and
+                            // failing that the entrance, which is the one point a
+                            // visitor can be oriented from.
+                            const allBorders = loadedPlots
+                                .filter((p) => p.lot_type === 'border' && p.lat != null && p.lng != null)
+                                .map((p) => [p.lat as number, p.lng as number] as [number, number]);
+                            if (allBorders.length >= 2) {
+                                setFlyToBounds(boundsFromPoints(allBorders));
+                                setFlyToCenter(null);
+                            } else {
+                                const entrance = findEntrancePlot(loadedPlots);
+                                if (entrance && entrance.lat != null && entrance.lng != null) {
+                                    setFlyToCenter([entrance.lat, entrance.lng]);
+                                    setFlyToZoom(DEFAULT_MAP_ZOOM);
+                                }
+                            }
                         }
                     }
-                }
 
                 // Check if query params specify search (public loved-one deep links)
                 const searchQueryParam =
@@ -1602,6 +1631,13 @@ const handleSelectSuggestion = (suggestion: {
         });
 
         selectPlotInCemetery(nearest);
+
+        // Clears the bounds set by the initial cemetery framing. `MapFlyToController`
+        // prefers bounds over center, so without this the deep link would frame the
+        // whole cemetery instead of arriving at the grave. Every other fly-to site
+        // in this file already clears both; this one predates the bounds ever being
+        // set on the public map.
+        setFlyToBounds(null);
         setFlyToCenter([nearest.lat as number, nearest.lng as number]);
         setFlyToZoom(FOCUS_ZOOM_LEVEL);
     }, [deepLinkLat, deepLinkLng, plots, searchParams, selectPlotInCemetery]);

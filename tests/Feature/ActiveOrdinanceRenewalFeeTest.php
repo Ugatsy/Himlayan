@@ -4,9 +4,9 @@ namespace Tests\Feature;
 
 use App\Models\Ordinance;
 use App\Services\RentalComputationService;
-use Database\Seeders\OrdinanceSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
+use Tests\Support\SeedsOrdinanceSchedule;
 use Tests\TestCase;
 
 /**
@@ -19,6 +19,7 @@ use Tests\TestCase;
 class ActiveOrdinanceRenewalFeeTest extends TestCase
 {
     use RefreshDatabase;
+    use SeedsOrdinanceSchedule;
 
     protected function tearDown(): void
     {
@@ -29,7 +30,7 @@ class ActiveOrdinanceRenewalFeeTest extends TestCase
 
     public function test_decade_renewal_uses_active_ordinance_rate(): void
     {
-        $this->seed(OrdinanceSeeder::class);
+        $this->seedOrdinanceSchedule();
 
         $service = new RentalComputationService();
 
@@ -57,7 +58,7 @@ class ActiveOrdinanceRenewalFeeTest extends TestCase
     public function test_back_rent_brackets_by_ordinance_period(): void
     {
         Carbon::setTestNow('2026-06-15 08:00:00');
-        $this->seed(OrdinanceSeeder::class);
+        $this->seedOrdinanceSchedule();
 
         $result = (new RentalComputationService())->computeBackRent(1990, 'individual');
 
