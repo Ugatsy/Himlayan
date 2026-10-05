@@ -30,10 +30,18 @@ return [
 
     'disks' => [
 
+        // NOTE: no disk below sets `serve`. Setting it makes Laravel register its own
+        // `GET /storage/{path}` route for that disk, and the `local` disk
+        // (root `app/private`) used to claim that prefix — so every
+        // `/storage/...` request was served out of `app/private` while
+        // reference images and avatars are written to the `public` disk. The
+        // result was a 404 for every uploaded image. `/storage/{path}` is now
+        // served by App\Http\Controllers\StorageFileController off the `public`
+        // disk, which is also the only disk whose files are meant to be
+        // publicly readable. Do not re-add `serve` here.
         'local' => [
             'driver' => 'local',
             'root' => storage_path('app/private'),
-            'serve' => true,
             'throw' => false,
             'report' => false,
         ],

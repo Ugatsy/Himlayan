@@ -45,12 +45,20 @@ class ReferenceImageController extends Controller
                 'opacity' => ['nullable', 'numeric', 'min:0', 'max:100'],
                 'locked' => ['nullable', 'string'],
                 'visible' => ['nullable', 'string'],
+                'z_index' => ['nullable', 'integer', 'min:0'],
                 'flip_horizontal' => ['nullable', 'string'],
                 'flip_vertical' => ['nullable', 'string'],
             ]);
 
             $file = $request->file('image');
-            $filename = ReferenceImage::generateId().'.'.$file->getClientOriginalExtension();
+            // Derive the extension from the sniffed MIME type, not the
+            // client-supplied filename. `mimes:` validates content, so genuine
+            // PNG bytes named `plan.svg` pass — and were then written to disk
+            // as `.svg`, which nothing would render. (Laravel's own
+            // shouldBlockPhpUpload already rejects php/phtml/phar names
+            // outright, so an executable extension never reaches this line.)
+            $extension = $file->extension() ?: 'png';
+            $filename = ReferenceImage::generateId().'.'.$extension;
             $path = $file->storeAs('reference-images', $filename, 'public');
 
             $image = ReferenceImage::create([

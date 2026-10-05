@@ -64,6 +64,18 @@ jobs:
             set -e
             cd /home/u565688252/domains/solano-lgu-himlayan.com/laravel-app
 
+            # The deploy mutates the *live* document root in place: git pull
+            # rewrites app/, composer install rewrites vendor/, and the cache
+            # steps below delete and recreate bootstrap/cache/*.php. A request
+            # that lands mid-swap boots against a half-written tree and dies
+            # with a 500 — which is what the Engineer workspace saw (all seven
+            # of its bootstrap API calls failing at once, then recovering on
+            # their own). Maintenance mode answers 503 with Retry-After for the
+            # duration instead. The trap guarantees `up` runs even if a step
+            # below fails, so the site can never be left offline.
+            php artisan down --render="errors::503" --retry=30
+            trap 'php artisan up --no-interaction >/dev/null 2>&1 || true' EXIT
+
             # Pull the latest PHP/code changes
             git pull origin master
 
@@ -81,5 +93,7 @@ jobs:
             mkdir -p ../public_html/build
             rm -rf ../public_html/build/*
             cp -r public/build/* ../public_html/build/
+
+            php artisan up --no-interaction
 
             echo "Deploy complete"

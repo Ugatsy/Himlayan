@@ -32,6 +32,7 @@ use App\Http\Controllers\Api\UserNotificationController;
 use App\Http\Controllers\Api\UserPasswordController;
 use App\Http\Controllers\Auth\GoogleAuthController;
 use App\Http\Controllers\ProfileController;
+use App\Http\Controllers\StorageFileController;
 use Illuminate\Support\Facades\Route;
 use Inertia\Inertia;
 
@@ -129,6 +130,17 @@ Route::get('/engineer', fn () => Inertia::render('Engineer/EngineerHomeScreen'))
 Route::get('/engineer/workspace', fn () => Inertia::render('Engineer/EngineerWorkspacePage'))
     ->middleware(['auth', 'verified', 'role:engineer,silent'])
     ->name('engineer.workspace');
+
+// Fallback for `/storage/{path}` on hosts where `public/storage` is not a
+// symlink into `storage/app/public` — notably the Hostinger layout, where the
+// document root is `public_html` but the app is a sibling `laravel-app`
+// directory, so every `/storage/*` request otherwise reaches the front
+// controller and 404s (broken reference images and avatars). Registered before
+// the catch-all route below, and only reachable when no static file served it
+// first, so Docker/Render keep serving straight off disk.
+Route::get('/storage/{path}', StorageFileController::class)
+    ->where('path', '.*')
+    ->name('storage.file');
 
 // GET /invite/{token} is owned by a single route here: a collab token
 // redirects to the new /engineer prefix, anything else falls through to

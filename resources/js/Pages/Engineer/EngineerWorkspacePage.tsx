@@ -1927,6 +1927,24 @@ export default function EngineerWorkspacePage() {
   const [refImageUndoStack, setRefImageUndoStack] = useState<ReferenceImage[][]>([]);
   const [refImageRedoStack, setRefImageRedoStack] = useState<ReferenceImage[][]>([]);
 
+  // The original File for each reference image uploaded in this session, keyed
+  // by image id. Undo/redo has to re-POST the row, and the server's store()
+  // requires the binary (`required|file`), so without the bytes in hand the
+  // restore 422s and the row is silently lost while the UI keeps showing it.
+  // Capped to match the 50-deep undo stacks; Map preserves insertion order, so
+  // the oldest entry is the first key.
+  const refImageFilesRef = useRef<Map<string, File>>(new Map());
+  const rememberRefImageFile = useCallback((id: string, file: File) => {
+    const cache = refImageFilesRef.current;
+    cache.delete(id);
+    cache.set(id, file);
+    while (cache.size > 50) {
+      const oldest = cache.keys().next();
+      if (oldest.done) break;
+      cache.delete(oldest.value);
+    }
+  }, []);
+
   const saveToUndoStack = () => {
     setUndoStack((prev) => [...prev.slice(-49), plots.map((p) => ({ ...p }))]);
     setRedoStack([]);
@@ -2066,13 +2084,21 @@ export default function EngineerWorkspacePage() {
           ...toDeleteImgs.map(async (r) => {
             try { await window.axios.delete(`/api/reference-images/${r.id}`); } catch (err) { console.error('Undo delete ref image failed:', err); }
           }),
-          ...toRestoreImgs.map(async (r) => {
-            try { await window.axios.post('/api/reference-images', r); } catch (err) { console.error('Undo restore ref image failed:', err); }
-          }),
           ...toUpdateImgs.map(async (r) => {
             try { await window.axios.put(`/api/reference-images/${r.id}`, r); } catch (err) { console.error('Undo update ref image failed:', err); }
           })
         ]);
+
+        // Restores run last and need the cached File, so they are sequential.
+        // Any row the server refused is dropped from local state — an earlier
+        // version restored optimistically and left a phantom image behind whose
+        // thumbnail 404s, because the 422'd POST had never created the row.
+        const unrestored = new Set<string>();
+        for (const r of toRestoreImgs) {
+          const created = await restoreReferenceImage(r);
+          if (!created) unrestored.add(r.id);
+        }
+        setReferenceImages(previousImages.filter((r) => !unrestored.has(r.id)));
       } catch (err) { console.error('Undo ref images sync failed:', err); }
     }
   };
@@ -2162,7 +2188,6 @@ export default function EngineerWorkspacePage() {
 
       try {
         const toDeleteImgs = currentImages.filter((r) => !nextImgMap.has(r.id));
-        const toRestoreImgs = nextImages.filter((r) => !currImgMap.has(r.id));
         const toUpdateImgs = nextImages.filter((nextR) => {
           const currR = currImgMap.get(nextR.id);
           if (!currR) return false;
@@ -2173,13 +2198,20 @@ export default function EngineerWorkspacePage() {
           ...toDeleteImgs.map(async (r) => {
             try { await window.axios.delete(`/api/reference-images/${r.id}`); } catch (err) { console.error('Redo delete ref image failed:', err); }
           }),
-          ...toRestoreImgs.map(async (r) => {
-            try { await window.axios.post('/api/reference-images', r); } catch (err) { console.error('Redo restore ref image failed:', err); }
-          }),
           ...toUpdateImgs.map(async (r) => {
             try { await window.axios.put(`/api/reference-images/${r.id}`, r); } catch (err) { console.error('Redo update ref image failed:', err); }
           })
         ]);
+
+        // See handleUndo: a restore the server refused must not survive in
+        // local state as an image the server has never heard of.
+        const toRestoreImgs = nextImages.filter((r) => !currImgMap.has(r.id));
+        const unrestored = new Set<string>();
+        for (const r of toRestoreImgs) {
+          const created = await restoreReferenceImage(r);
+          if (!created) unrestored.add(r.id);
+        }
+        setReferenceImages(nextImages.filter((r) => !unrestored.has(r.id)));
       } catch (err) { console.error('Redo ref images sync failed:', err); }
     }
   };
@@ -4659,6 +4691,7 @@ export default function EngineerWorkspacePage() {
 
       const res = await window.axios.post('/api/reference-images', formData);
       if (res.data?.success) {
+        rememberRefImageFile(res.data.data.id, file);
         setReferenceImages((prev) => [...prev, res.data.data]);
         setSelectedRefImageId(res.data.data.id);
       }
@@ -4671,7 +4704,53 @@ export default function EngineerWorkspacePage() {
     } finally {
       setIsUploadingRefImage(false);
     }
-  }, [map, activeCemeteryId, isUploadingRefImage, referenceImages.length]);
+  }, [map, activeCemeteryId, isUploadingRefImage, referenceImages.length, rememberRefImageFile]);
+
+  /**
+   * Re-create a reference image row during undo/redo.
+   *
+   * The server's store() requires the binary, so the cached File from the
+   * original upload has to ride along. Returns the created row, or null when
+   * the bytes are no longer available (uploaded before this page load) or the
+   * request failed — the caller must drop the row from local state in that
+   * case rather than leaving a phantom whose thumbnail 404s.
+   */
+  const restoreReferenceImage = useCallback(async (r: ReferenceImage): Promise<ReferenceImage | null> => {
+    const file = refImageFilesRef.current.get(r.id);
+
+    if (!file) {
+      console.warn(
+        `Cannot restore reference image "${r.name}": the uploaded file is not in this session. Add it again manually.`
+      );
+      return null;
+    }
+
+    const formData = new FormData();
+    formData.append('image', file);
+    formData.append('name', r.name ?? '');
+    formData.append('cemetery_id', r.cemetery_id ?? '');
+    formData.append('center_lat', String(r.center_lat));
+    formData.append('center_lng', String(r.center_lng));
+    formData.append('width_m', String(r.width_m));
+    formData.append('height_m', String(r.height_m));
+    formData.append('opacity', String(r.opacity ?? 50));
+    formData.append('rotation', String(r.rotation ?? 0));
+    formData.append('visible', String(r.visible ?? true));
+    formData.append('locked', String(r.locked ?? false));
+    formData.append('z_index', String(r.z_index ?? 0));
+
+    try {
+      const res = await window.axios.post('/api/reference-images', formData);
+      if (res.data?.success && res.data.data) {
+        refImageFilesRef.current.set(r.id, file);
+        return res.data.data as ReferenceImage;
+      }
+      return null;
+    } catch (err) {
+      console.error('Restore reference image failed:', err);
+      return null;
+    }
+  }, []);
 
   const saveRefImageUndoSnapshot = useCallback(() => {
     setRefImageUndoStack((prev) => [...prev.slice(-49), referenceImages.map((r) => ({ ...r }))]);
