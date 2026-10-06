@@ -109,21 +109,28 @@ These were deliberately removed. Their tables, routes, pages, components and fea
 
 ## Engineer Editing Workspace layout
 
-`Pages/Engineer/EngineerWorkspacePage.tsx` renders one floating bottom toolbar and a left management column over a full-bleed `MapContainer`. Keep them independent — a change to one must not disturb another.
+`Pages/Engineer/EngineerWorkspacePage.tsx` fills the named slots of `Components/Engineer/WorkspaceLayout.tsx`; the **shell** owns every overlay offset so the page owns only content. Add a surface by adding a slot — do not reintroduce ad-hoc `absolute top-… left-1/2` banners in the page, that is what made six toasts fight over the same pixels.
 
-The header is `fixed` and the page offsets the map with `mt-16 sm:mt-20` + `h-[calc(100vh-64px)] sm:h-[calc(100vh-80px)]`; those two must stay consistent or a gap appears under the header.
+The page root is `h-dvh w-full` (`dvh`, not `vh`, so mobile browser chrome cannot crop the map) and the Navbar is `fixed`, so the shell carries the `mt-16 sm:mt-20` offset. Change one and you get a gap under the header.
 
-| Region | Where it lives | Notes |
+| Slot / region | Where it lives | Notes |
 | --- | --- | --- |
 | Header | `Components/Engineer/Navbar.tsx` | Carries **undo / redo**, the **Download Cemetery Status** GeoJSON menu, notifications, avatar and logout, in addition to navigation. Editing tools live in the bottom toolbar. |
-| Left — Cemeteries / Layers / Reference Images | inline in the page | Navy (`bg-primary/95`) column at `left-4 sm:left-8`; `LayerManagementPanel` + `ReferenceImagesPanel` sit under the cemetery tabs. Not collapsible. |
-| Bottom centre — editing tools | inline in the page | The `Floating Bottom Center GIS Drawing Toolbar`. **The only** Select/Pan and 1-7 placement tools; each button carries its key in its `title` (e.g. `Shortcut: Key [3]`) and a corner number badge. Standard/Apartment/Ground/Entrance/Border are `draggable`; **Path and Block are click-only** — a drop would strand a vertex with no edges or a block with no `polygon_vertices`. |
-| Bottom right — basemap + legend | `Components/Engineer/MapStatusBar.tsx` | Owns the OSM/Satellite/Topo switcher and the **legend chip → popover** (local `useState`). Also exports `TileProvider`, which `TILE_URLS` in the page consumes. Sits at `bottom-16 right-4 sm:right-8`, above the toolbar. |
+| `map` | inline in the page | The full-bleed `MapContainer`, `absolute inset-0 z-0`, never resized by a slot. `<ZoomControl position="bottomleft" />`; the shell lifts it clear of the palette below `md`. |
+| `cemeteries` / `layers` / `images` (top left dock) | inline in the page | Navy (`bg-primary/95`) **tabbed dock** owned by the shell: `w-72` docked and open by default at `lg`+, a scrim-backed drawer opened by the **Panels** button below it. All three bodies stay mounted and are hidden with CSS, so `ReferenceImagesPanel` keeps its local state. |
+| `dataMenu` (top right) | inline in the page | A **Data** disclosure holding Export/Import and the hidden import `<input>`. CSS-hidden, never unmounted — the input has to stay live for the button to click it. |
+| `inspector` | inline in the page | Stacked under the Data menu in the same flex column at `md`+; a **bottom sheet** above the palette below `md`, where the map controls hide while it is open. |
+| `hud` (top centre) | inline in the page | The one stack for the connecting banner, Path HUD, path status, selected-edge bar, border-node hint and CAD import error. The strip is `pointer-events-none`; each banner re-enables it on its own root. |
+| `toolbar` (bottom centre) | inline in the page | The `Floating Bottom Center GIS Drawing Toolbar` buttons. **The only** Select/Pan and 1-7 placement tools; each button carries its key in its `title` (e.g. `Shortcut: Key [3]`) and a corner number badge. Standard/Apartment/Ground/Entrance/Border are `draggable`; **Path and Block are click-only** — a drop would strand a vertex with no edges or a block with no `polygon_vertices`. The palette scrolls sideways and its buttons grow via `max-md:p-2.5` on phones. |
+| `mapControls` (bottom right) | `Components/Engineer/MapStatusBar.tsx` | Owns the OSM/Satellite/Topo switcher and the **legend chip → popover** (local `useState`). Also exports `TileProvider`, which `TILE_URLS` in the page consumes. Sits at `bottom-20 md:bottom-[4.75rem] right-3 sm:right-8`, clearing the palette. |
+| `children` | inline in the page | The right-click plot menu (`fixed z-[9999]`, window coordinates) and every modal (`fixed inset-0`) — rendered last and untouched by the shell. |
 
-- **One control, one place.** Undo/Redo live in the header; Import/Export Data and *Add Reference Image* were removed from both header and top-right stack — the legend and tool surfaces are the only map chrome here, and there is no separate import/export entry point in this layout.
+- **One control, one place.** Undo/Redo live in the header. *Add Reference Image* is gone from the top-right stack — `ReferenceImagesPanel`'s own **+ Add** is the only reference-image upload (both used to call `handleUploadReferenceImage`); Export/Import live behind the **Data** disclosure.
 - **Tool glyphs encode on-map lot semantics** (18×30 outline, 18×30 double-box "2", 18×30 diamond, 24px entrance ring, 24px path ring, 28×22 dashed `A-1`, 24px border ring) and mirror the markers the map draws. Swapping them requires swapping the legend swatches in `MapStatusBar` with them.
-- Drag-and-drop placement is bound to the Leaflet container (`MapEventsCapture`'s DOM `dragover`/`drop` listeners), **not** to the toolbar, so the toolbar can move anywhere without affecting it. See the comment in `handleDomDrop` for the Block/Path exclusions.
+- Drag-and-drop placement is bound to the Leaflet container (`MapEventsCapture`'s DOM `dragover`/`drop` listeners), **not** to the palette, so the palette can move anywhere without affecting it. See the comment in `handleDomDrop` for the Block/Path exclusions. The shell spreads the page's `areaProps` (`onDragOver`/`onDrop`) on its own root, which is what makes a drop over an overlay still resolve against the map container rect.
 - The map container is `h-full w-full` behind the overlays, so no panel ever resizes it.
+- `WorkspaceLayout.tsx` owns the only layout state (dock open/tab, Data disclosure). Nothing layout-shaped belongs in `useWorkspaceState`.
+
 
 ## Google OAuth gotchas (`redirect_uri_mismatch`)
 

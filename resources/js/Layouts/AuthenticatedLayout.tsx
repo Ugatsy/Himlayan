@@ -138,9 +138,6 @@ export default function AuthenticatedLayout({
                             />
                             {!collapsed && (
                                 <div className="flex flex-col min-w-0">
-                                    <span className="text-[10px] font-bold uppercase tracking-wider text-primary-fg/60">
-                                        Himlayan Memorial Park
-                                    </span>
                                     <HimlayanMark height={26} alt="Himlayan ng Bayan Logo" className="opacity-95" />
                                 </div>
                             )}

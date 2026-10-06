@@ -95,9 +95,6 @@ export const Navbar: React.FC = () => {
                             38px is the wordmark itself rather than 38px of mostly
                             empty canvas. */}
                         <HimlayanMark height={38} />
-                        <p className="truncate font-heading text-sm font-bold text-navy-fg">
-                            Himlayan
-                        </p>
                     </div>
 
                     <nav

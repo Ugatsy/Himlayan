@@ -283,10 +283,27 @@ export const Navbar: React.FC<NavbarProps> = ({
 
   const currentAvatar = user?.avatar || engineerAvatarImg;
 
+  // The Editing Workspace paints its own chrome navy (`bg-primary/95` panels,
+  // `text-primary-fg` labels — see WorkspaceLayout), so its header joins them
+  // instead of floating white above a blue map. Every other Engineer page keeps
+  // the light `bg-card` header. Only the bar is reskinned: the notifications,
+  // download, invite and profile panels stay `bg-card`, so their token colours
+  // are untouched.
+  const isWorkspace = currentPath === '/engineer/workspace';
+
   const navLinks = [
     { name: 'Home Page', path: '/', icon: Home },
     { name: 'Interactive Map', path: '/map', icon: MapPin },
   ];
+
+  // Bar icon buttons read as muted-white on navy instead of grey-on-white.
+  // Popovers keep the light treatment on purpose.
+  const iconBtnIdle = isWorkspace
+    ? 'text-primary-fg/70 hover:text-primary-fg hover:bg-primary-fg/10'
+    : 'text-muted-fg hover:text-foreground hover:bg-muted';
+  const iconBtnDisabled = isWorkspace
+    ? 'text-primary-fg/70 border-transparent cursor-not-allowed opacity-40'
+    : 'text-muted-fg border-transparent cursor-not-allowed opacity-40';
 
   return (
     <>
@@ -295,9 +312,11 @@ export const Navbar: React.FC<NavbarProps> = ({
       animate={{ y: 0, opacity: 1 }}
       transition={{ duration: 0.6 }}
       className={`fixed top-0 left-0 right-0 z-50 px-4 sm:px-8 lg:px-16 py-2.5 transition-all duration-300 ${
-        scrolled
-          ? 'bg-card/95 backdrop-blur-md shadow-md border-b border-border text-foreground'
-          : 'bg-card/90 backdrop-blur-md border-b border-border/80 text-foreground'
+        isWorkspace
+          ? 'bg-primary/95 backdrop-blur-md shadow-md border-b border-primary-dark text-primary-fg'
+          : scrolled
+            ? 'bg-card/95 backdrop-blur-md shadow-md border-b border-border text-foreground'
+            : 'bg-card/90 backdrop-blur-md border-b border-border/80 text-foreground'
       }`}
     >
       <div className="max-w-7xl mx-auto flex items-center justify-between relative">
@@ -316,10 +335,12 @@ export const Navbar: React.FC<NavbarProps> = ({
               className="h-9 sm:h-10 max-w-[180px] sm:max-w-[220px] object-contain group-hover:opacity-90 transition-opacity"
             />
           </div>
-          {user?.role === 'engineer' && currentPath === '/engineer/workspace' && (
+          {user?.role === 'engineer' && isWorkspace && (
             <>
               <span className="text-border font-light text-lg sm:text-xl select-none px-1">|</span>
-              <span className="text-primary font-semibold tracking-widest uppercase text-[10px] sm:text-[11px] hidden md:inline-flex items-center whitespace-nowrap">
+              {/* Only reachable on the workspace route, so the gold accent is
+                  safe here — `text-primary` would be blue-on-blue. */}
+              <span className="text-secondary font-semibold tracking-widest uppercase text-[10px] sm:text-[11px] hidden md:inline-flex items-center whitespace-nowrap">
                 Engineer Editing Workspace
               </span>
             </>
@@ -372,8 +393,8 @@ export const Navbar: React.FC<NavbarProps> = ({
                     disabled={!canUndo}
                     className={`p-2 rounded-full border transition-all cursor-pointer ${
                       canUndo
-                        ? 'text-muted-fg hover:text-foreground hover:bg-muted border-transparent '
-                        : 'text-muted-fg border-transparent cursor-not-allowed opacity-40'
+                        ? `${iconBtnIdle} border-transparent `
+                        : iconBtnDisabled
                     }`}
                     title="Undo Action (Ctrl+Z)"
                   >
@@ -386,8 +407,8 @@ export const Navbar: React.FC<NavbarProps> = ({
                     disabled={!canRedo}
                     className={`p-2 rounded-full border transition-all cursor-pointer ${
                       canRedo
-                        ? 'text-muted-fg hover:text-foreground hover:bg-muted border-transparent '
-                        : 'text-muted-fg border-transparent cursor-not-allowed opacity-40'
+                        ? `${iconBtnIdle} border-transparent `
+                        : iconBtnDisabled
                     }`}
                     title="Redo Action (Ctrl+Y)"
                   >
@@ -398,7 +419,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                   <div className="relative">
                     <button
                       onClick={() => setShowNotifications(!showNotifications)}
-className="relative p-2 rounded-full text-muted-fg hover:text-foreground hover:bg-muted border border-transparent transition-all cursor-pointer focus:outline-none"
+className={`relative p-2 rounded-full border border-transparent transition-all cursor-pointer focus:outline-none ${iconBtnIdle}`}
                     title="Engineer Notifications"
                   >
                     <Bell className="w-4 h-4" />
@@ -499,7 +520,7 @@ className="relative p-2 rounded-full text-muted-fg hover:text-foreground hover:b
                 <div className="relative" ref={downloadMenuRef}>
                   <button
                     onClick={() => setShowDownloadMenu(!showDownloadMenu)}
-                    className="relative p-2 rounded-full text-muted-fg hover:text-foreground hover:bg-muted border border-transparent transition-all cursor-pointer focus:outline-none"
+                    className={`relative p-2 rounded-full border border-transparent transition-all cursor-pointer focus:outline-none ${iconBtnIdle}`}
                     title="Download cemetery status (GeoJSON)"
                   >
                     <Download className="w-4 h-4" />
@@ -565,36 +586,38 @@ className="relative p-2 rounded-full text-muted-fg hover:text-foreground hover:b
                   {/* 1st Picture: Owner / Inviter / Current User */}
                   <button
                     onClick={() => setShowProfileModal(!showProfileModal)}
-                    className="relative w-10 h-10 rounded-full p-[2.5px] bg-primary shadow-md hover:scale-110 hover:z-30 transition-all cursor-pointer focus:outline-none group shrink-0 z-20"
+                    className={`relative w-10 h-10 rounded-full p-[2.5px] shadow-md hover:scale-110 hover:z-30 transition-all cursor-pointer focus:outline-none group shrink-0 z-20 ${
+                      isWorkspace ? 'bg-primary-fg' : 'bg-primary'
+                    }`}
                     title={`Owner: ${user?.full_name || 'Engineer'} (Click for account info)`}
                   >
-                    <div className="w-full h-full rounded-full overflow-hidden bg-primary border border-primary">
+                    <div className={`w-full h-full rounded-full overflow-hidden border ${isWorkspace ? 'bg-primary-fg border-primary-fg' : 'bg-primary border-primary'}`}>
                       <img
                         src={currentAvatar}
                         alt={user?.full_name || 'Engineer'}
                         className="w-full h-full object-cover"
                       />
                     </div>
-                    <span className="absolute bottom-0 right-0 w-3 h-3 bg-emerald-500 border-2 border-primary rounded-full animate-pulse"></span>
+                    <span className={`absolute bottom-0 right-0 w-3 h-3 bg-emerald-500 border-2 rounded-full animate-pulse ${isWorkspace ? 'border-primary-fg' : 'border-primary'}`}></span>
                   </button>
 
                   {/* Active Co-Editor / Invited Avatars */}
                   {collaborators.filter((c) => c.status === 'accepted' && c.is_online).slice(0, 3).map((collab) => (
                     <div
                       key={collab.id}
-                      className="relative w-10 h-10 rounded-full p-[2px] bg-primary shadow-md hover:scale-110 hover:z-30 transition-all cursor-pointer group shrink-0 z-10"
+                      className={`relative w-10 h-10 rounded-full p-[2px] shadow-md hover:scale-110 hover:z-30 transition-all cursor-pointer group shrink-0 z-10 ${isWorkspace ? 'bg-primary-fg' : 'bg-primary'}`}
                       title={`${collab.user?.name || collab.email} (${collab.role === 'editor' ? 'Co-Editor' : 'Viewer'}) - Active Now`}
                     >
-                      <div className="w-full h-full rounded-full overflow-hidden bg-primary border border-primary">
+                      <div className={`w-full h-full rounded-full overflow-hidden border ${isWorkspace ? 'bg-primary-fg border-primary-fg' : 'bg-primary border-primary'}`}>
                         {collab.user?.avatar ? (
                           <img src={collab.user.avatar} alt={collab.user.name} className="w-full h-full object-cover" />
                         ) : (
-                          <div className="w-full h-full bg-primary flex items-center justify-center text-white text-sm font-bold">
+                          <div className={`w-full h-full flex items-center justify-center text-sm font-bold ${isWorkspace ? 'bg-primary-fg text-primary' : 'bg-primary text-white'}`}>
                             {(collab.user?.name || collab.email || '?').charAt(0).toUpperCase()}
                           </div>
                         )}
                       </div>
-                      <span className="absolute bottom-0 right-0 w-2.5 h-2.5 bg-emerald-500 border border-primary rounded-full"></span>
+                      <span className={`absolute bottom-0 right-0 w-2.5 h-2.5 bg-emerald-500 border rounded-full ${isWorkspace ? 'border-primary-fg' : 'border-primary'}`}></span>
                     </div>
                   ))}
 
@@ -605,12 +628,20 @@ className="relative p-2 rounded-full text-muted-fg hover:text-foreground hover:b
                         copyInviteLink();
                         setShowInviteModal(!showInviteModal);
                       }}
-                      className="relative w-10 h-10 rounded-full border-2 border-primary-dark bg-primary hover:bg-primary-dark text-white flex items-center justify-center shadow-lg hover:scale-110 hover:z-30 transition-all cursor-pointer group shrink-0"
+                      className={`relative w-10 h-10 rounded-full border-2 flex items-center justify-center shadow-lg hover:scale-110 hover:z-30 transition-all cursor-pointer group shrink-0 ${
+                        isWorkspace
+                          ? 'border-primary-fg/30 bg-primary-fg/10 hover:bg-primary-fg/20 text-primary-fg'
+                          : 'border-primary-dark bg-primary hover:bg-primary-dark text-white'
+                      }`}
                       title="Add Engineer / Copy Invite Link"
                     >
-                      <Plus className="w-5 h-5 text-white stroke-[3] group-hover:rotate-90 transition-transform duration-300" />
+                      <Plus className={`w-5 h-5 stroke-[3] group-hover:rotate-90 transition-transform duration-300 ${isWorkspace ? 'text-primary-fg' : 'text-white'}`} />
                       {inviteCopied && (
-                        <span className="absolute -top-9 left-1/2 -translate-x-1/2 bg-primary text-primary-fg font-bold text-[10px] px-2.5 py-1 rounded-lg shadow-xl border border-primary-dark whitespace-nowrap z-50">
+                        <span className={`absolute -top-9 left-1/2 -translate-x-1/2 font-bold text-[10px] px-2.5 py-1 rounded-lg shadow-xl whitespace-nowrap z-50 ${
+                          isWorkspace
+                            ? 'bg-secondary text-secondary-fg border border-primary-dark'
+                            : 'bg-primary text-primary-fg border border-primary-dark'
+                        }`}>
                           Copied Invite Link!
                         </span>
                       )}
@@ -974,7 +1005,11 @@ className="relative p-2 rounded-full text-muted-fg hover:text-foreground hover:b
                       router.post('/logout');
                     }
                   }}
-                  className="bg-primary hover:bg-primary-dark text-primary-fg rounded-full px-4 py-2 text-xs font-bold font-body flex items-center gap-1.5 shadow-sm transition-all cursor-pointer border border-transparent"
+                  className={`rounded-full px-4 py-2 text-xs font-bold font-body flex items-center gap-1.5 shadow-sm transition-all cursor-pointer border ${
+                    isWorkspace
+                      ? 'bg-primary-fg/10 hover:bg-primary-fg/20 text-primary-fg border-primary-fg/20'
+                      : 'bg-primary hover:bg-primary-dark text-primary-fg border-transparent'
+                  }`}
                 >
                   <LogOut className="w-3.5 h-3.5 text-primary-fg" />
                   <span>Logout</span>

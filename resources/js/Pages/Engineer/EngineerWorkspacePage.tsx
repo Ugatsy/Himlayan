@@ -5,6 +5,7 @@ import { MapContainer, TileLayer, Polygon, Polyline, CircleMarker, Marker, Popup
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import { Navbar } from '@/Components/Engineer/Navbar';
+import WorkspaceLayout from '@/Components/Engineer/WorkspaceLayout';
 import CadLayoutImportButton, { type CadImportResult } from '@/Components/Engineer/CadLayoutImportButton';
 import LayerManagementPanel from '@/Components/Engineer/LayerManagementPanel';
 import MapStatusBar, { type TileProvider } from '@/Components/Engineer/MapStatusBar';
@@ -127,7 +128,6 @@ import {
   Unlock,
   MousePointer2,
   Hand,
-  Image,
   FileText,
   Calendar,
   Link2,
@@ -6373,7 +6373,7 @@ export default function EngineerWorkspacePage() {
   };
 
   return (
-    <div className="h-screen w-screen bg-background font-body text-foreground flex flex-col relative overflow-hidden">
+    <div className="h-dvh w-full bg-background font-body text-foreground flex flex-col relative overflow-hidden">
       {/* Top Header Navbar */}
       <Navbar
         onUndo={handleUndo}
@@ -6385,18 +6385,19 @@ export default function EngineerWorkspacePage() {
         onDownloadCemetery={handleDownloadCemetery}
       />
 
-      {/* Main Full View OpenStreetMap Container */}
-      <div
-        className="flex-1 w-full h-[calc(100vh-64px)] sm:h-[calc(100vh-80px)] mt-16 sm:mt-20 relative z-0"
-        onDragOver={(e) => {
-          e.preventDefault();
-          e.dataTransfer.dropEffect = 'copy';
+      {/* Main Full View OpenStreetMap Container — the shell owns the geometry */}
+      <WorkspaceLayout
+        areaProps={{
+          onDragOver: (e) => {
+            e.preventDefault();
+            e.dataTransfer.dropEffect = 'copy';
+          },
+          onDrop: handleDrop,
         }}
-        onDrop={handleDrop}
-      >
+        hud={(<>
         {/* Connecting Mode Banner */}
         {connectingNodeId && (
-          <div className="absolute top-4 left-1/2 -translate-x-1/2 z-40 bg-primary text-primary-fg px-5 py-2.5 rounded-lg shadow-xl flex items-center gap-3 text-xs font-bold border border-primary-dark">
+          <div className="pointer-events-auto bg-primary text-primary-fg px-5 py-2.5 rounded-lg shadow-xl flex items-center gap-3 text-xs font-bold border border-primary-dark">
             <span className="flex items-center gap-2">
               <Share2 className="w-4 h-4 animate-spin" />
               <span>Connecting node #{plots.find((p) => p.id === connectingNodeId)?.plot_number}. Click another path node or plot box to connect.</span>
@@ -6417,9 +6418,9 @@ export default function EngineerWorkspacePage() {
             onMouseDown={(e) => e.stopPropagation()}
             onMouseUp={(e) => e.stopPropagation()}
             onClick={(e) => e.stopPropagation()}
-            className="absolute top-4 left-1/2 -translate-x-1/2 z-40 bg-primary text-primary-fg px-4 py-2.5 rounded-lg shadow-xl border border-primary-dark flex flex-col items-center gap-2 text-xs font-bold max-w-[92vw]"
+            className="pointer-events-auto bg-primary text-primary-fg px-4 py-2.5 rounded-lg shadow-xl border border-primary-dark flex flex-col items-center gap-2 text-xs font-bold max-w-full"
           >
-            <div className="flex items-center gap-2.5">
+            <div className="flex flex-wrap items-center justify-center gap-2.5">
               <span className="w-2.5 h-2.5 rounded-full bg-secondary animate-pulse shrink-0" />
               <div className="flex items-center gap-1 rounded-xl bg-primary-dark p-1">
                 {PATH_TOOL_MODES.map((mode) => (
@@ -6455,7 +6456,7 @@ export default function EngineerWorkspacePage() {
               {pathMode === 'insert' && <span>hover a line, then click it to insert a node</span>}
             </div>
 
-            <div className="flex items-center gap-2 text-[11px] font-medium text-primary-fg/80">
+            <div className="flex flex-wrap items-center justify-center gap-2 text-[11px] font-medium text-primary-fg/80">
               <span className="hidden sm:inline">
                 {PATH_TOOL_MODES.find((m) => m.id === pathMode)?.hint}
               </span>
@@ -6520,7 +6521,7 @@ export default function EngineerWorkspacePage() {
             onMouseDown={(e) => e.stopPropagation()}
             onMouseUp={(e) => e.stopPropagation()}
             onClick={(e) => e.stopPropagation()}
-            className={`absolute top-4 left-1/2 -translate-x-1/2 z-40 px-4 py-2 rounded-lg shadow-xl border text-xs font-bold flex items-center gap-2 ${
+            className={`pointer-events-auto px-4 py-2 rounded-lg shadow-xl border text-xs font-bold flex items-center gap-2 ${
               pathStatus.tone === 'error'
                 ? 'bg-red-700/95 border-red-400/60 text-white'
                 : 'bg-primary/95 border-primary-dark text-primary-fg'
@@ -6545,7 +6546,7 @@ export default function EngineerWorkspacePage() {
             onMouseDown={(e) => e.stopPropagation()}
             onMouseUp={(e) => e.stopPropagation()}
             onClick={(e) => e.stopPropagation()}
-            className="absolute top-16 left-1/2 -translate-x-1/2 z-40 bg-primary/95 border border-primary-dark text-primary-fg px-4 py-2 rounded-lg shadow-xl text-xs font-bold flex items-center gap-2"
+            className="pointer-events-auto bg-primary/95 border border-primary-dark text-primary-fg px-4 py-2 rounded-lg shadow-xl text-xs font-bold flex items-center gap-2"
           >
             <span>Walkway segment selected</span>
             <button
@@ -6565,71 +6566,64 @@ export default function EngineerWorkspacePage() {
           </div>
         )}
 
-        {/* Floating Top Right Save Control Stack (Outside Header) */}
-        <div
-          onMouseDown={(e) => e.stopPropagation()}
-          onMouseUp={(e) => e.stopPropagation()}
-          onClick={(e) => e.stopPropagation()}
-          className="absolute top-4 right-4 sm:right-8 z-30 flex flex-col items-end gap-2"
-        >
-          <div className="flex items-center gap-2">
-            {/* Export / Import full map data (backup & restore) */}
-            <button
-              onClick={handleExportAllData}
-              disabled={isTransferring}
-              title="Download every plot, node, connection, and cemetery boundary as a JSON backup"
-              className="bg-primary/95 backdrop-blur-md hover:bg-primary-dark text-primary-fg font-bold text-xs py-2.5 px-3 rounded-xl shadow-xl flex items-center gap-2 border border-primary-dark transition-all cursor-pointer disabled:opacity-50"
-            >
-              <Download className="w-4 h-4 text-primary-fg/80" />
-              <span>{isTransferring ? 'Working…' : 'Export Data'}</span>
-            </button>
-            <button
-              onClick={() => importFileInputRef.current?.click()}
-              disabled={isTransferring}
-              title="Restore plots, nodes, connections, and boundaries from a JSON backup"
-              className="bg-primary/95 backdrop-blur-md hover:bg-primary-dark text-primary-fg font-bold text-xs py-2.5 px-3 rounded-xl shadow-xl flex items-center gap-2 border border-primary-dark transition-all cursor-pointer disabled:opacity-50"
-            >
-              <Upload className="w-4 h-4 text-secondary" />
-              <span>{isTransferring ? 'Working…' : 'Import Data'}</span>
-            </button>
-            <input
-              ref={importFileInputRef}
-              type="file"
-              accept="application/json,.json"
-              className="hidden"
-              onChange={handleImportFilePicked}
-            />
+        {/* Please add border node instruction box */}
+        {needsBorderNode && (
+          <div className="bg-primary/95 text-primary-fg px-4 py-2 rounded-lg shadow-xl border border-secondary/40 flex items-center gap-2.5 text-xs font-bold pointer-events-none">
+            <span className="w-2.5 h-2.5 rounded-full bg-secondary animate-ping shrink-0" />
+            <span>Please add border node to a location</span>
+          </div>
+        )}
 
-            {/* Add Reference Image Button (left of Save) */}
+        {cadImportError && (
+          <div
+            onMouseDown={(e) => e.stopPropagation()}
+            onMouseUp={(e) => e.stopPropagation()}
+            onClick={(e) => e.stopPropagation()}
+            className="pointer-events-auto bg-red-600 text-white text-xs font-bold px-4 py-2 rounded-lg shadow-xl border border-red-400/60"
+          >
+            {cadImportError}
             <button
-              onClick={() => {
-                const input = document.createElement('input');
-                input.type = 'file';
-                input.accept = '.png,.jpg,.jpeg,.webp';
-                input.onchange = (e) => {
-                  const file = (e.target as HTMLInputElement).files?.[0];
-                  if (file) handleUploadReferenceImage(file);
-                };
-                input.click();
-              }}
-              disabled={isUploadingRefImage}
-              title="Upload a reference image (PNG/JPG/WebP) to trace over the map"
-              className="bg-primary/95 backdrop-blur-md hover:bg-primary-dark text-primary-fg font-bold text-xs py-2.5 px-4 rounded-xl shadow-xl flex items-center gap-2 border border-primary-dark transition-all cursor-pointer disabled:opacity-50"
+              type="button"
+              onClick={() => setCadImportError(null)}
+              className="ml-2 text-white hover:text-red-100 cursor-pointer"
+              title="Dismiss"
             >
-              <Image className="w-4 h-4 text-violet-300" />
-              <span>{isUploadingRefImage ? 'Uploading…' : 'Add Reference Image'}</span>
+              ×
             </button>
           </div>
-        </div>
-        {/* ===== Left Sidebar — single absolutely-positioned column ===== */}
-        <div
-          onMouseDown={(e) => e.stopPropagation()}
-          onMouseUp={(e) => e.stopPropagation()}
-          onClick={(e) => e.stopPropagation()}
-          className="absolute top-4 left-4 sm:left-8 z-30 flex flex-col gap-2 max-w-xs w-full overflow-y-auto max-h-[calc(100vh-2rem)]"
-        >
-          {/* Cemetery Tabs */}
-          <div className="bg-primary/95 backdrop-blur-md border border-primary-dark rounded-lg p-3 shadow-xl space-y-2 text-primary-fg">
+        )}
+        </>)}
+        dataMenu={(<>
+          {/* Export / Import full map data (backup & restore) */}
+          <button
+            onClick={handleExportAllData}
+            disabled={isTransferring}
+            title="Download every plot, node, connection, and cemetery boundary as a JSON backup"
+            className="bg-primary/95 backdrop-blur-md hover:bg-primary-dark text-primary-fg font-bold text-xs py-2.5 px-3 rounded-xl shadow-xl flex items-center justify-center gap-2 border border-primary-dark transition-all cursor-pointer disabled:opacity-50"
+          >
+            <Download className="w-4 h-4 text-primary-fg/80" />
+            <span>{isTransferring ? 'Working…' : 'Export Data'}</span>
+          </button>
+          <button
+            onClick={() => importFileInputRef.current?.click()}
+            disabled={isTransferring}
+            title="Restore plots, nodes, connections, and boundaries from a JSON backup"
+            className="bg-primary/95 backdrop-blur-md hover:bg-primary-dark text-primary-fg font-bold text-xs py-2.5 px-3 rounded-xl shadow-xl flex items-center justify-center gap-2 border border-primary-dark transition-all cursor-pointer disabled:opacity-50"
+          >
+            <Upload className="w-4 h-4 text-secondary" />
+            <span>{isTransferring ? 'Working…' : 'Import Data'}</span>
+          </button>
+          {/* Stays mounted even while the menu is closed — CSS-hidden, never
+              unmounted — so this ref is always clickable. */}
+          <input
+            ref={importFileInputRef}
+            type="file"
+            accept="application/json,.json"
+            className="hidden"
+            onChange={handleImportFilePicked}
+          />
+        </>)}
+        cemeteries={(<div className="bg-primary/95 backdrop-blur-md border border-primary-dark rounded-lg p-3 shadow-xl space-y-2 text-primary-fg">
             {/* Top Back Link */}
             <div className="flex items-center justify-between pb-2 border-b border-primary-fg/15 px-1">
               <button
@@ -6726,36 +6720,83 @@ export default function EngineerWorkspacePage() {
                 <Plus className="w-3.5 h-3.5 stroke-[2.5]" />
               </div>
             </button>
+        </div>)}
+        layers={(<LayerManagementPanel
+          visibility={ws.layerVisibility}
+          onToggleLayer={ws.toggleLayer}
+          toolVisibility={ws.toolVisibility}
+          onToggleTool={ws.toggleTool}
+          layerLockState={ws.layerLockState}
+          onLockLayer={ws.lockLayer}
+          onUnlockLayer={ws.unlockLayer}
+          onShowAll={ws.showAllLayers}
+          onHideAll={ws.hideAllLayers}
+          onReset={ws.resetLayers}
+        />)}
+        images={(<ReferenceImagesPanel
+          images={referenceImages}
+          selectedId={selectedRefImageId}
+          onSelect={setSelectedRefImageId}
+          onUpdate={handleUpdateReferenceImage}
+          onDelete={handleDeleteReferenceImage}
+          onUpload={handleUploadReferenceImage}
+          isUploading={isUploadingRefImage}
+        />)}
+        imageCount={referenceImages.length}
+        inspector={selectedPlots.length > 0 && (
+          <div
+            onMouseDown={(e) => e.stopPropagation()}
+            onMouseUp={(e) => e.stopPropagation()}
+            onClick={(e) => e.stopPropagation()}
+            onDoubleClick={(e) => e.stopPropagation()}
+            className="w-full bg-card/95 backdrop-blur-md border border-border rounded-lg shadow-xl p-4 flex flex-col space-y-3.5 text-foreground transition-all duration-200"
+          >
+            <div className="flex items-center justify-between border-b border-border pb-2.5">
+              <div className="flex items-center gap-2">
+                <div className="w-2.5 h-2.5 rounded-full bg-amber-500 animate-pulse" />
+                <h3 className="font-display font-bold text-sm text-foreground">
+                  Selection ({selectedPlots.length} items)
+                </h3>
+              </div>
+              <button
+                onClick={() => setSelectedPlots([])}
+                className="p-1 rounded-lg hover:bg-muted text-muted-fg hover:text-foreground cursor-pointer transition-colors"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="text-xs text-muted-fg max-h-32 overflow-y-auto space-y-1.5 pr-1">
+              <p className="font-semibold text-foreground">Selected Lots:</p>
+              <div className="flex flex-wrap gap-1.5">
+                {selectedPlots.map((p) => (
+                  <span key={p.id} className="bg-muted text-foreground px-2 py-0.5 rounded text-[10px] font-mono font-bold border border-border">
+                    #{p.plot_number}
+                  </span>
+                ))}
+              </div>
+            </div>
+
+            <div className="pt-2.5 flex flex-col gap-2">
+              <div className="flex gap-2">
+                <button
+                  onClick={() => removeMultiplePlots(selectedPlots)}
+                  className="flex-1 bg-rose-600 hover:bg-rose-700 text-white font-bold py-2.5 rounded-xl text-xs text-center transition-all cursor-pointer shadow-sm hover:shadow-md flex items-center justify-center gap-1.5"
+                >
+                  <Trash2 className="w-3.5 h-3.5 text-rose-200" />
+                  <span>Delete</span>
+                </button>
+              </div>
+              <button
+                onClick={() => setSelectedPlots([])}
+                className="w-full bg-muted hover:bg-border text-foreground font-semibold py-2 rounded-xl text-xs transition-colors cursor-pointer"
+              >
+                Clear Selection
+              </button>
+            </div>
           </div>
-
-          {/* Layer Management Panel (visibility + tool + lock) */}
-          <LayerManagementPanel
-            visibility={ws.layerVisibility}
-            onToggleLayer={ws.toggleLayer}
-            toolVisibility={ws.toolVisibility}
-            onToggleTool={ws.toggleTool}
-            layerLockState={ws.layerLockState}
-            onLockLayer={ws.lockLayer}
-            onUnlockLayer={ws.unlockLayer}
-            onShowAll={ws.showAllLayers}
-            onHideAll={ws.hideAllLayers}
-            onReset={ws.resetLayers}
-          />
-
-          {/* Reference Images Panel */}
-          <ReferenceImagesPanel
-            images={referenceImages}
-            selectedId={selectedRefImageId}
-            onSelect={setSelectedRefImageId}
-            onUpdate={handleUpdateReferenceImage}
-            onDelete={handleDeleteReferenceImage}
-            onUpload={handleUploadReferenceImage}
-            isUploading={isUploadingRefImage}
-          />
-
-        </div>
-
-        <MapContainer
+        )}
+        map={(<MapContainer
           center={DEFAULT_MAP_CENTER}
           zoom={DEFAULT_MAP_ZOOM}
           maxZoom={24}
@@ -6771,7 +6812,7 @@ export default function EngineerWorkspacePage() {
           className={`h-full w-full z-10 ${isShiftPressed || ws.isSelectMode || activeGisTool === 'block' ? 'cursor-crosshair' : ''}`}
           style={{ height: '100%', width: '100%' }}
         >
-          <ZoomControl position="bottomright" />
+          <ZoomControl position="bottomleft" />
           <MapCoordsReadout />
           <MapResizer />
           <MapViewConstraints
@@ -7943,40 +7984,17 @@ ignoreMapClickRef={ignoreMapClickRef}
           />
         ))}
 
-        </MapContainer>
+        </MapContainer>)}
+        mapControls={(<MapStatusBar
+          showAvailable={showAvailable}
+          showOccupied={showOccupied}
+          activeTile={activeTile}
+          onTileChange={setActiveTile}
+        />)}
 
-
-
-{/* Floating Bottom Right: Basemap switcher + Legend chip.
-            Position is the original pre-refactor slot, which clears the floating
-            bottom toolbar below. The controls themselves live in MapStatusBar,
-            where the legend is a chip that opens a popover. */}
-        <div className="absolute bottom-16 right-4 sm:right-8 z-30 flex flex-col items-end gap-3">
-          <MapStatusBar
-            showAvailable={showAvailable}
-            showOccupied={showOccupied}
-            activeTile={activeTile}
-            onTileChange={setActiveTile}
-          />
-        </div>
-
-        {/* Please add border node instruction box (appears on top of the toolbar) */}
-        {needsBorderNode && (
-          <div className="absolute bottom-28 left-1/2 -translate-x-1/2 z-30 bg-primary/95 text-primary-fg px-4 py-2 rounded-lg shadow-xl border border-secondary/40 flex items-center gap-2.5 text-xs font-bold pointer-events-none">
-            <span className="w-2.5 h-2.5 rounded-full bg-secondary animate-ping shrink-0" />
-            <span>Please add border node to a location</span>
-          </div>
-        )}
-
-        {/* Floating Bottom Center GIS Drawing Toolbar */}
-        <div
-          onMouseDown={(e) => e.stopPropagation()}
-          onMouseUp={(e) => e.stopPropagation()}
-          onClick={(e) => e.stopPropagation()}
-          className="absolute bottom-6 left-1/2 -translate-x-1/2 z-30 bg-card/95 backdrop-blur-md rounded-full shadow-[0_12px_36px_rgba(0,0,0,0.16)] border border-border px-6 py-2.5 flex items-center gap-4 transition-all group/toolbar"
-        >
+        toolbar={(<>
           {/* Draggable Helper Text */}
-          <div className="absolute -top-8 left-1/2 -translate-x-1/2 bg-primary text-primary-fg text-[10px] px-2.5 py-1 rounded-full opacity-0 group-hover/toolbar:opacity-100 transition-opacity duration-200 pointer-events-none whitespace-nowrap shadow-md font-semibold">
+          <div className="absolute -top-8 left-1/2 -translate-x-1/2 bg-primary text-primary-fg text-[10px] px-2.5 py-1 rounded-full opacity-0 group-hover/toolbar:opacity-100 transition-opacity duration-200 pointer-events-none whitespace-nowrap shadow-md font-semibold max-md:hidden">
             Drag & drop or press [1-7] to equip tools | A=Select W=Pan
           </div>
 
@@ -7984,7 +8002,7 @@ ignoreMapClickRef={ignoreMapClickRef}
           <button
             onClick={() => ws.setSelectMode()}
             title="Select (A)"
-            className={`p-2 rounded-xl transition-all duration-200 flex items-center justify-center relative ${
+            className={`p-2 rounded-xl transition-all duration-200 flex items-center justify-center relative max-md:p-2.5 max-md:shrink-0 ${
               ws.mode === 'select'
                 ? 'bg-primary text-primary-fg shadow-sm scale-105'
                 : 'text-muted-fg hover:text-foreground hover:bg-muted opacity-80 hover:opacity-100'
@@ -7997,7 +8015,7 @@ ignoreMapClickRef={ignoreMapClickRef}
           <button
             onClick={() => ws.setPanMode()}
             title="Pan (W)"
-            className={`p-2 rounded-xl transition-all duration-200 flex items-center justify-center relative ${
+            className={`p-2 rounded-xl transition-all duration-200 flex items-center justify-center relative max-md:p-2.5 max-md:shrink-0 ${
               ws.mode === 'pan'
                 ? 'bg-primary text-primary-fg shadow-sm scale-105'
                 : 'text-muted-fg hover:text-foreground hover:bg-muted opacity-80 hover:opacity-100'
@@ -8016,7 +8034,7 @@ ignoreMapClickRef={ignoreMapClickRef}
               onDragStart={(e) => handleDragStart(e, 'standard')}
               draggable={true}
               title="Standard Plot Tool (Shortcut: Key [1])"
-                className={`p-2 rounded-xl transition-all duration-200 flex items-center justify-center cursor-grab active:cursor-grabbing relative ${
+                className={`p-2 rounded-xl transition-all duration-200 flex items-center justify-center cursor-grab active:cursor-grabbing relative max-md:p-2.5 max-md:shrink-0 ${
                   ws.activePlacementTool === 'standard' && ws.mode === 'place'
                     ? 'bg-primary text-primary-fg shadow-sm scale-105'
                     : 'text-muted-fg hover:text-foreground hover:bg-muted opacity-80 hover:opacity-100'
@@ -8036,7 +8054,7 @@ ignoreMapClickRef={ignoreMapClickRef}
               onDragStart={(e) => handleDragStart(e, 'apartment')}
               draggable={true}
               title="Apartment Type Plot Tool (Shortcut: Key [2])"
-                className={`p-2 rounded-xl transition-all duration-200 flex items-center justify-center cursor-grab active:cursor-grabbing relative ${
+                className={`p-2 rounded-xl transition-all duration-200 flex items-center justify-center cursor-grab active:cursor-grabbing relative max-md:p-2.5 max-md:shrink-0 ${
                   ws.activePlacementTool === 'apartment' && ws.mode === 'place'
                     ? 'bg-primary text-primary-fg shadow-sm scale-105'
                     : 'text-muted-fg hover:text-foreground hover:bg-muted opacity-80 hover:opacity-100'
@@ -8060,7 +8078,7 @@ ignoreMapClickRef={ignoreMapClickRef}
               onDragStart={(e) => handleDragStart(e, 'ground')}
               draggable={true}
               title="Ground Type Plot Tool (Shortcut: Key [3])"
-              className={`p-2 rounded-xl transition-all duration-200 flex items-center justify-center cursor-grab active:cursor-grabbing relative ${
+              className={`p-2 rounded-xl transition-all duration-200 flex items-center justify-center cursor-grab active:cursor-grabbing relative max-md:p-2.5 max-md:shrink-0 ${
                 ws.activePlacementTool === 'ground' && ws.mode === 'place'
                   ? 'bg-primary text-primary-fg shadow-sm scale-105'
                   : 'text-muted-fg hover:text-foreground hover:bg-muted opacity-80 hover:opacity-100'
@@ -8085,7 +8103,7 @@ ignoreMapClickRef={ignoreMapClickRef}
               onDragStart={(e) => handleDragStart(e, 'entrance')}
               draggable={true}
               title="Entrance Node Tool (Shortcut: Key [4])"
-              className={`p-2 rounded-xl transition-all duration-200 flex items-center justify-center cursor-grab active:cursor-grabbing relative ${
+              className={`p-2 rounded-xl transition-all duration-200 flex items-center justify-center cursor-grab active:cursor-grabbing relative max-md:p-2.5 max-md:shrink-0 ${
                 ws.activePlacementTool === 'entrance' && ws.mode === 'place'
                   ? 'bg-primary text-primary-fg shadow-sm scale-105'
                   : 'text-muted-fg hover:text-foreground hover:bg-muted opacity-80 hover:opacity-100'
@@ -8110,7 +8128,7 @@ ignoreMapClickRef={ignoreMapClickRef}
             <button
               onClick={() => { ws.setActivePlacementTool('point'); ws.setPlaceMode(); }}
               title="Path Tool — click the map to add points, Enter to finish (Shortcut: Key [5])"
-              className={`p-2 rounded-xl transition-all duration-200 flex items-center justify-center cursor-pointer relative ${
+              className={`p-2 rounded-xl transition-all duration-200 flex items-center justify-center cursor-pointer relative max-md:p-2.5 max-md:shrink-0 ${
                 ws.activePlacementTool === 'point' && ws.mode === 'place'
                   ? 'bg-primary text-primary-fg shadow-sm scale-105'
                   : 'text-muted-fg hover:text-foreground hover:bg-muted opacity-80 hover:opacity-100'
@@ -8133,7 +8151,7 @@ ignoreMapClickRef={ignoreMapClickRef}
             <button
               onClick={() => { ws.setActivePlacementTool('block'); ws.setPlaceMode(); }}
               title="Block Border Tool — click map to place polygon vertices (Shortcut: Key [6])"
-              className={`p-2 rounded-xl transition-all duration-200 flex items-center justify-center cursor-pointer relative ${
+              className={`p-2 rounded-xl transition-all duration-200 flex items-center justify-center cursor-pointer relative max-md:p-2.5 max-md:shrink-0 ${
                 ws.activePlacementTool === 'block' && ws.mode === 'place'
                   ? 'bg-primary text-primary-fg shadow-sm scale-105'
                   : 'text-muted-fg hover:text-foreground hover:bg-muted opacity-80 hover:opacity-100'
@@ -8155,7 +8173,7 @@ ignoreMapClickRef={ignoreMapClickRef}
               onDragStart={(e) => handleDragStart(e, 'border')}
               draggable={true}
               title="Border Tool (Shortcut: Key [7])"
-              className={`p-2 rounded-xl transition-all duration-200 flex items-center justify-center cursor-grab active:cursor-grabbing relative ${
+              className={`p-2 rounded-xl transition-all duration-200 flex items-center justify-center cursor-grab active:cursor-grabbing relative max-md:p-2.5 max-md:shrink-0 ${
                 ws.activePlacementTool === 'border' && ws.mode === 'place'
                   ? 'bg-primary text-primary-fg shadow-sm scale-105'
                   : 'text-muted-fg hover:text-foreground hover:bg-muted opacity-80 hover:opacity-100'
@@ -8172,26 +8190,8 @@ ignoreMapClickRef={ignoreMapClickRef}
 
           {/* Vertical Divider */}
           <div className="w-[1px] h-7 bg-border mx-1" />
-        </div>
-        {cadImportError && (
-          <div
-            onMouseDown={(e) => e.stopPropagation()}
-            onMouseUp={(e) => e.stopPropagation()}
-            onClick={(e) => e.stopPropagation()}
-            className="absolute top-20 left-1/2 -translate-x-1/2 z-40 bg-red-600 text-white text-xs font-bold px-4 py-2 rounded-lg shadow-xl border border-red-400/60"
-          >
-            {cadImportError}
-            <button
-              type="button"
-              onClick={() => setCadImportError(null)}
-              className="ml-2 text-white hover:text-red-100 cursor-pointer"
-              title="Dismiss"
-            >
-              ×
-            </button>
-          </div>
-        )}
-
+        </>)}
+      >
         {/* Right-Click Plot Details Inspector Box (positions beside right-clicked plot) */}
         {plotContextMenu && (() => {
           const activePlot = plots.find((p) => p.id === plotContextMenu.plotId);
@@ -8735,61 +8735,6 @@ ignoreMapClickRef={ignoreMapClickRef}
             </div>
           );
         })()}
-
-        {/* Floating Collapsible Selected Lots Inspector (Top Right) */}
-        {selectedPlots.length > 0 && (
-          <div
-            onMouseDown={(e) => e.stopPropagation()}
-            onMouseUp={(e) => e.stopPropagation()}
-            onClick={(e) => e.stopPropagation()}
-            onDoubleClick={(e) => e.stopPropagation()}
-            className="absolute top-4 right-4 sm:right-8 z-30 w-full max-w-xs bg-card/95 backdrop-blur-md border border-border rounded-lg shadow-xl p-4 flex flex-col space-y-3.5 text-foreground transition-all duration-200"
-          >
-            <div className="flex items-center justify-between border-b border-border pb-2.5">
-              <div className="flex items-center gap-2">
-                <div className="w-2.5 h-2.5 rounded-full bg-amber-500 animate-pulse" />
-                <h3 className="font-display font-bold text-sm text-foreground">
-                  Selection ({selectedPlots.length} items)
-                </h3>
-              </div>
-              <button
-                onClick={() => setSelectedPlots([])}
-                className="p-1 rounded-lg hover:bg-muted text-muted-fg hover:text-foreground cursor-pointer transition-colors"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-
-            <div className="text-xs text-muted-fg max-h-32 overflow-y-auto space-y-1.5 pr-1">
-              <p className="font-semibold text-foreground">Selected Lots:</p>
-              <div className="flex flex-wrap gap-1.5">
-                {selectedPlots.map((p) => (
-                  <span key={p.id} className="bg-muted text-foreground px-2 py-0.5 rounded text-[10px] font-mono font-bold border border-border">
-                    #{p.plot_number}
-                  </span>
-                ))}
-              </div>
-            </div>
-
-            <div className="pt-2.5 flex flex-col gap-2">
-              <div className="flex gap-2">
-                <button
-                  onClick={() => removeMultiplePlots(selectedPlots)}
-                  className="flex-1 bg-rose-600 hover:bg-rose-700 text-white font-bold py-2.5 rounded-xl text-xs text-center transition-all cursor-pointer shadow-sm hover:shadow-md flex items-center justify-center gap-1.5"
-                >
-                  <Trash2 className="w-3.5 h-3.5 text-rose-200" />
-                  <span>Delete</span>
-                </button>
-              </div>
-              <button
-                onClick={() => setSelectedPlots([])}
-                className="w-full bg-muted hover:bg-border text-foreground font-semibold py-2 rounded-xl text-xs transition-colors cursor-pointer"
-              >
-                Clear Selection
-              </button>
-            </div>
-          </div>
-        )}
 
         {/* Custom Delete Confirmation Modal */}
         {deleteConfirmState?.isOpen && (
@@ -9891,7 +9836,7 @@ ignoreMapClickRef={ignoreMapClickRef}
             </div>
           </div>
         )}
-      </div>
+      </WorkspaceLayout>
     </div>
   );
 };
