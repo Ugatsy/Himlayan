@@ -111,7 +111,7 @@ const WorkspaceLayout: React.FC<WorkspaceLayoutProps> = ({
   const drawerOpen = dockOpen && !isDesktop;
 
   return (
-    <div {...areaProps} className="relative flex-1 w-full mt-16 sm:mt-20 overflow-hidden">
+    <div {...areaProps} className="relative flex-1 w-full mt-16 overflow-hidden">
       {/* Map. The arbitrary variant lifts Leaflet's bottom-left zoom control
           clear of the palette on a phone; at `md` and up it sits in the corner. */}
       <div className="absolute inset-0 z-0 [&_.leaflet-bottom-left]:mb-[4.75rem] md:[&_.leaflet-bottom-left]:mb-0">

@@ -283,12 +283,13 @@ export const Navbar: React.FC<NavbarProps> = ({
 
   const currentAvatar = user?.avatar || engineerAvatarImg;
 
-  // The Editing Workspace paints its own chrome navy (`bg-primary/95` panels,
-  // `text-primary-fg` labels — see WorkspaceLayout), so its header joins them
-  // instead of floating white above a blue map. Every other Engineer page keeps
-  // the light `bg-card` header. Only the bar is reskinned: the notifications,
-  // download, invite and profile panels stay `bg-card`, so their token colours
-  // are untouched.
+  // Every Engineer route paints its chrome navy (`bg-primary/95` panels,
+  // `text-primary-fg` labels — see WorkspaceLayout), so the header joins them
+  // instead of floating white above a blue map. Only the bar is reskinned: the
+  // notifications, download, invite and profile panels stay `bg-card`, so their
+  // token colours are untouched.
+  const isEngineerHeader = currentPath.startsWith('/engineer');
+  // The workspace wordmark is specific to the editing screen, not to /engineer.
   const isWorkspace = currentPath === '/engineer/workspace';
 
   const navLinks = [
@@ -298,28 +299,33 @@ export const Navbar: React.FC<NavbarProps> = ({
 
   // Bar icon buttons read as muted-white on navy instead of grey-on-white.
   // Popovers keep the light treatment on purpose.
-  const iconBtnIdle = isWorkspace
+  const iconBtnIdle = isEngineerHeader
     ? 'text-primary-fg/70 hover:text-primary-fg hover:bg-primary-fg/10'
     : 'text-muted-fg hover:text-foreground hover:bg-muted';
-  const iconBtnDisabled = isWorkspace
+  const iconBtnDisabled = isEngineerHeader
     ? 'text-primary-fg/70 border-transparent cursor-not-allowed opacity-40'
     : 'text-muted-fg border-transparent cursor-not-allowed opacity-40';
 
   return (
     <>
-    <motion.header
-      initial={{ y: -50, opacity: 0 }}
-      animate={{ y: 0, opacity: 1 }}
-      transition={{ duration: 0.6 }}
-      className={`fixed top-0 left-0 right-0 z-50 px-4 sm:px-8 lg:px-16 py-2.5 transition-all duration-300 ${
-        isWorkspace
-          ? 'bg-primary/95 backdrop-blur-md shadow-md border-b border-primary-dark text-primary-fg'
-          : scrolled
-            ? 'bg-card/95 backdrop-blur-md shadow-md border-b border-border text-foreground'
-            : 'bg-card/90 backdrop-blur-md border-b border-border/80 text-foreground'
-      }`}
-    >
-      <div className="max-w-7xl mx-auto flex items-center justify-between relative">
+      {/* h-16 is the contract with WorkspaceLayout's `mt-16`: the header is a
+          fixed 64px bar (border-box, so the border is inside that), and the
+          shell starts the map at exactly 64px. The old `py-2.5` sizing made the
+          bar 61-65px depending on the logo breakpoint, which left a strip of
+          page background between the navy header and the map. */}
+      <motion.header
+        initial={{ y: -50, opacity: 0 }}
+        animate={{ y: 0, opacity: 1 }}
+        transition={{ duration: 0.6 }}
+        className={`fixed top-0 left-0 right-0 z-50 h-16 px-4 sm:px-8 lg:px-16 transition-all duration-300 ${
+          isEngineerHeader
+            ? 'bg-primary/95 backdrop-blur-md shadow-md border-b border-primary-dark text-primary-fg'
+            : scrolled
+              ? 'bg-card/95 backdrop-blur-md shadow-md border-b border-border text-foreground'
+              : 'bg-card/90 backdrop-blur-md border-b border-border/80 text-foreground'
+        }`}
+      >
+        <div className="h-full max-w-7xl mx-auto flex items-center justify-between relative">
         {/* Left Logo */}
         <Link href="/" className="flex items-center gap-2 sm:gap-2.5 group">
           <img
@@ -587,37 +593,37 @@ className={`relative p-2 rounded-full border border-transparent transition-all c
                   <button
                     onClick={() => setShowProfileModal(!showProfileModal)}
                     className={`relative w-10 h-10 rounded-full p-[2.5px] shadow-md hover:scale-110 hover:z-30 transition-all cursor-pointer focus:outline-none group shrink-0 z-20 ${
-                      isWorkspace ? 'bg-primary-fg' : 'bg-primary'
+                      isEngineerHeader ? 'bg-primary-fg' : 'bg-primary'
                     }`}
                     title={`Owner: ${user?.full_name || 'Engineer'} (Click for account info)`}
                   >
-                    <div className={`w-full h-full rounded-full overflow-hidden border ${isWorkspace ? 'bg-primary-fg border-primary-fg' : 'bg-primary border-primary'}`}>
+                    <div className={`w-full h-full rounded-full overflow-hidden border ${isEngineerHeader ? 'bg-primary-fg border-primary-fg' : 'bg-primary border-primary'}`}>
                       <img
                         src={currentAvatar}
                         alt={user?.full_name || 'Engineer'}
                         className="w-full h-full object-cover"
                       />
                     </div>
-                    <span className={`absolute bottom-0 right-0 w-3 h-3 bg-emerald-500 border-2 rounded-full animate-pulse ${isWorkspace ? 'border-primary-fg' : 'border-primary'}`}></span>
+                    <span className={`absolute bottom-0 right-0 w-3 h-3 bg-emerald-500 border-2 rounded-full animate-pulse ${isEngineerHeader ? 'border-primary-fg' : 'border-primary'}`}></span>
                   </button>
 
                   {/* Active Co-Editor / Invited Avatars */}
                   {collaborators.filter((c) => c.status === 'accepted' && c.is_online).slice(0, 3).map((collab) => (
                     <div
                       key={collab.id}
-                      className={`relative w-10 h-10 rounded-full p-[2px] shadow-md hover:scale-110 hover:z-30 transition-all cursor-pointer group shrink-0 z-10 ${isWorkspace ? 'bg-primary-fg' : 'bg-primary'}`}
+                      className={`relative w-10 h-10 rounded-full p-[2px] shadow-md hover:scale-110 hover:z-30 transition-all cursor-pointer group shrink-0 z-10 ${isEngineerHeader ? 'bg-primary-fg' : 'bg-primary'}`}
                       title={`${collab.user?.name || collab.email} (${collab.role === 'editor' ? 'Co-Editor' : 'Viewer'}) - Active Now`}
                     >
-                      <div className={`w-full h-full rounded-full overflow-hidden border ${isWorkspace ? 'bg-primary-fg border-primary-fg' : 'bg-primary border-primary'}`}>
+                      <div className={`w-full h-full rounded-full overflow-hidden border ${isEngineerHeader ? 'bg-primary-fg border-primary-fg' : 'bg-primary border-primary'}`}>
                         {collab.user?.avatar ? (
                           <img src={collab.user.avatar} alt={collab.user.name} className="w-full h-full object-cover" />
                         ) : (
-                          <div className={`w-full h-full flex items-center justify-center text-sm font-bold ${isWorkspace ? 'bg-primary-fg text-primary' : 'bg-primary text-white'}`}>
+                          <div className={`w-full h-full flex items-center justify-center text-sm font-bold ${isEngineerHeader ? 'bg-primary-fg text-primary' : 'bg-primary text-white'}`}>
                             {(collab.user?.name || collab.email || '?').charAt(0).toUpperCase()}
                           </div>
                         )}
                       </div>
-                      <span className={`absolute bottom-0 right-0 w-2.5 h-2.5 bg-emerald-500 border rounded-full ${isWorkspace ? 'border-primary-fg' : 'border-primary'}`}></span>
+                      <span className={`absolute bottom-0 right-0 w-2.5 h-2.5 bg-emerald-500 border rounded-full ${isEngineerHeader ? 'border-primary-fg' : 'border-primary'}`}></span>
                     </div>
                   ))}
 
@@ -629,16 +635,16 @@ className={`relative p-2 rounded-full border border-transparent transition-all c
                         setShowInviteModal(!showInviteModal);
                       }}
                       className={`relative w-10 h-10 rounded-full border-2 flex items-center justify-center shadow-lg hover:scale-110 hover:z-30 transition-all cursor-pointer group shrink-0 ${
-                        isWorkspace
+                        isEngineerHeader
                           ? 'border-primary-fg/30 bg-primary-fg/10 hover:bg-primary-fg/20 text-primary-fg'
                           : 'border-primary-dark bg-primary hover:bg-primary-dark text-white'
                       }`}
                       title="Add Engineer / Copy Invite Link"
                     >
-                      <Plus className={`w-5 h-5 stroke-[3] group-hover:rotate-90 transition-transform duration-300 ${isWorkspace ? 'text-primary-fg' : 'text-white'}`} />
+                      <Plus className={`w-5 h-5 stroke-[3] group-hover:rotate-90 transition-transform duration-300 ${isEngineerHeader ? 'text-primary-fg' : 'text-white'}`} />
                       {inviteCopied && (
                         <span className={`absolute -top-9 left-1/2 -translate-x-1/2 font-bold text-[10px] px-2.5 py-1 rounded-lg shadow-xl whitespace-nowrap z-50 ${
-                          isWorkspace
+                          isEngineerHeader
                             ? 'bg-secondary text-secondary-fg border border-primary-dark'
                             : 'bg-primary text-primary-fg border border-primary-dark'
                         }`}>
@@ -1006,7 +1012,7 @@ className={`relative p-2 rounded-full border border-transparent transition-all c
                     }
                   }}
                   className={`rounded-full px-4 py-2 text-xs font-bold font-body flex items-center gap-1.5 shadow-sm transition-all cursor-pointer border ${
-                    isWorkspace
+                    isEngineerHeader
                       ? 'bg-primary-fg/10 hover:bg-primary-fg/20 text-primary-fg border-primary-fg/20'
                       : 'bg-primary hover:bg-primary-dark text-primary-fg border-transparent'
                   }`}

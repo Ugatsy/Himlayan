@@ -111,7 +111,7 @@ These were deliberately removed. Their tables, routes, pages, components and fea
 
 `Pages/Engineer/EngineerWorkspacePage.tsx` fills the named slots of `Components/Engineer/WorkspaceLayout.tsx`; the **shell** owns every overlay offset so the page owns only content. Add a surface by adding a slot — do not reintroduce ad-hoc `absolute top-… left-1/2` banners in the page, that is what made six toasts fight over the same pixels.
 
-The page root is `h-dvh w-full` (`dvh`, not `vh`, so mobile browser chrome cannot crop the map) and the Navbar is `fixed`, so the shell carries the `mt-16 sm:mt-20` offset. Change one and you get a gap under the header.
+The page root is `h-dvh w-full` (`dvh`, not `vh`, so mobile browser chrome cannot crop the map) and the Navbar is `fixed` at a pinned **`h-16` (64px, border-box, border included)**, so the shell carries the matching `mt-16` offset — nothing more, no `sm:` variant. Change one and you get a strip of page background between the header and the map (the old `py-2.5` sizing made the bar 61-65px depending on the logo breakpoint). The Navbar turns **blue** (`bg-primary/95`) whenever `location.pathname.startsWith('/engineer')`, so `/engineer` and `/engineer/workspace` share one header skin; `isWorkspace` now only gates the "Engineer Editing Workspace" wordmark.
 
 | Slot / region | Where it lives | Notes |
 | --- | --- | --- |
