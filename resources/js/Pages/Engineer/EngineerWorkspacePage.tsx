@@ -6944,17 +6944,27 @@ ignoreMapClickRef={ignoreMapClickRef}
               return null;
             }
 
-            // Group border plots into spatial / connected components clusters
+            // Border perimeter adjacency is re-derived from placement order on
+            // every render, never read from `connections`. Border-to-border
+            // edges are deliberately never persisted (`splitConnections` drops
+            // them), so the collaboration poll replaces `connections` with
+            // server rows that cannot contain them. Reading the ring from
+            // `connections` made the whole perimeter blink off on every poll
+            // tick while the border-node markers stayed put — the exact
+            // "green layout disappears and reappears" report.
+            const orderedBorders = sortBorderPlotsByPlacement(borderPlots);
             const visited = new Set<string>();
             const clusters: Plot[][] = [];
             const adj = new Map<string, string[]>();
-            borderPlots.forEach(b => adj.set(b.id, []));
-            connections.forEach(conn => {
-              if (adj.has(conn.fromId) && adj.has(conn.toId)) {
-                adj.get(conn.fromId)!.push(conn.toId);
-                adj.get(conn.toId)!.push(conn.fromId);
+            orderedBorders.forEach(b => adj.set(b.id, []));
+            if (orderedBorders.length >= 2) {
+              for (let i = 0; i < orderedBorders.length; i++) {
+                const curr = orderedBorders[i];
+                const next = orderedBorders[(i + 1) % orderedBorders.length];
+                adj.get(curr.id)!.push(next.id);
+                adj.get(next.id)!.push(curr.id);
               }
-            });
+            }
 
             borderPlots.forEach(startNode => {
               if (!visited.has(startNode.id)) {
