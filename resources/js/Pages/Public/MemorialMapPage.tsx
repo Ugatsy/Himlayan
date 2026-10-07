@@ -21,6 +21,8 @@ import { buildWalkwayRuns, type LatLng } from '@/lib/pathNetwork';
 import { formatPeso } from '@/lib/money';
 import { condenseSteps, describeStep } from '@/lib/directionsCopy';
 import { buildOfflineMapHtml } from '@/lib/offlineMapHtml';
+import { createGateIcon, gateIconHtml, GateSwatch } from '@/lib/gateIcon';
+import { bumpCounter } from '@/lib/verifyCounters';
 import { useIsDesktop, useHasBottomTabBar } from '@/hooks/useIsDesktop';
 import {
     DEFAULT_CEMETERY_ID,
@@ -58,6 +60,20 @@ const MapFlyToController = ({
     bounds?: [[number, number], [number, number]] | null;
 }) => {
     const map = useMap();
+
+    // A fly is a one-shot answer to an explicit selection, and it takes 1.8s.
+    // Leaflet keeps writing the center on every frame of it, so a visitor who
+    // grabs the map mid-flight would watch the map snap back to where the
+    // animation wanted it. Grabbing the map cancels the flight instead: the
+    // selection has been answered, and after that the camera is theirs.
+    useEffect(() => {
+        const cancel = () => map.stop();
+        map.on('dragstart', cancel);
+        return () => {
+            map.off('dragstart', cancel);
+        };
+    }, [map]);
+
     useEffect(() => {
         if (bounds) {
             // Tight fit: frame exactly the given extent (border / block),
@@ -144,16 +160,15 @@ const createPlotIcon = (plot: Plot, zoomLevel: number = 16, showAvailable: boole
     if (lotType === 'entrance') {
         const entW = Math.max(w, 24);
         const entH = Math.max(h, 24);
-        const entStyle = `width: ${entW}px; height: ${entH}px; transform: rotate(${r}deg);`;
         return L.divIcon({
             className: 'custom-plot-marker',
-            html: `<div style="background-color: #0d9488; border-radius: 50%; border: 2.5px solid #f59e0b; box-shadow: 0 0 10px #f59e0b, 0 0 5px #0d9488; cursor: pointer; display: flex; align-items: center; justify-content: center; ${entStyle}" title="${(plot.name || 'Main Entrance Node').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;')}">
-        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
-          <path d="M18 20V6a2 2 0 0 0-2-2H8a2 2 0 0 0-2 2v14"/>
-          <path d="M2 20h20"/>
-          <path d="M14 12v.01"/>
-        </svg>
-      </div>`,
+            html: gateIconHtml({
+                size: entW,
+                hitSize: entW,
+                rotation: r,
+                className: 'custom-plot-marker',
+                title: plot.name || 'Main Entrance Node',
+            }),
             iconSize: [entW, entH],
             iconAnchor: [entW / 2, entH / 2],
         });
@@ -198,11 +213,18 @@ const createPlotIcon = (plot: Plot, zoomLevel: number = 16, showAvailable: boole
     }
 };
 
-const gateIcon = L.divIcon({
+/**
+ * Gate marker used by the public map.
+ *
+ * Same factory, colours and door glyph as the legend's swatch and the engineer
+ * workspace's entrance node (lib/gateIcon), so the three cannot drift apart.
+ * The disc stays 24px while the tap target grows to 44px — a phone-sized
+ * target that still leaves the marker's own visual size alone.
+ */
+const gateIcon = createGateIcon({
     className: 'custom-gate-marker',
-    html: `<div style="background-color: #3b82f6; width: 18px; height: 18px; border-radius: 4px; border: 2px solid white; display: flex; align-items: center; justify-content: center; color: white; font-weight: bold; font-size: 10px; shadow: 0 0 10px #3b82f6;">G</div>`,
-    iconSize: [18, 18],
-    iconAnchor: [9, 9],
+    size: 24,
+    hitSize: 44,
 });
 
 const ZoomListener = ({ onZoom }: { onZoom: (zoom: number) => void }) => {
@@ -522,14 +544,9 @@ const legendItems = ({ showAvailable, showOccupied, isEmbedded, hasBlocks }: {
         {
             label: 'Gate',
             show: true,
-            swatch: (
-                <span className="w-3 h-3 rounded-full border-2 border-amber-500 bg-teal-600 flex items-center justify-center shrink-0">
-                    <svg width="7" height="7" viewBox="0 0 24 24" fill="none" stroke="#ffffff" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round">
-                        <path d="M18 20V6a2 2 0 0 0-2-2H8a2 2 0 0 0-2 2v14" />
-                        <path d="M2 20h20" />
-                    </svg>
-                </span>
-            ),
+            // Same source as the marker the map draws (lib/gateIcon), so the
+            // legend cannot describe a gate the public map is not showing.
+            swatch: <GateSwatch />,
         },
         {
             // Reads the same constant the walkway polyline does, so the legend
@@ -634,6 +651,10 @@ export const MemorialMapPage: React.FC = () => {
     const isDesktop = useIsDesktop();
     const hasBottomTabBar = useHasBottomTabBar();
 
+    // Counted for the map verification scripts: a sheet drag must leave this
+    // untouched, which is how "0 re-renders during a drag" is measured.
+    bumpCounter('memorialMapRender');
+
     const mapVisibility = props.mapVisibility;
     const showPrices = mapVisibility?.prices?.enabled ?? true;
     const showDeceasedNames = mapVisibility?.deceased_names?.enabled ?? true;
@@ -715,13 +736,26 @@ export const MemorialMapPage: React.FC = () => {
      * — previously the public search set the plot but left the active cemetery
      * stale, so the boundary highlight belonged to whichever park happened to be
      * selected before.
+     *
+     * Clearing (a null plot) does NOT release the scope on the public map.
+     * Clearing is what the visitor does to dismiss a record: the blue route,
+     * the popup and the navigator go away, but the park they were looking at —
+     * its green walkway, its lot-adjacency dashes, gates, plots and border —
+     * has to stay on screen, and holding the scope is also what keeps the
+     * walkway network loaded, so the next search does not refetch and flash.
+     * The RCC embed keeps releasing it, because there the key is the embed's own
+     * navigation state rather than a side effect of the last search.
      */
     const selectPlotInCemetery = useCallback(
         (plot: Plot | null) => {
             setSelectedPlot(plot);
-            setSelectedCemeteryKey(resolveActiveCemetery(plot));
+            if (plot) {
+                setSelectedCemeteryKey(resolveActiveCemetery(plot));
+                return;
+            }
+            if (isEmbedded) setSelectedCemeteryKey(null);
         },
-        [resolveActiveCemetery],
+        [resolveActiveCemetery, isEmbedded],
     );
 
     // The cemetery currently in view. Derived from the selected plot, so the
@@ -1170,6 +1204,33 @@ const handleSelectSuggestion = (suggestion: {
         if (status === 'full') return 'Full';
         return 'Available';
     }, [selectedPlot]);
+
+    /**
+     * The mobile sheet's peek line: who, and which lot.
+     *
+     * Composed here because both the name chain and the deceased-names
+     * visibility flag live on the page; the navigator only ever sees a finished
+     * string. The distance sits beside it in the header, so between them the
+     * peek point carries name, lot and distance on the one line it shows.
+     * Null without a selection, which falls back to the lot title.
+     */
+    const navigatorPeekLabel = useMemo(() => {
+        if (!selectedPlot) return null;
+        const lot = `Lot #${selectedPlot.plot_number || 'A-01'}`;
+        if (!showDeceasedNames) return lot;
+        const name =
+            selectedDeceasedName ||
+            contractDeceasedName ||
+            selectedBurial?.deceased_name ||
+            selectedPlot.occupants?.find((o) => o.label !== 'Available')?.label;
+        return name ? `${name} • ${lot}` : lot;
+    }, [
+        selectedPlot,
+        showDeceasedNames,
+        selectedDeceasedName,
+        contractDeceasedName,
+        selectedBurial,
+    ]);
 
     /** The gate the walk starts from, for the Details tab and the overlay badge. */
     const gateSummaryLabel = useMemo(() => {
@@ -1715,10 +1776,17 @@ const handleSelectSuggestion = (suggestion: {
                             : ({ '--map-bottom-inset': `${mapBottomInset}px` } as React.CSSProperties)
                     }
                 >
-                    {/* Public "Find a loved one" search, pinned to the top of the map. */}
+                    {/* Public "Find a loved one" search, pinned to the top of the map.
+                        Full width with 12px margins on a phone; from `sm` up it is a
+                        centred 528px pill, which keeps it inside the 480–560px band a
+                        wide screen wants — any wider and a long suggestion row reads
+                        as a page rather than as an attached dropdown. `sm:top-5` lands
+                        the pill 84px from the top of the viewport once the fixed
+                        64px header is counted, i.e. clear of the header without
+                        floating away from it. */}
                     {!isEmbedded && (
                         <LovedOneSearch
-                            className="absolute top-3 left-3 right-3 z-30 sm:left-1/2 sm:right-auto sm:w-full sm:max-w-xl sm:-translate-x-1/2"
+                            className="absolute top-3 left-3 right-3 z-30 sm:top-5 sm:left-1/2 sm:right-auto sm:w-full sm:max-w-[33rem] sm:-translate-x-1/2"
                             query={mapSearchQuery}
                             onQueryChange={setMapSearchQuery}
                             onSubmit={handleLovedOneSearch}
@@ -2136,14 +2204,19 @@ const handleSelectSuggestion = (suggestion: {
                         />
                     </MapContainer>
 
-                    {/* Floating Top Left Legend Box (Copied from Engineer Workspace) */}
-                    <div
-                        onMouseDown={(e) => e.stopPropagation()}
-                        onMouseUp={(e) => e.stopPropagation()}
-                        onClick={(e) => e.stopPropagation()}
-                        className="absolute top-4 left-4 sm:top-6 sm:left-6 z-30 flex flex-col items-start gap-3 pointer-events-auto"
-                    >
-                        {isEmbedded && (
+                    {/* Top-left dock — RCC embed only. The embed is a records
+                        browser, so its cemetery/block navigator and its
+                        label-only legend stay in the corner they have always
+                        used. The public map has no navigator, and its legend
+                        moved to the bottom-left corner below: the top of the
+                        public map belongs to the search. */}
+                    {isEmbedded && (
+                        <div
+                            onMouseDown={(e) => e.stopPropagation()}
+                            onMouseUp={(e) => e.stopPropagation()}
+                            onClick={(e) => e.stopPropagation()}
+                            className="absolute top-4 left-4 sm:top-6 sm:left-6 z-30 flex flex-col items-start gap-3 pointer-events-auto"
+                        >
                             <CemeteriesNavigator
                                 cemeteries={cemeteries}
                                 plots={plots}
@@ -2153,12 +2226,28 @@ const handleSelectSuggestion = (suggestion: {
                                 onSelectCemetery={handleSelectCemetery}
                                 onSelectBlock={handleSelectBlock}
                             />
-                        )}
 
-                        {/* LEGEND. A collapsed chip on the public map, sitting directly
-                        under the search bar so the two never overlap. In the
-                        embed the same chip shares this wrapper with the
-                        cemetery navigator, which stacks above it. */}
+                            <LegendChip
+                                items={legendItems({
+                                    showAvailable,
+                                    showOccupied,
+                                    isEmbedded,
+                                    hasBlocks: blocks.length > 0,
+                                })}
+                                className="w-56 sm:w-60"
+                            />
+                        </div>
+                    )}
+
+                    {/* LEGEND (public): a horizontal swatch strip in the
+                        bottom-left corner, opening upward so the popover stays
+                        on screen. It clears the fixed bottom tab bar below `md`
+                        by sitting 92px up (the bar's own 84px reservation plus a
+                        gap); from `md` the bar is gone and 24px is enough. When
+                        the navigator sheet is open it covers this corner — by
+                        design: the sheet is the information surface then, and it
+                        renders after this chip in the DOM, so it wins. */}
+                    {!isEmbedded && (
                         <LegendChip
                             items={legendItems({
                                 showAvailable,
@@ -2166,13 +2255,11 @@ const handleSelectSuggestion = (suggestion: {
                                 isEmbedded,
                                 hasBlocks: blocks.length > 0,
                             })}
-                            className={
-                                isEmbedded
-                                    ? 'w-56 sm:w-60'
-                                    : 'absolute left-3 top-[4.5rem] z-30'
-                            }
+                            popoverAnchor="above"
+                            showSwatchStrip
+                            className="absolute left-3 bottom-[92px] md:left-6 md:bottom-6 z-30"
                         />
-                    </div>
+                    )}
 
                     {/* Floating Expand Toggle Button when collapsed. Desktop only:
                     the sheet has its own handle, so this would be a second way of
@@ -2189,43 +2276,59 @@ const handleSelectSuggestion = (suggestion: {
                         </button>
                     )}
 
-                    {/* The navigator itself. A bottom sheet below lg and a docked
-                    panel at lg and above, from one component. It reports its own
-                    height so the attribution above and the route fit below both
-                    reserve exactly the right amount. */}
-                    {!isEmbedded && showSidebar && !isSidebarCollapsed && selectedPlot && navigatorStatus && (
-                        <PathfindingNavigator
-                            resetKey={selectedPlot.id}
-                            title={`Grave Lot #${selectedPlot.plot_number}`}
-                            subtitle={`Himlayan Park • Section ${selectedPlot.section || 'A'} • Lot #${selectedPlot.plot_number}`}
-                            status={navigatorStatus}
-                            totalDistance={extendedTotalDistance}
-                            displaySteps={displaySteps}
-                            details={
-                                <NavigatorDetailsTab
-                                    plot={selectedPlot}
-                                    burials={burials}
-                                    selectedDeceasedName={selectedDeceasedName}
-                                    contractDeceasedName={contractDeceasedName}
-                                    contractDob={contractDob}
-                                    contractDod={contractDod}
-                                    status={navigatorStatus}
-                                    totalDistance={extendedTotalDistance}
-                                    showDeceasedNames={showDeceasedNames}
-                                    showDates={showDates}
-                                    onSelectOccupant={setSelectedDeceasedName}
-                                    gateSummary={gateSummaryLabel}
-                                />
-                            }
-                            onStepFocus={handleStepFocus}
-                            onDownload={handleDownloadOfflineMap}
-                            qrSrc={qrSrc}
-                            onClose={handleClearSelection}
-                            onCollapse={() => setIsSidebarCollapsed(true)}
-                            onHeightChange={setMapBottomInsetPx}
-                        />
-                    )}
                 </div>
+
+                {/* The navigator itself. A bottom sheet below lg and a docked
+                    panel at lg and above, from one component.
+
+                    It deliberately sits *beside* the map wrapper rather than
+                    inside it. As a flex sibling at lg it takes the right-hand
+                    `w-96` of the row and the map reflows into what is left —
+                    roughly a quarter of a wide screen — instead of being
+                    covered, which matters on a map of small, tightly packed
+                    plots: a panel over the middle of it hides the very lots the
+                    visitor is trying to locate. Inside the wrapper it was a
+                    normal-flow child after a full-height map, so on desktop it
+                    was laid out below the visible area and clipped away.
+
+                    Below lg it is `absolute inset-x-0`, and the row's own
+                    `relative` box is the same rectangle the map fills, so the
+                    sheet's anchoring is unchanged by the move. It reports its
+                    own height so the attribution above and the route fit below
+                    both reserve exactly the right amount. */}
+                {!isEmbedded && showSidebar && !isSidebarCollapsed && selectedPlot && navigatorStatus && (
+                    <PathfindingNavigator
+                        resetKey={selectedPlot.id}
+                        title={`Grave Lot #${selectedPlot.plot_number}`}
+                        subtitle={`Himlayan Park • Section ${selectedPlot.section || 'A'} • Lot #${selectedPlot.plot_number}`}
+                        peekLabel={navigatorPeekLabel}
+                        status={navigatorStatus}
+                        totalDistance={extendedTotalDistance}
+                        displaySteps={displaySteps}
+                        details={
+                            <NavigatorDetailsTab
+                                plot={selectedPlot}
+                                burials={burials}
+                                selectedDeceasedName={selectedDeceasedName}
+                                contractDeceasedName={contractDeceasedName}
+                                contractDob={contractDob}
+                                contractDod={contractDod}
+                                status={navigatorStatus}
+                                totalDistance={extendedTotalDistance}
+                                showDeceasedNames={showDeceasedNames}
+                                showDates={showDates}
+                                onSelectOccupant={setSelectedDeceasedName}
+                                gateSummary={gateSummaryLabel}
+                            />
+                        }
+                        onStepFocus={handleStepFocus}
+                        onDownload={handleDownloadOfflineMap}
+                        qrSrc={qrSrc}
+                        onClose={handleClearSelection}
+                        onCollapse={() => setIsSidebarCollapsed(true)}
+                        onHeightChange={setMapBottomInsetPx}
+                    />
+                )}
 
                 {/* The RCC embed's own panel. Deliberately unchanged: staff use this map as a
                     records browser, not a wayfinding tool, and the public

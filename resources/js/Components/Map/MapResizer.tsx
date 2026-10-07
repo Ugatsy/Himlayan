@@ -24,10 +24,12 @@ const RESIZE_DEBOUNCE_MS = 150;
  *   2. Window resize, including an orientation change, where the visual
  *      viewport height changes but no resize event is guaranteed on every
  *      mobile browser.
- *   3. The navigator sheet. It is an absolutely positioned overlay rather than
- *      a sibling that reflows the map, so the container does not change size,
- *      but the bottom sheet's own height change is worth a final call once it
- *      has settled.
+ *   3. The navigator. Below `lg` it is an absolutely positioned overlay rather
+ *      than a sibling that reflows the map, so the container does not change
+ *      size, but the bottom sheet's own height change is worth a final call
+ *      once it has settled. At `lg` and above it is a docked sibling, so
+ *      opening or collapsing it changes the container's width — which is why
+ *      the ResizeObserver below matters more than the sheet alone did.
  *
  * A ResizeObserver on the container covers the general case, including the sheet
  * and any future overlay, which is why the window listeners are a belt-and-

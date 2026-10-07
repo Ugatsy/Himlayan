@@ -15,6 +15,7 @@ import { useWorkspaceState } from '@/hooks/useWorkspaceState';
 import type { WorkspaceMode, PlacementTool, EditableLayer } from '@/types/workspace';
 import { defaultProjectContext, projectCadLayout, type CadBox } from '@/lib/parseCadLayout';
 import { formatPeso, formatPesoRate } from '@/lib/money';
+import { gateIconHtml } from '@/lib/gateIcon';
 import {
   apiErrorMessage,
   connectPathNodes,
@@ -1431,17 +1432,18 @@ const createPlotIcon = (
     const size = isSelected
       ? nodeHandleDiameterPx(nodeLat, zoomLevel)
       : entranceDiameterPx(nodeLat, zoomLevel);
-    const entStyle = `width: ${size}px; height: ${size}px; transform: rotate(${r}deg); ${activeStyle}`;
-    const glyph = Math.round(size * 0.55);
+    // The shared factory (lib/gateIcon): same disc, ring and door glyph the
+    // public map's gate markers and the legend swatch are built from, sized
+    // here from real-world metres and outlined when selected exactly as before.
     icon = L.divIcon({
       className: 'custom-engineer-plot-marker',
-      html: `<div style="background-color: #0d9488; border-radius: 50%; border: 2.5px solid #f59e0b; box-shadow: 0 0 10px #f59e0b, 0 0 5px #0d9488; cursor: pointer; display: flex; align-items: center; justify-content: center; ${entStyle}" title="${escapeHtml(plot.name || 'Main Entrance Node')}">
-        <svg width="${glyph}" height="${glyph}" viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
-          <path d="M18 20V6a2 2 0 0 0-2-2H8a2 2 0 0 0-2 2v14"/>
-          <path d="M2 20h20"/>
-          <path d="M14 12v.01"/>
-        </svg>
-      </div>`,
+      html: gateIconHtml({
+        size,
+        rotation: r,
+        selected: isSelected ?? false,
+        className: 'custom-engineer-plot-marker',
+        title: plot.name || 'Main Entrance Node',
+      }),
       iconSize: [size, size],
       iconAnchor: [size / 2, size / 2],
     });

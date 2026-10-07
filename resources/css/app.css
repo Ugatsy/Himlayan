@@ -180,7 +180,7 @@
  */
 .map-with-sheet .leaflet-bottom {
     bottom: var(--map-bottom-inset, 0px);
-    transition: bottom 0.25s ease;
+    transition: bottom 0.3s ease;
 }
 
 @media (prefers-reduced-motion: reduce) {

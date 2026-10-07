@@ -84,11 +84,11 @@ const NavigatorDetailsTab: React.FC<NavigatorDetailsTabProps> = ({
         .filter((n) => n && n.trim().length > 0);
 
     return (
-        <div className="space-y-3">
+        <div className="space-y-2 lg:space-y-3">
             {/* Deceased Memorial Record */}
             <div className="bg-gradient-to-br from-blue-950 to-slate-900 text-white rounded-2xl p-3 lg:p-4 shadow-md border border-blue-800 space-y-1.5 lg:space-y-2">
                 <div className="flex items-center justify-between gap-2">
-                    <div className="flex items-center gap-2 text-blue-400 text-[11px] lg:text-xs font-semibold">
+                    <div className="flex items-center gap-2 text-blue-400 text-xs font-semibold">
                         <span>🌹 Deceased Memorial Record</span>
                     </div>
                     <span
@@ -99,7 +99,7 @@ const NavigatorDetailsTab: React.FC<NavigatorDetailsTabProps> = ({
                 </div>
 
                 <div>
-                    <h3 className="text-base lg:text-lg font-bold font-heading text-white truncate">
+                    <h3 className="text-lg font-semibold line-clamp-2 lg:text-lg lg:font-bold lg:line-clamp-none lg:truncate font-heading text-white">
                         {showDeceasedNames
                             ? selectedDeceasedName ||
                               contractDeceasedName ||
@@ -165,10 +165,10 @@ const NavigatorDetailsTab: React.FC<NavigatorDetailsTabProps> = ({
                 page: the peek row shows it, and this is where it is explained. */}
             <div className="bg-blue-50/80 border border-blue-200 rounded-2xl px-3 lg:px-4 py-2.5 lg:py-3">
                 <div className="flex items-center justify-between">
-                    <span className="text-[11px] lg:text-xs font-bold text-blue-800 uppercase tracking-wider">
+                    <span className="text-xs font-bold text-blue-800 uppercase tracking-wider">
                         Total Distance
                     </span>
-                    <span className="text-[13px] lg:text-sm font-bold font-heading text-slate-900">
+                    <span className="text-sm font-bold font-heading text-slate-900">
                         {totalDistance === null ? 'Not available' : `${totalDistance} meters`}
                     </span>
                 </div>
@@ -176,10 +176,10 @@ const NavigatorDetailsTab: React.FC<NavigatorDetailsTabProps> = ({
 
             {/* Starting gate. */}
             <div className="bg-slate-50 border border-slate-200 rounded-xl p-2.5 lg:p-3 space-y-0.5">
-                <label className="block text-[11px] lg:text-xs font-semibold text-slate-700">
+                <label className="block text-xs font-semibold text-slate-700">
                     Starting Gate / Landmark
                 </label>
-                <p className="text-[11px] lg:text-xs text-slate-500">
+                <p className="text-sm lg:text-xs text-slate-500">
                     {gateSummary || 'Walk through the cemetery main walkway'}
                 </p>
             </div>

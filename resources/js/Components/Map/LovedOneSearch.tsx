@@ -72,7 +72,16 @@ function LovedOneSearch<T extends LovedOneSuggestion>({
 }: LovedOneSearchProps<T>) {
     const containerRef = useRef<HTMLDivElement>(null);
 
+    // Only listen while the dropdown is open. With the dropdown closed there is
+    // nothing for an outside click to dismiss, but the listener still fired and
+    // dispatched a same-value setIsDropdownOpen(false) on the page. That update
+    // bails out without changing any state, yet it still runs the page's render
+    // function whenever another update lane is pending — React re-renders the
+    // page, skips its children and shows up as a phantom re-render on every
+    // pointerdown (e.g. each drag of the navigator sheet). Subscribing only when
+    // open keeps outside clicks meaningful and mousedowns elsewhere silent.
     useEffect(() => {
+        if (!isOpen) return;
         const onMouseDown = (event: MouseEvent) => {
             if (containerRef.current && !containerRef.current.contains(event.target as Node)) {
                 onPointerOutside();
@@ -80,7 +89,7 @@ function LovedOneSearch<T extends LovedOneSuggestion>({
         };
         document.addEventListener('mousedown', onMouseDown);
         return () => document.removeEventListener('mousedown', onMouseDown);
-    }, [onPointerOutside]);
+    }, [isOpen, onPointerOutside]);
 
     return (
         <div ref={containerRef} className={`pointer-events-auto ${className}`}>

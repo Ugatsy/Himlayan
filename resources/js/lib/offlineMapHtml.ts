@@ -28,6 +28,7 @@
 
 import type { LatLng } from './pathNetwork';
 import { condenseSteps, describeStep, humanLabel } from './directionsCopy';
+import { gateIconHtml } from './gateIcon';
 import { ROUTE_COLOR, ROUTE_CASING_COLOR, WALKWAY_COLOR } from '@/constants/geo';
 import type { PathStep } from '@/types';
 
@@ -93,9 +94,19 @@ function escapeJs(value: unknown): string {
 const LOT_PIN_ICON = (color: string) =>
   `<div style="background-color:${color}; border:2px solid #ffffff; border-radius:3px 3px 12px 12px; width:24px; height:34px; box-shadow:0 0 12px ${color}; position:relative;"><div style="position:absolute; left:50%; top:50%; width:8px; height:8px; margin:-4px 0 0 -4px; background:#ffffff; border-radius:50%;"></div></div>`;
 
-/** Leaflet markup for the gate marker, matching the live map gate colours. */
-const GATE_ICON_HTML =
-  '<div style="background-color:#0d9488; border-radius:50%; border:2.5px solid #f59e0b; box-shadow:0 0 10px #f59e0b, 0 0 5px #0d9488; width:22px; height:22px; display:flex; align-items:center; justify-content:center;"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M18 20V6a2 2 0 0 0-2-2H8a2 2 0 0 0-2 2v14"/><path d="M2 20h20"/><path d="M14 12v.01"/></svg></div>';
+/**
+ * Leaflet markup for the gate marker.
+ *
+ * Built by the same factory as the live map's gate markers and the legend
+ * swatch (lib/gateIcon); the size and glyph are the ones this file has always
+ * used, so the downloaded map looks unchanged but can no longer drift from the
+ * live one.
+ */
+const GATE_ICON_HTML = gateIconHtml({
+  size: 22,
+  glyph: 13,
+  className: 'custom-gate-marker',
+});
 
 /**
  * Route stroke colours and weights.

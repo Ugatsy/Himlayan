@@ -155,9 +155,12 @@ export const DESKTOP_BREAKPOINT_PX = 1024;
 
 /**
  * Height in pixels of the navigator sheet at its peek snap point: the grab
- * handle plus the summary line, so the map is still readable behind it.
+ * handle plus a single summary line, so the map is still readable behind it.
+ *
+ * Deliberately shallow — the peek point is what a visitor sees before they
+ * touch anything, so it holds one line and nothing else.
  */
-export const NAV_SHEET_PEEK_PX = 130;
+export const NAV_SHEET_PEEK_PX = 96;
 
 /** Snap point height at half screen, as a viewport-height percentage. */
 export const NAV_SHEET_HALF_VH = 45;
@@ -257,11 +260,12 @@ export const DEEP_LINK_CENTER_TOLERANCE_DEG = 1;
 export const MD_BREAKPOINT_PX = 768;
 
 /**
- * Height in pixels of the public map's stacked top overlays.
+ * Height in pixels of the public map's top overlay.
  *
- * The loved-one search sits at the top of the map and the legend chip sits
- * directly beneath it. Framing a route has to reserve this much at the top, or
- * the gate end of the line disappears behind the search bar.
+ * The loved-one search sits at the top of the map; the legend moved to the
+ * bottom-left corner, so it no longer shares this reservation. Framing a route
+ * has to reserve this much at the top, or the gate end of the line disappears
+ * behind the search bar.
  */
 export const MAP_TOP_OVERLAY_PX = 120;
 
@@ -273,7 +277,7 @@ export const MAP_TOP_OVERLAY_PX = 120;
  * map's attribution offset, which has to match so the two surfaces move
  * together.
  */
-export const SHEET_SNAP_DURATION_S = 0.25;
+export const SHEET_SNAP_DURATION_S = 0.3;
 
 /**
  * Flick speed in pixels per second that commits a sheet drag to the next or
