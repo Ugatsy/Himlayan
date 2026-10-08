@@ -158,7 +158,8 @@ export default function ContractsPage() {
         const matchesSearch =
           personName.toLowerCase().includes(search.toLowerCase()) ||
           (inq.contact_number || '').includes(search) ||
-          (inq.plot?.plot_number || '').toLowerCase().includes(search.toLowerCase());
+          (inq.plot?.plot_number || '').toLowerCase().includes(search.toLowerCase()) ||
+          (inq.deceased_name || '').toLowerCase().includes(search.toLowerCase());
         if (matchesSearch) rows.push({ source: 'inquiry', data: inq });
       });
     }
@@ -186,7 +187,11 @@ export default function ContractsPage() {
         (c.contract_number || '').toLowerCase().includes(search.toLowerCase()) ||
         (formatClientName(c.client) || '').toLowerCase().includes(search.toLowerCase()) ||
         (c.client?.contact_number || '').includes(search) ||
-        (c.plot?.plot_number || '').toLowerCase().includes(search.toLowerCase());
+        (c.plot?.plot_number || '').toLowerCase().includes(search.toLowerCase()) ||
+        (c.deceased_name_new || '').toLowerCase().includes(search.toLowerCase()) ||
+        (c.deceased_name_old || '').toLowerCase().includes(search.toLowerCase()) ||
+        (c.deceased_record?.full_name || '').toLowerCase().includes(search.toLowerCase()) ||
+        (c.burials || []).some((b) => (b.deceased_name || '').toLowerCase().includes(search.toLowerCase()));
       if (matchesSearch) rows.push({ source: 'contract', data: c });
     });
     return rows;
@@ -302,7 +307,7 @@ export default function ContractsPage() {
             type="text"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search contract #, owner, phone, or plot..."
+            placeholder="Search contract #, owner, deceased, phone, or plot..."
             className="w-full pl-9 pr-4 py-2 bg-muted border border-border rounded-md text-xs focus:outline-none focus:border-primary"
           />
         </div>
