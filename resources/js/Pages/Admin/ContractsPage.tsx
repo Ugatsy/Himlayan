@@ -384,6 +384,7 @@ export default function ContractsPage() {
               <thead className="bg-muted text-muted-fg uppercase text-[10px] tracking-wider border-b border-border font-bold">
                 <tr>
                   <th className="p-4 pl-6">Status</th>
+                  <th className="p-4">Deceased</th>
                   <th className="p-4">Person / Client</th>
                   <th className="p-4">Plot</th>
                   <th className="p-4">Financial</th>
@@ -406,11 +407,11 @@ export default function ContractsPage() {
                           </span>
                         </td>
                         <td className="p-4">
+                          <div className="font-bold text-foreground text-sm">{deceasedName === '—' ? '—' : deceasedName}</div>
+                        </td>
+                        <td className="p-4">
                           <div className="font-bold text-foreground text-sm">{personName}</div>
                           <span className="text-[10px] text-muted-fg font-medium">{inq.contact_number}</span>
-                          {deceasedName !== '—' && (
-                            <span className="block text-[10px] text-muted-fg font-medium mt-0.5">Deceased: {deceasedName}</span>
-                          )}
                         </td>
                         <td className="p-4">
                           <div className="flex items-center gap-1.5 text-primary">
@@ -469,6 +470,11 @@ export default function ContractsPage() {
                           {CONTRACT_STATUS_BADGE[c.status]?.label ?? c.status}
                         </span>
                         <span className="block text-[9px] font-mono text-muted-fg mt-0.5">{c.contract_number}</span>
+                      </td>
+                      <td className="p-4">
+                        <div className="font-bold text-foreground text-sm">
+                          {c.deceased_record?.full_name || c.deceased_name_new || c.deceased_name_old || c.burials?.[0]?.deceased_name || '—'}
+                        </div>
                       </td>
                       <td className="p-4">
                         <div className="font-bold text-foreground text-sm">{formatClientName(c.client) || 'N/A'}</div>
@@ -533,6 +539,7 @@ export default function ContractsPage() {
                       <div className="min-w-0">
                         <span className="px-2 py-0.5 rounded-full text-[9px] font-extrabold uppercase tracking-wider border bg-primary/10 text-primary border-primary/25 inline-block mb-1">Inquiry</span>
                         <div className="font-bold text-foreground text-sm">{personName}</div>
+                        <div className="text-[10px] text-muted-fg font-medium mt-0.5">Deceased: {[inq.deceased_last_name, inq.deceased_first_name].filter(Boolean).join(', ') || inq.deceased_name || '—'}</div>
                       </div>
                     </div>
                     <div className="flex gap-2">
@@ -550,7 +557,8 @@ export default function ContractsPage() {
                         {CONTRACT_STATUS_BADGE[c.status]?.label ?? c.status}
                       </span>
                       <span className="block text-[9px] font-mono text-muted-fg mt-0.5">{c.contract_number}</span>
-                      <div className="font-bold text-foreground text-sm mt-1">{formatClientName(c.client) || 'N/A'}</div>
+                        <div className="font-bold text-foreground text-sm mt-1">{formatClientName(c.client) || 'N/A'}</div>
+                        <div className="text-[10px] text-muted-fg font-medium mt-0.5">Deceased: {c.deceased_record?.full_name || c.deceased_name_new || c.deceased_name_old || c.burials?.[0]?.deceased_name || '—'}</div>
                     </div>
                     <NextActionBadge nextAction={c.next_action ?? null} />
                   </div>
