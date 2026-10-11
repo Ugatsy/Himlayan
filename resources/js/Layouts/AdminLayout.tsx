@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 
 import AccountMenu from '@/Components/AccountMenu';
+import AdminPresenceProvider from '@/Components/Admin/AdminPresenceProvider';
 
 import solanoLguSealImg from '@/assets/images/solano_lgu_seal.jpg';
 import { HimlayanMark } from '@/Components/Brand/HimlayanMark';
@@ -305,7 +306,10 @@ export default function AdminLayout({ children }: AdminLayoutProps) {
                     page body never scrolls sideways — wide tables scroll inside
                     their own container instead. */}
                 <main className="flex-1 px-4 py-4 pb-24 lg:px-6 lg:py-6 overflow-y-auto overflow-x-hidden dashboard-scope">
-                    {children}
+                    {/* One provider per admin page: it renders no DOM, so the
+                        shell's geometry is untouched and every page (Dashboard,
+                        Users, ...) still joins the presence channel. */}
+                    <AdminPresenceProvider>{children}</AdminPresenceProvider>
                 </main>
             </div>
 

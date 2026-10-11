@@ -25,9 +25,32 @@
 |
 */
 
+use App\Models\User;
 use App\Services\WorkspacePresence;
 use Illuminate\Support\Facades\Broadcast;
 
 Broadcast::channel('engineer.cemetery.{cemeteryId}', function ($user, string $cemeteryId) {
     return WorkspacePresence::authorize($user, $cemeteryId);
+});
+
+/*
+| Staff presence for the Admin User Accounts page: "who has a tab open right
+| now". Open to every role that can appear in that table, so the roster shows
+| admins, RCC clerks and engineers alike. Unlike the workspace channel above
+| there is no id to derive anything from — the role gate and the payload are
+| the whole callback.
+|
+| `full_name` (the name accessor) and `role` are all the directory needs to
+| label a live badge; email is deliberately never handed to other subscribers.
+*/
+Broadcast::channel('admin.presence', function ($user) {
+    if (! $user instanceof User || ! in_array($user->role, User::ROLES, true)) {
+        return false;
+    }
+
+    return [
+        'id' => (string) $user->id,
+        'name' => $user->full_name,
+        'role' => $user->role,
+    ];
 });

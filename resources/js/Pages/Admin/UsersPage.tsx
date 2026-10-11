@@ -17,10 +17,14 @@ import DeleteUserModal from '@/Components/Admin/Users/DeleteUserModal';
 import EditUserModal from '@/Components/Admin/Users/EditUserModal';
 import UserDirectoryTable from '@/Components/Admin/Users/UserDirectoryTable';
 import ViewUserModal from '@/Components/Admin/Users/ViewUserModal';
+import { useAdminPresenceContext } from '@/Components/Admin/AdminPresenceProvider';
 import { useStaffAccounts } from '@/Components/Admin/Users/useStaffAccounts';
 
 export default function UsersPage() {
     const staff = useStaffAccounts();
+    // Live roster from `admin.presence`, mounted by AdminLayout. Null while
+    // no provider wraps the page, in which case every row shows last-seen.
+    const online = useAdminPresenceContext()?.online ?? {};
 
     const statCards: Array<{
         label: string;
@@ -112,6 +116,7 @@ export default function UsersPage() {
                     users={staff.users}
                     loading={staff.loading}
                     loadError={staff.loading ? null : staff.errorMsg}
+                    online={online}
                     onView={staff.openView}
                     onEdit={staff.openEdit}
                     onDelete={staff.openDelete}
@@ -145,7 +150,7 @@ onResendInvite={(u: User) => void staff.resendInvite(u)}
             )}
 
             {dialog.kind === 'view' && (
-                <ViewUserModal user={dialog.user} onClose={staff.closeDialog} />
+                <ViewUserModal user={dialog.user} online={online} onClose={staff.closeDialog} />
             )}
 
             {dialog.kind === 'delete' && (

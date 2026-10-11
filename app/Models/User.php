@@ -82,6 +82,9 @@ class User extends Authenticatable
             'email_verified_at' => 'datetime',
             'password' => 'hashed',
             'last_login_at' => 'datetime',
+            // Carbon for UpdateLastSeen's throttle check and for the ISO
+            // rendering the Admin status badge reads.
+            'last_seen_at' => 'datetime',
             'is_active' => 'boolean',
             'must_set_password' => 'boolean',
             'password_changed_at' => 'datetime',

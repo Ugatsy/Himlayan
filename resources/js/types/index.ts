@@ -119,6 +119,8 @@ export interface User {
     /** True while an unused, unexpired password invite exists for this account. */
     has_pending_invite?: boolean;
     last_login_at?: string | null;
+    /** Most recent authenticated request, refreshed at most once a minute. */
+    last_seen_at?: string | null;
     createdAt?: string;
     updatedAt?: string;
     created_at?: string;

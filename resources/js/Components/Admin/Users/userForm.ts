@@ -162,17 +162,49 @@ export const authTitle = (u: User): string => {
     return 'No password set yet';
 };
 
-/** Suspended wins; then accounts that have not completed first sign-in. */
-export const statusLabel = (u: User): string => {
-    if (u.is_active === false) return 'Suspended';
-    if (!u.email_verified_at) return 'Pending first login';
-    return 'Active';
+/**
+ * Recently-active window for the status badge: offline for under an hour
+ * still reads as Active with its age appended, an hour or more reads
+ * Inactive.
+ */
+const ACTIVE_WINDOW_MS = 60 * 60 * 1000;
+
+/** "just now" / "12m ago" / "3h ago" / "2d ago" — the badge's age suffix. */
+export const timeAgoLabel = (value: string, now: number): string => {
+    const then = new Date(value).getTime();
+    if (Number.isNaN(then)) return '';
+    const minutes = Math.floor((now - then) / 60000);
+    if (minutes < 1) return 'just now';
+    if (minutes < 60) return `${minutes}m ago`;
+    const hours = Math.floor(minutes / 60);
+    if (hours < 24) return `${hours}h ago`;
+    return `${Math.floor(hours / 24)}d ago`;
 };
 
-export const statusTone = (u: User): AdminBadgeTone => {
+/**
+ * Account status for the directory and the view dialog.
+ *
+ * Precedence: suspension beats everything, then an account that has never
+ * signed in, then live presence on `admin.presence`, then how recently
+ * `last_seen_at` says the account was around. `last_login_at` stands in
+ * while `last_seen_at` is still empty (accounts that predate the column).
+ */
+export const statusLabel = (u: User, isOnline = false, now = Date.now()): string => {
+    if (u.is_active === false) return 'Suspended';
+    if (!u.last_login_at && !u.last_seen_at) return 'Pending';
+    if (isOnline) return 'Active';
+    const seen = u.last_seen_at ?? u.last_login_at;
+    if (!seen) return 'Inactive';
+    if (now - new Date(seen).getTime() >= ACTIVE_WINDOW_MS) return 'Inactive';
+    const ago = timeAgoLabel(seen, now);
+    return ago ? `Active ${ago}` : 'Active';
+};
+
+export const statusTone = (u: User, isOnline = false): AdminBadgeTone => {
     if (u.is_active === false) return 'danger';
-    if (!u.email_verified_at) return 'warning';
-    return 'success';
+    if (!u.last_login_at && !u.last_seen_at) return 'warning';
+    if (isOnline) return 'success';
+    return 'muted';
 };
 
 /* ── Formatters ──────────────────────────────────────────────────────── */

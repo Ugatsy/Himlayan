@@ -16,9 +16,12 @@ import {
 /** Read-only summary of one account: identity, access, and sign-in state. */
 export default function ViewUserModal({
     user,
+    online = {},
     onClose,
 }: {
     user: User;
+    /** Live roster from `admin.presence`, keyed by user id. */
+    online?: Record<string, true>;
     onClose: () => void;
 }) {
     const rows: Array<{ term: string; value: React.ReactNode }> = [
@@ -54,7 +57,12 @@ export default function ViewUserModal({
             }
         >
             <div className="flex items-center gap-2">
-                <AdminBadge tone={statusTone(user)}>{statusLabel(user)}</AdminBadge>
+                <AdminBadge
+                    tone={statusTone(user, online[user.id] === true)}
+                    title={online[user.id] === true ? 'Online now' : undefined}
+                >
+                    {statusLabel(user, online[user.id] === true)}
+                </AdminBadge>
                 <AdminBadge tone={roleTone(user.role)}>{user.role.replace('_', ' ')}</AdminBadge>
                 {user.has_pending_invite && (
                     <AdminBadge tone="warning">Invite pending</AdminBadge>

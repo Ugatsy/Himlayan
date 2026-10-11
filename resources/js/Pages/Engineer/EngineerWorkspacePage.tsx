@@ -13,6 +13,7 @@ import ReferenceImagesPanel from '@/Components/Engineer/ReferenceImagesPanel';
 import RotatedImageOverlay from '@/Components/Engineer/RotatedImageOverlay';
 import { useWorkspaceState } from '@/hooks/useWorkspaceState';
 import EngineerCollaborationProvider from '@/Components/Engineer/EngineerCollaborationProvider';
+import AdminPresenceProvider from '@/Components/Admin/AdminPresenceProvider';
 import MapCursorOverlay from '@/Components/Engineer/MapCursorOverlay';
 import type { WorkspaceMode, PlacementTool, EditableLayer } from '@/types/workspace';
 import { defaultProjectContext, projectCadLayout, type CadBox } from '@/lib/parseCadLayout';
@@ -6403,6 +6404,12 @@ export default function EngineerWorkspacePage() {
     // One provider, two contexts: presence re-renders only the header panels,
     // and the ~9,000 line subtree below is left alone. `cemeteryResolved`
     // keeps the channel pointed at an id that actually exists.
+    //
+    // AdminPresenceProvider wraps all of it: a second, independent channel
+    // join (`admin.presence`) so an engineer with this tab open reads as
+    // Active on the Admin User Accounts page. It shares no state with the
+    // collaboration layer below, and none of that layer's files change.
+    <AdminPresenceProvider>
     <EngineerCollaborationProvider
       cemeteryId={cemeteryResolved ? activeCemeteryId : null}
       user={user}
@@ -9883,5 +9890,6 @@ ignoreMapClickRef={ignoreMapClickRef}
       </WorkspaceLayout>
     </div>
     </EngineerCollaborationProvider>
+    </AdminPresenceProvider>
   );
 };

@@ -39,6 +39,11 @@ interface UserDirectoryTableProps {
     loading: boolean;
     /** Set when the directory itself could not be loaded. */
     loadError: string | null;
+    /**
+     * Live roster from `admin.presence`, keyed by user id. Absent while the
+     * channel is not up, in which case every row falls back to last-seen.
+     */
+    online?: Record<string, true>;
     onView: (user: User) => void;
     onEdit: (user: User) => void;
     onDelete: (user: User) => void;
@@ -59,6 +64,7 @@ export default function UserDirectoryTable({
     users,
     loading,
     loadError,
+    online = {},
     onView,
     onEdit,
     onDelete,
@@ -132,7 +138,12 @@ export default function UserDirectoryTable({
                             {u.department || 'Himlayan Admin'}
                         </AdminTd>
                         <AdminTd>
-                            <AdminBadge tone={statusTone(u)}>{statusLabel(u)}</AdminBadge>
+                            <AdminBadge
+                                tone={statusTone(u, online[u.id] === true)}
+                                title={online[u.id] === true ? 'Online now' : undefined}
+                            >
+                                {statusLabel(u, online[u.id] === true)}
+                            </AdminBadge>
                         </AdminTd>
                         <AdminTd>
                             <div className="flex flex-wrap items-center gap-1">
