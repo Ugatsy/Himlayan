@@ -4831,8 +4831,8 @@ export default function EngineerWorkspacePage() {
       anchor.click();
       anchor.remove();
       URL.revokeObjectURL(url);
-    } catch (err: any) {
-      console.error('Failed to export map data:', err?.response?.data || err);
+    } catch (err) {
+      console.error('Failed to export map data:', err);
       alert('Failed to export map data. See console for details.');
     } finally {
       setIsTransferring(false);
@@ -4840,8 +4840,9 @@ export default function EngineerWorkspacePage() {
   };
 
   // Every collection `DataTransferController::export` writes and
-  // `DataTransferController::import` accepts (`data.version` + `data.plots`
-  // are required there; the rest are nullable).
+  // `DataTransferController::import` accepts (`data.version` is required there
+  // and `data.plots` must be present, though it may be empty; the rest are
+  // nullable).
   const IMPORT_BUNDLE_COLLECTIONS = [
     'cemetery_maps',
     'ordinances',
@@ -4863,7 +4864,9 @@ export default function EngineerWorkspacePage() {
     try {
       parsed = JSON.parse(await file.text());
     } catch {
-      alert('Invalid file ΓÇö expected a Himlayan map-data export (.json).');
+      // \u2014 rather than a literal em dash: this string's bytes were once
+      // mangled into "ΓÇö" by an encoding round-trip, so keep it escapable.
+      alert('Invalid file \u2014 expected a Himlayan map-data export (.json).');
       return;
     }
 
@@ -4875,29 +4878,38 @@ export default function EngineerWorkspacePage() {
       if (bundle[key] !== undefined && !Array.isArray(bundle[key])) malformed.push(key);
     }
     // Checked *before* the confirmation prompt: `import()` rejects anything
-    // without an integer `version` and a `plots` array (422), and the prompt
-    // promises an irreversible overwrite, so a file that cannot be imported
-    // should never reach it.
+    // without an integer `version` and a `plots` key (422), and the prompt
+    // promises an irreversible write, so a file that cannot be imported should
+    // never reach it.
     if (malformed.length > 0) {
-      alert('Invalid file: missing or malformed field(s): ' + malformed.join(', ') + '. This does not look like a Himlayan map-data export.');
+      alert(`Invalid file: missing or malformed field(s): ${malformed.join(', ')}. This does not look like a Himlayan map-data export.`);
       return;
     }
 
     const confirmed = window.confirm(
-      'Import map data backup?\n\nRecords with matching IDs are overwritten; connections are replaced with the backup\'s sets. This cannot be undone.'
+      'Import map data backup?\n\nRows with matching IDs are overwritten and new rows are added. Only the cemeteries in this backup are touched; every other park keeps its data. This cannot be undone.'
     );
     if (!confirmed) return;
 
     try {
       setIsTransferring(true);
       const res = await window.axios.post('/api/cemetery-data/import', { data: parsed });
-      if (res.data?.success) {
-        window.location.reload();
-      } else {
+      const result = res.data?.data as { cemeteries?: { id: string }[] } | undefined;
+      if (!res.data?.success || !result) {
         alert('Import failed. See console for details.');
+        return;
       }
-    } catch (err: any) {
-      console.error('Failed to import map data:', err?.response?.data || err);
+      // Land on a park the backup actually touched. An import can re-home rows
+      // onto a cemetery that is not the one on screen, and a restore that looks
+      // like it "vanished" is almost always the wrong park in the viewport.
+      const touched = (result.cemeteries ?? []).map((c) => c.id);
+      const url = new URL(window.location.href);
+      const current = url.searchParams.get('cemeteryId');
+      const landing = current && touched.includes(current) ? current : touched[0];
+      if (landing) url.searchParams.set('cemeteryId', landing);
+      window.location.assign(url.toString());
+    } catch (err) {
+      console.error('Failed to import map data:', err);
       alert('Failed to import map data. See console for details.');
     } finally {
       setIsTransferring(false);

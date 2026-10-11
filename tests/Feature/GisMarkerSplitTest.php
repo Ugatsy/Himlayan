@@ -259,11 +259,12 @@ class GisMarkerSplitTest extends TestCase
         PathNode::where('id', 'pn-1')->update(['rotation' => null]);
         PathConnection::create(['id' => 'pcon-tmp', 'from_node_id' => 'pn-1', 'to_node_id' => 'pn-1', 'distance_weight' => 1]);
 
-        // Import the earlier snapshot.
+        // Import the earlier snapshot. Counts live under `data.counts`, with the
+        // touched parks listed alongside as `data.cemeteries`.
         $this->actingAs($admin)
             ->postJson('/api/cemetery-data/import', ['data' => $bundle])
             ->assertOk()
-            ->assertJsonPath('data.plots', 1);
+            ->assertJsonPath('data.counts.plots', 1);
 
         $plot = Plot::find('plot-x-1');
         $this->assertSame('A-1', $plot->plot_number);
