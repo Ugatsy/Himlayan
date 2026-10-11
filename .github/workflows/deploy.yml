@@ -50,9 +50,15 @@ jobs:
           test -f public/build/manifest.json || (echo "ERROR: manifest.json missing" && exit 1)
 
       - name: Verify realtime credentials are inlined
+        env:
+          VITE_PUSHER_APP_KEY: ${{ secrets.VITE_PUSHER_APP_KEY }}
         run: |
-          if ! grep -rq "pk-" public/build/assets/; then
-            echo "ERROR: no VITE_PUSHER_APP_KEY inlined into the bundle (secret missing or empty?)"
+          if [ -z "$VITE_PUSHER_APP_KEY" ]; then
+            echo "ERROR: VITE_PUSHER_APP_KEY secret is missing or empty"
+            exit 1
+          fi
+          if ! grep -rqF "$VITE_PUSHER_APP_KEY" public/build/assets/; then
+            echo "ERROR: VITE_PUSHER_APP_KEY was not inlined into the bundle"
             exit 1
           fi
 
