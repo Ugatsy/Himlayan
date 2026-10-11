@@ -12,7 +12,6 @@ use App\Http\Controllers\Api\DashboardController;
 use App\Http\Controllers\Api\FeatureController;
 use App\Http\Controllers\Api\InquiryController;
 use App\Http\Controllers\Api\ImportController;
-use App\Http\Controllers\Api\InviteController;
 use App\Http\Controllers\Api\MapUsageController;
 use App\Http\Controllers\Api\OrdinanceController;
 use App\Http\Controllers\Api\BlockController;
@@ -142,24 +141,13 @@ Route::get('/storage/{path}', StorageFileController::class)
     ->where('path', '.*')
     ->name('storage.file');
 
-// GET /invite/{token} is owned by a single route here: a collab token
-// redirects to the new /engineer prefix, anything else falls through to
-// the password-invite flow. (Two GET routes cannot share one URI — the
-// later registration silently replaces the earlier one.)
+// GET /invite/{token} belongs to the password-invite flow alone — it is the
+// only route registered on that URI (a second GET registration would silently
+// replace it).
 Route::get('/invite/{token}', function (string $token) {
-    if (\App\Models\CemeteryCollaborator::where('token', $token)->exists()) {
-        return redirect("/engineer/invite/{$token}", 301);
-    }
-
     return app(\App\Http\Controllers\Auth\UserInviteController::class)
         ->show(request(), $token);
 })->where('token', '[^/]+')->name('invite.show');
-
-// Collaboration invite acceptance lives under /engineer so the account
-// invite flow can own /invite/{token} (see routes/auth.php).
-Route::get('/engineer/invite/{token}', fn (string $token) => Inertia::render('Engineer/InviteAcceptPage', [
-    'inviteToken' => $token,
-]))->name('invite.accept');
 
 // Signed link from the password-changed notification — must work for
 // guests (no auth middleware); the signature is the authorization.
@@ -208,7 +196,6 @@ Route::prefix('api')->middleware('web')->group(function () {
     Route::get('inquirer/cemeteries', [InquiryController::class, 'publicCemeteries'])->middleware('feature:inquirer_form');
     Route::get('inquirer/municipalities', [InquiryController::class, 'municipalities']);
     Route::get('inquirer/barangays', [InquiryController::class, 'barangays']);
-    Route::get('invites/{token}/preview', [InviteController::class, 'preview'])->where('token', '[^/]+');
 
     // Authenticated endpoints
     Route::middleware('auth')->group(function () {
@@ -369,12 +356,11 @@ Route::post('contracts/{contract}/renewal-reminder', [ContractController::class,
         Route::post('cemetery-map', [CemeteryMapController::class, 'store'])->middleware('feature_for_role:map_editor');
         Route::delete('cemetery-map', [CemeteryMapController::class, 'destroy'])->middleware('feature_for_role:map_editor');
 
-        // Cemetery collaboration invites
-        Route::get('invites', [InviteController::class, 'index']);
-        Route::post('invites', [InviteController::class, 'store']);
-        Route::delete('invites/{invite}', [InviteController::class, 'destroy'])->where('invite', '[^/]+');
-        Route::post('invites/{token}/accept', [InviteController::class, 'accept'])->where('token', '[^/]+');
-        Route::post('invites/presence', [InviteController::class, 'heartbeat']);
+        // Engineer Workspace realtime presence has no HTTP surface at all:
+        // the roster is the Pusher presence channel, authorized by
+        // POST /broadcasting/auth via routes/channels.php, and cursors are
+        // client whispers. There is no session row, no join/keepalive/leave
+        // endpoint and nothing for the scheduler to clean up.
     });
 });
 

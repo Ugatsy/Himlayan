@@ -18,6 +18,8 @@ export interface AuthUser {
     google_avatar_url?: string | null;
     /** Best available picture: uploaded photo first, then Google. */
     display_avatar_url?: string | null;
+    /** Stable per-account colour assigned by the server (User::PROFILE_COLORS). */
+    profile_color?: string | null;
 }
 
 interface SharedHimlayanPageProps {

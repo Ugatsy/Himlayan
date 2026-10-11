@@ -119,9 +119,9 @@ reseed of the known admin password on every container start.
 
 ### Not an account-creation path (verified)
 
-- `Api/InviteController` + `cemetery_collaborators` — cemetery-collaboration invites
-  bind an **already authenticated** user to a cemetery record; they never insert into
-  `users`.
+- ~~`Api/InviteController` + `cemetery_collaborators`~~ — **removed.** The cemetery
+  collaboration invite system is gone; it bound an **already authenticated** user to
+  a cemetery record and never inserted into `users`.
 
 ## 👥 Roles & Permissions
 
@@ -294,9 +294,8 @@ Remaining material gaps: **#3 (email verification not enforced)**, **#9 (no logi
 2. **MFA for `super_admin`** (TOTP via Fortify/2FA package, or Google Workspace
    step-up). *Protects against:* #9, #13. *Effort:* **Medium–High**. *Trade-offs:*
    enrolment friction; need backup codes.
-3. **Invite-only provisioning** — signed, expiring invite links (the
-   `cemetery_collaborators` token pattern at `InviteController.php` is a working
-   in-repo precedent) issuing accounts with a pre-set role. *Protects against:* #7.
+3. **Invite-only provisioning** — signed, expiring invite links issuing accounts
+   with a pre-set role (the `user_invites` flow already does this). *Protects against:* #7.
    *Effort:* **Medium**.
 4. **Audit-log shipping** — export `activity_logs` off-box (DB + file/SIEM) and remove
    the 500-row cap. *Protects against:* #14. *Effort:* **Medium**.

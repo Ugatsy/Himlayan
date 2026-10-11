@@ -29,7 +29,7 @@ Himlayan is the digital management platform for **Himlayan Memorial Park, Solano
 | Icons | lucide-react |
 | Database | PostgreSQL 15 (primary), SQLite fallback (`:memory:` for tests) |
 | Cache/Queue | Redis |
-| Scheduling | Laravel scheduler (`schedule:work`) |
+| Scheduling | Laravel scheduler (`schedule:work`) — reminder commands only; presence needs no cron |
 | Runtime | Docker Compose (Postgres, Redis, Mailpit, multi-stage web image); Render (production, Docker-based) |
 
 ### Codebase Map
@@ -273,12 +273,13 @@ Routes: `GET /engineer` and `GET /engineer/workspace?cemeteryId=<id>` — both `
 - **Collaborative editing:** live-sync polling every 8s (cemetery-scoped `GET /api/plots`, `/api/plot-connections`, `/api/path-nodes`, `/api/path-connections`) merging remote data while preserving local in-flight edits and never clobbering an unsynced local connection change; `himlayan_plots_updated` custom event + `storage` listeners; drag/resize/rotate guards prevent overwrites.
 
 ### 6.3 Engineer Navbar (`Components/Engineer/Navbar.tsx`)
-- Undo/Redo, notification bell (poll + mark read), **Download Cemetery Status dropdown** (per-cemetery GeoJSON export via `onDownloadCemetery`), avatar stack with online co-editors, invite popover, profile dropdown (avatar upload, edit name/email — client-side only, change password — client-side only), Save Placed Assets, Logout.
-- **Invites/Collaborators:** `GET /api/invites?cemetery_id=`, `POST /api/invites` (link or email+role), `DELETE /api/invites/{id}`, **presence heartbeat `POST /api/invites/presence` every 45s**. Roles `editor`/`viewer`; statuses `pending|accepted|revoked`; online/offline dots. Invite TTL 7 days, online window 90s.
+- Undo/Redo, notification bell (poll + mark read), **Download Cemetery Status dropdown** (per-cemetery GeoJSON export via `onDownloadCemetery`), presence avatar stack + collaborator panel, profile dropdown (avatar upload, edit name/email — client-side only, change password — client-side only), Logout.
+- **Presence only:** the avatar stack shows the current user plus up to 3 other members of this workspace that the realtime channel reports **right now** (keyed by user id; a `+N` chip opens the panel for the rest). The panel lists online members with an `Online` pill and the Live / Reconnecting / Realtime unavailable status line. When the channel is not usable the header shows no other people at all — nothing is fetched and nothing is invented.
+- **No server-side realtime state.** The Pusher presence channel (here / joining / leaving) is the only source of "who is online": there is no `workspace_sessions` table, no `POST /api/workspace-sessions/*` endpoints, no server-published events, no keepalive timer and no cleanup cron. **Presence needs no database table, no cron and no queue** — Laravel's only realtime job is signing `POST /broadcasting/auth` (`routes/channels.php` → `WorkspacePresence`). Cursors are client whispers and never cross Laravel.
 
-### 6.4 Invite Accept (`/engineer/invite/{token}`, `Engineer/InviteAcceptPage.tsx`)
-- **API:** `GET /api/invites/{token}/preview`, `POST /api/invites/{token}/accept`.
-- Preview card (cemetery, inviter, role) → accept → redirect to `/engineer/workspace?cemeteryId=<id>`. Anonymous visitors get a single **"Log In to Accept"** button (→ `/login`) with the note "Accounts are created by the system administrator" — there is no create-account path (§2.3).
+### 6.4 Cemetery invitations — **REMOVED**
+- The whole cemetery collaboration invite system is gone: `/engineer/invite/{token}`, `Engineer/InviteAcceptPage.tsx`, `Api/InviteController`, every `/api/invites*` route, the `CemeteryCollaborator` model and the `cemetery_collaborators` table (dropped by `2026_10_10_000001_drop_cemetery_collaborators_table`).
+- `GET /invite/{token}` survives and now belongs to the **staff** password-invite flow alone (§2.3); only the old collaborator 301 branch was removed from it.
 
 ---
 
@@ -386,7 +387,6 @@ All under `/api`, `web` middleware (session + CSRF). Public reads are unauthenti
 | POST | `/inquiries` | `feature:inquiry` | Submit inquiry |
 | POST | `/inquirer-inquiries` | `feature:inquirer_form` | Submit inquirer form |
 | GET | `/inquirer/cemeteries` | `feature:inquirer_form` | Cemetery options |
-| GET | `/invites/{token}/preview` | — | Invite preview |
 
 ### Authenticated (staff)
 | Method | Path | Gating | Purpose |
@@ -412,7 +412,6 @@ All under `/api`, `web` middleware (session + CSRF). Public reads are unauthenti
 | POST/PUT/DELETE | `/plots` | `feature_for_role:map_editor` | Plot mutations (map editor) |
 | POST | `/plot-connections/sync` | `feature_for_role:map_editor` | Sync connections |
 | POST/DELETE | `/cemetery-map` | `feature_for_role:map_editor` | Create/delete cemetery map |
-| GET/POST/DELETE | `/invites`; POST `/invites/{token}/accept`; POST `/invites/presence` | auth | Collaboration |
 
 ---
 
@@ -436,7 +435,6 @@ All under `/api`, `web` middleware (session + CSRF). Public reads are unauthenti
 | `Setting` | **PK = `key` (string)**, `value` text; `get`/`set` helpers | — |
 | `ActivityLog` | user_id, user_email, action, module, description, ip_address; MAX_RECORDS 500 | belongsTo user |
 | `UserNotification` | **table `notifications`**; user_id, type (`burial_reminder/installment_due/overdue/system/inquiry/occupation`), title, body, link, is_read, scheduled_at | belongsTo user |
-| `CemeteryCollaborator` | status (`pending/accepted/revoked`), role (`editor/viewer`), TTL 7 days, online window 90s | belongsTo inviter/user |
 | `SentClientNotification` | type, channel (`database/mail`), subject, body, reference_type/id, status, response | belongsTo client |
 
 **Field keys for plots (TS `Plot`):** `plot_number, name, section, lat, lng, lot_type, capacity, current_occupants, status, price, nearest_path_node_id, notes, width, height, rotation, color, cemetery_id, deceased_names[], burial_date, burial_time, inquirer_name, deceased_name`.

@@ -136,8 +136,7 @@ All ~130 API endpoints are defined in **`routes/web.php` under
 - **RBAC gated** (`role:super_admin` etc.): `/api/users*`, `/api/settings*`,
   `/api/features`, map-editor write routes (`POST/PUT/DELETE /api/plots`,
   `/api/blocks`, `/api/path-connections/sync`, `/api/cemetery-data/export|import`).
-- **Profile/notifications**: `GET|PUT /api/profile`, `/api/user-notifications*`,
-  `/api/invites*`.
+- **Profile/notifications**: `GET|PUT /api/profile`, `/api/user-notifications*`.
 - **Web-only**: `routes/auth.php` (login/register/OAuth) and profile password
   routes (`routes/web.php:387-410`).
 

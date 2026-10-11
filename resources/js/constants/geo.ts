@@ -43,16 +43,17 @@ export const FOCUS_ZOOM_LEVEL = 17;
 export const DEFAULT_MAP_ZOOM = 16;
 
 /**
- * How often the Engineer workspace re-reads the server while idle, in ms.
+ * Safety-net fallback for the Engineer workspace re-read, in ms.
  *
- * This exists so two engineers working the same park converge without a manual
- * refresh. The interval is deliberately not a "keep the view fresh" dial: it is
- * paired with a structural no-op check (lib/workspaceMerge.ts) so a poll that
- * finds nothing new changes no state and therefore triggers no writes. Without
- * that pairing this timer was the direct cause of a replace-all write of the
- * entire connection graph every 8 seconds, forever.
+ * The realtime path is the `plot.workspace.changed` broadcast, which points at
+ * the workspace's own refetch through a 250 ms debounce in
+ * `useEngineerCollaboration`. This interval only exists for writers that do not
+ * yet fire that event (plot assignment, bulk imports), so it runs slowly on
+ * purpose — it is a backstop, not a "keep the view fresh" dial. It is still
+ * paired with the structural no-op check in lib/workspaceMerge.ts: a re-read
+ * that finds nothing new changes no state and therefore triggers no writes.
  */
-export const COLLAB_POLL_INTERVAL_MS = 8000;
+export const COLLAB_POLL_INTERVAL_MS = 60000;
 
 /**
  * Walkway snapping tolerances, in REAL METERS.

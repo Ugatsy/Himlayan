@@ -1,3 +1,5 @@
+import type { ComponentType } from 'react';
+import { ClipboardList, HardHat, KeyRound, Layers, Mail, ShieldCheck } from 'lucide-react';
 import type { User, UserRole } from '@/types';
 import type { AdminBadgeTone } from '@/Components/Admin/AdminUi';
 
@@ -30,30 +32,56 @@ export interface AuthMethodOption {
     value: AuthMethod;
     title: string;
     description: string;
+    icon: ComponentType<{ className?: string }>;
 }
 
 export const AUTH_METHOD_OPTIONS: AuthMethodOption[] = [
     {
         value: 'google',
         title: 'Google only',
-        description: 'User signs in with Google — their Google email must match this address.',
+        description: 'Signs in with Google — the Google email must match this address.',
+        icon: Mail,
     },
     {
         value: 'password',
         title: 'Password (invite link)',
-        description: 'User gets an invite email to set their password.',
+        description: 'Receives an invite email to set their own password.',
+        icon: KeyRound,
     },
     {
         value: 'both',
-        title: 'Both (Google + password invite)',
-        description: 'User can sign in with Google or set a password from the invite.',
+        title: 'Both (Google + password)',
+        description: 'Can sign in with Google or set a password from the invite.',
+        icon: Layers,
     },
 ];
 
-export const ROLE_OPTIONS: Array<{ value: UserRole; label: string }> = [
-    { value: 'engineer', label: 'Engineer' },
-    { value: 'rcc', label: 'RCC Clerk' },
-    { value: 'super_admin', label: 'Super Admin' },
+export interface RoleOption {
+    value: UserRole;
+    label: string;
+    description: string;
+    icon: ComponentType<{ className?: string }>;
+}
+
+export const ROLE_OPTIONS: RoleOption[] = [
+    {
+        value: 'engineer',
+        label: 'Engineer',
+        description: 'GIS editing workspace and cemetery map tools.',
+        icon: HardHat,
+    },
+    {
+        value: 'rcc',
+        label: 'RCC Clerk',
+        description: 'Records, contracts, payments and reports.',
+        icon: ClipboardList,
+    },
+    {
+        value: 'super_admin',
+        label: 'Super Admin',
+        description: 'Everything, including settings and access control.',
+        icon: ShieldCheck,
+    },
 ];
 
 /** Phone is stored as exactly 11 digits, no separators. */

@@ -3,7 +3,6 @@
 namespace Tests\Feature;
 
 use App\Mail\UserInviteMail;
-use App\Models\CemeteryCollaborator;
 use App\Models\User;
 use App\Models\UserInvite;
 use App\Support\InviteLink;
@@ -263,24 +262,6 @@ class UserInviteFlowTest extends TestCase
         $this->assertDatabaseHas('activity_logs', [
             'action' => 'USER_INVITE_MAIL_FAILED',
         ]);
-    }
-
-    public function test_legacy_collab_invite_redirects_to_engineer_path(): void
-    {
-        $token = Str::random(40);
-
-        CemeteryCollaborator::create([
-            'cemetery_id' => 'cem-test-1',
-            'token' => $token,
-            'inviter_id' => 'system',
-            'email' => null,
-            'role' => CemeteryCollaborator::ROLE_EDITOR,
-            'status' => CemeteryCollaborator::STATUS_PENDING,
-            'expires_at' => now()->addDays(7),
-        ]);
-
-        $this->get('/invite/'.$token)
-            ->assertRedirect('/engineer/invite/'.$token, 301);
     }
 
     public function test_password_invite_still_works_at_root_invite_path(): void

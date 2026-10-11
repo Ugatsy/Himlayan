@@ -82,7 +82,7 @@ export function accountAvatarUrl(user: AuthUser | null): string | null {
     return resolveAvatarUrl(preferred) ?? resolveAvatarUrl(user.avatar);
 }
 
-export function accountInitial(user: AuthUser | null): string {
+export function accountInitial(user: { full_name?: string; name?: string } | null): string {
     const source = user?.full_name || user?.name || '';
     return source.charAt(0).toUpperCase() || 'U';
 }

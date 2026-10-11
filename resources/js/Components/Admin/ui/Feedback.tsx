@@ -206,6 +206,13 @@ interface AdminModalProps {
     children: ReactNode;
     footer?: ReactNode;
     maxWidth?: 'sm' | 'md';
+    /**
+     * `'plain'` (default) is the flat header every existing dialog uses —
+     * one scrolling column. `'band'` is an opt-in upgrade: a navy gradient
+     * header pinned above the scroll area, a gold rule beneath it, and the
+     * footer docked at the bottom edge of the card.
+     */
+    headerVariant?: 'plain' | 'band';
 }
 
 const MODAL_ICON_TONES = {
@@ -227,6 +234,7 @@ export function AdminModal({
     children,
     footer,
     maxWidth = 'md',
+    headerVariant = 'plain',
 }: AdminModalProps) {
     useEffect(() => {
         const onKeyDown = (e: KeyboardEvent) => {
@@ -236,6 +244,9 @@ export function AdminModal({
         return () => window.removeEventListener('keydown', onKeyDown);
     }, [onClose]);
 
+    const band = headerVariant === 'band';
+    const width = maxWidth === 'sm' ? 'max-w-sm' : 'max-w-md';
+
     return (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
             <div onClick={onClose} className="absolute inset-0 bg-foreground/40" aria-hidden="true" />
@@ -243,37 +254,88 @@ export function AdminModal({
                 role="dialog"
                 aria-modal="true"
                 aria-label={title}
-                className={`relative z-10 w-full ${
-                    maxWidth === 'sm' ? 'max-w-sm' : 'max-w-md'
-                } bg-card border border-border rounded-lg shadow-xl p-5 space-y-4 max-h-[90vh] overflow-y-auto`}
+                className={`relative z-10 w-full ${width} bg-card border border-border rounded-lg shadow-xl ${
+                    band
+                        ? 'flex max-h-[90vh] flex-col overflow-hidden'
+                        : 'p-5 space-y-4 max-h-[90vh] overflow-y-auto'
+                }`}
             >
-                <div className="flex items-start justify-between gap-3">
-                    <div className="flex items-center gap-3 min-w-0">
-                        {icon && (
-                            <div
-                                className={`w-9 h-9 rounded-md flex items-center justify-center shrink-0 ${MODAL_ICON_TONES[iconTone]}`}
-                            >
-                                {icon}
+                {band ? (
+                    <>
+                        <div className="rounded-t-lg bg-gradient-to-br from-primary via-primary to-primary-dark px-5 py-4">
+                            <div className="flex items-start justify-between gap-3">
+                                <div className="flex items-center gap-3 min-w-0">
+                                    {icon && (
+                                        <div className="w-9 h-9 rounded-md bg-white/15 ring-1 ring-white/25 text-white flex items-center justify-center shrink-0">
+                                            {icon}
+                                        </div>
+                                    )}
+                                    <div className="min-w-0">
+                                        <h2 className="font-display text-sm font-bold text-white">
+                                            {title}
+                                        </h2>
+                                        {subtitle && (
+                                            <p className="text-[11px] text-white/70 leading-snug mt-0.5">
+                                                {subtitle}
+                                            </p>
+                                        )}
+                                    </div>
+                                </div>
+                                <button
+                                    type="button"
+                                    onClick={onClose}
+                                    aria-label="Close dialog"
+                                    className="p-1.5 rounded-md text-white/70 hover:text-white hover:bg-white/10 cursor-pointer shrink-0"
+                                >
+                                    <XIcon />
+                                </button>
+                            </div>
+                        </div>
+                        <div className="h-0.5 bg-secondary" aria-hidden="true" />
+                        <div className="text-xs px-5 py-4 space-y-4 overflow-y-auto">
+                            {children}
+                        </div>
+                        {footer && (
+                            <div className="shrink-0 border-t border-border bg-muted/40 px-5 py-4">
+                                {footer}
                             </div>
                         )}
-                        <div className="min-w-0">
-                            <h2 className="font-display text-sm font-bold text-foreground">{title}</h2>
-                            {subtitle && <p className="text-[11px] text-muted-fg">{subtitle}</p>}
+                    </>
+                ) : (
+                    <>
+                        <div className="flex items-start justify-between gap-3">
+                            <div className="flex items-center gap-3 min-w-0">
+                                {icon && (
+                                    <div
+                                        className={`w-9 h-9 rounded-md flex items-center justify-center shrink-0 ${MODAL_ICON_TONES[iconTone]}`}
+                                    >
+                                        {icon}
+                                    </div>
+                                )}
+                                <div className="min-w-0">
+                                    <h2 className="font-display text-sm font-bold text-foreground">
+                                        {title}
+                                    </h2>
+                                    {subtitle && (
+                                        <p className="text-[11px] text-muted-fg">{subtitle}</p>
+                                    )}
+                                </div>
+                            </div>
+                            <button
+                                type="button"
+                                onClick={onClose}
+                                aria-label="Close dialog"
+                                className="p-1.5 rounded-md text-muted-fg hover:text-foreground hover:bg-muted cursor-pointer shrink-0"
+                            >
+                                <XIcon />
+                            </button>
                         </div>
-                    </div>
-                    <button
-                        type="button"
-                        onClick={onClose}
-                        aria-label="Close dialog"
-                        className="p-1.5 rounded-md text-muted-fg hover:text-foreground hover:bg-muted cursor-pointer shrink-0"
-                    >
-                        <XIcon />
-                    </button>
-                </div>
 
-                <div className="text-xs">{children}</div>
+                        <div className="text-xs">{children}</div>
 
-                {footer && <div className="pt-3 border-t border-border">{footer}</div>}
+                        {footer && <div className="pt-3 border-t border-border">{footer}</div>}
+                    </>
+                )}
             </div>
         </div>
     );

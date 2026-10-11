@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Api;
 
+use App\Events\PlotWorkspaceChanged;
 use App\Http\Controllers\Controller;
 use App\Models\ApartmentStack;
 use App\Models\Burial;
@@ -280,6 +281,8 @@ class PlotController extends Controller
             // Auto-match imported legacy contracts to this new plot
             $autoMatched = LegacyPlotMatcher::matchPendingContracts($plot);
 
+            event(PlotWorkspaceChanged::forPlot($plot, PlotWorkspaceChanged::CREATED));
+
             return response()->json([
                 'success' => true,
                 'data' => $plot,
@@ -361,6 +364,8 @@ class PlotController extends Controller
                 $autoMatched = LegacyPlotMatcher::matchPendingContracts($plot);
             }
 
+            event(PlotWorkspaceChanged::forPlot($plot->refresh(), PlotWorkspaceChanged::UPDATED));
+
             return response()->json([
                 'success' => true,
                 'data' => $plot->refresh(),
@@ -388,6 +393,10 @@ class PlotController extends Controller
         if (! $plot) {
             return response()->json(['success' => false, 'error' => 'Plot not found'], 404);
         }
+
+        // Captured before the delete: the row is gone afterwards, and the
+        // broadcast still has to name the cemetery the plot belonged to.
+        event(PlotWorkspaceChanged::forPlot($plot, PlotWorkspaceChanged::DELETED));
 
         $plot->delete();
 

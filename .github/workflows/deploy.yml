@@ -34,8 +34,15 @@ jobs:
       - name: Typecheck
         run: npm run typecheck
 
+      # Vite inlines VITE_* values at build time, so they have to be present
+      # here - they cannot be added to the server later. Missing them does not
+      # break the build, it ships a bundle where realtime collaboration reports
+      # itself as unavailable (see resources/js/lib/echo.ts).
       - name: Build
         run: npm run build
+        env:
+          VITE_PUSHER_APP_KEY: ${{ secrets.VITE_PUSHER_APP_KEY }}
+          VITE_PUSHER_APP_CLUSTER: ${{ secrets.VITE_PUSHER_APP_CLUSTER }}
 
       - name: Verify build output
         run: |
