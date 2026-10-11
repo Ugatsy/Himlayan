@@ -133,7 +133,7 @@ public function run(): void
 | 21 | `2026_08_01_000019_create_sent_client_notifications_table` | `sent_client_notifications` | ✅ |
 | 22 | `2026_08_01_000020_create_settings_table` | `settings` | ✅ |
 | 23 | `2026_08_02_000001_create_plot_connections_table` | `plot_connections` (no FKs, logical refs) | ✅ |
-| 24 | `2026_08_07_000001_create_cemetery_collaborators_table` | `cemetery_collaborators` | ✅ |
+| 24 | `2026_08_07_000001_create_cemetery_collaborators_table` | `cemetery_collaborators` | ✅ — **now dropped** by `2026_10_10_000001_drop_cemetery_collaborators_table` (cemetery invites retired) |
 | 25 | `2026_08_08_000001_create_cemetery_sections_table` | `cemetery_sections` | ✅ |
 | 26 | `2026_08_25_000001_create_apartment_stacks_table` | `apartment_stacks` | ✅ |
 | 27 | `2026_08_25_000002_create_border_nodes_table` | `border_nodes` | ✅ |
@@ -209,7 +209,7 @@ Design rules:
 | `2026_10_01_000008_create_columbary_niches_table` | `columbary_niches` | — |
 | `2026_10_01_000009_create_pre_need_plans_table` | `pre_need_plans` | — |
 | `2026_10_01_000010_create_cemetery_sections_table` | `cemetery_sections` | — |
-| `2026_10_01_000011_create_cemetery_collaborators_table` | `cemetery_collaborators` | — |
+| `2026_10_01_000011_create_cemetery_collaborators_table` | `cemetery_collaborators` | — **dropped by `2026_10_10_000001`** — table retired with the cemetery invitation system |
 | `2026_10_01_000012_create_contracts_table` | `contracts` final 58 cols: `contract_date` **nullable**, 11-value `status` enum, all assignment/renewal/fee/workflow/import cols | clients, plots, inquiries, pre_need_plans, columbary_niches, users |
 | `2026_10_01_000013_create_burials_table` | `burials` | plots, contracts, users |
 | `2026_10_01_000014_create_payments_table` | `payments`: 6-value `payment_method`, `informants`, `client_contacts`, `import_batch_id` | contracts, users |

@@ -12,6 +12,8 @@ import MapStatusBar, { type TileProvider } from '@/Components/Engineer/MapStatus
 import ReferenceImagesPanel from '@/Components/Engineer/ReferenceImagesPanel';
 import RotatedImageOverlay from '@/Components/Engineer/RotatedImageOverlay';
 import { useWorkspaceState } from '@/hooks/useWorkspaceState';
+import EngineerCollaborationProvider from '@/Components/Engineer/EngineerCollaborationProvider';
+import MapCursorOverlay from '@/Components/Engineer/MapCursorOverlay';
 import type { WorkspaceMode, PlacementTool, EditableLayer } from '@/types/workspace';
 import { defaultProjectContext, projectCadLayout, type CadBox } from '@/lib/parseCadLayout';
 import { formatPeso, formatPesoRate } from '@/lib/money';
@@ -95,6 +97,7 @@ import {
   DUPLICATE_SINGLE_OFFSET,
   UNASSIGNED_CEMETERY_NAME,
 } from '@/constants/geo';
+import { setPlotSyncHandler } from '@/hooks/useEngineerCollaboration';
 import {
   Wrench,
   Save,
@@ -1908,6 +1911,18 @@ export default function EngineerWorkspacePage() {
   );
 
   /**
+   * True once the loader has validated `activeCemeteryId` against the
+   * cemeteries the server actually returned.
+   *
+   * Collaboration is gated on it so the presence channel is never opened
+   * against an id that came straight off the URL - the same rule the poll
+   * effect follows.
+   * It used to be a write-only ref (`cemeteryResolvedRef`); it has to be state
+   * so flipping it re-runs the collaboration effect.
+   */
+  const [cemeteryResolved, setCemeteryResolved] = useState(false);
+
+  /**
    * Plots with an unsaved local edit.
    *
    * A collaboration poll must not overwrite these. The poll is what used to
@@ -1931,9 +1946,6 @@ export default function EngineerWorkspacePage() {
    * unnecessary; it is the backstop for any field that still churns.
    */
   const pollOriginRef = useRef(false);
-
-  /** False until the mount loader has validated which cemetery is real. */
-  const cemeteryResolvedRef = useRef(false);
 
   const [plots, setPlots] = useState<Plot[]>([]);
   const [selectedPlot, setSelectedPlot] = useState<Plot | null>(null);
@@ -5451,8 +5463,9 @@ export default function EngineerWorkspacePage() {
           // so a collaboration poll may start. Until this flips, `activeCemeteryId`
           // could still be the unvalidated value seeded from the URL, and polling
           // it would scope the first round of requests to a cemetery that does
-          // not exist.
-          cemeteryResolvedRef.current = true;
+          // not exist. It also gates `EngineerCollaborationProvider`, which
+          // would otherwise open a presence channel for that same phantom id.
+          setCemeteryResolved(true);
           setCemeteryName(target.name);
           setLocation(target.location);
           setDescription((target as any).description || '');
@@ -5490,7 +5503,7 @@ export default function EngineerWorkspacePage() {
               center: DEFAULT_MAP_CENTER,
             }
           ]);
-          cemeteryResolvedRef.current = true;
+          setCemeteryResolved(true);
         }
 
         if (plotsRes.data?.success) {
@@ -5591,9 +5604,15 @@ export default function EngineerWorkspacePage() {
     };
   }, []);
 
-  // Live collaboration sync: periodically pull server plots/connections so a
-  // co-engineer's changes appear without a manual refresh. Skipped while the
-  // local user is actively dragging or placing something.
+  // Live collaboration sync: pull server plots/connections so a co-engineer's
+  // changes appear without a manual refresh. Skipped while the local user is
+  // actively dragging or placing something.
+  //
+  // Two paths reach here. The fast one is the `plot.workspace.changed`
+  // broadcast, which calls `setPlotSyncHandler`'s registered `sync` through the
+  // 250 ms debouncer in `useEngineerCollaboration`. This interval is only a
+  // safety net for writers that do not yet fire that event (plot assignment,
+  // bulk imports), so it runs slowly on purpose.
   useEffect(() => {
     if (!activeCemeteryId) return;
 
@@ -5684,7 +5703,8 @@ export default function EngineerWorkspacePage() {
     };
 
     // One interval per effect, restarted on resume rather than added to, so a
-    // backgrounded tab cannot accumulate duplicate timers.
+    // backgrounded tab cannot accumulate duplicate timers. The interval is the
+    // safety net only; the normal path is the broadcast below.
     let timer: ReturnType<typeof setInterval> | null = null;
     const startTimer = () => {
       if (timer !== null) return;
@@ -5705,9 +5725,14 @@ export default function EngineerWorkspacePage() {
       }
     };
 
+    // `plot.workspace.changed` arrives on the collaboration channel and is
+    // debounced there; this is the refetch it points at.
+    setPlotSyncHandler(sync);
+
     startTimer();
     document.addEventListener('visibilitychange', handleVisibility);
     return () => {
+      setPlotSyncHandler(null);
       stopTimer();
       document.removeEventListener('visibilitychange', handleVisibility);
     };
@@ -6375,6 +6400,13 @@ export default function EngineerWorkspacePage() {
   };
 
   return (
+    // One provider, two contexts: presence re-renders only the header panels,
+    // and the ~9,000 line subtree below is left alone. `cemeteryResolved`
+    // keeps the channel pointed at an id that actually exists.
+    <EngineerCollaborationProvider
+      cemeteryId={cemeteryResolved ? activeCemeteryId : null}
+      user={user}
+    >
     <div className="h-dvh w-full bg-background font-body text-foreground flex flex-col relative overflow-hidden">
       {/* Top Header Navbar */}
       <Navbar
@@ -6798,7 +6830,7 @@ export default function EngineerWorkspacePage() {
             </div>
           </div>
         )}
-        map={(<MapContainer
+        map={(<><MapCursorOverlay map={map} /><MapContainer
           center={DEFAULT_MAP_CENTER}
           zoom={DEFAULT_MAP_ZOOM}
           maxZoom={24}
@@ -7996,7 +8028,7 @@ ignoreMapClickRef={ignoreMapClickRef}
           />
         ))}
 
-        </MapContainer>)}
+        </MapContainer></>)}
         mapControls={(<MapStatusBar
           showAvailable={showAvailable}
           showOccupied={showOccupied}
@@ -9850,5 +9882,6 @@ ignoreMapClickRef={ignoreMapClickRef}
         )}
       </WorkspaceLayout>
     </div>
+    </EngineerCollaborationProvider>
   );
 };

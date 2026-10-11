@@ -118,9 +118,13 @@ Shared between the Home Screen and Workspace. Contains:
 | **Undo / Redo buttons** | Circular arrow icons, disabled when stacks are empty |
 | **Notification bell** | Polls `/api/user-notifications` every 60s; shows unread count; dropdown with "Mark all read" / "Clear all" |
 | **Download menu** | Dropdown listing all cemeteries with individual download buttons (GeoJSON export) |
-| **Avatar stack** | Current user + online co-editors with presence dots |
-| **Invite Collaborator** | Green "+" button; opens invite modal with share link, email invite, and active collaborators list |
+| **Avatar stack** | Current user + up to 3 other **online** members of this workspace (realtime presence), with a `+N` chip when more are online; opens the collaborator panel |
+| **Collaborator panel** | Lists who is online right now, plus the Live / Reconnecting / Realtime unavailable status line |
 | **Profile** | Avatar upload, name/email editing, password change, logout |
+
+> **Note:** the cemetery invitation system was removed — there is no invite
+> button, invite popover, `/api/invites*` route or `cemetery_collaborators`
+> table any more. The header shows realtime presence only.
 
 ### Workspace Layout
 
@@ -1020,8 +1024,20 @@ Every 8 seconds, the workspace fetches:
 
 ### Collaborator Presence
 
-- Presence heartbeat every 45 seconds (`POST /api/invites/presence`)
-- Online co-editors shown in the navbar avatar stack
+- Presence is read from the realtime channel (`connectionStatus === 'connected'` and a
+  subscribed channel); there is **no polling heartbeat** — `POST /api/invites/presence`
+  and `GET /api/invites` were removed with the cemetery invitation system
+- The server-side workspace session system is gone too: no `workspace_sessions`
+  table, no `POST /api/workspace-sessions/*` join/keepalive/leave endpoints, no
+  `WorkspaceSession*` broadcast events, no `EnsureWorkspaceAccess` middleware, no
+  `workspace-sessions` rate limiter and no every-minute cleanup command.
+  **Presence needs no database table, no cron and no queue** — Laravel's only
+  realtime job is signing `POST /broadcasting/auth`.
+- Roster rule: `here()` seeds it, `joining` adds, `leaving` removes (and takes
+  that member's cursors); a `here()` reseed also drops cursors of anyone absent
+- Online co-editors shown in the navbar avatar stack (self + up to 3 others, `+N` beyond)
+- The collaborator panel lists online members only; with no provider mounted
+  (the Engineer home screen) the header shows only the current user
 
 ---
 

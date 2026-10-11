@@ -28,7 +28,7 @@ class User extends Authenticatable
 
     public $incrementing = false;
 
-    protected $appends = ['full_name', 'google_avatar_url', 'display_avatar_url'];
+    protected $appends = ['full_name', 'google_avatar_url', 'display_avatar_url', 'profile_color'];
 
     public const ROLE_SUPER_ADMIN = 'super_admin';
 
@@ -40,6 +40,35 @@ class User extends Authenticatable
         self::ROLE_SUPER_ADMIN,
         self::ROLE_RCC,
         self::ROLE_ENGINEER,
+    ];
+
+    /**
+     * Deterministic avatar outline colours for the realtime collaborator
+     * cursors, keyed off the account id so a user never changes colour
+     * between sessions.
+     *
+     * Seven entries, one per distinct hue — never two shades of the same
+     * hue, which would collapse back into "which indigo is that?" once two
+     * cursors overlap. Ordered cyan to pink around the wheel, then orange:
+     * every other hue in the pink-to-cyan gap is already carrying meaning
+     * elsewhere in the workspace — red (full/occupied plot statuses, error
+     * banners), amber/yellow (the same statuses' second stage), emerald /
+     * green (the "online" status dot and the walkway network), teal
+     * (#14b8a6, the entrance marker), and slate/grey (neutral plots and
+     * disabled controls). Orange (#ea580c, orange-600) is the one hue left
+     * in that gap: it sits ~32deg from red and ~17deg from amber, so it reads
+     * as neither. The route blue is #1d4ed8 (blue-700); #3b82f6 is a full
+     * stop lighter and is only ever drawn as a person, never as a line.
+     * See resources/js/constants/geo.ts.
+     */
+    public const PROFILE_COLORS = [
+        '#0891b2', // cyan-600
+        '#3b82f6', // blue-500
+        '#4f46e5', // indigo-600
+        '#7c3aed', // violet-600
+        '#c026d3', // fuchsia-600
+        '#db2777', // pink-600
+        '#ea580c', // orange-600
     ];
 
     /**
@@ -119,6 +148,23 @@ class User extends Authenticatable
         }
 
         return $this->google_avatar_url;
+    }
+
+    /**
+     * Stable per-account outline colour for the realtime collaborator cursors
+     * in the Engineer Workspace.
+     *
+     * Derived from a hash of the account id so it needs no column and no
+     * migration, and so it can never be set from a request payload. The hex
+     * prefix is parsed as a base-16 integer (crc32's result varies by
+     * platform for inputs above 0x7FFFFFFF) before being wrapped to the
+     * palette length.
+     */
+    public function getProfileColorAttribute(): string
+    {
+        $bucket = hexdec(substr(hash('sha256', (string) $this->id), 0, 4));
+
+        return self::PROFILE_COLORS[$bucket % count(self::PROFILE_COLORS)];
     }
 
     public function isSuperAdmin(): bool

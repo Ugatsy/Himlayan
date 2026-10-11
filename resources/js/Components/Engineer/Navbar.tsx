@@ -1,26 +1,20 @@
-import React, { useState, useEffect, useRef, useCallback } from 'react';
+import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { Link, router, usePage } from '@inertiajs/react';
 import { motion, AnimatePresence } from 'motion/react';
-import { ArrowRight, MapPin, LogIn, LogOut, Wrench, Home, Shield, User, Mail, Pencil, Camera, Check, X, Lock, RotateCcw, RotateCw, Bell, Trash2, Calendar, CheckCircle2, Plus, UserPlus, Copy, Sparkles, Link as LinkIcon, Download, Map as MapIcon } from 'lucide-react';
+import { ArrowRight, MapPin, LogIn, LogOut, Wrench, Home, Shield, User, Mail, Pencil, Camera, Check, X, Lock, RotateCcw, RotateCw, Bell, Trash2, Download, Map as MapIcon, ChevronDown } from 'lucide-react';
 import type { AuthUser } from '@/types/inertia';
 import type { UserNotification } from '@/types';
 import PasswordChangeSection from '@/Components/PasswordChangeSection';
+import { accountAvatarUrl, accountInitial } from '@/Components/AccountMenu';
+import CollaboratorAvatar from '@/Components/Engineer/CollaboratorAvatar';
+import CollaboratorPanel, {
+  type CollaboratorPanelStatus,
+  type NormalizedCollaborator,
+} from '@/Components/Engineer/CollaboratorPanel';
+import { useEngineerPresence } from '@/Components/Engineer/EngineerCollaborationProvider';
 
 import solanoLguSealImg from '@/assets/images/solano_lgu_seal.jpg';
 import himlayanLogoOfficialImg from '@/assets/images/himlayan.png';
-import engineerAvatarImg from '@/assets/images/untitled_design_1784969951289.jpg';
-
-interface Collaborator {
-  id: string;
-  cemetery_id: string;
-  token: string;
-  email: string | null;
-  role: 'editor' | 'viewer';
-  status: 'pending' | 'accepted' | 'revoked';
-  is_online: boolean;
-  user: { id: string; name: string; email: string; avatar?: string } | null;
-  inviter: { id: string; name: string; email: string } | null;
-}
 
 interface NavbarProps {
   onUndo?: () => void;
@@ -48,16 +42,11 @@ export const Navbar: React.FC<NavbarProps> = ({
   const profileModalRef = useRef<HTMLDivElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
-  // Invite Co-Engineer & Live Collaboration State
-  const [showInviteModal, setShowInviteModal] = useState(false);
-  const inviteModalRef = useRef<HTMLDivElement>(null);
-  const [inviteCopied, setInviteCopied] = useState(false);
-  const [inviteEmailInput, setInviteEmailInput] = useState('');
-  const [inviteRoleSelect, setInviteRoleSelect] = useState<'editor' | 'viewer'>('editor');
-  const [inviteSuccessMsg, setInviteSuccessMsg] = useState('');
-  const [inviteErrorMsg, setInviteErrorMsg] = useState('');
-  const [inviteLink, setInviteLink] = useState('');
-  const [collaborators, setCollaborators] = useState<Collaborator[]>([]);
+  // Collaborator panel (avatar stack → who is on this workspace)
+  const [showCollaboratorPanel, setShowCollaboratorPanel] = useState(false);
+  const collaboratorPanelRef = useRef<HTMLDivElement>(null);
+  const collaboratorTriggerRef = useRef<HTMLButtonElement>(null);
+  const accountTriggerRef = useRef<HTMLButtonElement>(null);
 
   const [showNotifications, setShowNotifications] = useState(false);
   const notificationsRef = useRef<HTMLDivElement>(null);
@@ -141,6 +130,23 @@ export const Navbar: React.FC<NavbarProps> = ({
     setUser((prev) => (prev ? { ...prev, ...data } : prev));
   };
 
+  // The header runs several popovers; only one may be open at a time so two
+  // z-50 panels never stack over the same pixels.
+  const openCollaboratorPanel = () => {
+    setShowProfileModal(false);
+    setShowCollaboratorPanel(true);
+  };
+
+  const toggleCollaboratorPanel = () => {
+    setShowProfileModal(false);
+    setShowCollaboratorPanel((prev) => !prev);
+  };
+
+  const toggleProfileModal = () => {
+    setShowCollaboratorPanel(false);
+    setShowProfileModal((prev) => !prev);
+  };
+
   const openPasswordModal = () => {
     setShowProfileModal(false);
     setShowPasswordModal(true);
@@ -177,8 +183,10 @@ export const Navbar: React.FC<NavbarProps> = ({
       if (downloadMenuRef.current && !downloadMenuRef.current.contains(event.target as Node)) {
         setShowDownloadMenu(false);
       }
-      if (inviteModalRef.current && !inviteModalRef.current.contains(event.target as Node)) {
-        setShowInviteModal(false);
+      // Covers the stack, the account trigger and the panel itself (the panel
+      // renders inside this ref), so a click on any of them keeps it open.
+      if (collaboratorPanelRef.current && !collaboratorPanelRef.current.contains(event.target as Node)) {
+        setShowCollaboratorPanel(false);
       }
     };
     window.addEventListener('scroll', handleScroll);
@@ -189,83 +197,85 @@ export const Navbar: React.FC<NavbarProps> = ({
     };
   }, []);
 
-  const fetchCollaborators = useCallback(async () => {
-    if (!cemeteryId) return;
-    try {
-      const res = await window.axios.get('/api/invites', { params: { cemetery_id: cemeteryId } });
-      const rows = (res.data as { data?: Collaborator[] }).data || [];
-      setCollaborators(rows);
-      if (!inviteLink) {
-        const firstEditor = rows.find((r) => r.status === 'pending' && r.email === null);
-        if (firstEditor) setInviteLink(`${window.location.origin}/engineer/invite/${firstEditor.token}`);
-      }
-    } catch {
-      // Ignore fetch errors; collaborators list stays as-is.
-    }
-  }, [cemeteryId, inviteLink]);
-
+  // Escape closes whichever header popover is open and returns focus to its
+  // trigger. Separate from the outside-click listener because it must react
+  // to the open flags, not to pointer positions.
   useEffect(() => {
-    fetchCollaborators();
-  }, [cemeteryId, fetchCollaborators]);
-
-  const copyInviteLink = async () => {
-    if (!cemeteryId) return;
-    try {
-      if (!inviteLink) {
-        const res = await window.axios.post('/api/invites', {
-          cemetery_id: cemeteryId,
-          role: inviteRoleSelect,
-        });
-        const link = (res.data as { link?: string }).link || '';
-        setInviteLink(link);
-        await fetchCollaborators();
-        if (link) await navigator.clipboard.writeText(link);
+    if (!showCollaboratorPanel && !showProfileModal) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return;
+      if (showCollaboratorPanel) {
+        setShowCollaboratorPanel(false);
+        collaboratorTriggerRef.current?.focus();
       } else {
-        await navigator.clipboard.writeText(inviteLink);
+        setShowProfileModal(false);
+        accountTriggerRef.current?.focus();
       }
-      setInviteCopied(true);
-      setInviteErrorMsg('');
-      setTimeout(() => setInviteCopied(false), 2500);
-    } catch {
-      setInviteErrorMsg('Could not create invite link.');
-    }
-  };
+    };
+    document.addEventListener('keydown', onKeyDown);
+    return () => document.removeEventListener('keydown', onKeyDown);
+  }, [showCollaboratorPanel, showProfileModal]);
 
-  const sendEmailInvite = async () => {
-    if (!cemeteryId || !inviteEmailInput.trim()) return;
-    try {
-      await window.axios.post('/api/invites', {
-        cemetery_id: cemeteryId,
-        email: inviteEmailInput.trim(),
-        role: inviteRoleSelect,
+  /**
+   * Realtime presence for this workspace, or null when no provider wraps the
+   * header (the Engineer home screen). Presence is the **only** source for
+   * the roster: whoever has this cemetery's workspace open is online, and they
+   * vanish from the stack when they leave. Nothing is fetched, so there is no
+   * invite list, no offline member list and no heartbeat to refresh one.
+   *
+   * Everything is keyed by **user id**, so two tabs of one person are one
+   * entry.
+   */
+  const presence = useEngineerPresence();
+  const realtimeConnected = presence?.connectionStatus === 'connected';
+  /**
+   * The roster may only be read while the socket is up **and** the presence
+   * channel has actually subscribed: a socket whose subscription was rejected
+   * carries an empty map, and treating that as truth would silently drop
+   * everyone who is in fact in the workspace. Until both halves are true the
+   * header shows no other people at all — never an invented or stale list.
+   */
+  const realtimeUsable =
+    presence !== null && presence.connectionStatus === 'connected' && presence.channelReady;
+  const currentUserId = user ? String(user.id) : null;
+
+  // Everyone the socket currently sees except this account, deduped by user
+  // id and marked online by construction — the channel only holds members
+  // that are connected right now.
+  const panelCollaborators = useMemo<NormalizedCollaborator[]>(() => {
+    if (!realtimeUsable || !presence) return [];
+    const byId = new Map<string, NormalizedCollaborator>();
+    for (const [id, member] of Object.entries(presence.collaborators)) {
+      if (id === currentUserId) continue;
+      byId.set(id, {
+        id,
+        displayName: member.user.displayName,
+        avatarUrl: member.user.displayAvatarUrl,
+        profileColor: member.user.profileColor,
+        online: true,
       });
-      setInviteEmailInput('');
-      setInviteSuccessMsg(`Invite sent to ${inviteEmailInput.trim()}!`);
-      setInviteErrorMsg('');
-      await fetchCollaborators();
-      setTimeout(() => setInviteSuccessMsg(''), 3000);
-    } catch {
-      setInviteErrorMsg('Could not send invite. Check the email and try again.');
     }
-  };
+    return Array.from(byId.values());
+  }, [currentUserId, presence, realtimeUsable]);
 
-  const removeCollaborator = async (id: string) => {
-    try {
-      await window.axios.delete(`/api/invites/${id}`);
-      setCollaborators((prev) => prev.filter((c) => c.id !== id));
-    } catch {
-      setInviteErrorMsg('Could not remove collaborator.');
-    }
-  };
+  // Header stack: self plus at most three other online members.
+  const stackCollaborators = useMemo(
+    () => panelCollaborators.slice(0, 3),
+    [panelCollaborators],
+  );
+  const overflowCount = panelCollaborators.length - stackCollaborators.length;
 
-  useEffect(() => {
-    if (!cemeteryId || !isAuthenticated || !user) return;
-    const heartbeat = setInterval(() => {
-      window.axios.post('/api/invites/presence', { cemetery_id: cemeteryId }).catch(() => {});
-      fetchCollaborators();
-    }, 45000);
-    return () => clearInterval(heartbeat);
-  }, [cemeteryId, isAuthenticated, user, fetchCollaborators]);
+  // Panel header copy mirrors connection state so an absent roster is never
+  // mistaken for an empty workspace: presence feeding the header -> Live,
+  // socket on its way (or back) -> Reconnecting, anything else -> unavailable.
+  // Subscription errors ride along in `presence.subscriptionError` for
+  // display, but they do not move this label.
+  const panelStatus: CollaboratorPanelStatus = realtimeUsable
+    ? 'live'
+    : presence !== null &&
+        (presence.connectionStatus === 'connecting' || presence.connectionStatus === 'reconnecting')
+      ? 'reconnecting'
+      : 'unavailable';
 
   const handleAvatarChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -281,12 +291,15 @@ export const Navbar: React.FC<NavbarProps> = ({
     }
   };
 
-  const currentAvatar = user?.avatar || engineerAvatarImg;
+  // Same source the header avatar uses: uploaded photo → Google picture →
+  // initial. The old hard-coded image fallback is gone with it.
+  const accountAvatar = accountAvatarUrl(user);
+  const accountInitialLetter = accountInitial(user);
 
   // Every Engineer route paints its chrome navy (`bg-primary/95` panels,
   // `text-primary-fg` labels — see WorkspaceLayout), so the header joins them
   // instead of floating white above a blue map. Only the bar is reskinned: the
-  // notifications, download, invite and profile panels stay `bg-card`, so their
+  // notifications, download and profile panels stay `bg-card`, so their
   // token colours are untouched.
   const isEngineerHeader = currentPath.startsWith('/engineer');
   // The workspace wordmark is specific to the editing screen, not to /engineer.
@@ -327,7 +340,7 @@ export const Navbar: React.FC<NavbarProps> = ({
       >
         <div className="h-full max-w-7xl mx-auto flex items-center justify-between relative">
         {/* Left Logo */}
-        <Link href="/" className="flex items-center gap-2 sm:gap-2.5 group">
+        <Link href="/" className="flex min-w-0 shrink items-center gap-2 sm:gap-2.5 group">
           <img
             src={solanoLguSealImg}
             alt="LGU Solano Seal"
@@ -378,7 +391,7 @@ export const Navbar: React.FC<NavbarProps> = ({
         )}
 
         {/* Right CTA */}
-        <div className="flex items-center gap-3">
+        <div className="flex shrink-0 items-center gap-3">
           {isAuthenticated ? (
             user?.role === 'engineer' ? (
               <div className="flex items-center gap-3 relative" ref={profileModalRef}>
@@ -587,242 +600,90 @@ className={`relative p-2 rounded-full border border-transparent transition-all c
                   </AnimatePresence>
                 </div>
 
-                {/* Compact Canva-Style Avatar Stack & Green Plus Button */}
+                {/* Avatar stack + account trigger + collaborator panel.
+                    One ref wraps all three so outside-clicks are judged
+                    against the whole group, not just the stack. */}
+                <div className="relative flex shrink-0 items-center gap-3" ref={collaboratorPanelRef}>
                 <div className="flex items-center -space-x-3.5">
-                  {/* 1st Picture: Owner / Inviter / Current User */}
-                  <button
-                    onClick={() => setShowProfileModal(!showProfileModal)}
-                    className={`relative w-10 h-10 rounded-full p-[2.5px] shadow-md hover:scale-110 hover:z-30 transition-all cursor-pointer focus:outline-none group shrink-0 z-20 ${
-                      isEngineerHeader ? 'bg-primary-fg' : 'bg-primary'
-                    }`}
-                    title={`Owner: ${user?.full_name || 'Engineer'} (Click for account info)`}
-                  >
-                    <div className={`w-full h-full rounded-full overflow-hidden border ${isEngineerHeader ? 'bg-primary-fg border-primary-fg' : 'bg-primary border-primary'}`}>
-                      <img
-                        src={currentAvatar}
-                        alt={user?.full_name || 'Engineer'}
-                        className="w-full h-full object-cover"
-                      />
-                    </div>
-                    <span className={`absolute bottom-0 right-0 w-3 h-3 bg-emerald-500 border-2 rounded-full animate-pulse ${isEngineerHeader ? 'border-primary-fg' : 'border-primary'}`}></span>
-                  </button>
+                  {/* 1st Picture: signed-in engineer → opens the collaborator panel.
+                      Emerald only while the socket is actually up; amber says
+                      "my own presence is not being published right now". */}
+                  <CollaboratorAvatar
+                    triggerRef={collaboratorTriggerRef}
+                    name={user?.full_name || user?.name || 'Engineer'}
+                    avatarUrl={accountAvatarUrl(user)}
+                    color={user?.profile_color ?? null}
+                    online={realtimeConnected}
+                    showName="hover"
+                    onActivate={toggleCollaboratorPanel}
+                    expanded={showCollaboratorPanel}
+                    controlsId="engineer-collaborator-panel"
+                    className="z-20 shadow-md hover:scale-110 hover:z-30"
+                  />
 
-                  {/* Active Co-Editor / Invited Avatars */}
-                  {collaborators.filter((c) => c.status === 'accepted' && c.is_online).slice(0, 3).map((collab) => (
-                    <div
+                  {/* Everyone else currently in this workspace — online members
+                      only, keyed by user id so two tabs of one person are one
+                      avatar. */}
+                  {stackCollaborators.map((collab, i) => (
+                    <CollaboratorAvatar
                       key={collab.id}
-                      className={`relative w-10 h-10 rounded-full p-[2px] shadow-md hover:scale-110 hover:z-30 transition-all cursor-pointer group shrink-0 z-10 ${isEngineerHeader ? 'bg-primary-fg' : 'bg-primary'}`}
-                      title={`${collab.user?.name || collab.email} (${collab.role === 'editor' ? 'Co-Editor' : 'Viewer'}) - Active Now`}
-                    >
-                      <div className={`w-full h-full rounded-full overflow-hidden border ${isEngineerHeader ? 'bg-primary-fg border-primary-fg' : 'bg-primary border-primary'}`}>
-                        {collab.user?.avatar ? (
-                          <img src={collab.user.avatar} alt={collab.user.name} className="w-full h-full object-cover" />
-                        ) : (
-                          <div className={`w-full h-full flex items-center justify-center text-sm font-bold ${isEngineerHeader ? 'bg-primary-fg text-primary' : 'bg-primary text-white'}`}>
-                            {(collab.user?.name || collab.email || '?').charAt(0).toUpperCase()}
-                          </div>
-                        )}
-                      </div>
-                      <span className={`absolute bottom-0 right-0 w-2.5 h-2.5 bg-emerald-500 border rounded-full ${isEngineerHeader ? 'border-primary-fg' : 'border-primary'}`}></span>
-                    </div>
+                      name={collab.displayName}
+                      avatarUrl={collab.avatarUrl}
+                      color={collab.profileColor}
+                      online={collab.online}
+                      showName="hover"
+                      onActivate={openCollaboratorPanel}
+                      expanded={showCollaboratorPanel}
+                      controlsId="engineer-collaborator-panel"
+                      className={`z-10 shadow-md hover:scale-110 hover:z-30 ${
+                        i === 1 ? 'max-sm:hidden' : i === 2 ? 'max-md:hidden' : ''
+                      }`}
+                    />
                   ))}
 
-                  {/* Plus (+) Invite Collaborator Button - Styled Green */}
-                  <div className="relative z-0" ref={inviteModalRef}>
+                  {/* Overflow chip: everybody past the first three, behind one
+                      neutral button that opens the same panel. */}
+                  {overflowCount > 0 && (
                     <button
-                      onClick={() => {
-                        copyInviteLink();
-                        setShowInviteModal(!showInviteModal);
-                      }}
-                      className={`relative w-10 h-10 rounded-full border-2 flex items-center justify-center shadow-lg hover:scale-110 hover:z-30 transition-all cursor-pointer group shrink-0 ${
+                      type="button"
+                      onClick={openCollaboratorPanel}
+                      aria-label={`${overflowCount} more people in this workspace`}
+                      aria-expanded={showCollaboratorPanel}
+                      aria-controls="engineer-collaborator-panel"
+                      title={`${overflowCount} more online`}
+                      className={`relative z-10 flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center rounded-full border-2 text-[11px] font-bold shadow-md transition-all hover:scale-110 hover:z-30 focus:outline-none ${
                         isEngineerHeader
-                          ? 'border-primary-fg/30 bg-primary-fg/10 hover:bg-primary-fg/20 text-primary-fg'
-                          : 'border-primary-dark bg-primary hover:bg-primary-dark text-white'
+                          ? 'border-primary-fg/30 bg-primary-fg/10 text-primary-fg hover:bg-primary-fg/20'
+                          : 'border-border bg-muted text-muted-fg hover:bg-border'
                       }`}
-                      title="Add Engineer / Copy Invite Link"
                     >
-                      <Plus className={`w-5 h-5 stroke-[3] group-hover:rotate-90 transition-transform duration-300 ${isEngineerHeader ? 'text-primary-fg' : 'text-white'}`} />
-                      {inviteCopied && (
-                        <span className={`absolute -top-9 left-1/2 -translate-x-1/2 font-bold text-[10px] px-2.5 py-1 rounded-lg shadow-xl whitespace-nowrap z-50 ${
-                          isEngineerHeader
-                            ? 'bg-secondary text-secondary-fg border border-primary-dark'
-                            : 'bg-primary text-primary-fg border border-primary-dark'
-                        }`}>
-                          Copied Invite Link!
-                        </span>
-                      )}
+                      +{overflowCount}
                     </button>
+                  )}
+                </div>
 
-                  {/* Invite Popover / Modal */}
-                  <AnimatePresence>
-                    {showInviteModal && (
-                      <motion.div
-                        initial={{ opacity: 0, y: 10, scale: 0.95 }}
-                        animate={{ opacity: 1, y: 0, scale: 1 }}
-                        exit={{ opacity: 0, y: 10, scale: 0.95 }}
-                        transition={{ duration: 0.2 }}
-                        className="absolute right-0 top-14 w-88 sm:w-[410px] bg-card rounded-lg shadow-xl border border-border p-5 text-foreground z-50 font-body"
-                      >
-                        <div className="flex items-center justify-between pb-3.5 border-b border-border">
-                          <div className="flex items-center gap-2.5">
-                            <div className="w-9 h-9 rounded-lg bg-primary/10 text-primary flex items-center justify-center font-bold shrink-0 shadow-2xs">
-                              <UserPlus className="w-5 h-5 text-primary" />
-                            </div>
-                            <div>
-                              <h3 className="font-display font-bold text-foreground text-sm flex items-center gap-1.5">
-                                <span>Invite Engineer Co-Editor</span>
-                                <span className="bg-primary/10 text-primary text-[10px] px-2 py-0.5 rounded-full font-bold">Live Sync</span>
-                              </h3>
-                              <p className="text-[11px] text-muted-fg font-medium">Both of you can edit this cemetery map simultaneously</p>
-                            </div>
-                          </div>
-                          <button
-                            onClick={() => setShowInviteModal(false)}
-                            className="p-1 rounded-lg hover:bg-muted text-muted-fg hover:text-foreground cursor-pointer transition-colors"
-                          >
-                            <X className="w-4 h-4" />
-                          </button>
-                        </div>
+                {/* Account menu trigger — the profile dropdown below */}
+                <button
+                  ref={accountTriggerRef}
+                  type="button"
+                  onClick={toggleProfileModal}
+                  aria-haspopup="true"
+                  aria-expanded={showProfileModal}
+                  aria-label="Account menu"
+                  title="Account menu"
+                  className={`flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-full border border-transparent transition-all focus:outline-none focus-visible:ring-2 focus-visible:ring-ring ${iconBtnIdle} ${showProfileModal ? 'rotate-180' : ''}`}
+                >
+                  <ChevronDown className="h-4 w-4" />
+                </button>
 
-                        {/* Section 1: Copy Link Box */}
-                        <div className="mt-4 space-y-2">
-                          <label className="text-[11px] font-bold text-muted-fg uppercase tracking-wider flex items-center justify-between">
-                            <span className="flex items-center gap-1 text-muted-fg">
-                              <LinkIcon className="w-3.5 h-3.5 text-primary" />
-                              Shared Workspace Invite Link
-                            </span>
-                            {inviteCopied && <span className="text-emerald-600 text-[10px] lowercase font-bold">✓ Copied to clipboard</span>}
-                          </label>
-                          <div className="flex items-center gap-2">
-                            <input
-                              type="text"
-                              readOnly
-                              value={inviteLink || `${window.location.origin}/engineer/workspace?cemetery=${cemeteryId || 'default'}`}
-                              className="flex-1 bg-card border border-border rounded-lg px-3 py-2 text-xs font-mono text-foreground focus:outline-none select-all truncate"
-                            />
-                            <button
-                              onClick={copyInviteLink}
-                              className="bg-primary hover:bg-primary-dark text-white font-bold text-xs py-2 px-3.5 rounded-xl shadow-sm flex items-center gap-1.5 transition-all cursor-pointer shrink-0 "
-                            >
-                              {inviteCopied ? <Check className="w-4 h-4 text-emerald-200" /> : <Copy className="w-4 h-4" />}
-                              <span>{inviteCopied ? 'Copied!' : 'Copy Link'}</span>
-                            </button>
-                          </div>
-                        </div>
-
-                        {/* Section 2: Direct Email Invite */}
-                        <div className="mt-4 space-y-2 bg-muted/50 p-3 rounded-lg border border-border">
-                          <label className="text-[11px] font-bold text-foreground uppercase tracking-wider flex items-center gap-1">
-                            <Mail className="w-3.5 h-3.5 text-primary" />
-                            Send Direct Email Invite
-                          </label>
-                          <div className="flex items-center gap-2">
-                            <input
-                              type="email"
-                              placeholder="e.g. engr.santos@solano.gov.ph"
-                              value={inviteEmailInput}
-                              onChange={(e) => setInviteEmailInput(e.target.value)}
-                              className="flex-1 bg-card border border-border rounded-lg px-3 py-1.5 text-xs text-foreground placeholder-muted-fg focus:outline-none focus:ring-2 focus:ring-ring/30"
-                            />
-                            <select
-                              value={inviteRoleSelect}
-                              onChange={(e) => setInviteRoleSelect(e.target.value as 'editor' | 'viewer')}
-                              className="bg-card border border-border text-xs font-bold text-foreground rounded-lg px-2 py-1.5 focus:outline-none"
-                            >
-                              <option value="editor">Can Edit</option>
-                              <option value="viewer">Can View</option>
-                            </select>
-                            <button
-                              onClick={sendEmailInvite}
-                              className="bg-primary hover:bg-primary-dark text-primary-fg font-bold text-xs py-1.5 px-3 rounded-xl shadow-xs transition-colors cursor-pointer shrink-0"
-                            >
-                              Send
-                            </button>
-                          </div>
-                          {inviteSuccessMsg && (
-                            <p className="text-[10px] text-emerald-700 font-bold flex items-center gap-1">
-                              <CheckCircle2 className="w-3 h-3 text-emerald-600" />
-                              <span>{inviteSuccessMsg}</span>
-                            </p>
-                          )}
-                          {inviteErrorMsg && (
-                            <p className="text-[10px] text-rose-600 font-bold flex items-center gap-1">
-                              <X className="w-3 h-3 text-rose-500" />
-                              <span>{inviteErrorMsg}</span>
-                            </p>
-                          )}
-                        </div>
-
-                        {/* Section 3: Active Collaborators List */}
-                        <div className="mt-4 space-y-2">
-                          <div className="flex items-center justify-between text-[11px] font-bold text-muted-fg uppercase tracking-wider">
-                            <span>Current Workspace Members</span>
-                            <span className="text-purple-700 font-mono text-[10px]">{collaborators.length + 1} Active</span>
-                          </div>
-                          <div className="max-h-48 overflow-y-auto space-y-2 pr-0.5">
-                            {/* Primary Engineer (You) */}
-                            <div className="flex items-center justify-between p-2 rounded-xl bg-muted border border-border text-xs">
-                              <div className="flex items-center gap-2.5">
-                                <div className="relative w-8 h-8 rounded-full overflow-hidden border border-emerald-500 shrink-0">
-                                  <img src={currentAvatar} alt="You" className="w-full h-full object-cover" />
-                                  <span className="absolute bottom-0 right-0 w-2 h-2 bg-emerald-500 rounded-full border border-white"></span>
-                                </div>
-                                <div>
-                                  <div className="font-bold text-foreground flex items-center gap-1">
-                                    <span>{user?.full_name || 'Cemetery Engineer'}</span>
-                                    <span className="text-[10px] text-emerald-700 bg-emerald-100 font-bold px-1.5 py-0.2 rounded-md">You</span>
-                                  </div>
-                                  <div className="text-[10px] text-muted-fg truncate">{user?.email || 'engineer@solano.gov.ph'}</div>
-                                </div>
-                              </div>
-                              <span className="text-[10px] font-bold text-muted-fg bg-border/70 px-2 py-0.5 rounded-full">Lead Owner</span>
-                            </div>
-
-                            {/* Invited / Active Co-Engineers */}
-                            {collaborators.map((c) => (
-                              <div key={c.id} className="flex items-center justify-between p-2 rounded-xl bg-card border border-border hover:border-purple-200 transition-colors text-xs">
-                                <div className="flex items-center gap-2.5">
-                                  <div className="relative w-8 h-8 rounded-full overflow-hidden border border-primary shrink-0">
-                                    {c.user?.avatar ? (
-                                      <img src={c.user.avatar} alt={c.user.name} className="w-full h-full object-cover" />
-                                    ) : (
-                                      <div className="w-full h-full bg-purple-600 flex items-center justify-center text-white text-xs font-bold">
-                                        {(c.user?.name || c.email || '?').charAt(0).toUpperCase()}
-                                      </div>
-                                    )}
-                                    <span className={`absolute bottom-0 right-0 w-2 h-2 rounded-full border border-white ${c.status === 'accepted' && c.is_online ? 'bg-emerald-500' : 'bg-amber-400'}`}></span>
-                                  </div>
-                                  <div>
-                                    <div className="font-bold text-foreground capitalize">{c.user?.name || c.email || 'Pending invite'}</div>
-                                    <div className="text-[10px] text-muted-fg truncate">{c.email || 'No email - shared link'}</div>
-                                  </div>
-                                </div>
-                                <div className="flex items-center gap-1.5">
-                                  <span className="text-[10px] font-bold text-purple-700 bg-purple-100 px-2 py-0.5 rounded-full">
-                                    {c.status === 'pending' ? 'Invited' : c.role === 'editor' ? 'Co-Editor' : 'Viewer'}
-                                  </span>
-                                  <button
-                                    onClick={() => removeCollaborator(c.id)}
-                                    className="p-1 text-muted-fg hover:text-rose-600 hover:bg-rose-50 rounded-lg transition-colors cursor-pointer"
-                                    title="Remove access"
-                                  >
-                                    <Trash2 className="w-3.5 h-3.5" />
-                                  </button>
-                                </div>
-                              </div>
-                            ))}
-                          </div>
-                        </div>
-
-                        {/* Footer Note */}
-                        <div className="mt-4 pt-3 border-t border-border flex items-center gap-2 text-[11px] text-muted-fg font-medium bg-muted/80 p-2.5 rounded-xl">
-                          <Sparkles className="w-4 h-4 text-primary shrink-0" />
-                          <span>Co-engineers opening your invite link can view and edit plots in real time.</span>
-                        </div>
-                      </motion.div>
-                    )}
-                  </AnimatePresence>
-                  </div>
+                {/* Collaborator panel — who else is online right now */}
+                {showCollaboratorPanel && (
+                  <CollaboratorPanel
+                    id="engineer-collaborator-panel"
+                    collaborators={panelCollaborators}
+                    status={panelStatus}
+                  />
+                )}
                 </div>
 
                 {/* Account Info White Box Dropdown (Appears on click) */}
@@ -837,15 +698,19 @@ className={`relative p-2 rounded-full border border-transparent transition-all c
                     >
                       <div className="flex items-center gap-3.5 pb-4 border-b border-border">
                         <div
-                          className="relative w-14 h-14 rounded-full overflow-hidden border-2 border-emerald-600 shadow-md flex-shrink-0 cursor-pointer group"
+                          className="relative w-14 h-14 rounded-full overflow-hidden border-2 border-emerald-600 shadow-md flex-shrink-0 cursor-pointer group bg-muted flex items-center justify-center"
                           onClick={() => fileInputRef.current?.click()}
                           title="Click to change profile picture"
                         >
-                          <img
-                            src={currentAvatar}
-                            alt={user?.full_name || 'Engineer'}
-                            className="w-full h-full object-cover group-hover:scale-105 transition-transform"
-                          />
+                          {accountAvatar ? (
+                            <img
+                              src={accountAvatar}
+                              alt={user?.full_name || 'Engineer'}
+                              className="w-full h-full object-cover group-hover:scale-105 transition-transform"
+                            />
+                          ) : (
+                            <span className="text-lg font-bold text-foreground">{accountInitialLetter}</span>
+                          )}
                           <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 transition-opacity flex flex-col items-center justify-center text-white text-[9px] font-medium">
                             <Camera className="w-4 h-4 mb-0.5" />
                             Change

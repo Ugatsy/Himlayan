@@ -262,7 +262,7 @@ Everything below is verifiable against existing schema. Nothing here requires ne
 | Total cemeteries | **Do not add** | No `cemeteries` table. `cemetery_id` is an unvalidated string. `CemeteryMap` (`app/Models/CemeteryMap.php`) stores one master-boundary row per park but has **zero relationships** — no `plots()`, no `collaborators()`, no `user()` |
 | Total plots / available / occupied / full | **Do not add** | These belong to the **RCC** operational view and the Occupancy Report. `Components/Reports/OccupancyReport.tsx:79-85` already publishes total/available/occupied/full/utilisation with filters and CSV/XLSX export. Duplicating it on the Admin dashboard adds no admin value |
 | Companies distribution | **Not possible** | No company concept exists (§I) |
-| Active collaborators per cemetery | **P3 / needs work** | `CemeteryCollaborator` has `status` (`pending\|accepted\|revoked`) and `scopeActive()` (`:66-69`), but `editor`/`viewer` is **never enforced anywhere**, so an "active editors" count would be meaningless. See §H.4 |
+| Active collaborators per cemetery | **Retired** | The `cemetery_collaborators` table and `CemeteryCollaborator` model no longer exist (dropped by `2026_10_10_000001`), so this KPI is unbuildable. Even when they existed, `editor`/`viewer` was **never enforced anywhere**. Live presence is realtime-only and is not a persistence source. See §H.4 |
 
 **What Admin *should* get instead of business stats:** the §C.3 activity + §C.5 configuration data. If the Admin genuinely needs a business-level sanity check, the honest one is a **single line**: "N contracts · M plots · K interments" with a link to `/rcc/reports?report=contracts`, not a chart grid.
 
@@ -623,7 +623,15 @@ The identical fail-open pattern applies to every `feature_for_role:*` route that
 
 Not a dashboard defect, but it **is** an Admin-surface concern: it means the audit/activity story on the Admin dashboard is incomplete for the collaboration module.
 
-### H.2.4 `CemeteryCollaborator::ROLE_EDITOR` is dead (P1 — note only)
+> **Removed since this audit.** The whole cemetery invitation surface described in
+> H.2.3/H.2.4 is gone: `Api/InviteController`, every `/api/invites*` route,
+> `/engineer/invite/{token}`, the `CemeteryCollaborator` model and the
+> `cemetery_collaborators` table (dropped by `2026_10_10_000001_drop_cemetery_collaborators_table`).
+> The Engineer header reads realtime presence only, and `WorkspacePresence::canAccess()`
+> allows engineers and super admins alone. Do not build widgets against any of the
+> objects below.
+
+### H.2.4 `CemeteryCollaborator::ROLE_EDITOR` is dead (P1 — note only) — **table dropped**
 
 `app/Models/CemeteryCollaborator.php:23-25` declares `editor|viewer`; `InviteController::store:60` writes it. **Nothing ever reads it.** No middleware, no scope, no policy. An "editor" and a "viewer" are indistinguishable to the server. Any dashboard widget counting "active editors per cemetery" would be reporting a fiction. **Do not build one.**
 
@@ -661,7 +669,7 @@ Not a dashboard defect, but it **is** an Admin-surface concern: it means the aud
 - No `Company` model, no `companies` table, no `company_id` column anywhere.
 - No `Cemetery` model, **no `cemetries` table**.
 - `cemetery_id` is a **plain nullable `string`** — never a foreign key — on 11 tables:
-  `path_nodes`, `plots`, `inquiries`, `cemetery_collaborators`, `cemetery_maps`, `border_nodes`, `blocks`, `plot_connections`, `reference_images`, `path_connections`.
+  `path_nodes`, `plots`, `inquiries`, `cemetery_collaborators` (dropped), `cemetery_maps`, `border_nodes`, `blocks`, `plot_connections`, `reference_images`, `path_connections`.
 - The closest thing to a cemetery record is `app/Models/CemeteryMap.php`, which stores one master-boundary row per park — and it has **zero relationships** (no `plots()`, no `collaborators()`, no `user()`).
 - `User` has **no** `cemetery()` / `collaborations()` / `company()` relation (`User.php:118-136`).
 
@@ -707,7 +715,7 @@ Not a dashboard defect, but it **is** an Admin-surface concern: it means the aud
 |---|---|---|
 | RCC sees all cemeteries' contracts/payments/plots | **Not a leak today** | No boundary exists to cross. It *is* a blocker for per-cemetery scoping later |
 | **`contract.cemetery_id` does not exist** | **P1 blocker for future scoping** | `contracts` has no `cemetery_id`. Any per-cemetery contract scope would need `whereHas('plot', fn($q) => $q->where('cemetery_id', $id))` — **which silently excludes every `for_plot_assignment` contract** (they always have `plot_id = NULL`, `Plot.php:151-159`). A naive future implementation would under-count the plot-assignment backlog, which is precisely the number RCC cares about most |
-| Engineer can read any cemetery's map data | **Pre-existing** | GIS endpoints are gated by `feature_for_role:map_editor`, which is permanently `true` for engineers (§H.2.1), and `CemeteryCollaborator::role` is never enforced (§H.2.4). `tests/Feature/PublicCemeteryIsolationTest.php:260-287` codifies "each engineer can edit each cemetery independently" as intended |
+| Engineer can read any cemetery's map data | **Pre-existing** | GIS endpoints are gated by `feature_for_role:map_editor`, which is permanently `true` for engineers (§H.2.1); the `CemeteryCollaborator::role` enforcement that used to be absent no longer applies at all (the model and table are gone — §H.2.4). `tests/Feature/PublicCemeteryIsolationTest.php:260-287` codifies "each engineer can edit each cemetery independently" as intended |
 | Optional-`cemetery_id` public endpoints return everything when the param is omitted | **P1 (pre-existing)** | `BlockController.php:17-19`, `BorderNodeController.php:21-23`, `ReferenceImageController.php:24-26`, `PlotConnectionController.php:26-28` — all use `if ($cemeteryId = $request->query('cemetery_id'))`. Omit the param → **every** cemetery's data, unauthenticated, gated only by `feature:map`. The intent is documented in `app/Support/RequiresCemeteryScope.php:24-27` ("organisation-wide endpoints intentionally stay unscoped") |
 | `GET /api/cemetery-map` returns all parks | Informational | `CemeteryMapController.php:22` — `CemeteryMap::orderByDesc('created_at')->get()`, cached 1 h |
 
@@ -1209,7 +1217,7 @@ Tables verified to exist and usable for dashboard metrics.
 | `email_logs` | `EmailLog` | `status` (`sending\|queued\|sent\|failed`), `email_type` (16), `recipient`, `error_code`, `attempts`, `sent_at`, `failed_at` | **Write-only today** — no controller, no route |
 | `import_batches` / `import_batch_logs` | `ImportBatch` / `ImportBatchLog` | `rows_total`, `imported`, `skipped`, `action`, `changes`, `summary` | Reachable via `/api/import-batches` |
 | `cemetery_maps` | `CemeteryMap` | `cemetery_id`, `name`, `boundary_data`, `lat`, `lng`, `zoom` | **Zero relationships** |
-| `cemetery_collaborators` | `CemeteryCollaborator` | `cemetery_id`, `role` (**never enforced**), `status` (`pending\|accepted\|revoked`), `last_seen_at` | `scopeActive()` at `:66-69` |
+| `cemetery_collaborators` | ~~`CemeteryCollaborator`~~ | **Table dropped** (`2026_10_10_000001`) — cemetery invites retired | |
 | `client_feedback` | **none** | — | **Orphan table** — no model, controller, route, seeder, or test (`docs/CLEANUP_AUDIT.md:132`). Unusable |
 | `cemeteries` / `companies` | **DOES NOT EXIST** | — | See §I.1 |
 
