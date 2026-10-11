@@ -49,6 +49,13 @@ jobs:
           ls -la public/build/
           test -f public/build/manifest.json || (echo "ERROR: manifest.json missing" && exit 1)
 
+      - name: Verify realtime credentials are inlined
+        run: |
+          if ! grep -rq "pk-" public/build/assets/; then
+            echo "ERROR: no VITE_PUSHER_APP_KEY inlined into the bundle (secret missing or empty?)"
+            exit 1
+          fi
+
       - name: Deploy build assets via rsync
         uses: burnett01/rsync-deployments@7.0.1
         with:
@@ -105,10 +112,15 @@ jobs:
             php artisan view:clear
             php artisan view:cache
 
-            # Mirror build assets to public_html (symlink is disabled)
-            mkdir -p ../public_html/build
-            rm -rf ../public_html/build/*
-            cp -r public/build/* ../public_html/build/
+            # rsync already wrote laravel-app/public/build (the DEPLOY_PATH
+            # target); public_html/build is a symlink into it, so the bundle is
+            # live the moment the link exists. Never rm -rf through this path:
+            # a glob against the symlink follows it and deletes the target
+            # rsync just wrote, after which cp dies with "No such file or
+            # directory" and the job exits 1 (this also caused the earlier
+            # "Vite manifest not found" 500 on /login). ln -sfn is idempotent:
+            # it creates the link, repairs a broken one, or replaces a stale one.
+            ln -sfn ../laravel-app/public/build ../public_html/build
 
             rm -f storage/framework/down
             trap - EXIT
