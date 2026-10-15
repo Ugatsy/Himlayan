@@ -657,21 +657,72 @@ const findContainingBlock = (lat: number, lng: number, plots: Plot[], cemeteryId
   return null;
 };
 
-// Reassign block_id for all plots based on current block polygon geometry.
-// Called after block creation, vertex edit, or block deletion.
-const reassignPlotBlockIds = (plots: Plot[], cemeteryId: string): Plot[] => {
+// Lot types that never take their name from a block. Blocks and borders *are*
+// the geometry; walkway markers are infrastructure inside it, not inventory
+// within it, and they keep their own section letters ('D' / 'ENT'). The Point
+// tool is absent because it places a `path` marker, not a `point` lot.
+const SECTIONLESS_LOT_TYPES = new Set<Plot['lot_type']>(['block', 'border', 'path', 'entrance']);
+
+// The section a lot falls back to when it is inside no block. Same letters
+// `addPlotAtLocation` assigns when placing one by hand.
+const defaultSectionForLotType = (lotType: Plot['lot_type']): string => {
+  if (lotType === 'apartment') return 'C';
+  if (lotType === 'family') return 'B';
+  return 'A';
+};
+
+/** A lot whose section moved as a result of a block-membership recompute. */
+export interface SectionChange {
+  plotId: string;
+  section: string;
+}
+
+/**
+ * Recompute block membership — and the section name that goes with it — for
+ * every lot, against the current block polygons in one cemetery.
+ *
+ * A lot's section is not independent state: it *is* the name of the block that
+ * contains it, falling back to the lot-type default outside every block. Three
+ * places used to derive that separately — `addPlotAtLocation` for a new lot, the
+ * drag handler for a moved one — and a block drawn around lots that already
+ * existed derived it not at all, so the details panel kept naming a section
+ * that no longer appeared anywhere on the map.
+ *
+ * Returns the next list plus the lots whose *section* moved. `block_id` is
+ * deliberately not in that list: the durable write for it is server-side, in
+ * `App\Support\BlockAssignment`, which re-derives the column on every block
+ * create/reshape/move/delete and on every lot move. The client cannot do it —
+ * it does not know which rows the server has already written, and a block still
+ * waiting on its own POST has no id to send. The section is different: it only
+ * needs the block's *label*, which is final the moment the polygon is drawn.
+ */
+const syncBlockMembership = (plots: Plot[], cemeteryId: string): { plots: Plot[]; sectionChanges: SectionChange[] } => {
   const blocks = plots.filter((p) => p.lot_type === 'block' && (p.cemetery_id || DEFAULT_CEMETERY_ID) === cemeteryId);
-  return plots.map((p) => {
-    if (p.lot_type === 'block' || p.lot_type === 'border' || !p.lat || !p.lng) return p;
+  const blockSections = new Set(blocks.map((b) => b.plot_number));
+  const sectionChanges: SectionChange[] = [];
+
+  const next = plots.map((p) => {
+    if (SECTIONLESS_LOT_TYPES.has(p.lot_type) || !p.lat || !p.lng) return p;
     const containingBlock = blocks.find((b) =>
       b.polygon_vertices && b.polygon_vertices.length >= 3 && isPointInPolygon([p.lat!, p.lng!], b.polygon_vertices)
     );
     const newBlockId = containingBlock?.id;
-    if (p.block_id !== newBlockId) {
-      return { ...p, block_id: newBlockId };
-    }
-    return p;
+
+    // Outside every block the lot falls back to its lot-type default — but only
+    // when the section it currently carries is a *block's* name. A section the
+    // engineer typed by hand is theirs, and moving the lot must not overwrite it.
+    const newSection = containingBlock
+      ? containingBlock.plot_number
+      : blockSections.has(p.section) ? defaultSectionForLotType(p.lot_type) : p.section;
+
+    if (p.section === newSection && p.block_id === newBlockId) return p;
+
+    if (p.section !== newSection) sectionChanges.push({ plotId: p.id, section: newSection });
+
+    return { ...p, section: newSection, block_id: newBlockId };
   });
+
+  return { plots: next, sectionChanges };
 };
 
 // Helper: check that every vertex of a block polygon falls inside the active
@@ -1789,8 +1840,19 @@ const MapEventsCapture: React.FC<{
       const minY = Math.min(relativeStartY, relativeEndY);
       const maxY = Math.max(relativeStartY, relativeEndY);
 
-      // Select all plots and nodes inside boundary box
+      // Select every *lot* whose centre falls inside the box.
+      //
+      // Polygon-layer markers are deliberately skipped. A block and a border
+      // node are drawn areas, not inventory: a block is picked by clicking its
+      // interior (which selects it *alone* and enables its vertex handles and
+      // whole-polygon drag), and a border node is picked on its own marker.
+      // Letting the marquee catch one put it into `selectedPlots`, where
+      // `MultiSelectOverlay` filters blocks back out and then bails on
+      // `plots.length < 2` — so boxing one lot inside a block produced a
+      // selection of two entries that rendered as nothing at all. That is the
+      // "hold-select does not work inside a block" symptom.
       const selected = plots.filter(plot => {
+        if (lotTypeToLayer(plot.lot_type) === 'polygon') return false;
         const lat = plot.lat || FALLBACK_PLOT_LAT;
         const lng = plot.lng || FALLBACK_PLOT_LNG;
         const point = map.latLngToContainerPoint([lat, lng]);
@@ -3821,48 +3883,57 @@ export default function EngineerWorkspacePage() {
 
     const allIdsToRemove = new Set(plotsToRemove.map((p) => p.id));
 
-    // Update UI state immediately for responsive feel
-    setPlots((prev) => {
-      let remaining = prev.filter((p) => !allIdsToRemove.has(p.id));
-      // If any deleted items were blocks, clear block_id from their contained plots
-      const deletedBlockIds = plotsToRemove.filter((p) => p.lot_type === 'block').map((p) => p.id);
-      if (deletedBlockIds.length > 0) {
-        remaining = remaining.map((p) =>
-          p.block_id && deletedBlockIds.includes(p.block_id) ? { ...p, block_id: undefined } : p
-        );
-      }
-      const remainingBorderPlots = remaining.filter((p) => p.lot_type === 'border' && (p.cemetery_id || DEFAULT_CEMETERY_ID) === activeCemeteryId);
+    // Update UI state immediately for responsive feel.
+    //
+    // Computed from the render-time `plots` rather than inside a `setPlots`
+    // updater, so the section writes below can be fired outside it — a `setPlots`
+    // updater must stay pure, and React may run it more than once.
+    let remaining = plots.filter((p) => !allIdsToRemove.has(p.id));
+    // If any deleted items were blocks, clear block_id from their contained plots
+    const deletedBlockIds = plotsToRemove.filter((p) => p.lot_type === 'block').map((p) => p.id);
+    if (deletedBlockIds.length > 0) {
+      remaining = remaining.map((p) =>
+        p.block_id && deletedBlockIds.includes(p.block_id) ? { ...p, block_id: undefined } : p
+      );
+    }
 
-      if (remainingBorderPlots.length === 0) {
-        setPolygonCoords([]);
-        const emptyGeoJson = JSON.stringify({ type: 'FeatureCollection', features: [] }, null, 2);
-        setGeojsonText(emptyGeoJson);
-        setCemeteries((cPrev) =>
-          cPrev.map((c) =>
-            c.id === activeCemeteryId ? { ...c, polygonCoords: [], geojsonText: emptyGeoJson } : c
-          )
-        );
-      } else if (remainingBorderPlots.length >= 3) {
-        const sorted = sortBorderPlotsByPlacement(remainingBorderPlots);
-        const updatedCoords = sorted.map((p) => [p.lat || 0, p.lng || 0] as [number, number]);
-        setPolygonCoords(updatedCoords);
-        setCemeteries((cPrev) =>
-          cPrev.map((c) =>
-            c.id === activeCemeteryId ? { ...c, polygonCoords: updatedCoords } : c
-          )
-        );
-      } else {
-        const updatedCoords = remainingBorderPlots.map((p) => [p.lat || 0, p.lng || 0] as [number, number]);
-        setPolygonCoords(updatedCoords);
-        setCemeteries((cPrev) =>
-          cPrev.map((c) =>
-            c.id === activeCemeteryId ? { ...c, polygonCoords: updatedCoords } : c
-          )
-        );
-      }
+    // A released lot must also drop the block's name from its section, or the
+    // details panel keeps naming a block that no longer exists.
+    const released = syncBlockMembership(remaining, activeCemeteryId);
+    remaining = released.plots;
+    persistSectionChanges(released.sectionChanges);
 
-      return remaining;
-    });
+    const remainingBorderPlots = remaining.filter((p) => p.lot_type === 'border' && (p.cemetery_id || DEFAULT_CEMETERY_ID) === activeCemeteryId);
+
+    if (remainingBorderPlots.length === 0) {
+      setPolygonCoords([]);
+      const emptyGeoJson = JSON.stringify({ type: 'FeatureCollection', features: [] }, null, 2);
+      setGeojsonText(emptyGeoJson);
+      setCemeteries((cPrev) =>
+        cPrev.map((c) =>
+          c.id === activeCemeteryId ? { ...c, polygonCoords: [], geojsonText: emptyGeoJson } : c
+        )
+      );
+    } else if (remainingBorderPlots.length >= 3) {
+      const sorted = sortBorderPlotsByPlacement(remainingBorderPlots);
+      const updatedCoords = sorted.map((p) => [p.lat || 0, p.lng || 0] as [number, number]);
+      setPolygonCoords(updatedCoords);
+      setCemeteries((cPrev) =>
+        cPrev.map((c) =>
+          c.id === activeCemeteryId ? { ...c, polygonCoords: updatedCoords } : c
+        )
+      );
+    } else {
+      const updatedCoords = remainingBorderPlots.map((p) => [p.lat || 0, p.lng || 0] as [number, number]);
+      setPolygonCoords(updatedCoords);
+      setCemeteries((cPrev) =>
+        cPrev.map((c) =>
+          c.id === activeCemeteryId ? { ...c, polygonCoords: updatedCoords } : c
+        )
+      );
+    }
+
+    setPlots(remaining);
 
     setSelectedPlots((prev) => prev.filter((p) => !allIdsToRemove.has(p.id)));
     if (selectedPlot && allIdsToRemove.has(selectedPlot.id)) {
@@ -4136,6 +4207,19 @@ export default function EngineerWorkspacePage() {
     }
   };
 
+  /**
+   * Persist the section names a block-membership recompute produced.
+   *
+   * One PUT per lot, fired together. `updatePlotField` marks each lot dirty for
+   * the duration of its own request, so a collaboration poll landing in between
+   * cannot merge the server's older section straight back over the new one.
+   */
+  const persistSectionChanges = (changes: SectionChange[]) => {
+    changes.forEach(({ plotId, section }) => {
+      void updatePlotField(plotId, { section });
+    });
+  };
+
   const renameBlock = (blockId: string, newName: string) => {
     if (!newName.trim()) return;
     const targetBlock = plots.find((p) => p.id === blockId);
@@ -4214,18 +4298,16 @@ export default function EngineerWorkspacePage() {
     };
     optimisticPlot.border_id = assignedBorderId ?? undefined;
 
-    setPlots((prev) => {
-      const updated = [optimisticPlot, ...prev];
-      // Auto-assign plots that fall inside this new block
-      return updated.map((p) => {
-        if (p.lot_type !== 'block' && p.lot_type !== 'border' && p.lat && p.lng) {
-          if (isPointInPolygon([p.lat, p.lng], drawingVertices)) {
-            return { ...p, block_id: tempId };
-          }
-        }
-        return p;
-      });
-    });
+    // Draw the block around whatever it now encloses: the lots inside adopt its
+    // name as their section, which is the field the plot details panel shows.
+    // This runs before the block's own POST resolves, so `block_id` can only be
+    // set optimistically (the temporary id is swapped below) — but the section
+    // is just the block's label, so it is already final and can be written now.
+    // Computed from the render-time `plots` rather than inside a `setPlots`
+    // updater, which must stay pure.
+    const synced = syncBlockMembership([optimisticPlot, ...plots], currentCemeteryId);
+    setPlots(synced.plots);
+    persistSectionChanges(synced.sectionChanges);
     setSelectedPlot(optimisticPlot);
     setDrawingVertices([]);
     setDrawingMouseLatLng(null);
@@ -5165,10 +5247,10 @@ export default function EngineerWorkspacePage() {
     if (err) { alert(err); return; }
     saveToUndoStack();
     const c = computeCentroid(newVerts);
-    setPlots((prev) => {
-      const updated = prev.map((p) => p.id === blockId ? { ...p, polygon_vertices: newVerts, lat: c[0], lng: c[1] } : p);
-      return reassignPlotBlockIds(updated, activeCemeteryId);
-    });
+    const reshaped = plots.map((p) => p.id === blockId ? { ...p, polygon_vertices: newVerts, lat: c[0], lng: c[1] } : p);
+    const synced = syncBlockMembership(reshaped, activeCemeteryId);
+    setPlots(synced.plots);
+    persistSectionChanges(synced.sectionChanges);
     updatePlotField(blockId, { polygon_vertices: newVerts, lat: c[0], lng: c[1] });
     selectVertex(null);
   }, [plots, activeCemeteryId, polygonCoords, saveToUndoStack]);
@@ -6890,7 +6972,14 @@ export default function EngineerWorkspacePage() {
                 [plots, activeCemeteryId, ws.layerVisibility]
               )}
               ignoreMapClickRef={ignoreMapClickRef}
-              onPlotsSelected={useCallback((selected: Plot[], isAppend?: boolean) => {
+              onPlotsSelected={useCallback((hits: Plot[], isAppend?: boolean) => {
+                // A locked layer is not selectable, whatever caught the click.
+                // Delete, rotate, duplicate and drag all refuse a locked layer
+                // individually; letting one into the selection produced a
+                // marquee that looked like it had grabbed something it then
+                // silently ignored. Filter on the way in instead, so the
+                // overlay's "everything selected is locked" state is honest.
+                const selected = hits.filter((p) => !ws.isLayerLocked[lotTypeToLayer(p.lot_type)]);
                 if (isAppend) {
                   setSelectedPlots((prev) => {
                     const existingIds = new Set(prev.map((p) => p.id));
@@ -6903,7 +6992,7 @@ export default function EngineerWorkspacePage() {
                 if (selected.length > 0) {
                   setSelectedPlot(null); // Clear single selection if multiple selected
                 }
-              }, [])}
+              }, [ws.isLayerLocked])}
               onBlockMouseMove={useCallback((latlng: L.LatLng) => {
                 setDrawingMouseLatLng(latlng);
               }, [])}
@@ -7422,7 +7511,10 @@ ignoreMapClickRef={ignoreMapClickRef}
                                 } else {
                                   const c = computeCentroid(updated.polygon_vertices);
                                   updatePlotField(plot.id, { polygon_vertices: updated.polygon_vertices, lat: c[0], lng: c[1] });
-                                  setPlots((prev) => reassignPlotBlockIds(prev, activeCemeteryId));
+                                  const moved = plots.map((p) => p.id === plot.id ? { ...p, polygon_vertices: updated.polygon_vertices, lat: c[0], lng: c[1] } : p);
+                                  const synced = syncBlockMembership(moved, activeCemeteryId);
+                                  setPlots(synced.plots);
+                                  persistSectionChanges(synced.sectionChanges);
                                 }
                               }
                             }
@@ -7563,7 +7655,10 @@ ignoreMapClickRef={ignoreMapClickRef}
                               }
                               const centroid = computeCentroid(updated.polygon_vertices);
                               updatePlotField(plot.id, { polygon_vertices: updated.polygon_vertices, lat: centroid[0], lng: centroid[1] });
-                              setPlots((prev) => reassignPlotBlockIds(prev, activeCemeteryId));
+                              const moved = plots.map((p) => p.id === plot.id ? { ...p, polygon_vertices: updated.polygon_vertices, lat: centroid[0], lng: centroid[1] } : p);
+                              const synced = syncBlockMembership(moved, activeCemeteryId);
+                              setPlots(synced.plots);
+                              persistSectionChanges(synced.sectionChanges);
                             }
                             blockPreDragVerticesRef.current.delete(plot.id);
                           },
@@ -7791,17 +7886,18 @@ ignoreMapClickRef={ignoreMapClickRef}
                     finalPositionsMap.set(pid, { lat: initial.lat + deltaLat, lng: initial.lng + deltaLng });
                   });
 
-                  setPlots((prev) => {
-                    const moved = prev.map((p) => {
-                      const coords = finalPositionsMap.get(p.id);
-                      if (coords) {
-                        return { ...p, lat: coords.lat, lng: coords.lng };
-                      }
-                      return p;
-                    });
-                    // Re-assign block_id for moved plots
-                    return reassignPlotBlockIds(moved, activeCemeteryId);
+                  // Re-derive block membership and section from the drop position.
+                  // A lot dropped into a block adopts that block's name as its
+                  // section; dropped out of every block it falls back to the
+                  // lot-type default. Same rule a block drawn *around* existing
+                  // lots follows, which is why both go through this one helper.
+                  const moved = plots.map((p) => {
+                    const coords = finalPositionsMap.get(p.id);
+                    return coords ? { ...p, lat: coords.lat, lng: coords.lng } : p;
                   });
+                  const synced = syncBlockMembership(moved, activeCemeteryId);
+                  setPlots(synced.plots);
+                  const sectionById = new Map(synced.sectionChanges.map((c) => [c.plotId, c.section]));
 
                   if (isPlotSelected) {
                     setSelectedPlots((prev) =>
@@ -7846,39 +7942,15 @@ ignoreMapClickRef={ignoreMapClickRef}
                       })
                     );
 
-                    // Adopt the containing block's name as the section when a plot is dragged into a block box,
-                    // and revert to the lot-type default section when dragged out of one.
-                    const draggedBlocks = plots.filter((b) => b.lot_type === 'block' && (b.cemetery_id || DEFAULT_CEMETERY_ID) === activeCemeteryId);
-                    const defaultSectionForLotType = (lotType: Plot['lot_type']): string => {
-                      if (lotType === 'apartment') return 'C';
-                      if (lotType === 'family') return 'B';
-                      return 'A';
-                    };
-                    const sectionUpdates = new Map<string, string>();
-                    activeSelection.forEach((p) => {
-                      if (p.lot_type === 'block' || p.lot_type === 'border' || p.lot_type === 'entrance' || p.lot_type === 'path') return;
-                      const coords = finalPositionsMap.get(p.id);
-                      if (!coords) return;
-                      const containingBlock = draggedBlocks.find((b) => isPointInBlockBox(coords.lat, coords.lng, b, map, zoomLevel));
-                      if (containingBlock && p.section !== containingBlock.plot_number) {
-                        sectionUpdates.set(p.id, containingBlock.plot_number);
-                      } else if (!containingBlock) {
-                        const defaultSection = defaultSectionForLotType(p.lot_type);
-                        const isBlockSection = draggedBlocks.some((b) => b.plot_number === p.section);
-                        if (isBlockSection && p.section !== defaultSection) {
-                          sectionUpdates.set(p.id, defaultSection);
-                        }
-                      }
-                    });
-
-                    if (sectionUpdates.size > 0) {
-                      const sectionMap = Object.fromEntries(sectionUpdates);
-                      setPlots((prev) => prev.map((pl) => sectionMap[pl.id] ? { ...pl, section: sectionMap[pl.id] } : pl));
-                      setSelectedPlots((prev) => prev.map((pl) => sectionMap[pl.id] ? { ...pl, section: sectionMap[pl.id] } : pl));
-                      setSelectedPlot((p) => p && sectionMap[p.id] ? { ...p, section: sectionMap[p.id] } : p);
+                    // Write the sections after the coordinates, so a rejected
+                    // coordinate write never leaves a lot named after a block it
+                    // is not sitting in.
+                    if (sectionById.size > 0) {
+                      setSelectedPlots((prev) => prev.map((pl) => (sectionById.has(pl.id) ? { ...pl, section: sectionById.get(pl.id)! } : pl)));
+                      setSelectedPlot((p) => (p && sectionById.has(p.id) ? { ...p, section: sectionById.get(p.id)! } : p));
                       try {
                         await Promise.all(
-                          Array.from(sectionUpdates).map(async ([pid, section]) => {
+                          Array.from(sectionById).map(async ([pid, section]) => {
                             const resolvedId = tempIdSwapRef.current.get(pid) || pid;
                             await window.axios.put('/api/plots/' + resolvedId, { section });
                           })

@@ -174,8 +174,22 @@ Route::get('/secure-account/{user}', [SecureAccountController::class, 'secure'])
 |--------------------------------------------------------------------------
 | Session-authenticated, CSRF-protected JSON endpoints used by the map
 | editors, pathfinding, statistics, and the public/data pages.
+|
+| `throttle:api` covers the WHOLE group, public reads included. The limiter
+| tiers internally — GET/HEAD/OPTIONS draw the read budget, everything else the
+| write budget — and keys on the account, falling back to the IP for guests, so
+| a single string here cannot drift out of sync with the numbers in
+| config/rate-limiting.php the way two per-route strings would.
+|
+| Order matters: `web` must precede `throttle:api`, because the limiter reads
+| `$request->user()`, which needs the session StartSession has already begun.
+| Reversing the two would silently collapse every per-account budget into the
+| guest one.
+|
+| A 429 here renders as JSON (see shouldRenderJsonWhen in bootstrap/app.php),
+| so the axios/fetch clients can honour Retry-After rather than parse a page.
 */
-Route::prefix('api')->middleware('web')->group(function () {
+Route::prefix('api')->middleware(['web', 'throttle:api'])->group(function () {
     // Public data endpoints (PII-bearing deceased-record lookups require
     // auth — see the explicit `auth` middleware below and the group further
     // down for /deceased-records).

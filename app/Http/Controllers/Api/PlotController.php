@@ -6,11 +6,13 @@ use App\Events\PlotWorkspaceChanged;
 use App\Http\Controllers\Controller;
 use App\Models\ActivityLog;
 use App\Models\ApartmentStack;
+use App\Models\Block;
 use App\Models\Burial;
 use App\Models\DeceasedRecord;
 use App\Models\Plot;
 use App\Services\LegacyPlotMatcher;
 use App\Services\RentalComputationService;
+use App\Support\BlockAssignment;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -214,14 +216,18 @@ class PlotController extends Controller
 
             // Auto-increment plot_number within the same block to avoid duplicates.
             // The frontend sends the desired number (e.g. "1"); the backend prefixes
-            // it with the block's plot_number and bumps if that exact number exists.
+            // it with the block's label and bumps if that exact number exists.
             $finalPlotNumber = $data['plot_number'];
             $blockId = $data['block_id'] ?? null;
             if ($blockId && $data['lot_type'] !== 'block') {
-                $block = Plot::find($blockId);
+                // Blocks live in their own table, not in `plots` — looking the id
+                // up on Plot always missed, which left every lot created inside a
+                // block with a bare "1" instead of the "A-1" the block names it by.
+                $block = Block::find($blockId);
                 if ($block) {
+                    $blockLabel = $block->label ?? $block->id;
                     // Strip any existing block prefix to get the bare number
-                    $bareNumber = preg_replace('/^' . preg_quote($block->plot_number, '/') . '-/', '', $data['plot_number']);
+                    $bareNumber = preg_replace('/^'.preg_quote($blockLabel, '/').'-/', '', $data['plot_number']);
                     if (! is_numeric($bareNumber)) {
                         $bareNumber = $data['plot_number'];
                     }
@@ -229,8 +235,8 @@ class PlotController extends Controller
                     $existingNumbers = Plot::where('block_id', $blockId)
                         ->where('lot_type', '!=', 'block')
                         ->pluck('plot_number')
-                        ->map(function ($num) use ($block) {
-                            $stripped = preg_replace('/^' . preg_quote($block->plot_number, '/') . '-/', '', $num);
+                        ->map(function ($num) use ($blockLabel) {
+                            $stripped = preg_replace('/^'.preg_quote($blockLabel, '/').'-/', '', $num);
                             return is_numeric($stripped) ? (int) $stripped : 0;
                         })
                         ->filter()
@@ -239,7 +245,7 @@ class PlotController extends Controller
                     $requestedNum = (int) $bareNumber;
                     // If requested number already exists, use max + 1
                     $seq = $existingNumbers->contains($requestedNum) ? $maxNum + 1 : max($requestedNum, $maxNum + 1);
-                    $finalPlotNumber = $block->plot_number . '-' . $seq;
+                    $finalPlotNumber = $blockLabel.'-'.$seq;
                 }
             }
 
@@ -278,6 +284,11 @@ class PlotController extends Controller
                 $plot->syncStacks($data['capacity'] ?? 8);
                 $plot->refresh();
             }
+
+            // The client sends the block it detected, but the editor may still be
+            // saving that block (its optimistic row has a temporary id), so the
+            // stored reference is re-derived from the polygons actually on disk.
+            BlockAssignment::syncPlot($plot);
 
             // Auto-match imported legacy contracts to this new plot
             $autoMatched = LegacyPlotMatcher::matchPendingContracts($plot);
@@ -339,6 +350,7 @@ class PlotController extends Controller
                 'rotation' => ['sometimes', 'numeric'],
                 'color' => ['sometimes', 'nullable', 'string'],
                 'cemetery_id' => ['sometimes', 'string'],
+                'block_id' => ['sometimes', 'nullable', 'string'],
             ]);
 
             // lot_type and lot_view are independent — changing one must never
@@ -360,6 +372,15 @@ class PlotController extends Controller
             }
 
             $plot->save();
+
+            // Moving a lot is the other half of the block↔plot link: dropping a
+            // plot into a block has to claim it, and dragging one out has to
+            // release it. An explicit `block_id` in the payload is honoured
+            // above, but only while the lot stays put — once it moves, the
+            // geometry is the authority.
+            if (array_key_exists('lat', $data) || array_key_exists('lng', $data)) {
+                BlockAssignment::syncPlot($plot);
+            }
 
             // Auto-match imported legacy contracts when plot_number changed
             $autoMatched = [];

@@ -239,5 +239,79 @@ class AppServiceProvider extends ServiceProvider
                 'password-change-confirm|'.($request->user()?->id ?? $request->ip())
             );
         });
+
+        $this->configureApiRateLimiting();
+    }
+
+    /**
+     * Throttles for the session-authenticated JSON API under the `api` prefix.
+     *
+     * One named limiter rather than two, because the read/write tier is a
+     * property of the request method: a single `throttle:api` on the route
+     * group in routes/web.php cannot drift out of sync with the numbers here
+     * the way two per-route middleware strings can.
+     *
+     * Identity is the account when there is one, falling back to the IP for
+     * the guest-only public slice. Every signed-in request is additionally
+     * charged against a per-IP ceiling, so a single address cannot mint a
+     * fresh per-user budget for every session it manages to hold.
+     *
+     * Must run inside the `web` middleware group (it is — the api prefix
+     * applies `web` before `throttle:api`), otherwise `$request->user()` is
+     * null for every call and the per-account budgets silently collapse into
+     * the guest ones.
+     */
+    private function configureApiRateLimiting(): void
+    {
+        RateLimiter::for('api', function (Request $request) {
+            $config = config('rate-limiting.api');
+
+            $decay = max(1, (int) $config['decay_minutes']);
+            $read = max(0, (int) $config['read_per_window']);
+            $write = max(0, (int) $config['write_per_window']);
+            $guestRead = max(0, (int) $config['guest_read_per_window']);
+            $guestWrite = max(0, (int) $config['guest_write_per_window']);
+            $perIp = max(0, (int) $config['per_ip_ceiling']);
+
+            // HEAD/OPTIONS are preflights/shape probes, not reads of record.
+            $isRead = in_array($request->getRealMethod(), ['GET', 'HEAD', 'OPTIONS'], true);
+
+            $userId = $request->user()?->getAuthIdentifier();
+
+            if ($userId === null) {
+                // Guest: the IP is the only identity there is, so one limit
+                // keyed on it — returning a second limit with the same key
+                // would just double-charge the same bucket.
+                $budget = $isRead ? $guestRead : $guestWrite;
+
+                if ($budget > 0) {
+                    return Limit::perMinutes($decay, $budget)->by('api|'.$request->ip());
+                }
+
+                // Tier switched off — fall back to the per-IP ceiling alone
+                // if one is configured, otherwise genuinely unlimited.
+                return $perIp > 0
+                    ? Limit::perMinutes($decay, $perIp)->by('api|'.$request->ip())
+                    : Limit::none();
+            }
+
+            $budget = $isRead ? $read : $write;
+            $tier = $isRead ? 'read' : 'write';
+
+            $limits = [];
+
+            if ($budget > 0) {
+                $limits[] = Limit::perMinutes($decay, $budget)->by("api|{$tier}|{$userId}");
+            }
+
+            if ($perIp > 0) {
+                $limits[] = Limit::perMinutes($decay, $perIp)->by('api|all|'.$request->ip());
+            }
+
+            // Both budgets zeroed out via config means "no limit" — Limit::none()
+            // rather than a limit with a nonsensical max of 0, which would
+            // refuse every single request.
+            return $limits === [] ? Limit::none() : $limits;
+        });
     }
 }

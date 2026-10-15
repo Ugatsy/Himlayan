@@ -13,6 +13,7 @@ use App\Models\PathNode;
 use App\Models\Plot;
 use App\Models\PlotConnection;
 use App\Models\ReferenceImage;
+use App\Support\BlockAssignment;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -180,6 +181,13 @@ class DataTransferController extends Controller
                 foreach ($this->rowsFor($bundle, 'plot_connections') as $row) {
                     DB::table('plot_connections')->insert($row);
                 }
+
+                // `block_id` is the other derived set. The bundle carries
+                // whatever the exporting database happened to hold, which is
+                // stale for any plot whose block was drawn after it — so the
+                // authoritative value is recomputed from the polygons that were
+                // just restored.
+                BlockAssignment::syncAll();
             });
         } catch (\Throwable $e) {
             report($e);

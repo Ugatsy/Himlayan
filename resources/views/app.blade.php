@@ -12,9 +12,9 @@
              naive square conversion pads it with an opaque white box. Both files are
              served from the docroot at stable, unhashed paths so the favicon URL does
              not churn when Vite rebuilds. --}}
-        <link rel="icon" href="/favicon.ico" sizes="any">
-        <link rel="icon" type="image/png" href="/favicon.png">
-        <link rel="apple-touch-icon" href="/favicon.png">
+        <link rel="icon" href="/favicon.ico?v=2" sizes="any">
+        <link rel="icon" type="image/png" sizes="180x180" href="/favicon.png?v=2">
+        <link rel="apple-touch-icon" sizes="180x180" href="/favicon.png?v=2">
         <meta name="theme-color" content="#16233d">
 
         {{-- Deliberately NO <meta name="description">, og:* or robots tag here.
