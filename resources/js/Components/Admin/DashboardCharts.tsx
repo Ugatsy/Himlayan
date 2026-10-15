@@ -44,16 +44,37 @@ interface CollectionsChartProps {
     data: CollectionPoint[];
 }
 
-/** Reference palette, mirrored from resources/css/app.css @theme tokens. */
-const NAVY = '#0055A5';
-const GOLD = '#F2B21C';
+/**
+ * Reference palette, mirrored from the `@theme` tokens in
+ * resources/css/app.css.
+ *
+ * These have to be literal because they are handed to Recharts as SVG `fill`
+ * values, and an SVG presentation attribute cannot resolve a CSS variable.
+ * They are the brand navy/gold/parchment scale converted oklch -> sRGB:
+ *
+ *   navy              oklch(0.24 0.06 258)   -> #0B1F3B
+ *   gold              oklch(0.74 0.11 80)    -> #CFA354
+ *   parchment         oklch(0.968 0.009 85)  -> #F7F4EE
+ *   parchment-card    oklch(0.992 0.005 85)  -> #FEFCF9
+ *   parchment-muted   oklch(0.928 0.012 83)  -> #EBE7DE
+ *   parchment-line    oklch(0.885 0.014 82)  -> #DED8CF
+ *   ink               oklch(0.27 0.032 258)  -> #1D2736
+ *   ink-muted         oklch(0.5 0.028 258)   -> #5A6474
+ *
+ * Re-theming the brand means re-deriving these too — see the `@theme inline`
+ * block in app.css for the semantic names they stand in for. `oklch()` is not
+ * usable here: Safari only gained `oklch()` in 15.4 and these render inside
+ * `fill`/`stroke` attributes on every dashboard load.
+ */
+const NAVY = '#0B1F3B';
+const GOLD = '#CFA354';
 const GREEN = '#1F9D6B';
 const RED = '#DC2626';
-const MUTED_FG = '#6B7280';
-const BORDER = '#E2E5EA';
-const CARD = '#FFFFFF';
-const FOREGROUND = '#111827';
-const MUTED = '#EFF4F8';
+const MUTED_FG = '#5A6474';
+const BORDER = '#DED8CF';
+const CARD = '#FEFCF9';
+const FOREGROUND = '#1D2736';
+const MUTED = '#EBE7DE';
 
 const TOOLTIP_STYLE = {
     backgroundColor: CARD,

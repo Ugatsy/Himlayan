@@ -111,8 +111,21 @@ jobs:
             # Refresh production PHP dependencies (respects composer.lock)
             composer install --no-dev --optimize-autoloader --no-interaction
 
-            # Clear and rebuild Laravel caches
+            # Clear and rebuild Laravel caches.
+            #
+            # config:clear runs FIRST so `migrate` boots against the .env on
+            # disk rather than a cached config. A stale config:cache pinned to
+            # a previous DB_CONNECTION/DB_DATABASE (e.g. the SQLite setup
+            # Render used before Hostinger) makes migrate report "Nothing to
+            # migrate" while writing to the wrong database entirely.
             php artisan config:clear
+
+            # Schema changes ship with the code, so apply them here. Every
+            # migration in this repo is written to be data-safe (backup column
+            # -> drop -> re-add -> copy back), so this is safe on the live
+            # MySQL database. --force because APP_ENV is production.
+            php artisan migrate --force
+
             php artisan config:cache
             php artisan route:cache
             php artisan view:clear

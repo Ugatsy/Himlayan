@@ -141,7 +141,11 @@ export default function AdminLayout({ children }: AdminLayoutProps) {
                             />
                             {!collapsed && (
                                 <div className="flex flex-col min-w-0">
-                                    <HimlayanMark height={26} alt="Himlayan ng Bayan Logo" className="opacity-95" />
+                                    {/* 32 is the landing header's scale scaled to
+                                        the sidebar: the wordmark is the identity,
+                                        the seal is the municipal partner, and the
+                                        two read as one lockup. */}
+                                    <HimlayanMark height={32} alt="Himlayan ng Bayan Logo" className="opacity-95" />
                                 </div>
                             )}
                         </Link>
@@ -215,13 +219,18 @@ export default function AdminLayout({ children }: AdminLayoutProps) {
                 <header className="h-14 lg:h-16 bg-primary border-b border-primary-dark px-4 lg:px-6 flex items-center justify-between gap-2 z-30 shrink-0">
                     <div className="flex items-center gap-2.5 lg:gap-3 min-w-0">
                         {/* Brand mark — the sidebar logo is hidden below lg, so the
-                            header carries the identity on small screens. */}
-                        <Link href="/" aria-label="Himlayan home" className="lg:hidden shrink-0">
+                            header carries the identity on small screens. The wordmark
+                            shows at every width, exactly as it does in the public
+                            landing header, so the product reads the same on a phone
+                            as it does on the desktop shell. The date/role block next
+                            to it already truncates, so the bar never overflows. */}
+                        <Link href="/" aria-label="Himlayan home" className="lg:hidden shrink-0 flex items-center gap-2">
                             <img
                                 src={solanoLguSealImg}
                                 alt="LGU Solano Seal"
                                 className="w-8 h-8 rounded-full object-cover border-2 border-primary-fg/30 shadow-sm"
                             />
+                            <HimlayanMark height={26} alt="Himlayan ng Bayan Logo" className="opacity-95" />
                         </Link>
                         <div className="leading-tight min-w-0">
                             <p className="text-[11px] text-primary-fg/70 truncate">
@@ -320,7 +329,7 @@ export default function AdminLayout({ children }: AdminLayoutProps) {
             <nav
                 aria-label="Admin sections"
                 style={{ paddingBottom: 'env(safe-area-inset-bottom)' }}
-                className="lg:hidden fixed inset-x-0 bottom-0 z-40 bg-primary border-t border-primary-dark shadow-[0_-2px_10px_rgba(0,61,119,0.35)]"
+                className="lg:hidden fixed inset-x-0 bottom-0 z-40 bg-primary border-t border-primary-dark shadow-[0_-2px_10px_rgba(4,17,38,0.30)]"
             >
                 <div className="grid grid-cols-5">
                     {navItems.map((item) => {

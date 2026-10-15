@@ -67,7 +67,7 @@ const MapStatusBar: React.FC<MapStatusBarProps> = ({
       className="pointer-events-auto relative"
     >
       <div
-        className="flex items-center justify-end gap-2 rounded-2xl border border-border bg-card/90 px-2 py-1.5 shadow-[0_8px_28px_rgba(0,61,119,0.18)] backdrop-blur-md max-md:gap-1.5 max-md:px-1.5"
+        className="flex items-center justify-end gap-2 rounded-2xl border border-border bg-card/90 px-2 py-1.5 shadow-[0_8px_28px_rgba(4,17,38,0.18)] backdrop-blur-md max-md:gap-1.5 max-md:px-1.5"
         aria-label="Basemap and legend"
       >
         <div
@@ -113,7 +113,7 @@ const MapStatusBar: React.FC<MapStatusBarProps> = ({
           onMouseDown={(e) => e.stopPropagation()}
           onMouseUp={(e) => e.stopPropagation()}
           onClick={(e) => e.stopPropagation()}
-          className="absolute bottom-full right-0 z-10 mb-2 flex max-h-[min(60vh,26rem)] w-max max-w-[calc(100vw-1.5rem)] origin-bottom-right flex-col gap-2 overflow-y-auto rounded-2xl border border-border bg-card/90 p-3.5 shadow-[0_8px_28px_rgba(0,61,119,0.18)] backdrop-blur-md animate-[fadeIn_0.15s_ease-out] motion-reduce:animate-none"
+          className="absolute bottom-full right-0 z-10 mb-2 flex max-h-[min(60vh,26rem)] w-max max-w-[calc(100vw-1.5rem)] origin-bottom-right flex-col gap-2 overflow-y-auto rounded-2xl border border-border bg-card/90 p-3.5 shadow-[0_8px_28px_rgba(4,17,38,0.18)] backdrop-blur-md animate-[fadeIn_0.15s_ease-out] motion-reduce:animate-none"
           aria-label="Map legend"
         >
           {showAvailable && (

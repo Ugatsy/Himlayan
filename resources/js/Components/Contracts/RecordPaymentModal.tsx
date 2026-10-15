@@ -256,7 +256,7 @@ export default function RecordPaymentModal({ contract, onClose, onRecorded }: Re
                     className="w-full mt-1 px-3 py-2 bg-card border border-border rounded-md text-xs focus:outline-none focus:border-secondary" />
                 </div>
                 <button type="button" onClick={handleAddFee} disabled={feeSubmitting || !feeAmount || parseFloat(feeAmount) <= 0}
-                  className="w-full bg-secondary hover:bg-secondary/85 text-white font-bold py-2 rounded-md text-[11px] flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed">
+                  className="w-full bg-secondary hover:bg-secondary/85 text-secondary-fg font-bold py-2 rounded-md text-[11px] flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed">
                   {feeSubmitting ? <div className="w-3.5 h-3.5 rounded-sm bg-current opacity-60" /> : <DollarSign className="w-3.5 h-3.5" />}
                   {feeSubmitting ? 'Adding...' : 'Add Fee'}
                 </button>

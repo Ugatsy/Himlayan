@@ -14,7 +14,7 @@ import CollaboratorPanel, {
 import { useEngineerPresence } from '@/Components/Engineer/EngineerCollaborationProvider';
 
 import solanoLguSealImg from '@/assets/images/solano_lgu_seal.jpg';
-import himlayanLogoOfficialImg from '@/assets/images/himlayan.png';
+import { HimlayanMark } from '@/Components/Brand/HimlayanMark';
 
 interface NavbarProps {
   onUndo?: () => void;
@@ -347,13 +347,14 @@ export const Navbar: React.FC<NavbarProps> = ({
             className="w-10 h-10 sm:w-11 sm:h-11 rounded-full object-cover shadow-sm border border-border group-hover:scale-105 transition-transform"
           />
           <span className="text-border font-light text-lg sm:text-xl select-none px-0.5">|</span>
-          <div className="flex items-center">
-            <img
-              src={himlayanLogoOfficialImg}
-              alt="Himlayan ng Bayan Logo"
-              className="h-9 sm:h-10 max-w-[180px] sm:max-w-[220px] object-contain group-hover:opacity-90 transition-opacity"
-            />
-          </div>
+          {/* HimlayanMark, not a bare <img>: the source PNG is a 500x500
+              canvas whose artwork occupies only a 328x229 box, so the old
+              `h-9 sm:h-10 max-w-[180px]` spent its whole height on
+              transparent padding, rendered a ~17px wordmark and then clipped
+              it. At height 38 the mark matches the public landing header
+              exactly, and the bar stays h-16 so WorkspaceLayout's mt-16
+              offset is untouched. */}
+          <HimlayanMark height={38} alt="Himlayan ng Bayan Logo" className="opacity-95 transition-opacity group-hover:opacity-90" />
           {user?.role === 'engineer' && isWorkspace && (
             <>
               <span className="text-border font-light text-lg sm:text-xl select-none px-1">|</span>

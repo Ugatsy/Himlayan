@@ -40,7 +40,7 @@ class AuditCoverageTest extends TestCase
         $this->assertDatabaseHas('activity_logs', [
             'action' => $action,
             'module' => $module,
-        ], 'sqlite');
+        ]);
     }
 
     // ── GIS / map-editor controllers ───────────────────────────────────

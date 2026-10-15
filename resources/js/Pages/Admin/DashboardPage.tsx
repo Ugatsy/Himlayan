@@ -199,10 +199,16 @@ export default function DashboardPage() {
     // Only categories that genuinely exist in the database. There is no
     // "reserved" plot status anywhere in the schema, so it is not invented
     // here to fill the chart.
+    //
+    // Occupied wears the brand navy and Full the brand gold so the ring reads
+    // as the same product as the shell around it. Available stays green
+    // deliberately: green is "completed/available" in this app, not chrome,
+    // and recolouring it would fight the success semantics. These are the
+    // hex mirrors of the `@theme` tokens — see DashboardCharts.tsx.
     const plotStatusData: PlotStatusSlice[] = [
         { name: 'Available', value: summary.availablePlots, color: '#1F9D6B' },
-        { name: 'Occupied', value: summary.occupiedPlots, color: '#0055A5' },
-        { name: 'Full', value: summary.fullPlots, color: '#F2B21C' },
+        { name: 'Occupied', value: summary.occupiedPlots, color: '#0B1F3B' },
+        { name: 'Full', value: summary.fullPlots, color: '#CFA354' },
     ];
 
     const kpis = [

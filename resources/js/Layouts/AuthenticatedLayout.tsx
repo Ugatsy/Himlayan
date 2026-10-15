@@ -138,7 +138,11 @@ export default function AuthenticatedLayout({
                             />
                             {!collapsed && (
                                 <div className="flex flex-col min-w-0">
-                                    <HimlayanMark height={26} alt="Himlayan ng Bayan Logo" className="opacity-95" />
+                                    {/* 32 is the landing header's scale scaled to
+                                        the sidebar: the wordmark is the identity,
+                                        the seal is the municipal partner, and the
+                                        two read as one lockup. */}
+                                    <HimlayanMark height={32} alt="Himlayan ng Bayan Logo" className="opacity-95" />
                                 </div>
                             )}
                         </Link>

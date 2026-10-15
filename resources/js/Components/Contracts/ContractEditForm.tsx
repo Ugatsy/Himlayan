@@ -942,7 +942,7 @@ export default function ContractEditForm({
                       <button
                         type="button"
                         onClick={() => setSelectingPlot(false)}
-                        className="shrink-0 bg-secondary hover:bg-secondary/85 text-white font-bold px-2.5 py-1 rounded-md text-[10px] cursor-pointer"
+                        className="shrink-0 bg-secondary hover:bg-secondary/85 text-secondary-fg font-bold px-2.5 py-1 rounded-md text-[10px] cursor-pointer"
                       >
                         Done
                       </button>
@@ -1249,7 +1249,7 @@ export default function ContractEditForm({
                 <button
                   type="submit"
                   disabled={!isEditing}
-                  className="flex-1 bg-secondary hover:bg-secondary/85 text-white font-bold py-2.5 rounded-md shadow-sm disabled:opacity-40 disabled:cursor-not-allowed"
+                  className="flex-1 bg-secondary hover:bg-secondary/85 text-secondary-fg font-bold py-2.5 rounded-md shadow-sm disabled:opacity-40 disabled:cursor-not-allowed"
                 >
                   Save Changes
                 </button>

@@ -16,37 +16,16 @@
     --font-display: 'Sora', ui-sans-serif, system-ui, sans-serif;
     --font-interface: 'Manrope', ui-sans-serif, system-ui, sans-serif;
 
-    /* ── Dashboard palette ───────────────────────────────────────────────
-     * Blue/navy is brand chrome, gold is attention + active navigation,
-     * green is genuine success/completed, red is destructive.
+    /* ── Brand palette — the single source of truth for the whole app ───
+     * Navy + gold + warm parchment. Navy is brand chrome (shells, headers,
+     * active navigation), gold is attention, parchment is the paper the
+     * content sits on, ink is body text.
      *
-     * NOTE: these do NOT replace the emerald/slate scales. Emerald is
-     * still doing double duty as both brand and "completed" on the public
-     * pages and non-dashboard screens, so its meanings are remapped
-     * explicitly in the dashboard components rather than by swapping the
-     * underlying palette.
-     * ------------------------------------------------------------------- */
-    --color-primary: #0055A5;
-    --color-primary-dark: #003D77;
-    --color-primary-fg: #FFFFFF;
-    --color-secondary: #F2B21C;
-    --color-secondary-fg: #003B6F;
-    --color-background: #F7F9FC;
-    --color-foreground: #111827;
-    --color-card: #FFFFFF;
-    --color-muted: #EFF4F8;
-    --color-muted-fg: #6B7280;
-    --color-success: #1F9D6B;
-    --color-destructive: #DC2626;
-    --color-border: #E2E5EA;
-    --color-ring: #005499;
-
-    /* ── Public site palette ─────────────────────────────────────────────
-     * Navy + gold + warm parchment, used by the visitor-facing pages only
-     * (landing, navbar, footer, public forms). Navy is brand chrome, gold is
-     * attention and active navigation, parchment is the paper the content
-     * sits on. Declared in oklch so the navy/gold relationship stays
-     * perceptually even against the dashboard hex palette above.
+     * The visitor-facing pages and the authenticated Admin / RCC / Engineer
+     * shells both read this block, so the public site and the dashboards are
+     * visibly one product. Declared in oklch so the navy/gold relationship
+     * stays perceptually even and the paper surfaces stay neutral-warm
+     * instead of drifting to a cool blue-grey.
      * ------------------------------------------------------------------- */
     --color-navy: oklch(0.24 0.06 258);
     --color-navy-deep: oklch(0.18 0.048 258);
@@ -58,12 +37,61 @@
     --color-parchment: oklch(0.968 0.009 85);
     --color-parchment-card: oklch(0.992 0.005 85);
     --color-parchment-line: oklch(0.885 0.014 82);
+    /* The fill between parchment-card and parchment-line: table headers,
+     * hover rows and disabled surfaces. */
+    --color-parchment-muted: oklch(0.928 0.012 83);
     --color-ink: oklch(0.27 0.032 258);
     --color-ink-muted: oklch(0.5 0.028 258);
 
     /* Referenced by the `animate-fadeIn` utility on the public dropdowns and
      * tooltips. Without the keyframes the utility silently did nothing. */
     --animate-fadeIn: fadeIn 0.2s ease-out;
+}
+
+/* ── Interface palette — the dashboard face of the brand palette above ──
+ * `bg-primary`, `text-muted-fg`, `border-border` and friends are the
+ * semantic names the Admin / RCC / Engineer screens are written against.
+ * Each one aliases a brand colour rather than restating a value, so
+ * re-theming the brand block above re-themes every shell with no second edit.
+ *
+ * NOTE these are `@theme inline`, not `@theme`: inline collapses the alias at
+ * build time and emits `var(--color-navy)` directly into the utility, so
+ * `.bg-primary` resolves without an extra indirection and the `/opacity`
+ * modifiers (`bg-primary/10`) still work through `color-mix()`.
+ *
+ * The trade-off is that `inline` does NOT write these names into `:root` —
+ * they exist only inside generated utilities. Hand-written CSS in this file
+ * must therefore reference the brand tokens (which are a normal `@theme`) and
+ * not the interface names. `.dashboard-scope` below is the one place that
+ * does, and it is written accordingly.
+ * --------------------------------------------------------------------- */
+@theme inline {
+    --color-primary: var(--color-navy);
+    --color-primary-dark: var(--color-navy-deep);
+    --color-primary-fg: var(--color-navy-fg);
+    --color-secondary: var(--color-gold);
+    --color-secondary-fg: var(--color-navy-deep);
+    --color-background: var(--color-parchment);
+    --color-foreground: var(--color-ink);
+    --color-card: var(--color-parchment-card);
+    --color-muted: var(--color-parchment-muted);
+    --color-muted-fg: var(--color-ink-muted);
+    --color-border: var(--color-parchment-line);
+    --color-ring: var(--color-navy);
+
+    /* Semantic, deliberately NOT brand: green means genuine success /
+     * completed work and red means destructive. Neither is chrome, so
+     * neither inherits the navy. Kept as literal hex because
+     * `Components/Admin/DashboardCharts.tsx` mirrors them for the canvas
+     * charts, which cannot read a CSS variable.
+     *
+     * NOTE: these do NOT replace the emerald/slate scales. Emerald is still
+     * doing double duty as both brand and "completed" on the public pages
+     * and non-dashboard screens, so its meanings are remapped explicitly in
+     * the dashboard components rather than by swapping the underlying
+     * palette. */
+    --color-success: #1F9D6B;
+    --color-destructive: #DC2626;
 }
 
 @keyframes fadeIn {
@@ -84,8 +112,8 @@
     }
 
     body {
-        background-color: #f8fafc;
-        color: #0f172a;
+        background-color: var(--color-parchment);
+        color: var(--color-ink);
         font-family: var(--font-body);
     }
 }
@@ -100,13 +128,25 @@
 
 /* ── Dashboard scope ───────────────────────────────────────────────────
  * Applied to the Admin/RCC layout wrappers and the two dashboard pages
- * only. Confines Manrope/Sora and the navy/gold palette to authenticated
- * dashboards; public pages keep their existing design and typography.
+ * only. Confines the Manrope/Sora interface typography to authenticated
+ * dashboards; the public pages keep their Playfair/Inter pairing.
+ *
+ * Colours are NOT scoped — the shells resolve the same interface tokens as
+ * everything else, so this exists for typography, not to fork a palette.
+ *
+ * These point at the brand tokens (`--color-parchment` / `--color-ink`), NOT
+ * at the `--color-background` / `--color-foreground` interface names. The
+ * interface names are declared in `@theme inline`, and `inline` deliberately
+ * drops them from `:root` — Tailwind inlines them into the generated
+ * utilities instead. Hand-written CSS cannot see them, so `var(--color-
+ * background)` here would be an unresolved custom property and both
+ * declarations would silently drop to `unset`/`inherit`. The brand block is
+ * a normal `@theme`, so its variables do exist at runtime.
  * --------------------------------------------------------------------- */
 .dashboard-scope {
     font-family: var(--font-interface);
-    background-color: var(--color-background);
-    color: var(--color-foreground);
+    background-color: var(--color-parchment);
+    color: var(--color-ink);
 }
 
 /* Sora for dashboard headings. Tailwind v4 already emits a `font-display`
@@ -136,19 +176,19 @@
 
 /* Glassmorphism for Light Mode */
 .liquid-glass {
-    background: rgba(255, 255, 255, 0.85);
+    background: color-mix(in oklab, var(--color-parchment-card) 85%, transparent);
     backdrop-filter: blur(12px);
     -webkit-backdrop-filter: blur(12px);
-    box-shadow: 0 4px 16px rgba(15, 23, 42, 0.04);
-    border: 1px solid rgba(226, 232, 240, 0.9);
+    box-shadow: 0 4px 16px rgba(41, 56, 90, 0.04);
+    border: 1px solid color-mix(in oklab, var(--color-parchment-line) 90%, transparent);
 }
 
 .liquid-glass-strong {
-    background: rgba(255, 255, 255, 0.95);
+    background: color-mix(in oklab, var(--color-parchment-card) 95%, transparent);
     backdrop-filter: blur(20px);
     -webkit-backdrop-filter: blur(20px);
-    box-shadow: 0 10px 25px -5px rgba(15, 23, 42, 0.08), 0 8px 10px -6px rgba(15, 23, 42, 0.04);
-    border: 1px solid rgba(203, 213, 225, 0.9);
+    box-shadow: 0 10px 25px -5px rgba(41, 56, 90, 0.08), 0 8px 10px -6px rgba(41, 56, 90, 0.04);
+    border: 1px solid color-mix(in oklab, var(--color-parchment-line) 90%, transparent);
 }
 
 /* Fix leaflet popup z-index */
