@@ -7,6 +7,10 @@ COPY package.json package-lock.json ./
 RUN --mount=type=cache,target=/app/node_modules/.cache npm install
 COPY . .
 RUN npm run build
+# Keep only runtime dependencies. The SSR bundle externalises node_modules, so
+# the Node process in the runtime stage has to resolve react, react-dom,
+# @inertiajs/* and motion itself — but it never needs vite, eslint or tsc.
+RUN npm prune --omit=dev
 
 # ---------- PHP runtime stage ----------
 FROM php:8.4-fpm-alpine
@@ -23,6 +27,7 @@ RUN apk add --no-cache \
         sqlite-dev \
         postgresql-dev \
         curl \
+        nodejs \
     && docker-php-ext-configure gd --with-freetype --with-jpeg \
     && docker-php-ext-install -j"$(nproc)" \
         pdo_sqlite \
@@ -62,6 +67,13 @@ COPY . .
 
 # Build assets from the frontend stage
 COPY --from=assets /app/public/build public/build
+
+# The Inertia SSR bundle plus its runtime dependencies. Supervisord runs
+# `node bootstrap/ssr/ssr.js` alongside PHP-FPM; without it Laravel falls back to
+# the client-rendered shell (every page still works, crawlers just see no body
+# copy). See App\Support\Seo\SsrGateway.
+COPY --from=assets /app/bootstrap/ssr ./bootstrap/ssr
+COPY --from=assets /app/node_modules ./node_modules
 
 # Runtime config: nginx, php-fpm pool, supervisord, PHP overrides
 COPY deploy/nginx.conf /etc/nginx/nginx.conf

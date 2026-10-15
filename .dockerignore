@@ -5,6 +5,9 @@
 .env.*
 vendor
 node_modules
+# The SSR bundle and its deps are copied in from the `assets` stage via
+# COPY --from; a stale local build must never shadow them.
+bootstrap/ssr
 public/build
 public/hot
 storage/*.key

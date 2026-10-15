@@ -4,7 +4,6 @@ import PrimaryButton from '@/Components/PrimaryButton';
 import TextInput from '@/Components/TextInput';
 import GuestLayout from '@/Layouts/GuestLayout';
 import { useForm } from '@inertiajs/react';
-import { NoIndex } from '@/Components/Public/NoIndex';
 import { FormEventHandler } from 'react';
 
 export default function ResetPassword({
@@ -31,8 +30,6 @@ export default function ResetPassword({
 
     return (
         <GuestLayout>
-            <NoIndex title="Reset Password" path="/reset-password" />
-
             <form onSubmit={submit}>
                 <div>
                     <InputLabel htmlFor="email" value="Email" />

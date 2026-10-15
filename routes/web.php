@@ -38,7 +38,7 @@ use Inertia\Inertia;
 
 Route::get('/', function () {
     return Inertia::render('Public/LandingPage');
-});
+})->name('home');
 
 Route::get('/map', function () {
     return Inertia::render('Public/MemorialMapPage');

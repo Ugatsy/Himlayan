@@ -1,6 +1,5 @@
 import React, { useState } from 'react';
 import { Link, useForm } from '@inertiajs/react';
-import { NoIndex } from '@/Components/Public/NoIndex';
 import { ArrowLeft, Lock, Mail, Eye, EyeOff, Loader2, AlertTriangle } from 'lucide-react';
 import { motion } from 'motion/react';
 
@@ -31,7 +30,6 @@ export default function Login({
 
     return (
         <>
-            <NoIndex title="Staff Login" path="/login" />
             <AuthSplitLayout>
                 <motion.div
                     initial={{ opacity: 0, scale: 0.95 }}

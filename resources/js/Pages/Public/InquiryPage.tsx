@@ -2,16 +2,13 @@ import React, { useState, useEffect } from 'react';
 import { router, usePage } from '@inertiajs/react';
 import { Navbar } from '@/Components/Public/Navbar';
 import { Footer } from '@/Components/Public/Footer';
-import { Seo } from '@/Components/Public/Seo';
-import { breadcrumbNode } from '@/lib/seo';
 import { Send, CheckCircle2, Phone, User, ArrowLeft } from 'lucide-react';
 import { formatMiddleName } from '@/lib/clientFormat';
 import { formatPeso } from '@/lib/money';
 
 export const InquiryPage: React.FC = () => {
-    const { url, props } = usePage();
+    const { url } = usePage();
     const params = new URL(url, window.location.origin).searchParams;
-    const identity = props.site;
 
     const plotIdParam = params.get('plotId');
     const plotNumberParam = params.get('plotNumber');
@@ -90,19 +87,6 @@ export const InquiryPage: React.FC = () => {
 
     return (
         <div className="min-h-screen bg-parchment text-ink font-body pt-24 pb-28 md:pb-16">
-            <Seo
-                title="Memorial Lot Inquiry"
-                description="Ask the RCC Memorial Clerks a question about a burial lot, an interred relative, or a contract at Himlayan Memorial Park, Solano, Nueva Vizcaya."
-                path="/inquiry"
-                identity={identity}
-                jsonLd={[
-                    breadcrumbNode([
-                        { name: 'Home', path: '/' },
-                        { name: 'Inquiry', path: '/inquiry' },
-                    ]),
-                ]}
-            />
-
             <Navbar />
 
             <div className="max-w-3xl mx-auto px-4 sm:px-6">

@@ -3,7 +3,6 @@ import { usePage } from '@inertiajs/react';
 import { MapContainer, TileLayer, Marker, Popup, Polyline, Polygon, useMap } from 'react-leaflet';
 import L from 'leaflet';
 import { Navbar } from '@/Components/Public/Navbar';
-import { Seo } from '@/Components/Public/Seo';
 import EmbedMapToolbar, { type MapBlockRow } from '@/Components/Map/EmbedMapToolbar';
 import CemeteriesNavigator from '@/Components/Map/CemeteriesNavigator';
 import PlotRecordsPanel from '@/Components/Map/PlotRecordsPanel';
@@ -24,7 +23,6 @@ import { condenseSteps, describeStep } from '@/lib/directionsCopy';
 import { buildOfflineMapHtml } from '@/lib/offlineMapHtml';
 import { createGateIcon, gateIconHtml, GateSwatch } from '@/lib/gateIcon';
 import { bumpCounter } from '@/lib/verifyCounters';
-import { breadcrumbNode } from '@/lib/seo';
 import { useIsDesktop, useHasBottomTabBar } from '@/hooks/useIsDesktop';
 import {
     DEFAULT_CEMETERY_ID,
@@ -641,7 +639,6 @@ export const MemorialMapPage: React.FC = () => {
     const searchParams = useMemo(() => new URL(url, window.location.origin).searchParams, [url]);
     /** Staff embed (/rcc/map): no public Navbar, fill layout content area. */
     const isEmbedded = url.startsWith('/rcc');
-    const site = props.site;
 
     /**
      * Which navigator layout is in play, and whether the fixed public bottom tab
@@ -1736,27 +1733,7 @@ const handleSelectSuggestion = (suggestion: {
                 isEmbedded ? 'h-full' : 'h-[100dvh] pt-16'
             }`}
         >
-            {!isEmbedded && (
-                <>
-                    {/* No SEO tags on the embedded copy: it is the RCC's
-                        view-only map inside an authenticated route, and a
-                        canonical pointing at /map would be a lie about where
-                        this instance of the component is being rendered. */}
-                    <Seo
-                        title="Interactive Memorial Map"
-                        description="Search every memorial lot in Himlayan Memorial Park on the interactive map — live availability, section and lot number, and turn-by-turn walking directions to a loved one's grave."
-                        path="/map"
-                        identity={site}
-                        jsonLd={[
-                            breadcrumbNode([
-                                { name: 'Home', path: '/' },
-                                { name: 'Interactive Memorial Map', path: '/map' },
-                            ]),
-                        ]}
-                    />
-                    <Navbar />
-                </>
-            )}
+            {!isEmbedded && <Navbar />}
 
             {isEmbedded && (
                 <div className="flex flex-col gap-2 px-4 py-2.5 border-b border-slate-200 bg-white shrink-0">

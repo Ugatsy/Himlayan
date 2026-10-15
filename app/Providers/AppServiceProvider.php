@@ -10,6 +10,8 @@ use App\Observers\ContractObserver;
 use App\Observers\PlotObserver;
 use App\Services\PathfindingService;
 use App\Support\GoogleRedirectUri;
+use App\Support\Seo\PageMeta;
+use App\Support\Seo\SsrGateway;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Middleware\TrustProxies;
 use Illuminate\Http\Request;
@@ -19,8 +21,10 @@ use Illuminate\Queue\Events\JobFailed;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\Vite;
+use Illuminate\Support\Facades\View;
 use Illuminate\Support\ServiceProvider;
 use Illuminate\Support\Str;
+use Inertia\Ssr\Gateway;
 
 class AppServiceProvider extends ServiceProvider
 {
@@ -45,10 +49,34 @@ class AppServiceProvider extends ServiceProvider
         Plot::observe(PlotObserver::class);
         Contract::observe(ContractObserver::class);
 
+        // Replaces Inertia's own HttpGateway binding (registered in
+        // `register()`, which always runs before any `boot()`) so SSR is only
+        // attempted for routes whose component can actually be rendered in Node.
+        $this->app->bind(Gateway::class, SsrGateway::class);
+
         $this->configureTrustedProxies();
         $this->configureRateLimiting();
         $this->configureEmailObservability();
         $this->normalizeGoogleRedirectUris();
+        $this->sharePageMetaWithTheRootView();
+    }
+
+    /**
+     * Hand the root Blade view its `<head>` payload at render time.
+     *
+     * A view composer rather than a `View::share()` in HandleInertiaRequests,
+     * because the Inertia middleware belongs to the `web` group — which only
+     * runs once a route has *matched*. A 404 throws during route resolution,
+     * so the middleware never executes and a shared variable would be undefined
+     * on exactly the page that must still render (and must still carry
+     * `noindex`). Composers run whenever the view is rendered, error page
+     * included.
+     */
+    private function sharePageMetaWithTheRootView(): void
+    {
+        View::composer('app', function ($view): void {
+            $view->with('seoMeta', PageMeta::forRequest(request()));
+        });
     }
 
     /**

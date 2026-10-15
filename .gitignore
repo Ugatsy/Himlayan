@@ -16,6 +16,11 @@
 /.zed
 /auth.json
 /node_modules
+
+# Inertia SSR bundle — a build artefact produced by `npm run build:ssr` and
+# baked into the image by the Dockerfile. Never commit it; it is regenerated on
+# every build and goes stale silently.
+/bootstrap/ssr
 /public/build
 /public/fonts-manifest.dev.json
 /public/hot

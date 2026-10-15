@@ -11,6 +11,7 @@ import {
 import cemeteryLawnImg from '@/assets/images/cemetery_lawn_gardens_1784913858158.jpg';
 import mausoleumImg from '@/assets/images/mausoleum_architecture_1784913872418.jpg';
 import pathwayImg from '@/assets/images/memorial_pathway_1784913885130.jpg';
+import faqSource from '@content/landing-faq.json';
 
 /**
  * Every figure and description on the landing page is copied from the live
@@ -106,35 +107,18 @@ export interface FaqEntry {
     answer: string;
 }
 
-export const FAQ_ENTRIES: FaqEntry[] = [
-    {
-        question: 'How do I find a loved one who is buried here?',
-        answer:
-            'Use the Find a loved one search box at the top of this page, or the search bar on the memorial map. Type any part of the person’s name and pick them from the results — the map zooms to their grave box, shows the lot and section, and calculates the shortest walking route from the nearest pathway node.',
-    },
-    {
-        question: 'How do I request a memorial lot?',
-        answer:
-            'Open the Inquirer Form, state how many lots you need and which cemetery you prefer, and submit it. You will be given a reference ID. Then bring the Death Certificate and payment to the office, where the RCC Memorial Clerk reviews your request and assigns an available lot. You do not select the lot yourself — the office assigns it against the live contract records.',
-    },
-    {
-        question: 'Can I choose which lot I get?',
-        answer:
-            'No. The memorial map shows live availability so you can see what the cemetery has, but a specific lot is assigned by the RCC Memorial Clerk when your request is reviewed. That is what keeps the map honest: availability shown to you is availability the office actually holds.',
-    },
-    {
-        question: 'Where do the prices come from?',
-        answer:
-            'From the active municipal ordinance. Individual lots carry the fixed new-lot fee. Family lots are charged on their total area (2 sq m per lot) over the ordinance term, at the ordinance rate per square metre per year. The Inquirer Form shows the current figure, and the same schedule is what the office works from.',
-    },
-    {
-        question: 'What do the lot types mean?',
-        answer:
-            'An individual lot is a single 1 m × 2 m (2 sq m) ground lot. A family lot is a group of up to five 2 sq m ground lots rented over the ordinance term. A multi-levelled tomb is an apartment-type structure whose burial spaces are recorded and assigned per levelled stack, with up to eight spaces per stack.',
-    },
-    {
-        question: 'How do I know if a lot is still available?',
-        answer:
-            'Availability is not typed in by hand. A lot shows as available when no active contract is held against it, occupied while contracts are open, and full once the active contracts reach its capacity. Draft and cancelled contracts are excluded, so what you see on the map matches what the office holds.',
-    },
-];
+/**
+ * The landing FAQ, loaded from `resources/content/landing-faq.json`.
+ *
+ * That file is shared with `App\Support\Seo\PageMeta`, which builds the
+ * `FAQPage` structured data out of the same rows. It cannot live here instead:
+ * the server cannot import a TS module, and a second hand-written copy of the
+ * questions would let the marked-up Q&A drift from the accordion Google is told
+ * is on the page — which is a manual-action risk, not just untidy.
+ *
+ * `resolveJsonModule` is on by default under `moduleResolution: "bundler"`, so
+ * the import is typed as `{ question: string; answer: string }[]` with no
+ * cast. `php artisan cache:clear` after editing the JSON — `PageMeta` caches the
+ * decoded copy forever, because it is a build-time asset rather than user data.
+ */
+export const FAQ_ENTRIES: FaqEntry[] = faqSource;

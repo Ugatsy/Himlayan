@@ -6,6 +6,12 @@
 # schedule:work` inside the container (see deploy/supervisord.conf), so no
 # separate cron service is needed.
 #
+# The Inertia SSR bridge (`node bootstrap/ssr/ssr.js`) also runs under
+# supervisord on 127.0.0.1:13714 — not a separate service, and not a public
+# port. It is what puts the landing page's body copy into the HTML a crawler
+# receives; if it is down the site still works, it just falls back to
+# client-side rendering.
+#
 # Database: SQLite on a persistent disk. This is the config that has been
 # verified to deploy on Render. (A managed Postgres can be added later by
 # wiring DB_* env vars from a Render Postgres instance.)

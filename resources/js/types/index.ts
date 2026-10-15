@@ -38,18 +38,6 @@ export interface RoleModuleEntry {
     enabled: boolean;
 }
 
-/**
- * The anonymous-safe System Configuration subset shared by HandleInertiaRequests
- * (`SettingsController::PUBLIC_KEYS`). Every value is a free-text admin setting
- * and is blank until an administrator configures it, so all are optional.
- */
-export interface SiteIdentity {
-    name?: string | null;
-    address?: string | null;
-    officeContact?: string | null;
-    visitingHours?: string | null;
-}
-
 export interface FeaturesConfig {
     tools: Record<PublicToolKey, FeatureFlagEntry>;
     map_visibility: Record<MapVisibilityKey, FeatureFlagEntry>;

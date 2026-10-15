@@ -4,7 +4,6 @@ import PrimaryButton from '@/Components/PrimaryButton';
 import TextInput from '@/Components/TextInput';
 import GuestLayout from '@/Layouts/GuestLayout';
 import { useForm } from '@inertiajs/react';
-import { NoIndex } from '@/Components/Public/NoIndex';
 import { FormEventHandler } from 'react';
 
 export default function ConfirmPassword() {
@@ -22,8 +21,6 @@ export default function ConfirmPassword() {
 
     return (
         <GuestLayout>
-            <NoIndex title="Confirm Password" path="/confirm-password" />
-
             <div className="mb-4 text-sm text-gray-600">
                 This is a secure area of the application. Please confirm your
                 password before continuing.

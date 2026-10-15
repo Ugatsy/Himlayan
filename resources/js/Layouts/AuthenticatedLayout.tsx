@@ -11,7 +11,12 @@ import { HimlayanMark } from '@/Components/Brand/HimlayanMark';
 
 interface AuthenticatedLayoutProps {
     header?: ReactNode;
-    children: ReactNode;
+    /**
+     * Optional: a page may fill the body through `header` alone. `Profile/Edit`
+     * does, and used to pass a `<Head title>` here purely to satisfy this prop
+     * — the `<head>` is server-rendered now, so there is nothing to pass.
+     */
+    children?: ReactNode;
 }
 
 function timeAgo(dateStr: string): string {

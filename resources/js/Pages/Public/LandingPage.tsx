@@ -2,7 +2,6 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { router, usePage } from '@inertiajs/react';
 import { Navbar } from '@/Components/Public/Navbar';
 import { Footer } from '@/Components/Public/Footer';
-import { Seo } from '@/Components/Public/Seo';
 import { getMapUsageCount } from '@/utils/mapUsageTracker';
 
 import { Hero } from '@/Components/Public/landing/Hero';
@@ -12,9 +11,7 @@ import { HowItWorks } from '@/Components/Public/landing/HowItWorks';
 import { Directory, type DirectoryCemetery } from '@/Components/Public/landing/Directory';
 import { Faq } from '@/Components/Public/landing/Faq';
 import { NextSteps } from '@/Components/Public/landing/NextSteps';
-import { FAQ_ENTRIES } from '@/Components/Public/landing/content';
 import type { LovedOneSuggestion } from '@/Components/Public/landing/HeroSearch';
-import { breadcrumbNode, faqPageNode, resolveSiteName, SITE_LGU, SITE_REGION } from '@/lib/seo';
 
 /**
  * The public landing page.
@@ -27,11 +24,16 @@ import { breadcrumbNode, faqPageNode, resolveSiteName, SITE_LGU, SITE_REGION } f
  * count, the cemetery list and the name suggestions are all read from the same
  * endpoints the rest of the app uses, and each section hides itself when its
  * feature flag is off rather than linking to a page that would 404.
+ *
+ * There is deliberately no `<Head>` in this file (or in any other page). The
+ * title, description, Open Graph tags and JSON-LD are rendered server-side by
+ * `resources/views/partials/seo.blade.php`, because a tag injected by React
+ * after hydration is invisible to every crawler and link unfurler that does not
+ * run JavaScript. See App\Support\Seo\PageMeta.
  */
 export const LandingPage: React.FC = () => {
     const { props } = usePage();
     const features = props.features;
-    const identity = props.site;
 
     const mapEnabled = features?.tools?.map?.enabled ?? true;
     const inquiryEnabled = features?.tools?.inquiry?.enabled ?? true;
@@ -158,32 +160,8 @@ export const LandingPage: React.FC = () => {
         }
     };
 
-    const siteName = resolveSiteName(identity);
-    const seoDescription =
-        `${siteName} is the public cemetery of ${SITE_LGU}, ${SITE_REGION}. ` +
-        'Check memorial lot availability on the interactive map, find an interred loved one and ' +
-        'get walking directions to their grave, and submit a burial request to the RCC Memorial ' +
-        'Clerks.';
-
     return (
         <div className="min-h-screen bg-parchment text-ink font-body selection:bg-navy selection:text-parchment-card">
-            <Seo
-                // "Cemetery in Solano, Nueva Vizcaya" is the query this page
-                // should answer; the suffix carries the brand and keeps the
-                // rendered title inside Google's ~60-character truncation.
-                title="Cemetery in Solano, Nueva Vizcaya"
-                description={seoDescription}
-                path="/"
-                identity={identity}
-                jsonLd={[
-                    // Built from the same FAQ_ENTRIES the accordion below renders —
-                    // a second hand-written copy here would drift and Google's
-                    // structured-data policy requires the Q&A to be visible.
-                    faqPageNode(FAQ_ENTRIES),
-                    breadcrumbNode([{ name: siteName, path: '/' }]),
-                ]}
-            />
-
             <Navbar />
 
             <main>

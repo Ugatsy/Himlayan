@@ -1,4 +1,4 @@
-import type { UserRole, FeaturesConfig, MapVisibilityKey, FeatureFlagEntry, SiteIdentity } from './index';
+import type { UserRole, FeaturesConfig, MapVisibilityKey, FeatureFlagEntry } from './index';
 import type { ReactNode } from 'react';
 
 export interface AuthUser {
@@ -33,8 +33,13 @@ interface SharedHimlayanPageProps {
     };
     features?: FeaturesConfig;
     mapVisibility?: Record<MapVisibilityKey, FeatureFlagEntry>;
-    /** Public System Configuration — see `SettingsController::PUBLIC_KEYS`. */
-    site?: SiteIdentity;
+    /**
+     * The full document title for the current URL, built server-side by
+     * `App\Support\Seo\PageMeta`. Applied by `app.tsx` with `document.title =`
+     * after a client-side navigation, because an Inertia visit swaps only `#app`
+     * and never re-renders the Blade layout that owns the `<title>`.
+     */
+    pageTitle?: string;
     errors?: Record<string, string>;
 }
 
@@ -45,7 +50,7 @@ declare module '@inertiajs/core' {
         auth: SharedHimlayanPageProps['auth'];
         features?: FeaturesConfig;
         mapVisibility?: Record<MapVisibilityKey, FeatureFlagEntry>;
-        site?: SiteIdentity;
+        pageTitle?: string;
         errors?: SharedHimlayanPageProps['errors'];
     }
 }

@@ -17,14 +17,13 @@
         <link rel="apple-touch-icon" sizes="180x180" href="/favicon.png?v=2">
         <meta name="theme-color" content="#16233d">
 
-        {{-- Deliberately NO <meta name="description">, og:* or robots tag here.
-             Every one of those is emitted per page by Components/Public/Seo.tsx
-             (indexable pages) or Components/Public/NoIndex.tsx (auth screens),
-             through Inertia's Head. Inertia only de-duplicates the tags it
-             manages itself, so a static twin authored in blade would survive
-             alongside the per-page value as a second, conflicting description.
-             Only tags no page overrides — icons, theme colour — belong here. --}}
-        <title inertia>{{ config('app.name', 'Laravel') }}</title>
+        {{-- Title, description, canonical, robots, Open Graph and JSON-LD are
+             rendered server-side by partials/seo.blade.php (data built in
+             App\Support\Seo\PageMeta). They are deliberately NOT driven by
+             Inertia's <Head>: that runs in the browser after hydration, so the
+             tags would not exist in the HTML a crawler or a link unfurler
+             receives, and a Blade twin would end up duplicated beside it. --}}
+        @include('partials.seo')
 
         <!-- Google Fonts
              Inter + Playfair Display: public pages and non-dashboard screens (unchanged).

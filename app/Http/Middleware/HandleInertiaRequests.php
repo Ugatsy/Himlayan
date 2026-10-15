@@ -2,10 +2,10 @@
 
 namespace App\Http\Middleware;
 
+use App\Services\FeatureService;
+use App\Support\Seo\PageMeta;
 use Illuminate\Http\Request;
 use Inertia\Middleware;
-use App\Http\Controllers\Api\SettingsController;
-use App\Services\FeatureService;
 
 class HandleInertiaRequests extends Middleware
 {
@@ -53,13 +53,16 @@ class HandleInertiaRequests extends Middleware
             ],
             'features' => $features,
             'mapVisibility' => $features['map_visibility'],
-            // The public-safe System Configuration subset. The footer still
-            // fetches it client-side (it has to survive an admin edit without a
-            // reload of every open tab), but the SEO structured data is written
-            // server-side and needs the office identity up front — there is no
-            // window in which the crawler's <head> could disagree with the
-            // configured cemetery.
-            'site' => SettingsController::publicSettings(),
+            // An Inertia client-side navigation swaps only #app, never the Blade
+            // layout, so the <head> rendered for the URL we *arrived* at would
+            // otherwise stay on screen — including the browser tab title. This
+            // is the one value the client needs; app.tsx applies it with
+            // `document.title =`, which mutates the existing element instead of
+            // adding a second <title>. It is not a second source of the
+            // metadata: the tags themselves are server-rendered by the root
+            // view's composer (AppServiceProvider), and a crawler fetching a URL
+            // directly never sees this prop at all.
+            'pageTitle' => PageMeta::forRequest($request)['title'] ?? '',
         ];
     }
 }

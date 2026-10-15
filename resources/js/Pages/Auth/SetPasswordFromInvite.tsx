@@ -1,6 +1,5 @@
 import React, { useState } from 'react';
 import { Link, useForm } from '@inertiajs/react';
-import { NoIndex } from '@/Components/Public/NoIndex';
 import { AlertTriangle, ArrowLeft, Check, Eye, EyeOff, Loader2, Lock, Mail, X } from 'lucide-react';
 
 export default function SetPasswordFromInvite({
@@ -35,7 +34,6 @@ export default function SetPasswordFromInvite({
 
     return (
         <>
-            <NoIndex title="Set Your Password" path="/reset-password" />
             <div className="min-h-screen bg-slate-50 flex items-center justify-center p-6 font-body text-slate-900">
                 <div className="w-full max-w-md bg-white border border-slate-200/60 rounded-3xl p-8 sm:p-10 shadow-xl">
                     <div className="mb-6">

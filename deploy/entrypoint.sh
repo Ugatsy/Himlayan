@@ -49,6 +49,8 @@ GOOGLE_CLIENT_SECRET="${GOOGLE_CLIENT_SECRET:-}"
 GOOGLE_REDIRECT_URI="${GOOGLE_REDIRECT_URI:-\${APP_URL}/auth/google/callback}"
 TRUSTED_PROXIES="${TRUSTED_PROXIES:-}"
 VITE_APP_NAME="${APP_NAME:-Laravel}"
+INERTIA_SSR_ENABLED="${INERTIA_SSR_ENABLED:-true}"
+INERTIA_SSR_URL="${INERTIA_SSR_URL:-http://127.0.0.1:13714}"
 EOF
     chown www-data:www-data /var/www/html/.env
     echo "[entrypoint] .env generated."
@@ -56,7 +58,7 @@ fi
 
 # Backfill keys introduced after an older .env was generated so previously
 # deployed instances pick them up (container env still wins when set).
-for KEY in GOOGLE_CLIENT_ID GOOGLE_CLIENT_SECRET GOOGLE_REDIRECT_URI TRUSTED_PROXIES; do
+for KEY in GOOGLE_CLIENT_ID GOOGLE_CLIENT_SECRET GOOGLE_REDIRECT_URI TRUSTED_PROXIES INERTIA_SSR_ENABLED INERTIA_SSR_URL; do
     if ! grep -q "^${KEY}=" /var/www/html/.env; then
         VAL=$(printenv "$KEY" 2>/dev/null || true)
         echo "${KEY}=${VAL}" >> /var/www/html/.env

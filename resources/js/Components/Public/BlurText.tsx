@@ -27,7 +27,15 @@ export const BlurText: React.FC<BlurTextProps> = ({
             {words.map((word, i) => (
                 <motion.span
                     key={`${word}-${i}`}
-                    style={{ display: 'inline-block', marginRight: '0.28em' }}
+                    // No CSS gap here on purpose. The space was originally an
+                    // inline `marginRight`, which is invisible to everything that
+                    // reads text: a screen reader announced the hero as
+                    // "HonoringLives,PreservingMemories", and — once this became
+                    // the page's <h1> and the body is server-rendered — Google
+                    // indexed that same run-together string as one token. A real
+                    // space character is ~0.25em, so the visual rhythm is
+                    // unchanged and the text content is finally correct.
+                    style={{ display: 'inline-block' }}
                     initial={{ filter: 'blur(10px)', opacity: 0, y: 50 }}
                     whileInView={{ filter: 'blur(0px)', opacity: 1, y: 0 }}
                     viewport={{ once: true, amount: 0.1 }}
@@ -38,6 +46,7 @@ export const BlurText: React.FC<BlurTextProps> = ({
                     }}
                 >
                     {word}
+                    {' '}
                 </motion.span>
             ))}
         </Tag>

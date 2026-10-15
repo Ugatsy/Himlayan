@@ -1,6 +1,6 @@
 import DangerButton from '@/Components/DangerButton';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout';
-import { Head, router, usePage, type PageProps } from '@inertiajs/react';
+import { router, usePage, type PageProps } from '@inertiajs/react';
 import { ShieldCheck } from 'lucide-react';
 import { accountAvatarUrl, accountInitial, accountRoleLabel } from '@/Components/AccountMenu';
 import DeleteUserForm from './Partials/DeleteUserForm';
@@ -219,7 +219,6 @@ export default function Edit({
                 </div>
             }
         >
-            <Head title="Profile" />
         </AuthenticatedLayout>
     );
 }
