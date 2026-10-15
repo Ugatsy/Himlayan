@@ -1,4 +1,4 @@
-import type { UserRole, FeaturesConfig, MapVisibilityKey, FeatureFlagEntry } from './index';
+import type { UserRole, FeaturesConfig, MapVisibilityKey, FeatureFlagEntry, SiteIdentity } from './index';
 import type { ReactNode } from 'react';
 
 export interface AuthUser {
@@ -33,6 +33,8 @@ interface SharedHimlayanPageProps {
     };
     features?: FeaturesConfig;
     mapVisibility?: Record<MapVisibilityKey, FeatureFlagEntry>;
+    /** Public System Configuration — see `SettingsController::PUBLIC_KEYS`. */
+    site?: SiteIdentity;
     errors?: Record<string, string>;
 }
 
@@ -43,6 +45,7 @@ declare module '@inertiajs/core' {
         auth: SharedHimlayanPageProps['auth'];
         features?: FeaturesConfig;
         mapVisibility?: Record<MapVisibilityKey, FeatureFlagEntry>;
+        site?: SiteIdentity;
         errors?: SharedHimlayanPageProps['errors'];
     }
 }

@@ -112,6 +112,8 @@ class CemeteryMapController extends Controller
 
         Cache::forget(self::CACHE_KEY);
 
+        ActivityLog::record('DELETE_MAP', 'Map', "Deleted cemetery map {$data['cemetery_id']} ({$deletedMaps} row(s) removed).", $request, 'high');
+
         return response()->json(['success' => true, 'deleted' => $deletedMaps]);
     }
 }

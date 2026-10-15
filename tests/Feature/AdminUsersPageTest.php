@@ -136,6 +136,52 @@ class AdminUsersPageTest extends TestCase
         ]);
     }
 
+    public function test_users_index_paginates_and_carries_whole_table_counts(): void
+    {
+        $admin = $this->admin();
+        User::factory()->count(11)->create(['role' => 'rcc']);
+
+        $page1 = $this->actingAs($admin)
+            ->getJson('/api/users?page=1&per_page=10')
+            ->assertOk()
+            ->assertJsonPath('success', true)
+            ->assertJsonPath('pagination.page', 1)
+            ->assertJsonPath('pagination.perPage', 10)
+            ->assertJsonPath('pagination.total', 12)
+            ->assertJsonPath('pagination.totalPages', 2)
+            ->assertJsonPath('counts.total', 12)
+            ->assertJsonPath('counts.active', 12)
+            ->assertJsonPath('counts.suspended', 0)
+            ->assertJsonPath('counts.pendingFirstLogin', 0)
+            ->assertJsonPath('counts.outstandingInvites', 0);
+
+        self::assertCount(10, $page1->json('data'));
+
+        $page2 = $this->actingAs($admin)
+            ->getJson('/api/users?page=2&per_page=10')
+            ->assertOk()
+            ->assertJsonPath('pagination.page', 2)
+            ->assertJsonPath('pagination.total', 12);
+
+        self::assertCount(2, $page2->json('data'));
+
+        // Newest-first: both pages together are the whole roster, no dupes.
+        $ids = array_merge(
+            array_column($page1->json('data'), 'id'),
+            array_column($page2->json('data'), 'id'),
+        );
+        self::assertCount(12, array_unique($ids));
+
+        // Omitting `page` keeps the legacy full-listing shape for older consumers.
+        $legacy = $this->actingAs($admin)
+            ->getJson('/api/users')
+            ->assertOk()
+            ->assertJsonPath('success', true);
+
+        self::assertCount(12, $legacy->json('data'));
+        self::assertArrayNotHasKey('pagination', $legacy->json());
+    }
+
     private function admin(): User
     {
         return User::factory()->create(['role' => 'super_admin']);

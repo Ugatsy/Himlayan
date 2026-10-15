@@ -403,16 +403,16 @@ class ContractCycleVerificationTest extends TestCase
             ->postJson("/api/contracts/{$renewed->id}/renew", $this->renewPayload())
             ->assertOk();
 
-        $res = $this->actingAs($this->rccUser)->getJson('/api/contracts')->assertOk();
+        $res = $this->actingAs($this->rccUser)->getJson('/api/contracts?per_page=100')->assertOk();
         $rows = collect($res->json('data'));
 
-        $histRow = $rows->firstWhere('id', $historical->id);
-        $this->assertNotNull($histRow['next_action'] ?? null, 'list rows must include next_action');
-        $this->assertSame('renew', $histRow['next_action']['key']);
+        $histRow = $rows->firstWhere('data.id', $historical->id);
+        $this->assertNotNull($histRow['data']['next_action'] ?? null, 'list rows must include next_action');
+        $this->assertSame('renew', $histRow['data']['next_action']['key']);
 
-        $renewRow = $rows->firstWhere('id', $renewed->id);
-        $this->assertNotNull($renewRow['next_action'] ?? null);
-        $this->assertSame('generate_contract', $renewRow['next_action']['key']);
+        $renewRow = $rows->firstWhere('data.id', $renewed->id);
+        $this->assertNotNull($renewRow['data']['next_action'] ?? null);
+        $this->assertSame('generate_contract', $renewRow['data']['next_action']['key']);
     }
 
     // ── Renewal term: commencement = payment_date, expiration = max(payment, current end) + 10y ────

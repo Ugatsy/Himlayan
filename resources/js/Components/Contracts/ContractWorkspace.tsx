@@ -88,9 +88,9 @@ export default function ContractWorkspace({
 
   const fetchPayments = useCallback(async () => {
     try {
-      const res = await window.axios.get('/api/payments');
+      const res = await window.axios.get('/api/payments', { params: { contract_id: contract.id } });
       if (res.data?.success && Array.isArray(res.data.data)) {
-        setPayments(res.data.data.filter((p: Payment) => p.contract_id === contract.id));
+        setPayments(res.data.data);
       }
     } catch { setPayments([]); }
   }, [contract.id]);
@@ -115,16 +115,14 @@ export default function ContractWorkspace({
   const handleActionComplete = useCallback(async (successMessage?: string, documentEmail?: DocumentEmailResult) => {
     const workspaceOk = await fetchWorkspace();
     try {
-      const refreshed = await window.axios.get('/api/contracts');
+      const refreshed = await window.axios.get(`/api/contracts/${contract.id}`);
       if (refreshed.data?.success) {
-        const updated = refreshed.data.data.find((c: Contract) => c.id === contract.id);
-        if (updated) {
-          setContract(updated);
-          onContractUpdated(updated);
-        }
+        const updated = refreshed.data.data as Contract;
+        setContract(updated);
+        onContractUpdated(updated);
       }
     } catch (err) {
-      showToast('error', getApiErrorMessage(err, 'Contract action saved, but the contracts list failed to refresh.'));
+      showToast('error', getApiErrorMessage(err, 'Contract action saved, but the contract failed to refresh.'));
     }
     void fetchPayments();
     void fetchAdditionalFees();

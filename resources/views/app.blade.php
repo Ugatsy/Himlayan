@@ -14,7 +14,16 @@
              not churn when Vite rebuilds. --}}
         <link rel="icon" href="/favicon.ico" sizes="any">
         <link rel="icon" type="image/png" href="/favicon.png">
+        <link rel="apple-touch-icon" href="/favicon.png">
+        <meta name="theme-color" content="#16233d">
 
+        {{-- Deliberately NO <meta name="description">, og:* or robots tag here.
+             Every one of those is emitted per page by Components/Public/Seo.tsx
+             (indexable pages) or Components/Public/NoIndex.tsx (auth screens),
+             through Inertia's Head. Inertia only de-duplicates the tags it
+             manages itself, so a static twin authored in blade would survive
+             alongside the per-page value as a second, conflicting description.
+             Only tags no page overrides — icons, theme colour — belong here. --}}
         <title inertia>{{ config('app.name', 'Laravel') }}</title>
 
         <!-- Google Fonts

@@ -8,12 +8,19 @@ interface SectionHeadingProps {
     /** `onNavy` for the sections that sit on the navy background. */
     tone?: 'parchment' | 'navy';
     delay?: number;
+    /** Heading level. `h2` for a section under the page `h1`; pass `h3` when nested. */
+    as?: 'h2' | 'h3';
 }
 
 /**
  * The badge + blurred-reveal heading + optional blurb that opens every landing
  * section. Centralised so the rhythm (tracking, scale, spacing) is identical
  * down the page instead of drifting section to section.
+ *
+ * `as` matters for more than styling: the reveal splits the title into
+ * per-word `<span>`s, so without a real heading element the whole page would
+ * have no `<h1>` at all and every section title would read as body copy to a
+ * screen reader and a crawler.
  */
 export const SectionHeading: React.FC<SectionHeadingProps> = ({
     eyebrow,
@@ -21,6 +28,7 @@ export const SectionHeading: React.FC<SectionHeadingProps> = ({
     blurb,
     tone = 'parchment',
     delay = 0,
+    as = 'h2',
 }) => {
     const isNavy = tone === 'navy';
 
@@ -36,6 +44,7 @@ export const SectionHeading: React.FC<SectionHeadingProps> = ({
                 {eyebrow}
             </span>
             <BlurText
+                as={as}
                 text={title}
                 delay={delay}
                 className={`mt-5 font-heading text-3xl font-bold italic leading-tight sm:text-5xl ${

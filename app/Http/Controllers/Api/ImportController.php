@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
+use App\Models\ActivityLog;
 use App\Models\Client;
 use App\Models\Contract;
 use App\Models\DeceasedRecord;
@@ -282,6 +283,13 @@ class ImportController extends Controller
             'status' => $skipped > 0 ? 'partial' : 'completed',
         ]);
 
+        ActivityLog::record(
+            'IMPORT_CONTRACTS',
+            'Contracts',
+            "Imported legacy contracts from {$batch->source_file}: {$created} created, {$skipped} skipped.",
+            $request,
+        );
+
         return response()->json([
             'success' => true,
             'batch_id' => $batchId,
@@ -408,6 +416,14 @@ class ImportController extends Controller
             // Delete the batch itself (cascades to logs)
             $batch->delete();
         });
+
+        ActivityLog::record(
+            'DELETE_IMPORT_BATCH',
+            'Contracts',
+            "Deleted import batch {$batch->id} ({$batch->source_file}) and its linked entities.",
+            $request,
+            'high',
+        );
 
         return response()->json(['success' => true]);
     }

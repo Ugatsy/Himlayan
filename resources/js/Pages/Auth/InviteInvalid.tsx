@@ -1,5 +1,6 @@
 import React from 'react';
-import { Head, Link } from '@inertiajs/react';
+import { Link } from '@inertiajs/react';
+import { NoIndex } from '@/Components/Public/NoIndex';
 import { ArrowLeft, Clock, Link2, Lock, UserX } from 'lucide-react';
 
 type InviteInvalidReason = 'not_found' | 'expired' | 'used' | 'locked';
@@ -35,7 +36,7 @@ export default function InviteInvalid({ reason }: { reason: InviteInvalidReason 
 
     return (
         <>
-            <Head title={message.title} />
+            <NoIndex title={message.title} path="/login" />
             <div className="min-h-screen bg-slate-50 flex items-center justify-center p-6 font-body text-slate-900">
                 <div className="w-full max-w-md bg-white border border-slate-200/60 rounded-3xl p-8 sm:p-10 shadow-xl text-center">
                     <div className="mx-auto w-14 h-14 rounded-full bg-rose-50 border border-rose-100 flex items-center justify-center text-rose-600 mb-5">

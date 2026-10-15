@@ -14,9 +14,13 @@ use Illuminate\Support\Str;
 
 class PaymentController extends Controller
 {
-    public function index(): JsonResponse
+    public function index(Request $request): JsonResponse
     {
-        $payments = Payment::with('contract')->orderByDesc('created_at')->get();
+        $payments = Payment::query()
+            ->with('contract')
+            ->when($request->filled('contract_id'), fn ($q) => $q->where('contract_id', (string) $request->input('contract_id')))
+            ->orderByDesc('created_at')
+            ->get();
 
         return response()->json(['success' => true, 'data' => $payments]);
     }

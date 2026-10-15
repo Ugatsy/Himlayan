@@ -25,63 +25,532 @@ use App\Services\ContractWorkspaceService;
 use App\Services\RenewalReminderService;
 use App\Services\RentalComputationService;
 use App\Support\Money;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Query\Builder as QueryBuilder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
 class ContractController extends Controller
 {
-    public function index(): JsonResponse
+    /** Rows returned per page unless the caller asks for more (or all). */
+    private const DEFAULT_PER_PAGE = 25;
+
+    private const MAX_PER_PAGE = 100;
+
+    /** Status groups the contracts tab chips filter on — one CASE expression, used for both stats and filters so they can never drift. */
+    private const GROUPED_STATUS_SQL = "CASE
+        WHEN status = 'cancelled' THEN 'cancelled'
+        WHEN status = 'for_plot_assignment' THEN 'plot'
+        WHEN status = 'draft' AND plot_id IS NULL THEN 'plot'
+        WHEN status = 'draft' THEN 'contract'
+        WHEN status IN ('permit_issued', 'rental_computed') THEN 'payment'
+        WHEN status = 'paid' THEN 'print'
+        WHEN status = 'pending_approval' THEN 'approval'
+        WHEN status IN ('approved', 'released') THEN 'release'
+        ELSE 'contract'
+    END";
+
+    private const RENEWAL_NOTICE_TYPES = ['renewal', 'renewal_expires_today', 'renewal_overdue'];
+
+    /**
+     * Paginated contracts list for the RCC workspace.
+     *
+     * Query params: page, per_page (25 default, 100 max, "all" for full
+     * exports), q, status, tab (contracts|renewal), renewal (renewal chip).
+     * Returns a unified {source, data} row array (inquiries sort first,
+     * mirroring the old client-side merge), pagination meta, and a stats
+     * block so the status/renewal chips stay accurate without shipping the
+     * whole table to the browser.
+     */
+    public function index(Request $request): JsonResponse
     {
-        $contracts = Contract::with(['client', 'plot', 'preparedBy', 'deceasedRecord', 'inquiry'])
-            ->orderByDesc('created_at')
-            ->get()
-            ->each(function (Contract $contract, int $idx) {
-                if (! $contract->contract_number) {
-                    $contract->contract_number = 'HMC-2026-'.(1000 + $idx);
-        $contract->save();
-        $contract->computeTermStatus();
-                }
+        $q = trim((string) $request->query('q', ''));
+        $status = (string) $request->query('status', 'all');
+        if (! in_array($status, ['all', 'inquiry', 'contract', 'plot', 'payment', 'print', 'approval', 'release', 'cancelled'], true)) {
+            $status = 'all';
+        }
+        $tab = $request->query('tab') === 'renewal' ? 'renewal' : 'contracts';
+        $renewalFilter = (string) $request->query('renewal', 'all');
+
+        $perPageParam = (string) $request->query('per_page', (string) self::DEFAULT_PER_PAGE);
+        $perPage = $perPageParam === 'all'
+            ? null
+            : max(1, min(self::MAX_PER_PAGE, (int) $perPageParam));
+
+        $wantsInquiries = $tab === 'contracts' && ($status === 'all' || $status === 'inquiry');
+        $wantsContracts = $status !== 'inquiry';
+
+        $inquiryTotal = 0;
+        $inquiryQuery = null;
+        if ($wantsInquiries) {
+            $inquiryQuery = $this->inquiryListQuery($q);
+            $inquiryTotal = $inquiryQuery->count();
+        }
+
+        $contractTotal = 0;
+        $contractQuery = null;
+        if ($wantsContracts) {
+            $contractQuery = $this->contractListQuery($q, $status, $tab, $renewalFilter);
+            $contractTotal = $contractQuery->count();
+        }
+
+        $total = $inquiryTotal + $contractTotal;
+        $lastPage = $perPage === null ? 1 : max(1, (int) ceil($total / $perPage));
+        $page = min($lastPage, max(1, (int) $request->query('page', '1')));
+        $offset = $perPage === null ? 0 : ($page - 1) * $perPage;
+
+        // Inquiries occupy the first window slots (status=all) — same visual
+        // order the old client-side merge produced.
+        $rows = [];
+        if ($inquiryQuery !== null) {
+            $slice = $perPage === null ? $inquiryQuery : $inquiryQuery->skip($offset)->take($perPage);
+            $rows = $this->mapInquiryRows($slice->get());
+        }
+
+        if ($contractQuery !== null && ($perPage === null || count($rows) < $perPage)) {
+            $remaining = $perPage === null ? null : $perPage - count($rows);
+            $contractOffset = $perPage === null ? 0 : max(0, $offset - $inquiryTotal);
+            $slice = $contractQuery
+                ->with(['client', 'plot', 'deceasedRecord', 'payments', 'deceasedRecords', 'importBatch.user']);
+            if ($remaining !== null) {
+                $slice = $slice->skip($contractOffset)->take($remaining);
+            }
+            $contracts = $slice->get();
+            $this->backfillMissingContractNumbers($contracts);
+            $rows = array_merge($rows, $this->mapContractRows($contracts));
+        }
+
+        return response()->json([
+            'success' => true,
+            'data' => $rows,
+            'meta' => [
+                'current_page' => $page,
+                'per_page' => $perPage ?? $total,
+                'total' => $total,
+                'last_page' => $lastPage,
+            ],
+            'stats' => $this->listStats(),
+        ]);
+    }
+
+    /**
+     * One contract in the same slim shape the list rows carry — the
+     * workspace and deep-links refetch a single row here instead of
+     * downloading the whole list after every action.
+     */
+    public function show(Contract $contract): JsonResponse
+    {
+        $contract->load(['client', 'plot', 'deceasedRecord', 'payments', 'deceasedRecords', 'importBatch.user']);
+        $this->backfillMissingContractNumbers(new Collection([$contract]));
+
+        $feeCache = [];
+        $renewalNotices = $this->renewalNoticesFor([$contract->plot_id]);
+        $this->enrichContract($contract, $renewalNotices, $feeCache);
+
+        return response()->json(['success' => true, 'data' => $this->toContractListItem($contract)]);
+    }
+
+    /**
+     * Chip counts over the WHOLE table (search-independent, matching how the
+     * old client-side counts behaved). Built from the same query helpers the
+     * list filters use, so a chip and its filtered list can never disagree.
+     */
+    private function listStats(): array
+    {
+        // Aggregate on the real columns, not the CASE expression: MySQL's
+        // ONLY_FULL_GROUP_BY rejects a multi-line CASE in GROUP BY, while a
+        // select-list alias is not portable to every engine. The fold below
+        // mirrors GROUPED_STATUS_SQL (pinned by ContractIndexStatsTest).
+        $grouped = Contract::query()
+            ->select('status', 'plot_id', DB::raw('COUNT(*) AS n'))
+            ->groupBy('status', 'plot_id')
+            ->get();
+
+        $statusCounts = array_fill_keys(['contract', 'plot', 'payment', 'print', 'approval', 'release', 'cancelled'], 0);
+        foreach ($grouped as $row) {
+            $statusCounts[self::groupedStatusOf($row->status, $row->plot_id)] += (int) $row->n;
+        }
+
+        $renewals = [
+            'expiring' => $this->renewalBaseQuery()->where('term_status', 'expiring_soon')->count(),
+            'expired' => $this->renewalBaseQuery()->where('term_status', 'expired')->count(),
+        ];
+        $renewals['all'] = $renewals['expiring'] + $renewals['expired'];
+        $renewals['ready'] = $this->applyRenewalReady($this->renewalBaseQuery())->count();
+        $renewals['locked'] = $this->applyRenewalLocked($this->renewalBaseQuery())->count();
+        $renewals['unreminded'] = $this->applyRenewalUnreminded($this->renewalBaseQuery())->count();
+        $renewals['noemail'] = $this->applyRenewalNoEmail($this->renewalBaseQuery())->count();
+
+        $inquiryCount = Inquiry::query()->whereDoesntHave('contract')->count();
+
+        return [
+            'all' => array_sum($statusCounts) + $inquiryCount,
+            'inquiry' => $inquiryCount,
+            ...$statusCounts,
+            'renewals' => $renewals,
+        ];
+    }
+
+    /**
+     * PHP mirror of GROUPED_STATUS_SQL — MySQL rejects that CASE in
+     * GROUP BY, so stats aggregate on (status, plot_id) and fold here.
+     * ContractIndexStatsTest pins the two definitions together.
+     */
+    private static function groupedStatusOf(string $status, ?string $plotId): string
+    {
+        return match (true) {
+            $status === 'cancelled' => 'cancelled',
+            $status === 'for_plot_assignment' => 'plot',
+            $status === 'draft' && $plotId === null => 'plot',
+            $status === 'draft' => 'contract',
+            in_array($status, ['permit_issued', 'rental_computed'], true) => 'payment',
+            $status === 'paid' => 'print',
+            $status === 'pending_approval' => 'approval',
+            in_array($status, ['approved', 'released'], true) => 'release',
+            default => 'contract',
+        };
+    }
+
+    /** Base set of the Renewals tab: non-cancelled with an expiring/expired term. */
+    private function renewalBaseQuery(): Builder
+    {
+        return Contract::query()
+            ->where('status', '!=', 'cancelled')
+            ->whereIn('term_status', ['expiring_soon', 'expired']);
+    }
+
+    /** Ready to renew: 10-year gate passed, and (current cycle approved/released, or historical import with a plot). */
+    private function applyRenewalReady(Builder $query): Builder
+    {
+        return $query
+            ->where(function (Builder $q) {
+                $q->whereNull('contract_date')
+                    ->orWhere('contract_date', '<=', now()->subYears(Contract::RENEWAL_YEARS)->toDateString());
+            })
+            ->where(function (Builder $q) {
+                $q->whereIn('status', [Contract::STATUS_APPROVED, Contract::STATUS_RELEASED])
+                    ->orWhere(function (Builder $historical) {
+                        $historical->whereNotNull('import_batch_id')
+                            ->whereNull('workflow_reset_at')
+                            ->whereNotNull('plot_id');
+                    });
             });
+    }
 
-        // Authoritative next action per contract for list badges —
-        // same rules as the workspace, no client-side status derivation.
-        $workspaceService = app(ContractWorkspaceService::class);
+    /** Locked: the 10-year gate date is still in the future. */
+    private function applyRenewalLocked(Builder $query): Builder
+    {
+        return $query
+            ->whereNotNull('contract_date')
+            ->where('contract_date', '>', now()->subYears(Contract::RENEWAL_YEARS)->toDateString());
+    }
 
-        // Latest renewal reminder per plot — the Renewals tab tells the RCC
-        // whether a client email actually went out (mail leg first, so a
-        // portal row exists only after a successful send for emailed clients).
-        $renewalNotices = SentClientNotification::query()
+    /** Not yet reminded: no renewal notice has ever been recorded for the plot (or the contract has no plot). */
+    private function applyRenewalUnreminded(Builder $query): Builder
+    {
+        return $query->where(function (Builder $q) {
+            $q->whereNull('plot_id')
+                ->orWhereNotExists(function (QueryBuilder $sub) {
+                    $sub->selectRaw('1')
+                        ->from('sent_client_notifications')
+                        ->whereColumn('sent_client_notifications.reference_id', 'contracts.plot_id')
+                        ->where('sent_client_notifications.reference_type', 'plot')
+                        ->whereIn('sent_client_notifications.type', self::RENEWAL_NOTICE_TYPES);
+                });
+        });
+    }
+
+    /** No email on file: the client row is missing or has an empty address. */
+    private function applyRenewalNoEmail(Builder $query): Builder
+    {
+        return $query->whereDoesntHave('client', function (Builder $client) {
+            $client->whereNotNull('email')->where('email', '!=', '');
+        });
+    }
+
+    private function applyRenewalFilter(Builder $query, string $filter): void
+    {
+        switch ($filter) {
+            case 'expiring':
+                $query->where('term_status', 'expiring_soon');
+                break;
+            case 'expired':
+                $query->where('term_status', 'expired');
+                break;
+            case 'ready':
+                $this->applyRenewalReady($query);
+                break;
+            case 'locked':
+                $this->applyRenewalLocked($query);
+                break;
+            case 'unreminded':
+                $this->applyRenewalUnreminded($query);
+                break;
+            case 'noemail':
+                $this->applyRenewalNoEmail($query);
+                break;
+        }
+    }
+
+    private function contractListQuery(string $q, string $status, string $tab, string $renewalFilter): Builder
+    {
+        $query = Contract::query()->orderByDesc('created_at')->orderByDesc('id');
+
+        if ($q !== '') {
+            $like = '%'.mb_strtolower($q).'%';
+            $query->where(function (Builder $w) use ($like) {
+                $w->whereRaw('LOWER(COALESCE(contract_number, \'\')) LIKE ?', [$like])
+                    ->orWhereHas('client', function (Builder $client) use ($like) {
+                        $client->where(function (Builder $name) use ($like) {
+                            $name->whereRaw('LOWER(COALESCE(first_name, \'\')) LIKE ?', [$like])
+                                ->orWhereRaw('LOWER(COALESCE(last_name, \'\')) LIKE ?', [$like])
+                                ->orWhereRaw('LOWER(COALESCE(full_name, \'\')) LIKE ?', [$like])
+                                ->orWhereRaw('LOWER(COALESCE(contact_number, \'\')) LIKE ?', [$like]);
+                        });
+                    })
+                    ->orWhereHas('plot', function (Builder $plot) use ($like) {
+                        $plot->whereRaw('LOWER(COALESCE(plot_number, \'\')) LIKE ?', [$like]);
+                    })
+                    ->orWhereRaw('LOWER(COALESCE(deceased_name_new, \'\')) LIKE ?', [$like])
+                    ->orWhereRaw('LOWER(COALESCE(deceased_name_old, \'\')) LIKE ?', [$like])
+                    ->orWhereHas('deceasedRecord', function (Builder $deceased) use ($like) {
+                        $deceased->whereRaw('LOWER(COALESCE(full_name, \'\')) LIKE ?', [$like]);
+                    });
+            });
+        }
+
+        if ($tab === 'renewal') {
+            $query->where('status', '!=', 'cancelled')
+                ->whereIn('term_status', ['expiring_soon', 'expired']);
+            $this->applyRenewalFilter($query, $renewalFilter);
+        } elseif ($status !== 'all') {
+            // Same CASE expression as the stats fold — filter and chip
+            // counts are computed from one definition of each group.
+            $query->whereRaw('('.self::GROUPED_STATUS_SQL.') = ?', [$status]);
+        }
+
+        return $query;
+    }
+
+    private function inquiryListQuery(string $q): Builder
+    {
+        // Ticket semantics (same as InquiryController::index): an inquiry
+        // leaves the queue once it has been converted into a contract.
+        $query = Inquiry::query()
+            ->with(['client', 'plot'])
+            ->whereDoesntHave('contract')
+            ->orderByDesc('created_at')
+            ->orderByDesc('id');
+
+        if ($q !== '') {
+            $like = '%'.mb_strtolower($q).'%';
+            $query->where(function (Builder $w) use ($like) {
+                $w->whereRaw('LOWER(COALESCE(inquirer_first_name, \'\')) LIKE ?', [$like])
+                    ->orWhereRaw('LOWER(COALESCE(inquirer_last_name, \'\')) LIKE ?', [$like])
+                    ->orWhereRaw('LOWER(COALESCE(full_name, \'\')) LIKE ?', [$like])
+                    ->orWhereRaw('LOWER(COALESCE(contact_number, \'\')) LIKE ?', [$like])
+                    ->orWhereRaw('LOWER(COALESCE(deceased_name, \'\')) LIKE ?', [$like])
+                    ->orWhereRaw('LOWER(COALESCE(deceased_first_name, \'\')) LIKE ?', [$like])
+                    ->orWhereRaw('LOWER(COALESCE(deceased_last_name, \'\')) LIKE ?', [$like])
+                    ->orWhereHas('plot', function (Builder $plot) use ($like) {
+                        $plot->whereRaw('LOWER(COALESCE(plot_number, \'\')) LIKE ?', [$like]);
+                    });
+            });
+        }
+
+        return $query;
+    }
+
+    /**
+     * Legacy rows can arrive without a contract number (imports). The old
+     * index() invented numbers from the row's position in the full table —
+     * unsafe under pagination, so sequence off the table size instead and
+     * skip anything already taken.
+     */
+    private function backfillMissingContractNumbers(Collection $contracts): void
+    {
+        $missing = $contracts->filter(fn (Contract $contract) => blank($contract->contract_number));
+        if ($missing->isEmpty()) {
+            return;
+        }
+
+        $sequence = 1000 + Contract::query()->count();
+        foreach ($missing as $contract) {
+            do {
+                $candidate = 'HMC-2026-'.($sequence++);
+            } while (Contract::query()->where('contract_number', $candidate)->exists());
+
+            $contract->contract_number = $candidate;
+            $contract->save();
+            $contract->computeTermStatus();
+        }
+    }
+
+    /** Latest renewal reminder per plot for the given plot ids (batched — one query, never N+1). */
+    private function renewalNoticesFor(array $plotIds): Collection
+    {
+        $plotIds = array_values(array_filter($plotIds));
+        if ($plotIds === []) {
+            return collect();
+        }
+
+        return SentClientNotification::query()
             ->where('reference_type', 'plot')
-            ->whereIn('reference_id', $contracts->pluck('plot_id')->filter()->unique())
-            ->whereIn('type', ['renewal', 'renewal_expires_today', 'renewal_overdue'])
+            ->whereIn('reference_id', $plotIds)
+            ->whereIn('type', self::RENEWAL_NOTICE_TYPES)
             ->orderByDesc('created_at')
             ->get()
             ->groupBy('reference_id');
+    }
 
+    /**
+     * Authoritative next action + renewal payload for one contract —
+     * same rules as the workspace, no client-side status derivation.
+     *
+     * @param  Collection<int, Collection<int, SentClientNotification>>  $renewalNotices
+     * @param  array<string, float>  $feeCache
+     */
+    private function enrichContract(Contract $contract, Collection $renewalNotices, array &$feeCache): void
+    {
+        $workspaceService = app(ContractWorkspaceService::class);
+
+        $contract->next_action = $workspaceService->nextActionFor($contract);
+
+        // Renewal-tab payload (server-computed — the UI never derives the
+        // gate or eligibility): 10-year availability date, eligibility,
+        // and the forward-renewal fee (memoized per lot-type/area combo).
+        $contract->renewal_available_at = $contract->renewalAvailableAt()?->toDateString();
+        $contract->can_renew = $workspaceService->canRenew($contract);
+        $contract->renewal_fee = $this->renewalFeeAmount($contract, $feeCache);
+
+        $notice = $contract->plot_id ? $renewalNotices->get($contract->plot_id)?->first() : null;
+        $contract->renewal_email = $notice === null ? null : [
+            'type' => $notice->type,
+            'status' => $notice->status,
+            'sent_at' => $notice->created_at->toIso8601String(),
+            'email_on_file' => filled($contract->client?->email),
+        ];
+    }
+
+    /**
+     * @param  Collection<int, Collection<int, SentClientNotification>>  $renewalNotices
+     * @return array<int, array{source: string, data: array<string, mixed>}>
+     */
+    private function mapContractRows(Collection $contracts): array
+    {
         $feeCache = [];
+        $renewalNotices = $this->renewalNoticesFor($contracts->pluck('plot_id')->all());
 
-        $contracts->each(function (Contract $contract) use ($workspaceService, $renewalNotices, &$feeCache) {
-            $contract->next_action = $workspaceService->nextActionFor($contract);
+        return $contracts->map(function (Contract $contract) use ($renewalNotices, &$feeCache) {
+            $this->enrichContract($contract, $renewalNotices, $feeCache);
 
-            // Renewal-tab payload (server-computed — the UI never derives the
-            // gate or eligibility): 10-year availability date, eligibility,
-            // and the forward-renewal fee (memoized per lot-type/area combo).
-            $contract->renewal_available_at = $contract->renewalAvailableAt()?->toDateString();
-            $contract->can_renew = $workspaceService->canRenew($contract);
-            $contract->renewal_fee = $this->renewalFeeAmount($contract, $feeCache);
+            return ['source' => 'contract', 'data' => $this->toContractListItem($contract)];
+        })->all();
+    }
 
-            $notice = $contract->plot_id ? $renewalNotices->get($contract->plot_id)?->first() : null;
-            $contract->renewal_email = $notice === null ? null : [
-                'type' => $notice->type,
-                'status' => $notice->status,
-                'sent_at' => $notice->created_at->toIso8601String(),
-                'email_on_file' => filled($contract->client?->email),
+    /**
+     * Slim list shape: every scalar the tables/reports read plus curated
+     * relation subsets. No Plot $appends, no payments/deceased collections —
+     * those were the N+1 and the multi-MB payload.
+     *
+     * @return array<string, mixed>
+     */
+    private function toContractListItem(Contract $contract): array
+    {
+        return [
+            'id' => $contract->id,
+            'contract_number' => $contract->contract_number,
+            'status' => $contract->status,
+            'term_status' => $contract->term_status,
+            'contract_date' => $contract->contract_date?->toDateString(),
+            'commencement_date' => $contract->commencement_date?->toDateString(),
+            'expiration_date' => $contract->expiration_date?->toDateString(),
+            'original_commencement_date' => $contract->original_commencement_date?->toDateString(),
+            'original_expiration_date' => $contract->original_expiration_date?->toDateString(),
+            'total_amount' => $contract->total_amount,
+            'amount_paid' => $contract->amount_paid,
+            'balance_remaining' => $contract->balance_remaining,
+            'additional_fees_total' => $contract->additional_fees_total,
+            'or_number' => $contract->or_number,
+            'date_paid' => $contract->date_paid?->toDateString(),
+            'payment_type' => $contract->payment_type,
+            'contract_type' => $contract->contract_type,
+            'lot_type' => $contract->lot_type,
+            'lot_view' => $contract->lot_view,
+            'lot_count' => $contract->lot_count,
+            'space_number' => $contract->space_number,
+            'location' => $contract->location,
+            'legacy_plot_location' => $contract->legacy_plot_location,
+            'deceased_name_new' => $contract->deceased_name_new,
+            'deceased_name_old' => $contract->deceased_name_old,
+            'died_on_new' => $contract->died_on_new?->toDateString(),
+            'died_on_old' => $contract->died_on_old?->toDateString(),
+            'born_on_new' => $contract->born_on_new?->toDateString(),
+            'client_id' => $contract->client_id,
+            'plot_id' => $contract->plot_id,
+            'inquiry_id' => $contract->inquiry_id,
+            'import_batch_id' => $contract->import_batch_id,
+            'workflow_reset_at' => $contract->workflow_reset_at?->toIso8601String(),
+            'renewal_count' => $contract->renewal_count,
+            'prepared_by_name' => $contract->prepared_by_name,
+            'approved_by_treasurer_at' => $contract->approved_by_treasurer_at?->toIso8601String(),
+            'approved_by_mayor_at' => $contract->approved_by_mayor_at?->toIso8601String(),
+            'client' => $contract->client === null ? null : [
+                'id' => $contract->client->id,
+                'first_name' => $contract->client->first_name,
+                'last_name' => $contract->client->last_name,
+                'middle_name' => $contract->client->middle_name,
+                'full_name' => $contract->client->full_name,
+                'contact_number' => $contract->client->contact_number,
+                'email' => $contract->client->email,
+                'address' => $contract->client->address,
+                'address_no' => $contract->client->address_no,
+                'street' => $contract->client->street,
+                'barangay' => $contract->client->barangay,
+                'municipality' => $contract->client->municipality,
+            ],
+            'plot' => $contract->plot === null ? null : [
+                'id' => $contract->plot->id,
+                'plot_number' => $contract->plot->plot_number,
+                'section' => $contract->plot->section,
+                'lot_type' => $contract->plot->lot_type,
+                'capacity' => $contract->plot->capacity,
+            ],
+            'deceased_record' => $contract->deceased_record === null ? null : [
+                'full_name' => $contract->deceased_record->full_name,
+            ],
+            'next_action' => $contract->next_action ?? null,
+            'renewal_available_at' => $contract->renewal_available_at ?? null,
+            'can_renew' => $contract->can_renew ?? false,
+            'renewal_fee' => $contract->renewal_fee ?? null,
+            'renewal_email' => $contract->renewal_email ?? null,
+        ];
+    }
+
+    /**
+     * @return array<int, array{source: string, data: array<string, mixed>}>
+     */
+    private function mapInquiryRows(Collection $inquiries): array
+    {
+        return $inquiries->map(function (Inquiry $inquiry) {
+            $data = $inquiry->only([
+                'id', 'contact_number', 'quoted_price', 'lot_type', 'lot_count', 'inquiry_date',
+                'deceased_first_name', 'deceased_last_name', 'deceased_name', 'email', 'status',
+            ]);
+            $data['full_name'] = $inquiry->inquirer_full_name ?? $inquiry->full_name ?? $inquiry->client?->full_name ?? '';
+            $data['deceased_name'] = $inquiry->deceased_full_name ?? $inquiry->deceased_name ?? '';
+            $data['contact_number'] = $inquiry->contact_number ?? $inquiry->client?->contact_number ?? '';
+            $data['plot'] = $inquiry->plot === null ? null : [
+                'id' => $inquiry->plot->id,
+                'plot_number' => $inquiry->plot->plot_number,
+                'section' => $inquiry->plot->section,
             ];
-        });
 
-        return response()->json(['success' => true, 'data' => $contracts]);
+            return ['source' => 'inquiry', 'data' => $data];
+        })->all();
     }
 
     /**

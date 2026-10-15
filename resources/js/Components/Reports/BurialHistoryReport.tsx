@@ -1,20 +1,15 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState, useDeferredValue } from 'react';
 import type { Burial } from '@/types';
 import ReportFrame, { type SummaryCard } from './ReportFrame';
 import PaginationRow from './PaginationRow';
 import { DateField, TextField } from './FilterFields';
 import type { ReportFilterState } from './reportFilters';
-import {
-  fmtDateShort,
-  inDateRange,
-  matchesPlot,
-  matchesSearch,
-  matchesSection,
-  sectionOf,
-} from './reportFilters';
+import { fmtDateShort, sectionOf } from './reportFilters';
 import { downloadCsv, downloadXlsx } from '@/lib/reportExport';
+import { useReportRows, fetchReportAll } from './useReportRows';
 
 const PAGE_SIZE = 25;
+const URL = '/api/reports/burials';
 
 const STATUS_LABELS: Record<string, string> = {
   scheduled: 'Scheduled',
@@ -22,74 +17,53 @@ const STATUS_LABELS: Record<string, string> = {
   cancelled: 'Cancelled',
 };
 
+interface HistorySummary {
+  total: number;
+  completed: number;
+  scheduled: number;
+  sections: number;
+}
+
 interface BurialHistoryReportProps {
   filters: ReportFilterState;
   onFiltersChange: (next: ReportFilterState) => void;
   onClearFilters: () => void;
 }
 
+/**
+ * Burial History — server-filtered through `/api/reports/burials`
+ * (`report=history`). Only the preview page is fetched; exports re-request
+ * the full filtered set with `per_page=all`.
+ */
 export default function BurialHistoryReport({ filters, onFiltersChange, onClearFilters }: BurialHistoryReportProps) {
-  const [entries, setEntries] = useState<Burial[]>([]);
-  const [loading, setLoading] = useState(true);
   const [page, setPage] = useState(1);
-
-  useEffect(() => {
-    let cancelled = false;
-    (async () => {
-      setLoading(true);
-      try {
-        const res = await window.axios.get('/api/burials');
-        if (!cancelled && res.data?.success) setEntries(res.data.data as Burial[]);
-      } catch (err) {
-        console.error('Error loading burial history:', err);
-      } finally {
-        if (!cancelled) setLoading(false);
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, []);
-
-  const filtered = useMemo(() => {
-    return entries.filter((b) => {
-      if (!inDateRange(b.burial_date, filters.dateFrom, filters.dateTo)) return false;
-      if (!matchesSection(sectionOf(b), filters.section)) return false;
-      if (!matchesPlot(b.tomb_lot_no || b.plot?.plot_number, filters.plot)) return false;
-      if (filters.status && filters.status !== 'all' && b.burial_status !== filters.status) return false;
-      if (
-        !matchesSearch(
-          filters.search,
-          b.deceased_name,
-          b.deceased_name_new,
-          b.ledger_number,
-          b.death_certificate_number,
-          sectionOf(b),
-          b.tomb_lot_no,
-        )
-      ) {
-        return false;
-      }
-      return true;
-    });
-  }, [entries, filters]);
+  const deferredSearch = useDeferredValue(filters.search);
 
   useEffect(() => setPage(1), [filters]);
 
-  const summary: SummaryCard[] = useMemo(() => {
-    const completed = filtered.filter((b) => b.burial_status === 'completed').length;
-    const scheduled = filtered.filter((b) => b.burial_status === 'scheduled').length;
-    return [
-      { label: 'Burials in range', value: filtered.length },
-      { label: 'Completed', value: completed, accent: 'emerald' },
-      { label: 'Scheduled', value: scheduled, accent: 'amber' },
-      { label: 'Sections', value: new Set(filtered.map((b) => sectionOf(b)).filter(Boolean)).size },
-    ];
-  }, [filtered]);
+  const params = useMemo(() => {
+    const p: Record<string, string | number> = { report: 'history', page, per_page: PAGE_SIZE };
+    const q = deferredSearch.trim();
+    if (q) p.q = q;
+    if (filters.dateFrom) p.date_from = filters.dateFrom;
+    if (filters.dateTo) p.date_to = filters.dateTo;
+    if (filters.section.trim()) p.section = filters.section.trim();
+    if (filters.plot.trim()) p.plot = filters.plot.trim();
+    if (filters.status && filters.status !== 'all') p.status = filters.status;
+    return p;
+  }, [page, deferredSearch, filters.dateFrom, filters.dateTo, filters.section, filters.plot, filters.status]);
 
-  const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
-  const currentPage = Math.min(page, totalPages);
-  const rows = filtered.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE);
+  const { rows, meta, summary, loading } = useReportRows<Burial, HistorySummary>(URL, params);
+
+  const summaryCards: SummaryCard[] = useMemo(() => {
+    if (!summary) return [];
+    return [
+      { label: 'Burials in range', value: summary.total },
+      { label: 'Completed', value: summary.completed, accent: 'emerald' },
+      { label: 'Scheduled', value: summary.scheduled, accent: 'amber' },
+      { label: 'Sections', value: summary.sections },
+    ];
+  }, [summary]);
 
   const headers = [
     'No.',
@@ -103,8 +77,8 @@ export default function BurialHistoryReport({ filters, onFiltersChange, onClearF
     'DC #',
     'Notes',
   ];
-  const exportRows = () =>
-    filtered.map((b, i) => [
+  const exportRows = (all: Burial[]) =>
+    all.map((b, i) => [
       i + 1,
       b.burial_date ? String(b.burial_date).slice(0, 10) : '',
       b.burial_status,
@@ -124,9 +98,9 @@ export default function BurialHistoryReport({ filters, onFiltersChange, onClearF
       filters={filters}
       onFiltersChange={onFiltersChange}
       statusLabels={STATUS_LABELS}
-      resultCount={filtered.length}
+      resultCount={meta.total}
       loading={loading}
-      summary={summary}
+      summary={summaryCards}
       onClearFilters={onClearFilters}
       filterControls={
         <>
@@ -173,17 +147,19 @@ export default function BurialHistoryReport({ filters, onFiltersChange, onClearF
           </div>
         </>
       }
-      onExportCsv={() => downloadCsv(`BURIAL-HISTORY-${new Date().toISOString().slice(0, 10)}.csv`, headers, exportRows())}
+      onExportCsv={async () =>
+        downloadCsv(`BURIAL-HISTORY-${new Date().toISOString().slice(0, 10)}.csv`, headers, exportRows(await fetchReportAll<Burial>(URL, params)))
+      }
       onExportExcel={async () =>
         downloadXlsx(
           `BURIAL-HISTORY-${new Date().toISOString().slice(0, 10)}.xlsx`,
           'Burial History',
-          [headers, ...exportRows()],
+          [headers, ...exportRows(await fetchReportAll<Burial>(URL, params))],
           { colWidths: headers.map(() => ({ wch: 16 })) },
         )
       }
     >
-      <div className="overflow-x-auto">
+      <div className="flex-1 min-h-0 overflow-auto print:overflow-visible print:h-auto">
         <table className="w-full text-left text-xs text-muted-fg min-w-[900px] border-collapse">
           <thead>
             <tr className="bg-primary text-white">
@@ -191,23 +167,23 @@ export default function BurialHistoryReport({ filters, onFiltersChange, onClearF
                 Burial Services History
               </th>
             </tr>
-            <tr className="bg-muted text-muted-fg uppercase text-[10px] tracking-wider border-b border-border font-bold">
-              <th className="p-3">No.</th>
-              <th className="p-3">Burial date</th>
-              <th className="p-3">Status</th>
-              <th className="p-3">Deceased</th>
-              <th className="p-3">Deceased (new)</th>
-              <th className="p-3">Section</th>
-              <th className="p-3">Lot</th>
-              <th className="p-3">Ledger #</th>
-              <th className="p-3">DC #</th>
-              <th className="p-3">Notes</th>
+            <tr className="bg-muted text-muted-fg uppercase text-[10px] tracking-wider font-bold">
+              <th className="p-3 sticky top-0 z-10 bg-muted border-b border-border">No.</th>
+              <th className="p-3 sticky top-0 z-10 bg-muted border-b border-border">Burial date</th>
+              <th className="p-3 sticky top-0 z-10 bg-muted border-b border-border">Status</th>
+              <th className="p-3 sticky top-0 z-10 bg-muted border-b border-border">Deceased</th>
+              <th className="p-3 sticky top-0 z-10 bg-muted border-b border-border">Deceased (new)</th>
+              <th className="p-3 sticky top-0 z-10 bg-muted border-b border-border">Section</th>
+              <th className="p-3 sticky top-0 z-10 bg-muted border-b border-border">Lot</th>
+              <th className="p-3 sticky top-0 z-10 bg-muted border-b border-border">Ledger #</th>
+              <th className="p-3 sticky top-0 z-10 bg-muted border-b border-border">DC #</th>
+              <th className="p-3 sticky top-0 z-10 bg-muted border-b border-border">Notes</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-border font-semibold">
             {rows.map((b, idx) => (
               <tr key={b.id} className="hover:bg-muted/50">
-                <td className="p-3 text-muted-fg font-mono">{(currentPage - 1) * PAGE_SIZE + idx + 1}</td>
+                <td className="p-3 text-muted-fg font-mono">{(meta.current_page - 1) * meta.per_page + idx + 1}</td>
                 <td className="p-3">{fmtDateShort(b.burial_date)}</td>
                 <td className="p-3">
                   <span
@@ -236,7 +212,7 @@ export default function BurialHistoryReport({ filters, onFiltersChange, onClearF
           </tbody>
         </table>
       </div>
-      <PaginationRow page={currentPage} pageSize={PAGE_SIZE} total={filtered.length} onPageChange={setPage} />
+      <PaginationRow page={meta.current_page} pageSize={meta.per_page} total={meta.total} onPageChange={setPage} />
     </ReportFrame>
   );
 }

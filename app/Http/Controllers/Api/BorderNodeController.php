@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
+use App\Models\ActivityLog;
 use App\Models\BorderNode;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -79,6 +80,8 @@ class BorderNodeController extends Controller
                 'color' => $data['color'] ?? null,
             ]);
 
+            ActivityLog::record('CREATE_BORDER_NODE', 'Map', "Created border node {$node->id}".($node->section ? " in section {$node->section}" : '').'.', $request);
+
             return response()->json(['success' => true, 'data' => $node]);
         } catch (\Illuminate\Validation\ValidationException $e) {
             return response()->json([
@@ -127,6 +130,8 @@ class BorderNodeController extends Controller
             $node->fill($data);
             $node->save();
 
+            ActivityLog::record('UPDATE_BORDER_NODE', 'Map', "Updated border node {$node->id}.", $request);
+
             return response()->json(['success' => true, 'data' => $node->refresh()]);
         } catch (\Illuminate\Validation\ValidationException $e) {
             return response()->json([
@@ -143,13 +148,15 @@ class BorderNodeController extends Controller
         }
     }
 
-    public function destroy(string $id): JsonResponse
+    public function destroy(Request $request, string $id): JsonResponse
     {
         $node = BorderNode::find($id);
 
         if (! $node) {
             return response()->json(['success' => false, 'error' => 'Border node not found'], 404);
         }
+
+        ActivityLog::record('DELETE_BORDER_NODE', 'Map', "Deleted border node {$node->id}.", $request, 'high');
 
         $node->delete();
 

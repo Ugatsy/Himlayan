@@ -2,18 +2,19 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { router, usePage } from '@inertiajs/react';
 import { Navbar } from '@/Components/Public/Navbar';
 import { Footer } from '@/Components/Public/Footer';
+import { Seo } from '@/Components/Public/Seo';
 import { getMapUsageCount } from '@/utils/mapUsageTracker';
 
 import { Hero } from '@/Components/Public/landing/Hero';
 import { Stats } from '@/Components/Public/landing/Stats';
-import { Gallery } from '@/Components/Public/landing/Gallery';
 import { Features } from '@/Components/Public/landing/Features';
 import { HowItWorks } from '@/Components/Public/landing/HowItWorks';
 import { Directory, type DirectoryCemetery } from '@/Components/Public/landing/Directory';
 import { Faq } from '@/Components/Public/landing/Faq';
 import { NextSteps } from '@/Components/Public/landing/NextSteps';
-import type { GalleryCategory, GalleryItem } from '@/Components/Public/landing/content';
+import { FAQ_ENTRIES } from '@/Components/Public/landing/content';
 import type { LovedOneSuggestion } from '@/Components/Public/landing/HeroSearch';
+import { breadcrumbNode, faqPageNode, resolveSiteName, SITE_LGU, SITE_REGION } from '@/lib/seo';
 
 /**
  * The public landing page.
@@ -30,16 +31,14 @@ import type { LovedOneSuggestion } from '@/Components/Public/landing/HeroSearch'
 export const LandingPage: React.FC = () => {
     const { props } = usePage();
     const features = props.features;
+    const identity = props.site;
 
     const mapEnabled = features?.tools?.map?.enabled ?? true;
     const inquiryEnabled = features?.tools?.inquiry?.enabled ?? true;
     const inquirerFormEnabled = features?.tools?.inquirer_form?.enabled ?? true;
-    const galleryEnabled = features?.tools?.gallery?.enabled ?? true;
 
     const [searchQuery, setSearchQuery] = useState('');
     const [isSuggestionOpen, setIsSuggestionOpen] = useState(false);
-    const [activeCategory, setActiveCategory] = useState<GalleryCategory | 'ALL'>('ALL');
-    const [selectedGalleryItem, setSelectedGalleryItem] = useState<GalleryItem | null>(null);
     const [mapUsageCount, setMapUsageCount] = useState(0);
     const [availablePlotsCount, setAvailablePlotsCount] = useState(0);
     const [cemeteries, setCemeteries] = useState<DirectoryCemetery[]>([]);
@@ -159,8 +158,32 @@ export const LandingPage: React.FC = () => {
         }
     };
 
+    const siteName = resolveSiteName(identity);
+    const seoDescription =
+        `${siteName} is the public cemetery of ${SITE_LGU}, ${SITE_REGION}. ` +
+        'Check memorial lot availability on the interactive map, find an interred loved one and ' +
+        'get walking directions to their grave, and submit a burial request to the RCC Memorial ' +
+        'Clerks.';
+
     return (
         <div className="min-h-screen bg-parchment text-ink font-body selection:bg-navy selection:text-parchment-card">
+            <Seo
+                // "Cemetery in Solano, Nueva Vizcaya" is the query this page
+                // should answer; the suffix carries the brand and keeps the
+                // rendered title inside Google's ~60-character truncation.
+                title="Cemetery in Solano, Nueva Vizcaya"
+                description={seoDescription}
+                path="/"
+                identity={identity}
+                jsonLd={[
+                    // Built from the same FAQ_ENTRIES the accordion below renders —
+                    // a second hand-written copy here would drift and Google's
+                    // structured-data policy requires the Q&A to be visible.
+                    faqPageNode(FAQ_ENTRIES),
+                    breadcrumbNode([{ name: siteName, path: '/' }]),
+                ]}
+            />
+
             <Navbar />
 
             <main>
@@ -175,15 +198,6 @@ export const LandingPage: React.FC = () => {
                 />
 
                 <Stats mapUsageCount={mapUsageCount} availablePlotsCount={availablePlotsCount} />
-
-                {galleryEnabled && (
-                    <Gallery
-                        activeCategory={activeCategory}
-                        onCategoryChange={setActiveCategory}
-                        selectedItem={selectedGalleryItem}
-                        onSelectItem={setSelectedGalleryItem}
-                    />
-                )}
 
                 <Features />
 

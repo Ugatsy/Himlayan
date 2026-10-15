@@ -23,7 +23,6 @@ class FeatureService
         'map'         => ['label' => 'Interactive Map', 'description' => 'The GIS memorial map page and its public APIs.'],
         'inquiry'     => ['label' => 'Inquiry Form', 'description' => 'The /inquiry contact form and its API.'],
         'inquirer_form' => ['label' => 'Inquirer Form', 'description' => 'The /inquirer-form screen where inquirers submit their details, choose a cemetery and attach the certificate of death.'],
-        'gallery'     => ['label' => 'Memorial Grounds Gallery', 'description' => 'The photo gallery section on the public landing page.'],
         'stay_updated' => ['label' => 'Stay Updated / Request Info', 'description' => 'The newsletter subscription and request-info box on the public landing page.'],
     ];
 

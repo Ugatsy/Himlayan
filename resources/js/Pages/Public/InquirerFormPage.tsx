@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { router } from '@inertiajs/react';
+import { router, usePage } from '@inertiajs/react';
 import { motion } from 'motion/react';
 import {
     User,
@@ -16,8 +16,10 @@ import {
     AlertTriangle,
 } from 'lucide-react';
 import { Navbar } from '@/Components/Public/Navbar';
+import { Seo } from '@/Components/Public/Seo';
 import { formatMiddleName } from '@/lib/clientFormat';
 import { formatPeso, formatPesoRate } from '@/lib/money';
+import { breadcrumbNode } from '@/lib/seo';
 
 interface CemeteryOption {
     id: string;
@@ -35,6 +37,9 @@ interface LotQuote {
 }
 
 export const InquirerFormPage: React.FC = () => {
+    const { props } = usePage();
+    const site = props.site;
+
     const [inquirerFirstName, setInquirerFirstName] = useState('');
     const [inquirerLastName, setInquirerLastName] = useState('');
     const [inquirerMiddleInitial, setInquirerMiddleInitial] = useState('');
@@ -266,6 +271,19 @@ export const InquirerFormPage: React.FC = () => {
 
     return (
         <div className="min-h-screen bg-parchment text-ink font-body pt-24 pb-28 md:pb-16">
+            <Seo
+                title="Inquirer Form"
+                description="Submit a memorial lot burial request to Himlayan Memorial Park, Solano. State how many lots you need, see the ordinance fee computed live, and bring the certificate of death to the office — the RCC Memorial Clerk assigns your lot."
+                path="/inquirer-form"
+                identity={site}
+                jsonLd={[
+                    breadcrumbNode([
+                        { name: 'Home', path: '/' },
+                        { name: 'Inquirer Form', path: '/inquirer-form' },
+                    ]),
+                ]}
+            />
+
             <Navbar />
 
             <div className="max-w-4xl mx-auto px-4 sm:px-6">

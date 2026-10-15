@@ -98,12 +98,12 @@ class ContractRenewalWorkflowTest extends TestCase
     private function indexRowFor(Contract $contract): array
     {
         $response = $this->actingAs($this->rccUser())
-            ->getJson('/api/contracts')
+            ->getJson('/api/contracts?per_page=100')
             ->assertOk();
 
         foreach ($response->json('data') as $row) {
-            if ($row['id'] === $contract->id) {
-                return $row;
+            if (($row['data']['id'] ?? null) === $contract->id) {
+                return $row['data'];
             }
         }
 

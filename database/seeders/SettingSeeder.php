@@ -11,7 +11,6 @@ class SettingSeeder extends Seeder
     {
         $settings = [
             // Feature flags
-            'feature.gallery' => '1',
             'feature.inquirer_form' => '1',
             'feature.inquiry' => '1',
             'feature.map' => '1',

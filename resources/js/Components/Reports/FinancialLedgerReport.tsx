@@ -1,27 +1,28 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState, useDeferredValue } from 'react';
 import type { Burial } from '@/types';
 import ReportFrame, { type SummaryCard } from './ReportFrame';
 import PaginationRow from './PaginationRow';
 import { DateField, SelectField, TextField } from './FilterFields';
 import type { ReportFilterState } from './reportFilters';
-import {
-  fmtDateShort,
-  fmtPhp,
-  inDateRange,
-  matchesPlot,
-  matchesSearch,
-  matchesSection,
-  sectionOf,
-} from './reportFilters';
+import { fmtDateShort, fmtPhp, sectionOf } from './reportFilters';
 import { downloadCsv } from '@/lib/reportExport';
 import { exportMtoLedgerXlsx } from './exportMtoLedger';
+import { useReportRows, fetchReportAll } from './useReportRows';
 
 const PAGE_SIZE = 25;
+const URL = '/api/reports/burials';
 
 const STATUS_LABELS: Record<string, string> = {
   paid: 'Paid',
   outstanding: 'Outstanding',
 };
+
+interface LedgerSummary {
+  total: number;
+  with_payment: number;
+  total_paid: number;
+  without_payment: number;
+}
 
 interface FinancialLedgerReportProps {
   filters: ReportFilterState;
@@ -29,74 +30,41 @@ interface FinancialLedgerReportProps {
   onClearFilters: () => void;
 }
 
+/**
+ * Financial / Rental Ledger — server-filtered through `/api/reports/burials`
+ * (`report=ledger`). Only the preview page is fetched; exports re-request the
+ * full filtered set with `per_page=all`.
+ */
 export default function FinancialLedgerReport({ filters, onFiltersChange, onClearFilters }: FinancialLedgerReportProps) {
-  const [entries, setEntries] = useState<Burial[]>([]);
-  const [loading, setLoading] = useState(true);
   const [page, setPage] = useState(1);
-
-  useEffect(() => {
-    let cancelled = false;
-    (async () => {
-      setLoading(true);
-      try {
-        const res = await window.axios.get('/api/burials');
-        if (!cancelled && res.data?.success) setEntries(res.data.data as Burial[]);
-      } catch (err) {
-        console.error('Error loading financial ledger:', err);
-      } finally {
-        if (!cancelled) setLoading(false);
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, []);
-
-  const filtered = useMemo(() => {
-    return entries.filter((b) => {
-      if (!inDateRange(b.date_paid || b.burial_date, filters.dateFrom, filters.dateTo)) return false;
-      if (!matchesSection(sectionOf(b), filters.section)) return false;
-      if (!matchesPlot(b.tomb_lot_no || b.plot?.plot_number, filters.plot)) return false;
-      if (filters.orNumber.trim() && !(b.receipt_number || '').toLowerCase().includes(filters.orNumber.trim().toLowerCase())) {
-        return false;
-      }
-      const amount = Number(b.amount_paid) || 0;
-      if (filters.status === 'paid' && amount <= 0) return false;
-      if (filters.status === 'outstanding' && amount > 0) return false;
-      if (
-        !matchesSearch(
-          filters.search,
-          b.deceased_name,
-          b.deceased_name_new,
-          b.ledger_number,
-          b.receipt_number,
-          b.informant_name,
-          b.tomb_lot_no,
-          sectionOf(b),
-        )
-      ) {
-        return false;
-      }
-      return true;
-    });
-  }, [entries, filters]);
+  const deferredSearch = useDeferredValue(filters.search);
 
   useEffect(() => setPage(1), [filters]);
 
-  const summary: SummaryCard[] = useMemo(() => {
-    const totalPaid = filtered.reduce((sum, b) => sum + (Number(b.amount_paid) || 0), 0);
-    const withPayment = filtered.filter((b) => (Number(b.amount_paid) || 0) > 0).length;
-    return [
-      { label: 'Transactions', value: filtered.length },
-      { label: 'With payment', value: withPayment, accent: 'emerald' },
-      { label: 'Total paid', value: fmtPhp(totalPaid), accent: 'emerald' },
-      { label: 'No payment yet', value: filtered.length - withPayment, accent: 'amber' },
-    ];
-  }, [filtered]);
+  const params = useMemo(() => {
+    const p: Record<string, string | number> = { report: 'ledger', page, per_page: PAGE_SIZE };
+    const q = deferredSearch.trim();
+    if (q) p.q = q;
+    if (filters.dateFrom) p.date_from = filters.dateFrom;
+    if (filters.dateTo) p.date_to = filters.dateTo;
+    if (filters.section.trim()) p.section = filters.section.trim();
+    if (filters.plot.trim()) p.plot = filters.plot.trim();
+    if (filters.orNumber.trim()) p.or_number = filters.orNumber.trim();
+    if (filters.status && filters.status !== 'all') p.status = filters.status;
+    return p;
+  }, [page, deferredSearch, filters.dateFrom, filters.dateTo, filters.section, filters.plot, filters.orNumber, filters.status]);
 
-  const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
-  const currentPage = Math.min(page, totalPages);
-  const rows = filtered.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE);
+  const { rows, meta, summary, loading } = useReportRows<Burial, LedgerSummary>(URL, params);
+
+  const summaryCards: SummaryCard[] = useMemo(() => {
+    if (!summary) return [];
+    return [
+      { label: 'Transactions', value: summary.total },
+      { label: 'With payment', value: summary.with_payment, accent: 'emerald' },
+      { label: 'Total paid', value: fmtPhp(summary.total_paid), accent: 'emerald' },
+      { label: 'No payment yet', value: summary.without_payment, accent: 'amber' },
+    ];
+  }, [summary]);
 
   const headers = [
     'No.',
@@ -114,8 +82,8 @@ export default function FinancialLedgerReport({ filters, onFiltersChange, onClea
     'Remarks',
   ];
 
-  const exportRows = () =>
-    filtered.map((b, i) => [
+  const exportRows = (all: Burial[]) =>
+    all.map((b, i) => [
       i + 1,
       b.ledger_number || '',
       b.deceased_name || '',
@@ -138,9 +106,9 @@ export default function FinancialLedgerReport({ filters, onFiltersChange, onClea
       filters={filters}
       onFiltersChange={onFiltersChange}
       statusLabels={STATUS_LABELS}
-      resultCount={filtered.length}
+      resultCount={meta.total}
       loading={loading}
-      summary={summary}
+      summary={summaryCards}
       onClearFilters={onClearFilters}
       filterControls={
         <>
@@ -188,12 +156,12 @@ export default function FinancialLedgerReport({ filters, onFiltersChange, onClea
           />
         </>
       }
-      onExportCsv={() =>
-        downloadCsv(`LOT-RENTAL-LEDGER-${new Date().toISOString().slice(0, 10)}.csv`, headers, exportRows())
+      onExportCsv={async () =>
+        downloadCsv(`LOT-RENTAL-LEDGER-${new Date().toISOString().slice(0, 10)}.csv`, headers, exportRows(await fetchReportAll<Burial>(URL, params)))
       }
-      onExportExcel={async () => exportMtoLedgerXlsx(filtered)}
+      onExportExcel={async () => exportMtoLedgerXlsx(await fetchReportAll<Burial>(URL, params))}
     >
-      <div className="overflow-x-auto">
+      <div className="flex-1 min-h-0 overflow-auto print:overflow-visible print:h-auto">
         <table className="w-full text-left text-xs text-muted-fg min-w-[1200px] border-collapse">
           <thead>
             <tr className="bg-primary text-white">
@@ -204,26 +172,26 @@ export default function FinancialLedgerReport({ filters, onFiltersChange, onClea
                 </span>
               </th>
             </tr>
-            <tr className="bg-muted text-muted-fg uppercase text-[10px] tracking-wider border-b border-border font-bold">
-              <th className="p-3">No.</th>
-              <th className="p-3">Ledger #</th>
-              <th className="p-3">Deceased (old)</th>
-              <th className="p-3">Deceased (new)</th>
-              <th className="p-3">Section</th>
-              <th className="p-3">Lot</th>
-              <th className="p-3">Date paid</th>
-              <th className="p-3">OR #</th>
-              <th className="p-3 text-right">Amount paid</th>
-              <th className="p-3">Term begin</th>
-              <th className="p-3">Term end</th>
-              <th className="p-3">Informant</th>
-              <th className="p-3">Remarks</th>
+            <tr className="bg-muted text-muted-fg uppercase text-[10px] tracking-wider font-bold">
+              <th className="p-3 sticky top-0 z-10 bg-muted border-b border-border">No.</th>
+              <th className="p-3 sticky top-0 z-10 bg-muted border-b border-border">Ledger #</th>
+              <th className="p-3 sticky top-0 z-10 bg-muted border-b border-border">Deceased (old)</th>
+              <th className="p-3 sticky top-0 z-10 bg-muted border-b border-border">Deceased (new)</th>
+              <th className="p-3 sticky top-0 z-10 bg-muted border-b border-border">Section</th>
+              <th className="p-3 sticky top-0 z-10 bg-muted border-b border-border">Lot</th>
+              <th className="p-3 sticky top-0 z-10 bg-muted border-b border-border">Date paid</th>
+              <th className="p-3 sticky top-0 z-10 bg-muted border-b border-border">OR #</th>
+              <th className="p-3 text-right sticky top-0 z-10 bg-muted border-b border-border">Amount paid</th>
+              <th className="p-3 sticky top-0 z-10 bg-muted border-b border-border">Term begin</th>
+              <th className="p-3 sticky top-0 z-10 bg-muted border-b border-border">Term end</th>
+              <th className="p-3 sticky top-0 z-10 bg-muted border-b border-border">Informant</th>
+              <th className="p-3 sticky top-0 z-10 bg-muted border-b border-border">Remarks</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-border font-semibold">
             {rows.map((b, idx) => (
               <tr key={b.id} className="hover:bg-muted/50">
-                <td className="p-3 text-muted-fg font-mono">{(currentPage - 1) * PAGE_SIZE + idx + 1}</td>
+                <td className="p-3 text-muted-fg font-mono">{(meta.current_page - 1) * meta.per_page + idx + 1}</td>
                 <td className="p-3 font-mono">{b.ledger_number || '—'}</td>
                 <td className="p-3 text-foreground">{b.deceased_name || '—'}</td>
                 <td className="p-3 text-muted-fg">{b.deceased_name_new || '—'}</td>
@@ -243,7 +211,7 @@ export default function FinancialLedgerReport({ filters, onFiltersChange, onClea
           </tbody>
         </table>
       </div>
-      <PaginationRow page={currentPage} pageSize={PAGE_SIZE} total={filtered.length} unit="entries" onPageChange={setPage} />
+      <PaginationRow page={meta.current_page} pageSize={meta.per_page} total={meta.total} unit="entries" onPageChange={setPage} />
     </ReportFrame>
   );
 }

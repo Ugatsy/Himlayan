@@ -11,97 +11,19 @@ import {
 import cemeteryLawnImg from '@/assets/images/cemetery_lawn_gardens_1784913858158.jpg';
 import mausoleumImg from '@/assets/images/mausoleum_architecture_1784913872418.jpg';
 import pathwayImg from '@/assets/images/memorial_pathway_1784913885130.jpg';
-import terracesImg from '@/assets/images/garden_terraces_1784913898287.jpg';
-import chapelImg from '@/assets/images/cemetery_chapel_gardens_1784913911911.jpg';
-import flowerGardenImg from '@/assets/images/peaceful_flower_garden_1784913922607.jpg';
 
 /**
  * Every figure and description on the landing page is copied from the live
- * model or the active ordinance schedule — lot types mirror `plots.lot_type` /
- * `plots.lot_view`, sizes mirror the ordinance. Nothing here is decorative
- * invention, so this file is data only and carries no JSX.
+ * model or the active ordinance schedule — the lot figures mirror
+ * `plots.lot_type` / `plots.lot_view`, sizes mirror the ordinance. Nothing here
+ * is decorative invention, so this file is data only and carries no JSX.
+ *
+ * On the *workflow*: nothing on this page lets a visitor choose or reserve a
+ * specific lot. Clients request a burial and state how many lots they need; the
+ * RCC Memorial Clerk reviews the request and assigns an available lot. Copy that
+ * read as "pick your lot" was removed when the lot-type gallery was retired —
+ * keep it that way when editing the strings below.
  */
-
-export interface GalleryItem {
-    id: string;
-    title: string;
-    category: GalleryCategory;
-    badge: string;
-    image: string;
-    description: string;
-    specs: string;
-}
-
-export const GALLERY_CATEGORIES = [
-    'Individual Lot',
-    'Family Lot',
-    'Multi-Levelled Tomb',
-] as const;
-
-export type GalleryCategory = (typeof GALLERY_CATEGORIES)[number];
-
-export const GALLERY_ITEMS: GalleryItem[] = [
-    {
-        id: 'individual-lot',
-        title: 'Individual Burial Lot',
-        category: 'Individual Lot',
-        badge: '2 sq m',
-        image: cemeteryLawnImg,
-        description:
-            'The standard ground lot: 1 m × 2 m (2 sq m) of measured burial space. Its fee is the fixed new-lot charge published in the active municipal ordinance, and the next available lot is assigned by the RCC Memorial Clerk.',
-        specs: '1 m × 2 m • Fixed new-lot fee',
-    },
-    {
-        id: 'individual-lot-map',
-        title: 'Every Lot, Plotted and Searchable',
-        category: 'Individual Lot',
-        badge: '2 sq m',
-        image: pathwayImg,
-        description:
-            'Each lot is drawn on the interactive memorial map with its section and live availability, and the map calculates a walking route along the pathway network from the nearest node to the grave itself.',
-        specs: 'Section-mapped • Live availability • Walking route',
-    },
-    {
-        id: 'family-lot',
-        title: 'Family Lot, Rented as a Group',
-        category: 'Family Lot',
-        badge: '2–10 sq m',
-        image: mausoleumImg,
-        description:
-            'Family lots are rented one to five lots at a time. The ordinance fee is the total area (2 sq m per lot) multiplied by the term in years and the ordinance rate per square metre per year.',
-        specs: '1–5 lots • 2 sq m per lot • 10-year term',
-    },
-    {
-        id: 'family-lot-quote',
-        title: 'A Quote That Matches the Ordinance',
-        category: 'Family Lot',
-        badge: '2–10 sq m',
-        image: terracesImg,
-        description:
-            'The figure on the Inquirer Form is computed live from the active ordinance schedule — lots × 2 sq m × years × rate per sq m per year — so the amount shown is the amount the office works from.',
-        specs: 'Live ordinance computation',
-    },
-    {
-        id: 'mlt-apartment',
-        title: 'Multi-Levelled Tomb (Apartment Type)',
-        category: 'Multi-Levelled Tomb',
-        badge: 'Apartment',
-        image: chapelImg,
-        description:
-            'An apartment-type tomb holds several burial spaces in one structure. Each levelled stack is recorded as its own assignable space, so occupancy and remaining capacity are tracked per stack instead of for the whole building.',
-        specs: 'Per-stack spaces • Capacity tracked per stack',
-    },
-    {
-        id: 'mlt-capacity',
-        title: 'Apartment Stack Capacity',
-        category: 'Multi-Levelled Tomb',
-        badge: 'Apartment',
-        image: flowerGardenImg,
-        description:
-            'A stack carries up to eight burial spaces. The map reports a structure as available, occupied or full from the contracts actually held against it — never from a manually typed status.',
-        specs: 'Up to 8 spaces per stack • Live status',
-    },
-];
 
 export interface FeatureCard {
     icon: LucideIcon;
@@ -126,7 +48,7 @@ export const FEATURE_CARDS: FeatureCard[] = [
         icon: FileText,
         title: 'Digital Public Inquiry',
         description:
-            'Submit an inquiry for a specific lot, or a general request, directly to the RCC Memorial Clerks.',
+            'Submit an inquiry about a burial request, or a general question, directly to the RCC Memorial Clerks.',
     },
     {
         icon: Users,
@@ -158,16 +80,16 @@ export interface StepCard {
 export const STEP_CARDS: StepCard[] = [
     {
         step: '01',
-        title: 'Browse & Select a Memorial Lot',
+        title: 'See What Is Available',
         description:
-            'Open the interactive map to search individual, family, and multi-levelled tomb lots across the published cemeteries. Each lot shows its live availability.',
+            'Open the interactive map to browse individual, family and multi-levelled tomb lots across the published cemeteries. Each lot shows its live availability — nothing is reserved from this page.',
         image: cemeteryLawnImg,
     },
     {
         step: '02',
         title: 'Submit the Inquirer Form',
         description:
-            'Choose your lot type and cemetery, and the form computes the ordinance fee live. Submit it, then bring the Death Certificate and payment to the office for the clerk to review.',
+            'Tell the office how many lots you need and which cemetery you prefer. The form computes the ordinance fee live. Submit it, then bring the Death Certificate and payment to the office, where the RCC Memorial Clerk reviews your request and assigns an available lot.',
         image: mausoleumImg,
     },
     {
@@ -193,7 +115,12 @@ export const FAQ_ENTRIES: FaqEntry[] = [
     {
         question: 'How do I request a memorial lot?',
         answer:
-            'Open the Inquirer Form, choose an individual or family lot and the cemetery, and submit it. You will be given a reference ID. Then bring the Death Certificate and payment for your chosen lot to the office, where the RCC Memorial Clerk reviews your submission and assigns the next available lot.',
+            'Open the Inquirer Form, state how many lots you need and which cemetery you prefer, and submit it. You will be given a reference ID. Then bring the Death Certificate and payment to the office, where the RCC Memorial Clerk reviews your request and assigns an available lot. You do not select the lot yourself — the office assigns it against the live contract records.',
+    },
+    {
+        question: 'Can I choose which lot I get?',
+        answer:
+            'No. The memorial map shows live availability so you can see what the cemetery has, but a specific lot is assigned by the RCC Memorial Clerk when your request is reviewed. That is what keeps the map honest: availability shown to you is availability the office actually holds.',
     },
     {
         question: 'Where do the prices come from?',

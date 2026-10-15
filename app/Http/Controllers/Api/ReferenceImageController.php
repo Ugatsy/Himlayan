@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
+use App\Models\ActivityLog;
 use App\Models\ReferenceImage;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -79,6 +80,8 @@ class ReferenceImageController extends Controller
                 'flip_vertical' => self::toBool($data['flip_vertical'] ?? false),
             ]);
 
+            ActivityLog::record('CREATE_REFERENCE_IMAGE', 'Map', 'Uploaded reference image "'.$image->name.'".', $request);
+
             return response()->json(['success' => true, 'data' => $image], 201);
         } catch (ValidationException $e) {
             return response()->json([
@@ -122,6 +125,8 @@ class ReferenceImageController extends Controller
             $image->fill($data);
             $image->save();
 
+            ActivityLog::record('UPDATE_REFERENCE_IMAGE', 'Map', 'Updated reference image "'.$image->name.'".', $request);
+
             return response()->json(['success' => true, 'data' => $image->refresh()]);
         } catch (ValidationException $e) {
             return response()->json([
@@ -138,13 +143,15 @@ class ReferenceImageController extends Controller
         }
     }
 
-    public function destroy(string $id): JsonResponse
+    public function destroy(Request $request, string $id): JsonResponse
     {
         $image = ReferenceImage::find($id);
 
         if (! $image) {
             return response()->json(['success' => false, 'error' => 'Reference image not found'], 404);
         }
+
+        ActivityLog::record('DELETE_REFERENCE_IMAGE', 'Map', 'Deleted reference image "'.$image->name.'".', $request, 'high');
 
         Storage::disk('public')->delete($image->image_path);
         $image->delete();

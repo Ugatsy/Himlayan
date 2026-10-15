@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
+use App\Models\ActivityLog;
 use App\Models\Block;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -57,6 +58,8 @@ class BlockController extends Controller
                 'notes' => $data['notes'] ?? null,
             ]);
 
+            ActivityLog::record('CREATE_BLOCK', 'Map', "Created block {$block->id}".($block->label ? " ({$block->label})" : '').'.', $request);
+
             return response()->json(['success' => true, 'data' => $block]);
         } catch (\Illuminate\Validation\ValidationException $e) {
             return response()->json([
@@ -103,6 +106,8 @@ class BlockController extends Controller
             $block->fill($data);
             $block->save();
 
+            ActivityLog::record('UPDATE_BLOCK', 'Map', "Updated block {$block->id}".($block->label ? " ({$block->label})" : '').'.', $request);
+
             return response()->json(['success' => true, 'data' => $block->refresh()]);
         } catch (\Illuminate\Validation\ValidationException $e) {
             return response()->json([
@@ -119,13 +124,15 @@ class BlockController extends Controller
         }
     }
 
-    public function destroy(string $id): JsonResponse
+    public function destroy(Request $request, string $id): JsonResponse
     {
         $block = Block::find($id);
 
         if (! $block) {
             return response()->json(['success' => false, 'error' => 'Block not found'], 404);
         }
+
+        ActivityLog::record('DELETE_BLOCK', 'Map', "Deleted block {$block->id}".($block->label ? " ({$block->label})" : '').'.', $request, 'high');
 
         $block->delete();
 

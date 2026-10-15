@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
+use App\Models\ActivityLog;
 use App\Models\BorderNode;
 use App\Models\Block;
 use App\Models\CemeteryMap;
@@ -51,7 +52,7 @@ class DataTransferController extends Controller
         ];
     }
 
-    public function export(): JsonResponse
+    public function export(Request $request): JsonResponse
     {
         $referenceImages = ReferenceImage::all()->map(function ($img) {
             $row = $this->filterColumns($img, 'reference_images');
@@ -62,6 +63,8 @@ class DataTransferController extends Controller
             }
             return $row;
         })->values();
+
+        ActivityLog::record('EXPORT_MAP_DATA', 'Map', 'Exported a full GIS backup bundle.', $request);
 
         return response()->json([
             'success' => true,
@@ -185,6 +188,16 @@ class DataTransferController extends Controller
                 'error' => 'Failed to import data: '.$e->getMessage(),
             ], 500);
         }
+
+        ActivityLog::record(
+            'IMPORT_MAP_DATA',
+            'Map',
+            'Imported a GIS backup bundle (plots: '.count($this->rowsFor($bundle, 'plots'))
+                .', blocks: '.count($this->rowsFor($bundle, 'blocks'))
+                .', path_nodes: '.count($this->rowsFor($bundle, 'path_nodes')).').',
+            $request,
+            'high',
+        );
 
         return response()->json([
             'success' => true,

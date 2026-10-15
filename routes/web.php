@@ -31,6 +31,7 @@ use App\Http\Controllers\Api\UserNotificationController;
 use App\Http\Controllers\Api\UserPasswordController;
 use App\Http\Controllers\Auth\GoogleAuthController;
 use App\Http\Controllers\ProfileController;
+use App\Http\Controllers\SeoController;
 use App\Http\Controllers\StorageFileController;
 use Illuminate\Support\Facades\Route;
 use Inertia\Inertia;
@@ -50,6 +51,18 @@ Route::get('/inquiry', function () {
 Route::get('/inquirer-form', function () {
     return Inertia::render('Public/InquirerFormPage');
 })->middleware('feature:inquirer_form')->name('inquirer-form');
+
+/*
+|--------------------------------------------------------------------------
+| Crawler endpoints
+|--------------------------------------------------------------------------
+| Generated, not static: the sitemap protocol requires absolute URLs, and this
+| app serves more than one host, so the URLs have to come from APP_URL at
+| request time. There must be no public/robots.txt — a docroot file is served
+| before the front controller and would shadow the route below.
+*/
+Route::get('/robots.txt', [SeoController::class, 'robots'])->name('robots');
+Route::get('/sitemap.xml', [SeoController::class, 'sitemap'])->name('sitemap');
 
 Route::get('/dashboard', function () {
     $user = auth()->user();
@@ -226,6 +239,13 @@ Route::prefix('api')->middleware('web')->group(function () {
         Route::get('deceased-records', [\App\Http\Controllers\Api\DeceasedRecordController::class, 'index']);
         Route::get('deceased-records/{record}', [\App\Http\Controllers\Api\DeceasedRecordController::class, 'show'])->where('record', '[^/]+');
 
+        // Reports Center registers — server-filtered pagination; the client
+        // re-fetches with per_page=all for CSV/Excel export of the same set.
+        Route::get('reports/contracts', [\App\Http\Controllers\Api\ReportController::class, 'contracts'])->middleware('feature_for_role:reports');
+        Route::get('reports/burials', [\App\Http\Controllers\Api\ReportController::class, 'burials'])->middleware('feature_for_role:reports');
+        Route::get('reports/deceased', [\App\Http\Controllers\Api\ReportController::class, 'deceased'])->middleware('feature_for_role:reports');
+        Route::get('reports/occupancy', [\App\Http\Controllers\Api\ReportController::class, 'occupancy'])->middleware('feature_for_role:reports');
+
         Route::get('users', [UserController::class, 'index'])->middleware('role:super_admin');
         Route::get('users/rcc-staff', [UserController::class, 'rccStaff'])->middleware('role:rcc,super_admin');
         Route::post('users', [UserController::class, 'store'])->middleware('role:super_admin');
@@ -252,6 +272,7 @@ Route::prefix('api')->middleware('web')->group(function () {
         Route::post('clients', [ClientController::class, 'store'])->middleware('feature_for_role:contracts');
 
         Route::get('contracts', [ContractController::class, 'index'])->middleware('feature_for_role:contracts');
+        Route::get('contracts/{contract}', [ContractController::class, 'show'])->middleware('feature_for_role:contracts')->where('contract', '[^/]+');
         Route::get('contracts/{contract}/workspace', [ContractController::class, 'workspace'])->middleware('feature_for_role:contracts')->where('contract', '[^/]+');
         Route::post('contracts', [ContractController::class, 'store'])->middleware('feature_for_role:contracts');
         Route::put('contracts/{contract}', [ContractController::class, 'update'])->middleware('feature_for_role:contracts')->where('contract', '[^/]+');

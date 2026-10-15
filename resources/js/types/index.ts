@@ -12,7 +12,7 @@ export type AdminModuleKey =
   | 'audit'
   | 'ordinance';
 
-export type PublicToolKey = 'map' | 'inquiry' | 'inquirer_form' | 'gallery' | 'stay_updated';
+export type PublicToolKey = 'map' | 'inquiry' | 'inquirer_form' | 'stay_updated';
 
 export type EngineerToolKey =
   | 'standard'
@@ -36,6 +36,18 @@ export interface FeatureFlagEntry {
 export interface RoleModuleEntry {
     label: string;
     enabled: boolean;
+}
+
+/**
+ * The anonymous-safe System Configuration subset shared by HandleInertiaRequests
+ * (`SettingsController::PUBLIC_KEYS`). Every value is a free-text admin setting
+ * and is blank until an administrator configures it, so all are optional.
+ */
+export interface SiteIdentity {
+    name?: string | null;
+    address?: string | null;
+    officeContact?: string | null;
+    visitingHours?: string | null;
 }
 
 export interface FeaturesConfig {

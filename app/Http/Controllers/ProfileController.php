@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Http\Requests\ProfileUpdateRequest;
+use App\Models\ActivityLog;
 use Illuminate\Contracts\Auth\MustVerifyEmail;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -70,6 +71,8 @@ class ProfileController extends Controller
 
         $user->save();
 
+        ActivityLog::record('UPDATE_PROFILE', 'Profile', "User {$user->email} updated their profile via the settings page.", $request);
+
         return Redirect::route('profile.edit');
     }
 
@@ -83,6 +86,8 @@ class ProfileController extends Controller
         ]);
 
         $user = $request->user();
+
+        ActivityLog::record('DELETE_ACCOUNT', 'Profile', "User {$user->email} deleted their own account.", $request, 'high');
 
         Auth::logout();
 

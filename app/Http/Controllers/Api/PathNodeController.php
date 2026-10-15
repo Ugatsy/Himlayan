@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
+use App\Models\ActivityLog;
 use App\Models\PathConnection;
 use App\Models\PathNode;
 use App\Models\PlotConnection;
@@ -81,6 +82,8 @@ class PathNodeController extends Controller
                 'height' => $data['height'] ?? null,
                 'color' => $data['color'] ?? null,
             ]);
+
+            ActivityLog::record('CREATE_PATH_NODE', 'Map', "Created path node {$node->id}.".($node->node_label ? " Label: {$node->node_label}." : ''), $request);
         } catch (ValidationException $e) {
             return $this->validationFailed($e);
         } catch (\Throwable $e) {
@@ -129,6 +132,8 @@ class PathNodeController extends Controller
             // Edge weights are derived from live geometry, so refresh them.
             $this->refreshEdgeWeights($node->id, $pathfinding);
             $pathfinding->forget($node->cemetery_id);
+
+            ActivityLog::record('UPDATE_PATH_NODE', 'Map', "Updated path node {$node->id}.", $request);
         } catch (ValidationException $e) {
             return $this->validationFailed($e);
         } catch (\Throwable $e) {
@@ -170,6 +175,8 @@ class PathNodeController extends Controller
         });
 
         $pathfinding->forget($cemeteryId);
+
+        ActivityLog::record('DELETE_PATH_NODE', 'Map', "Deleted path node {$id} and its attached edges.", $request, 'high');
 
         return response()->json(['success' => true, 'data' => $node]);
     }
@@ -267,6 +274,8 @@ class PathNodeController extends Controller
 
         $pathfinding->forget($cemeteryId);
 
+        ActivityLog::record('CONNECT_PATH_NODES', 'Map', "Connected path nodes {$fromId} and {$toId}.".($edge->pathway_name ? " Pathway: {$edge->pathway_name}." : ''), $request);
+
         return response()->json(['success' => true, 'data' => $edge], 201);
     }
 
@@ -323,6 +332,8 @@ class PathNodeController extends Controller
         $deleted = (int) $query->delete();
 
         $pathfinding->forget($cemeteryId);
+
+        ActivityLog::record('DISCONNECT_PATH_NODES', 'Map', 'Disconnected '.$deleted.' path connection(s).'.($edgeId !== null ? " Edge: {$edgeId}." : " Nodes: {$fromId} / {$toId}."), $request);
 
         return response()->json(['success' => true, 'data' => ['deleted' => $deleted]]);
     }
@@ -472,6 +483,8 @@ class PathNodeController extends Controller
 
         $pathfinding->forget($cemeteryId);
 
+        ActivityLog::record('SPLIT_PATH_NODE', 'Map', "Split a path connection to insert node {$node->id}.", $request);
+
         return response()->json([
             'success' => true,
             'data' => ['node' => $node, 'connections' => $edges],
@@ -544,6 +557,8 @@ class PathNodeController extends Controller
         }
 
         $pathfinding->forget($cemeteryId);
+
+        ActivityLog::record('CREATE_PATHWAY', 'Map', 'Created a pathway of '.count($nodes).' nodes and '.count($connections).' connection(s).'.($pathwayName ? " Pathway: {$pathwayName}." : ''), $request);
 
         return response()->json([
             'success' => true,
@@ -652,6 +667,8 @@ class PathNodeController extends Controller
 
         $pathfinding->forget($cemeteryId);
 
+        ActivityLog::record('UPDATE_PATHWAY', 'Map', 'Updated a pathway of '.count($nodes).' nodes.'.($pathwayName ? " Pathway: {$pathwayName}." : ''), $request);
+
         return response()->json([
             'success' => true,
             'data' => ['nodes' => $nodes, 'connections' => $connections],
@@ -704,6 +721,8 @@ class PathNodeController extends Controller
         }
 
         $pathfinding->forget($cemeteryId);
+
+        ActivityLog::record('DELETE_PATHWAY', 'Map', 'Deleted a pathway of '.$deleted.' node(s).', $request, 'high');
 
         return response()->json(['success' => true, 'data' => ['deleted' => $deleted]]);
     }
@@ -853,6 +872,8 @@ try {
         }
 
         $pathfinding->forget($cemeteryId);
+
+        ActivityLog::record('SYNC_PATH_CONNECTIONS', 'Map', 'Synced '.count($created).' path connection(s) for cemetery '.$cemeteryId.'.', $request);
 
         return response()->json(['success' => true, 'data' => $created]);
     }

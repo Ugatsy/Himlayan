@@ -1,4 +1,5 @@
-import { Head, Link, useForm } from '@inertiajs/react';
+import { Link, useForm } from '@inertiajs/react';
+import { NoIndex } from '@/Components/Public/NoIndex';
 import { ArrowLeft, Loader2, Lock, Mail } from 'lucide-react';
 import { motion } from 'motion/react';
 import type { FormEventHandler } from 'react';
@@ -18,7 +19,7 @@ export default function ForgotPassword({ status }: { status?: string }) {
 
     return (
         <>
-            <Head title="Forgot Password" />
+            <NoIndex title="Forgot Password" path="/forgot-password" />
             <AuthSplitLayout>
                 <motion.div
                     initial={{ opacity: 0, scale: 0.95 }}

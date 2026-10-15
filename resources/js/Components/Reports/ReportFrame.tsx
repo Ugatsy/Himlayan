@@ -36,6 +36,10 @@ interface ReportFrameProps {
 /**
  * Shared report chrome: title → filters → active chips → summary → table → export.
  * Export handlers must receive the same filtered rows shown in `children`.
+ *
+ * Layout is a flex column sized by the Reports page shell: the chrome stays
+ * pinned and only the table card scrolls (print expands everything again via
+ * the `print:` variants).
  */
 export default function ReportFrame({
   title,
@@ -58,8 +62,8 @@ export default function ReportFrame({
   const exportDisabled = loading || noRows;
 
   return (
-    <div className="space-y-4">
-      <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
+    <div className="flex-1 min-h-0 flex flex-col gap-4 print:flex-none print:h-auto">
+      <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3 shrink-0">
         <div>
           <h2 className="text-lg font-display italic font-bold text-foreground">{title}</h2>
           {description && <p className="text-xs text-muted-fg mt-0.5">{description}</p>}
@@ -99,7 +103,7 @@ export default function ReportFrame({
         </div>
       </div>
 
-      <div className="bg-card border border-border/80 rounded-md p-4 shadow-sm space-y-3">
+      <div className="bg-card border border-border/80 rounded-md p-4 shadow-sm space-y-3 shrink-0">
         <div className="flex flex-wrap items-end gap-3">
           <div className="flex-1 min-w-[180px]">
             <label className="block text-[10px] font-bold uppercase text-muted-fg mb-1" htmlFor="report-search">
@@ -157,7 +161,7 @@ export default function ReportFrame({
       </div>
 
       {summary && summary.length > 0 && (
-        <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+        <div className="grid grid-cols-2 md:grid-cols-4 gap-3 shrink-0">
           {summary.map((card) => (
             <div key={card.label} className="bg-card border border-border/80 rounded-md p-4 shadow-sm">
               <div className="text-[10px] font-bold uppercase tracking-wider text-muted-fg">{card.label}</div>
@@ -169,7 +173,7 @@ export default function ReportFrame({
         </div>
       )}
 
-      <div className="bg-card border border-border/80 rounded-md shadow-sm overflow-hidden">
+      <div className="bg-card border border-border/80 rounded-md shadow-sm overflow-hidden flex flex-col flex-1 min-h-0 print:flex-none print:h-auto">
         {loading ? (
           <div className="p-16 text-center text-muted-fg text-xs">
             <div className="h-8 w-8 rounded-lg bg-muted mx-auto mb-3" />

@@ -49,6 +49,20 @@ export default tseslint.config(
       'prefer-const': 'off',
       'no-useless-escape': 'off',
       'react-hooks/exhaustive-deps': 'off',
+      // The audit pages share the RCC table shell, so they get the same
+      // relaxed set; the geometry guard below must not apply to them.
+    },
+  },
+  {
+    files: [
+      'resources/js/Pages/Admin/AuditPage.tsx',
+      'resources/js/Components/Admin/Audit/auditView.tsx',
+    ],
+    rules: {
+      'no-useless-assignment': 'off',
+      'prefer-const': 'off',
+      'no-useless-escape': 'off',
+      'react-hooks/exhaustive-deps': 'off',
       // Disallow hard-coded geometry literals that belong in ../constants/geo.ts.
       // Matches the default Himlayan coordinates & fly/duplicate/snap numeric literals.
       'no-restricted-syntax': [

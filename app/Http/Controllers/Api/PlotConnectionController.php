@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
+use App\Models\ActivityLog;
 use App\Models\PathNode;
 use App\Models\PlotConnection;
 use Illuminate\Http\JsonResponse;
@@ -101,6 +102,8 @@ class PlotConnectionController extends Controller
 
             return $created;
         });
+
+        ActivityLog::record('SYNC_PLOT_CONNECTIONS', 'Map', 'Synced '.count($created).' plot adjacency connection(s) for cemetery '.$cemeteryId.'.', $request);
 
         return response()->json(['success' => true, 'data' => $created]);
     }

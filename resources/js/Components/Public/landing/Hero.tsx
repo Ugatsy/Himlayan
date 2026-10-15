@@ -76,6 +76,7 @@ export const Hero: React.FC<HeroProps> = ({
             </p>
 
             <BlurText
+                as="h1"
                 text="Honoring Lives, Preserving Memories"
                 delay={0.3}
                 className="font-heading text-4xl font-bold italic leading-[1.08] text-navy-fg drop-shadow-2xl sm:text-6xl"

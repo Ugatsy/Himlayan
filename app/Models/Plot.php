@@ -315,7 +315,7 @@ class Plot extends Model
     // Single source of truth for occupancy filtering.
     // Uses SQL subqueries counting active contracts vs capacity.
 
-    private static function activeContractCountSql(): string
+    public static function activeContractCountSql(): string
     {
         return '(SELECT COUNT(*) FROM contracts WHERE contracts.plot_id = plots.id AND contracts.status NOT IN (\''.Contract::STATUS_DRAFT.'\', \''.Contract::STATUS_CANCELLED.'\', \''.Contract::STATUS_FOR_PLOT_ASSIGNMENT.'\'))';
     }

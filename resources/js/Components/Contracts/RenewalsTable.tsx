@@ -4,6 +4,7 @@ import type { Contract } from '@/types';
 import { formatClientName } from '@/lib/clientFormat';
 import { formatDateOnly, parseDateOnly } from '@/lib/dateFormat';
 import { formatPeso } from '@/lib/money';
+import PaginationRow from '@/Components/Reports/PaginationRow';
 
 const TERM_STATUS_CONFIG: Record<string, { label: string; className: string }> = {
     active: { label: 'Active', className: 'bg-success/10 text-success border-success/25' },
@@ -161,6 +162,9 @@ function eligibilityBadge(action: RenewalAction) {
 interface RenewalsTableProps {
     contracts: Contract[];
     loading: boolean;
+    /** Paginated window of the renewal set; renders the pinned pager when given. */
+    meta?: { current_page: number; per_page: number; total: number };
+    onPageChange?: (page: number) => void;
     /** Overrides the default empty-state copy (e.g. when a filter/search narrowed the rows). */
     emptyMessage?: string;
     /** Row click / Process Renewal: open the RenewalPanel. */
@@ -169,8 +173,8 @@ interface RenewalsTableProps {
     onOpenContract: (contract: Contract) => void;
 }
 
-export default function RenewalsTable({ contracts, loading, emptyMessage, onOpen, onOpenContract }: RenewalsTableProps) {
-    if (loading) {
+export default function RenewalsTable({ contracts, loading, meta, onPageChange, emptyMessage, onOpen, onOpenContract }: RenewalsTableProps) {
+    if (loading && contracts.length === 0) {
         return (
             <div className="bg-card border border-border/80 rounded-md shadow-sm">
                 <div className="p-16 text-center text-muted-fg text-xs">
@@ -230,18 +234,18 @@ export default function RenewalsTable({ contracts, loading, emptyMessage, onOpen
     };
 
     return (
-        <div className="bg-card border border-border/80 rounded-md shadow-sm overflow-hidden">
-            {/* Desktop table */}
-            <div className="hidden md:block overflow-x-auto">
-                <table className="w-full text-left text-xs text-muted-fg font-semibold">
-                    <thead className="bg-muted text-muted-fg uppercase text-[10px] tracking-wider border-b border-border font-bold">
+        <div className={`flex-1 min-h-0 flex flex-col bg-card border border-border/80 rounded-md shadow-sm overflow-hidden ${loading ? 'opacity-60 pointer-events-none' : ''}`}>
+            {/* Desktop table + mobile cards share one inner scroller so the header row can stick */}
+            <div className="flex-1 min-h-0 overflow-auto">
+                <table className="hidden md:table w-full text-left text-xs text-muted-fg font-semibold">
+                    <thead className="bg-muted text-muted-fg uppercase text-[10px] tracking-wider font-bold">
                         <tr>
-                            <th className="p-4 pl-6">Client / Plot</th>
-                            <th className="p-4">Term</th>
-                            <th className="p-4">Renewal Fee</th>
-                            <th className="p-4">Eligibility</th>
-                            <th className="p-4">Reminder</th>
-                            <th className="p-4 text-right pr-6">Action</th>
+                            <th className="p-4 pl-6 sticky top-0 z-10 bg-muted border-b border-border">Client / Plot</th>
+                            <th className="p-4 sticky top-0 z-10 bg-muted border-b border-border">Term</th>
+                            <th className="p-4 sticky top-0 z-10 bg-muted border-b border-border">Renewal Fee</th>
+                            <th className="p-4 sticky top-0 z-10 bg-muted border-b border-border">Eligibility</th>
+                            <th className="p-4 sticky top-0 z-10 bg-muted border-b border-border">Reminder</th>
+                            <th className="p-4 text-right pr-6 sticky top-0 z-10 bg-muted border-b border-border">Action</th>
                         </tr>
                     </thead>
                     <tbody className="divide-y divide-border">
@@ -300,10 +304,9 @@ export default function RenewalsTable({ contracts, loading, emptyMessage, onOpen
                         })}
                     </tbody>
                 </table>
-            </div>
 
-            {/* Mobile cards */}
-            <div className="md:hidden divide-y divide-border">
+                {/* Mobile cards */}
+                <div className="md:hidden divide-y divide-border">
                 {contracts.map((c) => {
                     const countdown = termCountdown(c.expiration_date);
                     const needsAttention = countdown.days !== null && countdown.days <= 0;
@@ -372,7 +375,12 @@ export default function RenewalsTable({ contracts, loading, emptyMessage, onOpen
                         </div>
                     );
                 })}
+                </div>
             </div>
+
+            {meta && onPageChange && (
+                <PaginationRow page={meta.current_page} pageSize={meta.per_page} total={meta.total} unit="renewals" onPageChange={onPageChange} />
+            )}
         </div>
     );
 }

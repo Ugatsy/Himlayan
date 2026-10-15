@@ -9,6 +9,15 @@ import {
 } from './userForm';
 
 const TOAST_TIMEOUT_MS = 4000;
+const PAGE_SIZE = 10;
+
+/** Server pagination metadata, as returned by GET /api/users?page=N. */
+export interface StaffPagination {
+    page: number;
+    perPage: number;
+    total: number;
+    totalPages: number;
+}
 
 /**
  * Which account dialog is on screen. `view` and `delete` carry the account they
@@ -43,6 +52,12 @@ export function useStaffAccounts() {
     const [users, setUsers] = useState<User[]>([]);
     const [loading, setLoading] = useState(true);
     const [errorMsg, setErrorMsg] = useState<string | null>(null);
+    const [page, setPage] = useState(1);
+    const [pagination, setPagination] = useState<StaffPagination | null>(null);
+    /** Whole-table card counts from the server; null until the first response. */
+    const [serverCounts, setServerCounts] = useState<StaffCounts | null>(null);
+    /** Discard responses that lose the race to a newer request. */
+    const requestSeq = useRef(0);
 
     const [dialog, setDialog] = useState<StaffDialog>({ kind: 'none' });
     /** The account a pending deletion targets; survives the two-step dialog. */
@@ -70,23 +85,45 @@ export function useStaffAccounts() {
         [],
     );
 
-    const loadUsers = useCallback(async () => {
-        setLoading(true);
-        setErrorMsg(null);
-        try {
-            const res = await window.axios.get('/api/users');
-            if (res.data?.success) {
-                setUsers(res.data.data);
-            } else {
-                setErrorMsg('The server returned an unexpected response.');
+    /**
+     * Fetches the current page. `silent` refreshes without the full-page
+     * skeleton — used after mutations so the table doesn't blank out.
+     */
+    const loadUsers = useCallback(
+        async (opts?: { silent?: boolean }) => {
+            const seq = ++requestSeq.current;
+            if (!opts?.silent) setLoading(true);
+            setErrorMsg(null);
+            try {
+                const res = await window.axios.get('/api/users', {
+                    params: { page, per_page: PAGE_SIZE },
+                });
+                if (seq !== requestSeq.current || !res.data?.success) {
+                    if (res.data?.success === false) {
+                        setErrorMsg('The server returned an unexpected response.');
+                    }
+                    return;
+                }
+                setUsers(res.data.data ?? []);
+                setPagination(res.data.pagination ?? null);
+                setServerCounts(res.data.counts ?? null);
+                // The current page emptied out (e.g. last row deleted) — step
+                // back; the page change triggers a fresh fetch.
+                const totalPages = res.data.pagination?.totalPages ?? 1;
+                if ((res.data.data ?? []).length === 0 && page > totalPages && totalPages >= 1) {
+                    setPage(totalPages);
+                }
+            } catch (err) {
+                if (seq !== requestSeq.current) {
+                    console.error('Error fetching users:', err);
+                    setErrorMsg('Could not load staff accounts. Check your connection and retry.');
+                }
+            } finally {
+                if (seq === requestSeq.current && !opts?.silent) setLoading(false);
             }
-        } catch (err) {
-            console.error('Error fetching users:', err);
-            setErrorMsg('Could not load staff accounts. Check your connection and retry.');
-        } finally {
-            setLoading(false);
-        }
-    }, []);
+        },
+        [page],
+    );
 
     useEffect(() => {
         void loadUsers();
@@ -171,7 +208,14 @@ export function useStaffAccounts() {
                 return;
             }
 
-            setUsers((prev) => [created, ...prev]);
+            // Newest-first ordering means the new account belongs on page 1.
+            // A page change refetches via the effect; when already on page 1
+            // refresh silently so the table doesn't blank out.
+            if (page === 1) {
+                await loadUsers({ silent: true });
+            } else {
+                setPage(1);
+            }
             setDialog({ kind: 'none' });
 
             if (created.auth_method === 'google') {
@@ -268,7 +312,10 @@ export function useStaffAccounts() {
                 setErrorMsg(res.data?.error || 'Failed to delete user account');
                 return;
             }
+            // Local filter for instant feedback; the silent reload corrects
+            // pagination totals and step-back if the page emptied out.
             setUsers((prev) => prev.filter((u) => u.id !== target.id));
+            void loadUsers({ silent: true });
             setDialog({ kind: 'none' });
             showToast('success', `Deleted ${target.email}.`);
         } catch (err) {
@@ -375,9 +422,9 @@ export function useStaffAccounts() {
         }
     };
 
-    /* ── Derived counts, from loaded rows only ──────────────────────── */
+    /* ── Card counts: server aggregates, page-derived fallback ───────── */
 
-    const counts = useMemo<StaffCounts>(
+    const derivedCounts = useMemo<StaffCounts>(
         () => ({
             total: users.length,
             active: users.filter((u) => u.is_active !== false).length,
@@ -390,6 +437,8 @@ export function useStaffAccounts() {
         [users],
     );
 
+    const counts = serverCounts ?? derivedCounts;
+
     const dismissToast = () => setToast(null);
 
     return {
@@ -397,6 +446,9 @@ export function useStaffAccounts() {
         loading,
         errorMsg,
         counts,
+        page,
+        setPage,
+        pagination,
         toast,
         dialog,
         /** The account a pending deletion targets, across both delete steps. */

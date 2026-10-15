@@ -1,18 +1,40 @@
-import React, { useEffect, useMemo, useState } from 'react';
-import type { Plot } from '@/types';
+import React, { useEffect, useMemo, useState, useDeferredValue } from 'react';
 import ReportFrame, { type SummaryCard } from './ReportFrame';
 import PaginationRow from './PaginationRow';
 import { DateField, SelectField, TextField } from './FilterFields';
 import type { ReportFilterState } from './reportFilters';
-import { fmtDateShort, inDateRange, matchesPlot, matchesSearch, matchesSection } from './reportFilters';
+import { fmtDateShort } from './reportFilters';
+import { useReportRows, fetchReportAll } from './useReportRows';
 import { downloadCsv, downloadXlsx } from '@/lib/reportExport';
 
+const URL = '/api/reports/occupancy';
 const PAGE_SIZE = 25;
 const STATUS_LABELS: Record<string, string> = {
   available: 'Available',
   occupied: 'Occupied',
   full: 'Full',
 };
+
+interface OccupancyRow {
+  id: string;
+  plot_number: string;
+  section: string | null;
+  lot_type: string | null;
+  status: string;
+  computed_status: string;
+  capacity: number | null;
+  occupant_count: number;
+  remaining_capacity: number;
+  created_at: string | null;
+  updated_at: string | null;
+}
+
+interface OccupancySummary {
+  total: number;
+  available: number;
+  occupied: number;
+  full: number;
+}
 
 interface OccupancyReportProps {
   filters: ReportFilterState;
@@ -21,76 +43,42 @@ interface OccupancyReportProps {
 }
 
 export default function OccupancyReport({ filters, onFiltersChange, onClearFilters }: OccupancyReportProps) {
-  const [plots, setPlots] = useState<Plot[]>([]);
-  const [loading, setLoading] = useState(true);
   const [page, setPage] = useState(1);
-
-  useEffect(() => {
-    let cancelled = false;
-    (async () => {
-      setLoading(true);
-      try {
-        const res = await window.axios.get('/api/plots', { params: { limit: 10000, page: 1 } });
-        if (!cancelled && res.data?.success) setPlots(res.data.data as Plot[]);
-      } catch (err) {
-        console.error('Error loading plots for occupancy report:', err);
-      } finally {
-        if (!cancelled) setLoading(false);
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, []);
-
-  const filtered = useMemo(() => {
-    return plots.filter((p) => {
-      const status = p.computed_status || p.status;
-      if (filters.status && filters.status !== 'all' && status !== filters.status) return false;
-      if (filters.lotType && filters.lotType !== 'all' && p.lot_type !== filters.lotType) return false;
-      if (!matchesSection(p.section || '', filters.section)) return false;
-      if (!matchesPlot(p.plot_number, filters.plot)) return false;
-      if (!matchesSearch(filters.search, p.plot_number, p.section, p.notes, p.name)) return false;
-      // Occupancy has no inherent transaction date — date range ignored when empty.
-      if ((filters.dateFrom || filters.dateTo) && !inDateRange(p.created_at, filters.dateFrom, filters.dateTo)) {
-        return false;
-      }
-      return true;
-    });
-  }, [plots, filters]);
+  const deferredSearch = useDeferredValue(filters.search);
 
   useEffect(() => setPage(1), [filters]);
 
-  const counts = useMemo(() => {
-    let available = 0;
-    let occupied = 0;
-    let full = 0;
-    for (const p of filtered) {
-      const s = p.computed_status || p.status;
-      if (s === 'available') available += 1;
-      else if (s === 'occupied') occupied += 1;
-      else if (s === 'full') full += 1;
-    }
-    const total = filtered.length;
-    const utilization = total === 0 ? 0 : Math.round(((occupied + full) / total) * 100);
-    return { total, available, occupied, full, utilization };
-  }, [filtered]);
+  const params = useMemo(() => {
+    const p: Record<string, string | number> = { page, per_page: PAGE_SIZE };
+    const q = deferredSearch.trim();
+    if (q) p.q = q;
+    if (filters.status && filters.status !== 'all') p.status = filters.status;
+    if (filters.lotType && filters.lotType !== 'all') p.lot_type = filters.lotType;
+    if (filters.section.trim()) p.section = filters.section.trim();
+    if (filters.plot.trim()) p.plot = filters.plot.trim();
+    if (filters.dateFrom) p.date_from = filters.dateFrom;
+    if (filters.dateTo) p.date_to = filters.dateTo;
+    return p;
+  }, [page, deferredSearch, filters.status, filters.lotType, filters.section, filters.plot, filters.dateFrom, filters.dateTo]);
 
-  const summary: SummaryCard[] = [
+  const { rows, meta, summary, loading, extra } = useReportRows<OccupancyRow, OccupancySummary, { sections?: string[] }>(URL, params);
+
+  const sections: string[] = extra?.sections ?? [];
+
+  const counts = summary ?? { total: 0, available: 0, occupied: 0, full: 0 };
+  const utilization = counts.total === 0 ? 0 : Math.round(((counts.occupied + counts.full) / counts.total) * 100);
+
+  const summaryCards: SummaryCard[] = [
     { label: 'Total plots', value: counts.total },
     { label: 'Available', value: counts.available, accent: 'emerald' },
     { label: 'Occupied', value: counts.occupied, accent: 'amber' },
     { label: 'Full', value: counts.full, accent: 'rose' },
-    { label: 'Utilization', value: `${counts.utilization}%`, accent: 'emerald' },
+    { label: 'Utilization', value: `${utilization}%`, accent: 'emerald' },
   ];
 
-  const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
-  const currentPage = Math.min(page, totalPages);
-  const rows = filtered.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE);
-
   const headers = ['No.', 'Plot', 'Section', 'Lot type', 'Status', 'Capacity', 'Occupants', 'Remaining', 'Updated'];
-  const exportRows = () =>
-    filtered.map((p, i) => [
+  const exportRows = (all: OccupancyRow[]) =>
+    all.map((p, i) => [
       i + 1,
       p.plot_number,
       p.section,
@@ -109,9 +97,9 @@ export default function OccupancyReport({ filters, onFiltersChange, onClearFilte
       filters={filters}
       onFiltersChange={onFiltersChange}
       statusLabels={STATUS_LABELS}
-      resultCount={filtered.length}
+      resultCount={meta.total}
       loading={loading}
-      summary={summary}
+      summary={summaryCards}
       onClearFilters={onClearFilters}
       filterControls={
         <>
@@ -127,7 +115,7 @@ export default function OccupancyReport({ filters, onFiltersChange, onClearFilte
             label="Section"
             value={filters.section}
             onChange={(v) => onFiltersChange({ ...filters, section: v })}
-            options={[{ value: '', label: 'All' }, ...uniqueSections(plots).map((s) => ({ value: s, label: s }))]}
+            options={[{ value: '', label: 'All' }, ...sections.map((s) => ({ value: s, label: s }))]}
           />
           <SelectField
             id="occ-lot"
@@ -168,23 +156,23 @@ export default function OccupancyReport({ filters, onFiltersChange, onClearFilte
           />
         </>
       }
-      onExportCsv={() =>
+      onExportCsv={async () =>
         downloadCsv(
           `PLOT-OCCUPANCY-${new Date().toISOString().slice(0, 10)}.csv`,
           headers,
-          exportRows(),
+          exportRows(await fetchReportAll<OccupancyRow>(URL, params)),
         )
       }
       onExportExcel={async () =>
         downloadXlsx(
           `PLOT-OCCUPANCY-${new Date().toISOString().slice(0, 10)}.xlsx`,
           'Occupancy',
-          [headers, ...exportRows()],
+          [headers, ...exportRows(await fetchReportAll<OccupancyRow>(URL, params))],
           { colWidths: headers.map(() => ({ wch: 14 })) },
         )
       }
     >
-      <div className="overflow-x-auto">
+      <div className="flex-1 min-h-0 overflow-auto print:overflow-visible print:h-auto">
         <table className="w-full text-left text-xs text-muted-fg border-collapse min-w-[900px]">
           <thead>
             <tr className="bg-primary text-white">
@@ -192,16 +180,16 @@ export default function OccupancyReport({ filters, onFiltersChange, onClearFilte
                 Plot Occupancy & Inventory
               </th>
             </tr>
-            <tr className="bg-muted text-muted-fg uppercase text-[10px] tracking-wider border-b border-border font-bold">
-              <th className="p-3">No.</th>
-              <th className="p-3">Plot</th>
-              <th className="p-3">Section</th>
-              <th className="p-3">Lot type</th>
-              <th className="p-3">Status</th>
-              <th className="p-3">Capacity</th>
-              <th className="p-3">Occupants</th>
-              <th className="p-3">Remaining</th>
-              <th className="p-3">Updated</th>
+            <tr className="bg-muted text-muted-fg uppercase text-[10px] tracking-wider font-bold">
+              <th className="p-3 sticky top-0 z-10 bg-muted border-b border-border">No.</th>
+              <th className="p-3 sticky top-0 z-10 bg-muted border-b border-border">Plot</th>
+              <th className="p-3 sticky top-0 z-10 bg-muted border-b border-border">Section</th>
+              <th className="p-3 sticky top-0 z-10 bg-muted border-b border-border">Lot type</th>
+              <th className="p-3 sticky top-0 z-10 bg-muted border-b border-border">Status</th>
+              <th className="p-3 sticky top-0 z-10 bg-muted border-b border-border">Capacity</th>
+              <th className="p-3 sticky top-0 z-10 bg-muted border-b border-border">Occupants</th>
+              <th className="p-3 sticky top-0 z-10 bg-muted border-b border-border">Remaining</th>
+              <th className="p-3 sticky top-0 z-10 bg-muted border-b border-border">Updated</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-border font-semibold">
@@ -209,7 +197,7 @@ export default function OccupancyReport({ filters, onFiltersChange, onClearFilte
               const status = p.computed_status || p.status;
               return (
                 <tr key={p.id} className="hover:bg-muted/50">
-                  <td className="p-3 text-muted-fg font-mono">{(currentPage - 1) * PAGE_SIZE + idx + 1}</td>
+                  <td className="p-3 text-muted-fg font-mono">{(meta.current_page - 1) * meta.per_page + idx + 1}</td>
                   <td className="p-3 text-primary font-bold">{p.plot_number}</td>
                   <td className="p-3">{p.section}</td>
                   <td className="p-3">{p.lot_type}</td>
@@ -236,11 +224,7 @@ export default function OccupancyReport({ filters, onFiltersChange, onClearFilte
           </tbody>
         </table>
       </div>
-      <PaginationRow page={currentPage} pageSize={PAGE_SIZE} total={filtered.length} onPageChange={setPage} />
+      <PaginationRow page={meta.current_page} pageSize={meta.per_page} total={meta.total} onPageChange={setPage} />
     </ReportFrame>
   );
-}
-
-function uniqueSections(plots: Plot[]): string[] {
-  return [...new Set(plots.map((p) => p.section).filter(Boolean))].sort();
 }

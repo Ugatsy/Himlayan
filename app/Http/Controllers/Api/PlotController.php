@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api;
 
 use App\Events\PlotWorkspaceChanged;
 use App\Http\Controllers\Controller;
+use App\Models\ActivityLog;
 use App\Models\ApartmentStack;
 use App\Models\Burial;
 use App\Models\DeceasedRecord;
@@ -283,6 +284,8 @@ class PlotController extends Controller
 
             event(PlotWorkspaceChanged::forPlot($plot, PlotWorkspaceChanged::CREATED));
 
+            ActivityLog::record('CREATE_PLOT', 'Map', "Created plot {$plot->plot_number} ({$plot->lot_type}) in section {$plot->section}.", $request);
+
             return response()->json([
                 'success' => true,
                 'data' => $plot,
@@ -366,6 +369,8 @@ class PlotController extends Controller
 
             event(PlotWorkspaceChanged::forPlot($plot->refresh(), PlotWorkspaceChanged::UPDATED));
 
+            ActivityLog::record('UPDATE_PLOT', 'Map', "Updated plot {$plot->plot_number}.", $request);
+
             return response()->json([
                 'success' => true,
                 'data' => $plot->refresh(),
@@ -397,6 +402,8 @@ class PlotController extends Controller
         // Captured before the delete: the row is gone afterwards, and the
         // broadcast still has to name the cemetery the plot belonged to.
         event(PlotWorkspaceChanged::forPlot($plot, PlotWorkspaceChanged::DELETED));
+
+        ActivityLog::record('DELETE_PLOT', 'Map', "Deleted plot {$plot->plot_number}.", $request, 'high');
 
         $plot->delete();
 
@@ -565,6 +572,8 @@ class PlotController extends Controller
                 'user_notes' => $userNotes,
             ]);
             $plot->save();
+
+            ActivityLog::record('SYNC_PLOT_STACKS', 'Map', "Synced {$count} stack position(s) for plot {$plot->plot_number}.", $request);
 
             return response()->json([
                 'success' => true,

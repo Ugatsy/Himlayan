@@ -22,12 +22,67 @@ use Illuminate\Support\Str;
 
 class UserController extends Controller
 {
-    public function index(): JsonResponse
+    /**
+     * Staff-account directory for the admin Users page. Omitting `page`
+     * keeps the legacy full-listing shape (every existing test consumer
+     * reads `data` without pagination); passing `page` returns a single
+     * server-paginated slice plus the whole-table stat-card counts, which
+     * the client can no longer derive from loaded rows.
+     */
+    public function index(Request $request): JsonResponse
     {
+        $query = User::with(['socialAccounts', 'invites'])
+            ->orderByDesc('created_at')
+            ->orderBy('id');
+
+        // The stat cards describe every account regardless of page —
+        // computed once so both payload shapes carry it.
+        $counts = $this->counts();
+
+        if ($request->filled('page')) {
+            $perPage = max(1, min(100, (int) $request->query('per_page', 10)));
+            $users = $query->paginate($perPage)->withQueryString();
+
+            return response()->json([
+                'success' => true,
+                'data' => $this->present($users->getCollection()),
+                'pagination' => [
+                    'page' => $users->currentPage(),
+                    'perPage' => $users->perPage(),
+                    'total' => $users->total(),
+                    'totalPages' => $users->lastPage(),
+                ],
+                'counts' => $counts,
+            ]);
+        }
+
         return response()->json([
             'success' => true,
-            'data' => $this->present(User::with(['socialAccounts', 'invites'])->orderBy('created_at')->get()),
+            'data' => $this->present($query->get()),
+            'counts' => $counts,
         ]);
+    }
+
+    /**
+     * Whole-table card counts (always the full roster, never the current
+     * page). Five simple count queries beat one unreadable correlated
+     * aggregate — the users table is dozens of rows, not millions.
+     *
+     * @return array{total: int, active: int, suspended: int, pendingFirstLogin: int, outstandingInvites: int}
+     */
+    private function counts(): array
+    {
+        return [
+            'total' => User::count(),
+            'active' => User::where('is_active', true)->count(),
+            'suspended' => User::where('is_active', false)->count(),
+            'pendingFirstLogin' => User::where('is_active', true)
+                ->whereNull('email_verified_at')
+                ->count(),
+            'outstandingInvites' => User::whereHas('invites', function ($q) {
+                $q->whereNull('used_at')->where('expires_at', '>', now());
+            })->count(),
+        ];
     }
 
     /**

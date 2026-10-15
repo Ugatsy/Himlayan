@@ -1,17 +1,18 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState, useDeferredValue } from 'react';
 import { Eye, MapPin, User, FileText, X, Users } from 'lucide-react';
 import { formatClientName, formatMiddleName } from '@/lib/clientFormat';
 import ReportFrame, { type SummaryCard } from './ReportFrame';
 import PaginationRow from './PaginationRow';
 import { DateField, SelectField, TextField } from './FilterFields';
 import type { ReportFilterState } from './reportFilters';
-import { fmtDateShort, inDateRange, matchesPlot, matchesSearch, matchesSection } from './reportFilters';
+import { fmtDateShort } from './reportFilters';
 import { downloadCsv, downloadXlsx } from '@/lib/reportExport';
+import { useReportRows, fetchReportAll } from './useReportRows';
 
 interface DeceasedRecordContract {
   id: string;
   contract_number: string | null;
-  client?: { id: string; full_name: string; contact_number: string | null } | null;
+  client?: { id: string; full_name: string | null; contact_number: string | null } | null;
   plot?: { id: string; plot_number: string; section: string; lot_type: string } | null;
 }
 
@@ -32,12 +33,19 @@ export interface DeceasedRecordRow {
   contract_id: string | null;
   inquiry_id: string | null;
   created_at: string;
-  updated_at: string;
   contract?: DeceasedRecordContract | null;
   inquiry?: DeceasedRecordInquiry | null;
 }
 
+interface DeceasedSummary {
+  total: number;
+  with_contract: number;
+  male: number;
+  female: number;
+}
+
 const PAGE_SIZE = 25;
+const URL = '/api/reports/deceased';
 
 function composeName(r: DeceasedRecordRow): string {
   if (r.full_name) return r.full_name;
@@ -60,79 +68,50 @@ interface DeceasedRegisterReportProps {
   onClearFilters: () => void;
 }
 
+/**
+ * Deceased Register — server-filtered through `/api/reports/deceased`
+ * (the Contracts "Deceased" tab, DeceasedRecordsContent, feeds from the
+ * same endpoint). Only the preview page is fetched; exports re-request the
+ * full filtered set.
+ */
 export default function DeceasedRegisterReport({
   filters,
   onFiltersChange,
   onClearFilters,
 }: DeceasedRegisterReportProps) {
-  const [records, setRecords] = useState<DeceasedRecordRow[]>([]);
-  const [loading, setLoading] = useState(true);
   const [page, setPage] = useState(1);
   const [selected, setSelected] = useState<DeceasedRecordRow | null>(null);
-
-  useEffect(() => {
-    let cancelled = false;
-    (async () => {
-      setLoading(true);
-      try {
-        const res = await window.axios.get('/api/deceased-records');
-        if (!cancelled && res.data?.success) setRecords(res.data.data as DeceasedRecordRow[]);
-      } catch (err) {
-        console.error('Error loading deceased register:', err);
-      } finally {
-        if (!cancelled) setLoading(false);
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, []);
-
-  const filtered = useMemo(() => {
-    return records.filter((r) => {
-      if (!inDateRange(r.date_of_death, filters.dateFrom, filters.dateTo)) return false;
-      if (filters.gender && filters.gender !== 'all' && (r.gender || '').toLowerCase() !== filters.gender) return false;
-      const plotSec = r.contract?.plot?.section || '';
-      const plotNo = r.contract?.plot?.plot_number || '';
-      if (!matchesSection(plotSec, filters.section)) return false;
-      if (!matchesPlot(plotNo, filters.plot)) return false;
-      if (
-        !matchesSearch(
-          filters.search,
-          composeName(r),
-          r.contract?.contract_number,
-          formatClientName(r.contract?.client),
-          plotNo,
-          r.inquiry?.full_name,
-        )
-      ) {
-        return false;
-      }
-      return true;
-    });
-  }, [records, filters]);
+  const deferredSearch = useDeferredValue(filters.search);
 
   useEffect(() => setPage(1), [filters]);
 
-  const summary: SummaryCard[] = useMemo(() => {
-    const male = filtered.filter((r) => (r.gender || '').toLowerCase() === 'male').length;
-    const female = filtered.filter((r) => (r.gender || '').toLowerCase() === 'female').length;
-    const withContract = filtered.filter((r) => r.contract_id).length;
-    return [
-      { label: 'Matching records', value: filtered.length },
-      { label: 'With contracts', value: withContract, accent: 'emerald' },
-      { label: 'Male', value: male },
-      { label: 'Female', value: female },
-    ];
-  }, [filtered]);
+  const params = useMemo(() => {
+    const p: Record<string, string | number> = { page, per_page: PAGE_SIZE };
+    const q = deferredSearch.trim();
+    if (q) p.q = q;
+    if (filters.gender && filters.gender !== 'all') p.gender = filters.gender;
+    if (filters.dateFrom) p.date_from = filters.dateFrom;
+    if (filters.dateTo) p.date_to = filters.dateTo;
+    if (filters.section.trim()) p.section = filters.section.trim();
+    if (filters.plot.trim()) p.plot = filters.plot.trim();
+    return p;
+  }, [page, deferredSearch, filters.gender, filters.dateFrom, filters.dateTo, filters.section, filters.plot]);
 
-  const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
-  const currentPage = Math.min(page, totalPages);
-  const rows = filtered.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE);
+  const { rows, meta, summary, loading } = useReportRows<DeceasedRecordRow, DeceasedSummary>(URL, params);
+
+  const summaryCards: SummaryCard[] = useMemo(() => {
+    if (!summary) return [];
+    return [
+      { label: 'Matching records', value: summary.total },
+      { label: 'With contracts', value: summary.with_contract, accent: 'emerald' },
+      { label: 'Male', value: summary.male },
+      { label: 'Female', value: summary.female },
+    ];
+  }, [summary]);
 
   const headers = ['No.', 'Full name', 'Gender', 'Date of birth', 'Date of death', 'Contract #', 'Client', 'Section', 'Plot'];
-  const exportRows = () =>
-    filtered.map((r, i) => [
+  const exportRows = (all: DeceasedRecordRow[]) =>
+    all.map((r, i) => [
       i + 1,
       composeName(r),
       capitalizeGender(r.gender),
@@ -145,15 +124,15 @@ export default function DeceasedRegisterReport({
     ]);
 
   return (
-    <div>
+    <div className="flex-1 min-h-0 flex flex-col print:flex-none">
       <ReportFrame
         title="Deceased Register"
         description="Searchable deceased registry — export matches the filtered count on screen."
         filters={filters}
         onFiltersChange={onFiltersChange}
-        resultCount={filtered.length}
+        resultCount={meta.total}
         loading={loading}
-        summary={summary}
+        summary={summaryCards}
         onClearFilters={onClearFilters}
         filterControls={
           <>
@@ -195,19 +174,23 @@ export default function DeceasedRegisterReport({
             />
           </>
         }
-        onExportCsv={() =>
-          downloadCsv(`DECEASED-REGISTER-${new Date().toISOString().slice(0, 10)}.csv`, headers, exportRows())
+        onExportCsv={async () =>
+          downloadCsv(
+            `DECEASED-REGISTER-${new Date().toISOString().slice(0, 10)}.csv`,
+            headers,
+            exportRows(await fetchReportAll<DeceasedRecordRow>(URL, params)),
+          )
         }
         onExportExcel={async () =>
           downloadXlsx(
             `DECEASED-REGISTER-${new Date().toISOString().slice(0, 10)}.xlsx`,
             'Deceased Register',
-            [headers, ...exportRows()],
+            [headers, ...exportRows(await fetchReportAll<DeceasedRecordRow>(URL, params))],
             { colWidths: headers.map(() => ({ wch: 16 })) },
           )
         }
       >
-        <div className="overflow-x-auto">
+        <div className="flex-1 min-h-0 overflow-auto print:overflow-visible print:h-auto">
           <table className="w-full text-left text-xs text-muted-fg min-w-[900px] border-collapse">
             <thead>
               <tr className="bg-primary text-white">
@@ -215,16 +198,16 @@ export default function DeceasedRegisterReport({
                   Municipal Cemetery — Deceased Register
                 </th>
               </tr>
-              <tr className="bg-muted text-muted-fg uppercase text-[10px] tracking-wider border-b border-border font-bold">
-                <th className="p-3">No.</th>
-                <th className="p-3">Full name</th>
-                <th className="p-3">Gender</th>
-                <th className="p-3">Born</th>
-                <th className="p-3">Died</th>
-                <th className="p-3">Contract #</th>
-                <th className="p-3">Client</th>
-                <th className="p-3">Plot</th>
-                <th className="p-3" colSpan={2}>
+              <tr className="bg-muted text-muted-fg uppercase text-[10px] tracking-wider font-bold">
+                <th className="p-3 sticky top-0 z-10 bg-muted border-b border-border">No.</th>
+                <th className="p-3 sticky top-0 z-10 bg-muted border-b border-border">Full name</th>
+                <th className="p-3 sticky top-0 z-10 bg-muted border-b border-border">Gender</th>
+                <th className="p-3 sticky top-0 z-10 bg-muted border-b border-border">Born</th>
+                <th className="p-3 sticky top-0 z-10 bg-muted border-b border-border">Died</th>
+                <th className="p-3 sticky top-0 z-10 bg-muted border-b border-border">Contract #</th>
+                <th className="p-3 sticky top-0 z-10 bg-muted border-b border-border">Client</th>
+                <th className="p-3 sticky top-0 z-10 bg-muted border-b border-border">Plot</th>
+                <th className="p-3 sticky top-0 z-10 bg-muted border-b border-border" colSpan={2}>
                   Actions
                 </th>
               </tr>
@@ -232,7 +215,7 @@ export default function DeceasedRegisterReport({
             <tbody className="divide-y divide-border font-semibold">
               {rows.map((r, idx) => (
                 <tr key={r.id} className="hover:bg-muted/50">
-                  <td className="p-3 text-muted-fg font-mono">{(currentPage - 1) * PAGE_SIZE + idx + 1}</td>
+                  <td className="p-3 text-muted-fg font-mono">{(meta.current_page - 1) * meta.per_page + idx + 1}</td>
                   <td className="p-3 text-foreground whitespace-nowrap">{composeName(r)}</td>
                   <td className="p-3">{capitalizeGender(r.gender)}</td>
                   <td className="p-3">{fmtDateShort(r.date_of_birth)}</td>
@@ -252,7 +235,7 @@ export default function DeceasedRegisterReport({
                     <button
                       type="button"
                       onClick={() => setSelected(r)}
-                      className="p-1.5 bg-muted hover:bg-muted text-muted-fg rounded-md border border-border cursor-pointer inline-flex"
+                      className="p-1.5 bg-muted hover:bg-border text-muted-fg rounded-md border border-border cursor-pointer inline-flex"
                       title="View record details"
                     >
                       <Eye className="w-3.5 h-3.5" />
@@ -263,7 +246,7 @@ export default function DeceasedRegisterReport({
             </tbody>
           </table>
         </div>
-        <PaginationRow page={currentPage} pageSize={PAGE_SIZE} total={filtered.length} onPageChange={setPage} />
+        <PaginationRow page={meta.current_page} pageSize={meta.per_page} total={meta.total} onPageChange={setPage} />
       </ReportFrame>
 
       {selected && (

@@ -139,40 +139,45 @@ export default function ReportsPage() {
   }, [topTab, reportId, filters]);
 
   return (
-    <div className="space-y-5">
-      <AdminPageHeader
-        eyebrow="Reports Center"
-        title="Reports"
-        description="One workspace for analytics, registers, exports, and contract imports."
-      />
+    <div className="h-full flex flex-col gap-5 min-h-0 print:h-auto">
+      {/* Pinned shell: page header + tab bars stay put; the report body scrolls */}
+      <div className="shrink-0 space-y-5">
+        <AdminPageHeader
+          eyebrow="Reports Center"
+          title="Reports"
+          description="One workspace for analytics, registers, exports, and contract imports."
+        />
 
-      {/* Top-level tabs */}
-      <AdminPanel className="p-1 inline-flex gap-1 flex-wrap">
-        {CENTER_TABS.map((t) => (
-          <button key={t.id} type="button" onClick={() => handleTopTab(t.id)} className={topTabCls(topTab === t.id)}>
-            {t.label}
-          </button>
-        ))}
-      </AdminPanel>
-
-      {topTab === 'reports' && (
-        <div className="border-b border-border inline-flex gap-1 flex-wrap">
-          {REPORT_TABS.map((r) => (
-            <button
-              key={r.id}
-              type="button"
-              onClick={() => handleReport(r.id)}
-              className={reportTabCls(reportId === r.id)}
-            >
-              {r.label}
+        {/* Top-level tabs */}
+        <AdminPanel className="p-1 inline-flex gap-1 flex-wrap">
+          {CENTER_TABS.map((t) => (
+            <button key={t.id} type="button" onClick={() => handleTopTab(t.id)} className={topTabCls(topTab === t.id)}>
+              {t.label}
             </button>
           ))}
-        </div>
-      )}
+        </AdminPanel>
 
-      <Suspense fallback={<ReportsSkeleton />}>
-        {reportNode}
-      </Suspense>
+        {topTab === 'reports' && (
+          <div className="border-b border-border inline-flex gap-1 flex-wrap">
+            {REPORT_TABS.map((r) => (
+              <button
+                key={r.id}
+                type="button"
+                onClick={() => handleReport(r.id)}
+                className={reportTabCls(reportId === r.id)}
+              >
+                {r.label}
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
+
+      <div className="flex-1 min-h-0 overflow-y-auto flex flex-col print:overflow-visible print:h-auto print:flex-none">
+        <Suspense fallback={<ReportsSkeleton />}>
+          {reportNode}
+        </Suspense>
+      </div>
     </div>
   );
 }

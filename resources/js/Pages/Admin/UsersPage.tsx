@@ -6,6 +6,7 @@ import AdminLayout from '@/Layouts/AdminLayout';
 import {
     AdminButton,
     AdminPageHeader,
+    AdminPagination,
     AdminPanel,
     AdminPanelHeader,
     AdminStatCard,
@@ -125,6 +126,16 @@ onResendInvite={(u: User) => void staff.resendInvite(u)}
                 onCopyInviteLink={(u: User) => void staff.copyInviteLink(u)}
                 onRevokeInvites={(u: User) => void staff.revokeInvites(u)}
                 />
+
+                {staff.pagination && !staff.loading && !staff.errorMsg && (
+                    <AdminPagination
+                        page={staff.page}
+                        totalPages={staff.pagination.totalPages}
+                        totalItems={staff.pagination.total}
+                        pageSize={staff.pagination.perPage}
+                        onChange={staff.setPage}
+                    />
+                )}
             </AdminPanel>
 
             {dialog.kind === 'add' && (

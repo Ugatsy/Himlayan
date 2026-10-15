@@ -53,7 +53,7 @@ class SettingsController extends Controller
     ];
 
     /** Read-through cache shared by the admin and public readers. */
-    private function cachedSettings(): array
+    private static function cachedSettings(): array
     {
         return Cache::remember(self::CACHE_KEY, self::CACHE_TTL_SECONDS, function () {
             $settings = [];
@@ -65,11 +65,26 @@ class SettingsController extends Controller
         });
     }
 
+    /**
+     * The anonymous-safe subset, for callers that are not the API (the SEO
+     * structured data and the sitemap read the office identity off the server
+     * rather than round-tripping `/api/settings/public` on the client).
+     *
+     * Static so HandleInertiaRequests can share it with every Inertia page; the
+     * cache means it is one read, not one per page view.
+     *
+     * @return array<string, string>
+     */
+    public static function publicSettings(): array
+    {
+        return array_intersect_key(self::cachedSettings(), array_flip(self::PUBLIC_KEYS));
+    }
+
     public function index(): JsonResponse
     {
         return response()->json([
             'success' => true,
-            'data' => $this->cachedSettings(),
+            'data' => self::cachedSettings(),
         ]);
     }
 
@@ -84,10 +99,7 @@ class SettingsController extends Controller
     {
         return response()->json([
             'success' => true,
-            'data' => array_intersect_key(
-                $this->cachedSettings(),
-                array_flip(self::PUBLIC_KEYS),
-            ),
+            'data' => self::publicSettings(),
         ]);
     }
 
@@ -111,7 +123,7 @@ class SettingsController extends Controller
 
         return response()->json([
             'success' => true,
-            'data' => $this->cachedSettings(),
+            'data' => self::cachedSettings(),
         ]);
     }
 
