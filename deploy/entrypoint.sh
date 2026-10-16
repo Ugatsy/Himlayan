@@ -114,6 +114,17 @@ php /var/www/html/artisan migrate --force --no-interaction
 echo "[entrypoint] Creating storage link..."
 php /var/www/html/artisan storage:link --no-interaction --quiet || true
 
+# Report on the Inertia SSR bridge at boot, so a misconfigured deploy says so in
+# the log instead of silently serving an empty client-rendered shell for the body
+# while the <head> tags look perfectly healthy. See App\Support\Seo\SsrGateway.
+if [ -f /var/www/html/bootstrap/ssr/ssr.js ]; then
+    echo "[entrypoint] SSR bundle present; node: $(node --version 2>/dev/null || echo 'MISSING')"
+else
+    echo "[entrypoint] WARNING: bootstrap/ssr/ssr.js is missing."
+    echo "[entrypoint]          Landing-page body copy will NOT be server-rendered."
+    echo "[entrypoint]          Head metadata still works; crawlers just see an empty page."
+fi
+
 # Caching config in production speeds things up, but env must be resolved first.
 if [ "${APP_ENV:-production}" = "production" ]; then
     php /var/www/html/artisan config:cache --no-interaction || true

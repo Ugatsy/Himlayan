@@ -5,7 +5,9 @@ namespace Tests\Feature;
 use App\Support\Seo\SsrGateway;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Route;
+use Inertia\Ssr\BundleDetector;
 use Inertia\Ssr\Gateway;
 use Tests\TestCase;
 
@@ -30,7 +32,30 @@ class InertiaSsrTest extends TestCase
     {
         parent::setUp();
         $this->seed(\Database\Seeders\SettingSeeder::class);
+
+        // Pin the bundle to a file that certainly exists.
+        //
+        // `BundleDetector` walks config('inertia.ssr.bundle') and then a list of
+        // conventional paths, returning the first that exists — so whether a
+        // dispatch is even attempted depends on whether `bootstrap/ssr/ssr.js`
+        // happens to be built. CI runs the PHP suite *before* `npm run build`,
+        // so it is absent there and present on a developer machine. Without
+        // this, half of these assertions would pass or fail depending on
+        // whether the frontend had been built.
+        $this->fakeBundle = storage_path('framework/testing/fake-ssr-bundle.js');
+        @mkdir(dirname($this->fakeBundle), 0777, true);
+        file_put_contents($this->fakeBundle, '// test double');
+        config(['inertia.ssr.bundle' => $this->fakeBundle]);
     }
+
+    protected function tearDown(): void
+    {
+        @unlink($this->fakeBundle ?? '');
+
+        parent::tearDown();
+    }
+
+    private string $fakeBundle;
 
     private function ssrSource(): string
     {
@@ -91,6 +116,70 @@ class InertiaSsrTest extends TestCase
             count($expected),
             SsrGateway::SSR_ROUTES,
             'the SSR bundle glob and SsrGateway::SSR_ROUTES cover a different number of pages',
+        );
+    }
+
+    /**
+     * A broken bridge used to fail silently: the site served a 7 KB empty
+     * shell, every test passed, and the `<head>` still looked perfect. These
+     * pin the warning that makes that failure visible.
+     */
+    public function test_a_dispatch_that_returns_nothing_is_logged(): void
+    {
+        config(['inertia.ssr.enabled' => true]);
+
+        // Nothing is listening on the SSR port in the test environment, so the
+        // dispatch genuinely comes back empty.
+        Log::spy();
+
+        $this->get('/')->assertOk();
+
+        Log::shouldHaveReceived('warning')
+            ->once()
+            ->withArgs(fn (string $message): bool => str_contains($message, 'returned no markup')
+                && str_contains($message, 'Public/LandingPage'));
+    }
+
+    public function test_the_warning_is_throttled_so_a_dead_process_cannot_flood_the_log(): void
+    {
+        config(['inertia.ssr.enabled' => true]);
+
+        Log::spy();
+
+        foreach (range(1, 5) as $ignored) {
+            $this->get('/')->assertOk();
+        }
+
+        // Five page views, one outage — not five log lines.
+        Log::shouldHaveReceived('warning')->once();
+    }
+
+    public function test_no_warning_is_logged_for_a_route_that_is_not_dispatched(): void
+    {
+        config(['inertia.ssr.enabled' => true]);
+
+        Log::spy();
+
+        // /map is deliberately excluded from the whitelist: it is not a failure,
+        // and warning about it on every view would be pure noise.
+        $this->get('/map')->assertOk();
+        $this->get('/login')->assertOk();
+
+        Log::shouldNotHaveReceived('warning');
+    }
+
+    /**
+     * The bundle path has to be discoverable, and the configured one wins. This
+     * is the invariant whose failure produced the production outage: a gateway
+     * that quietly finds no bundle dispatches nothing, every request renders an
+     * empty shell, and nothing anywhere says so.
+     */
+    public function test_the_configured_bundle_is_discoverable(): void
+    {
+        $this->assertSame(
+            $this->fakeBundle,
+            (new BundleDetector)->detect(),
+            'the configured SSR bundle is not the one Inertia would use',
         );
     }
 
