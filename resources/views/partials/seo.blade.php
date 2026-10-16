@@ -16,6 +16,26 @@
 --}}
 <title>{{ $seoMeta['title'] }}</title>
 
+{{--
+    Google Search Console ownership verification for solano-lgu-himlayan.com
+    (Search Console -> Settings -> Ownership verification -> HTML tag).
+
+    The HTML-tag method rather than the HTML-file method on purpose: the token
+    is part of the server-rendered head, so it cannot be lost to a filename
+    typo, a stale cached deploy or a file that got cleaned out of public/.
+    Google only needs it on the homepage; rendering it site-wide is harmless and
+    means it survives a future route moving.
+
+    Keep it after verification — Google re-checks periodically, and removing it
+    drops the property back to unverified, losing Search Console, sitemap
+    submission and the rich-result reports.
+
+    (There is also a stale `public/googlea2cd0d86ce5afb2c.html` in the repo
+    carrying an older, different token. It cannot verify this property and is
+    safe to delete.)
+--}}
+<meta name="google-site-verification" content="sCKuWuIt1LHew7G2gWfX1FdL9HLX6HeCda6e0Oc9nco">
+
 @if ($seoMeta['description'] !== '')
     <meta name="description" content="{{ $seoMeta['description'] }}">
     <meta property="og:type" content="website">
