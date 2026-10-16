@@ -84,7 +84,7 @@ jobs:
             set -e
             cd /home/u565688252/domains/solano-lgu-himlayan.com/laravel-app
 
-            # The deploy rewrites the *live* tree in place: git pull replaces
+            # The deploy rewrites the *live* tree in place: git reset replaces
             # app/, composer install replaces vendor/, and the cache steps below
             # delete and recreate bootstrap/cache/*.php. A request landing
             # mid-swap boots against a half-written tree and dies with a 500 —
@@ -105,8 +105,23 @@ jobs:
             # leave the site offline.
             trap 'rm -f storage/framework/down' EXIT
 
-            # Pull the latest PHP/code changes
-            git pull origin master
+            # Fetch the latest PHP/code changes.
+            #
+            # `git pull` is wrong here and fails in a way that takes the whole
+            # deploy down: it needs a merge strategy and refuses to guess one.
+            # The moment history on master is rewritten — a force-push after an
+            # amend, or a rebase — this checkout diverges from origin and the
+            # job dies with "Need to specify how to reconcile divergent
+            # branches", exit 128, leaving the previous release live.
+            #
+            # This tree is a *build artefact*, never a place work happens: the
+            # repository is the source of truth and anything committed here by
+            # accident is disposable by definition. So the correct reconciliation
+            # is to discard the local checkout and take origin's state exactly.
+            # `--hard` against FETCH_HEAD also un-stages local edits, and
+            # `pull --ff-only` would have the same divergence failure.
+            git fetch origin master
+            git reset --hard FETCH_HEAD
 
             # Refresh production PHP dependencies (respects composer.lock)
             composer install --no-dev --optimize-autoloader --no-interaction
