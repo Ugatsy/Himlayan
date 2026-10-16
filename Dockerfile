@@ -7,10 +7,6 @@ COPY package.json package-lock.json ./
 RUN --mount=type=cache,target=/app/node_modules/.cache npm install
 COPY . .
 RUN npm run build
-# Keep only runtime dependencies. The SSR bundle externalises node_modules, so
-# the Node process in the runtime stage has to resolve react, react-dom,
-# @inertiajs/* and motion itself — but it never needs vite, eslint or tsc.
-RUN npm prune --omit=dev
 
 # ---------- PHP runtime stage ----------
 FROM php:8.4-fpm-alpine
@@ -68,12 +64,17 @@ COPY . .
 # Build assets from the frontend stage
 COPY --from=assets /app/public/build public/build
 
-# The Inertia SSR bundle plus its runtime dependencies. Supervisord runs
-# `node bootstrap/ssr/ssr.js` alongside PHP-FPM; without it Laravel falls back to
-# the client-rendered shell (every page still works, crawlers just see no body
-# copy). See App\Support\Seo\SsrGateway.
+# The Inertia SSR bundle. Supervisord runs `node bootstrap/ssr/ssr.js` alongside
+# PHP-FPM; without it Laravel falls back to the client-rendered shell (every page
+# still works, crawlers just see no body copy). See App\Support\Seo\SsrGateway.
+#
+# No node_modules is copied: the bundle is built with `ssr.noExternal`, so it
+# is self-contained and its only imports are Node built-ins. Copying a pruned
+# node_modules in was what made the bridge break — the bundle reached for
+# `laravel-vite-plugin/inertia-helpers`, a devDependency, which `npm prune
+# --omit=dev` had deleted, and the process died at startup with
+# ERR_MODULE_NOT_FOUND while the site carried on serving a healthy-looking head.
 COPY --from=assets /app/bootstrap/ssr ./bootstrap/ssr
-COPY --from=assets /app/node_modules ./node_modules
 
 # Runtime config: nginx, php-fpm pool, supervisord, PHP overrides
 COPY deploy/nginx.conf /etc/nginx/nginx.conf

@@ -23,6 +23,25 @@ export default defineConfig(({ isSsrBuild }) => ({
     // otherwise copies `publicDir` into the outDir on every build, which would
     // duplicate the entire public directory next to `ssr.js`.
     publicDir: isSsrBuild ? false : 'public',
+
+    // noExternal: bundle EVERY dependency into ssr.js.
+    //
+    // An SSR build externalises bare imports by default, so the output resolves
+    // react, motion and friends from node_modules at boot — and
+    // `laravel-vite-plugin/inertia-helpers` with them, which is a
+    // devDependency. The Docker assets stage runs `npm prune --omit=dev`, so in
+    // production that import threw ERR_MODULE_NOT_FOUND, the Node process died,
+    // and every page fell back to the empty client-rendered shell while the
+    // server-rendered <head> carried on looking perfectly healthy. That failure
+    // was invisible for exactly that reason.
+    //
+    // A self-contained bundle removes the whole class of problem and lets the
+    // runtime image ship without node_modules at all.
+    //
+    // This is the top-level `ssr` key: since Vite 6 it moved out of `build.ssr`,
+    // where it is silently ignored.
+    ...(isSsrBuild ? { ssr: { noExternal: true } } : {}),
+
     plugins: [
         ...(isSsrBuild ? [] : [laravel({ input: 'resources/js/app.tsx', refresh: true })]),
         react(),
@@ -41,7 +60,9 @@ export default defineConfig(({ isSsrBuild }) => ({
         // to `true` would emit `manifest.json` and silently break asset URLs.
         ...(isSsrBuild
             ? {
-                  ssr: 'resources/js/ssr.tsx',
+                  // The entry comes from `--ssr resources/js/ssr.tsx` on the CLI
+                  // (see the build:ssr script), so nothing else is needed here.
+                  //
                   // One file the Node process can require directly, rather
                   // than chunks it would have to resolve at runtime.
                   rollupOptions: { output: { codeSplitting: false } },
