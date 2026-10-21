@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Support\HelpBotLiveData;
 use App\Support\UserGuide;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -18,6 +19,12 @@ use Throwable;
  * session key, no PII at rest). The route carries `role:` middleware, and the
  * role that reaches the model is read from the authenticated session — never
  * from the request body, which is client-writable.
+ *
+ * On top of the user guide, the bot can quote live database records (a
+ * contract's balance, a lot's geometry) when the message names one — the
+ * role-scoped lookup and its RBAC gate live in HelpBotLiveData and run
+ * before the provider is called, so a blocked role's data never leaves the
+ * database.
  *
  * Every request spends provider tokens, so the route also carries the
  * hardcoded `throttle:help-bot` limiter.
@@ -46,10 +53,16 @@ class HelpBotController extends Controller
             ], 503);
         }
 
+        $message = trim($validated['message']);
+
+        // Contract numbers / lot names in the message become live database
+        // results — role-scoped by HelpBotLiveData before the provider call.
+        $liveResults = HelpBotLiveData::for($request->user(), $message);
+
         $messages = array_merge(
-            [['role' => 'system', 'content' => $this->systemPrompt((string) $request->user()?->role)]],
+            [['role' => 'system', 'content' => $this->systemPrompt((string) $request->user()?->role, $liveResults)]],
             $this->trimmedHistory($validated['history'] ?? []),
-            [['role' => 'user', 'content' => trim($validated['message'])]],
+            [['role' => 'user', 'content' => $message]],
         );
 
         try {
@@ -160,17 +173,22 @@ class HelpBotController extends Controller
     }
 
     /**
-     * The system prompt: role-scoped, guide-only, and explicitly told what to
-     * do when the guide has no answer — the honest refusal is what keeps the
-     * bot from inventing menus that do not exist.
+     * The system prompt: role-scoped, guide + role-allowed live records, and
+     * explicitly told what to do when neither has an answer — the honest
+     * refusal is what keeps the bot from inventing menus or data.
+     *
+     * The LIVE DATABASE RESULTS section is injected only when the message
+     * named a record or asked for financial data: an always-present but
+     * empty database section would make the "couldn't find the record"
+     * rule fire on ordinary how-to questions.
      */
-    private function systemPrompt(string $role): string
+    private function systemPrompt(string $role, ?string $liveResults): string
     {
         $corpus = UserGuide::forModel(max(4000, (int) config('helpbot.guide_max_chars')));
 
-        return implode("\n", [
+        $lines = [
             'You are the Himlayan Cemetery System Help Bot for Himlayan Memorial Park in Solano, Nueva Vizcaya.',
-            "Answer the user's question using ONLY the provided User Guide.",
+            "Answer the user's question using ONLY the provided User Guide and, when present, the LIVE DATABASE RESULTS.",
             "The user's role is {$role}, so keep the answer relevant to what that role can actually do.",
             '',
             'Rules:',
@@ -179,6 +197,13 @@ class HelpBotController extends Controller
             // literal asterisks and hashes. Numbering and dashes are fine —
             // they are plain text already.
             '- Reply in plain text only: no Markdown syntax such as **bold**, `code`, or # headings. Numbered steps and lines beginning with - are fine.',
+            '- You have access to the USER GUIDE and LIVE DATABASE RESULTS.',
+            // Keyed to the section *beginning* with the denial, not the
+            // phrase's mere presence: a live probe showed gpt-4o-mini
+            // pattern-matching the words 'Access Denied' anywhere in the
+            // prompt and refusing correct balance answers.
+            "- If the LIVE DATABASE RESULTS begin with the words 'Access Denied', politely explain in your own words that the user's role does not have permission to view that data — never quote the internal Access Denied line verbatim. When the LIVE DATABASE RESULTS contain actual records, never refuse — answer from them directly.",
+            "- Never guess or invent database data. If the database results are empty, say you couldn't find the record.",
             '- If the User Guide does not cover the question, say so plainly and suggest contacting the RCC memorial clerk or the system administrator. Never invent features, menus or steps.',
             // A live probe caught partial compliance: the model refused a
             // weather question but happily wrote the haiku asked alongside
@@ -188,7 +213,17 @@ class HelpBotController extends Controller
             '',
             'USER GUIDE:',
             $corpus,
-        ]);
+        ];
+
+        if ($liveResults !== null) {
+            // Last, so the freshest thing in context is the live data the
+            // answer must quote from.
+            $lines[] = '';
+            $lines[] = 'LIVE DATABASE RESULTS:';
+            $lines[] = $liveResults;
+        }
+
+        return implode("\n", $lines);
     }
 
     /**

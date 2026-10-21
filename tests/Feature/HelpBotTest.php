@@ -2,6 +2,8 @@
 
 namespace Tests\Feature;
 
+use App\Models\Contract;
+use App\Models\Plot;
 use App\Models\User;
 use App\Support\UserGuide;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -189,5 +191,172 @@ class HelpBotTest extends TestCase
         // Every .png mention in the guide is inside image syntax, so the
         // filenames leave with it; their alt text stays as a caption.
         $this->assertStringNotContainsString('.png', $corpus, 'Screenshot paths should be stripped.');
+    }
+
+    // ── Live database results + RBAC ───────────────────────────────────
+
+    public function test_rcc_gets_live_contract_balance_data_in_the_prompt(): void
+    {
+        Http::fake(['api.openai.com/*' => Http::response(self::completion('The balance on that contract is PHP 15,250.00.'))]);
+
+        $contract = Contract::factory()->create([
+            'contract_number' => 'HMC-2026-4242',
+            'status' => Contract::STATUS_APPROVED,
+            'total_amount' => 25000,
+            'amount_paid' => 9750,
+            'balance_remaining' => 15250,
+        ]);
+
+        $this->actingAs($this->userWithRole('rcc'))
+            ->postJson('/api/help-bot', ['message' => 'What is the balance on contract HMC-2026-4242?'])
+            ->assertOk()
+            ->assertJsonPath('data.reply', 'The balance on that contract is PHP 15,250.00.');
+
+        // The reply is canned — what matters is that the real record, with
+        // its real amounts, reached the model under the agreed heading.
+        Http::assertSent(function ($request) use ($contract): bool {
+            $system = (string) ($request->data()['messages'][0]['content'] ?? '');
+
+            return str_contains($system, 'LIVE DATABASE RESULTS:')
+                && str_contains($system, 'You have access to the USER GUIDE and LIVE DATABASE RESULTS.')
+                // The verdict line is what keeps small models from
+                // pattern-matching the denial rule and refusing real data.
+                && str_contains($system, "Permission: the user's role is allowed to see these records.")
+                && str_contains($system, 'Contract HMC-2026-4242:')
+                && str_contains($system, '- Total: PHP 25,000.00; Paid: PHP 9,750.00; Balance: PHP 15,250.00')
+                && str_contains($system, '- Client: '.$contract->client->full_name)
+                && str_contains($system, '- Status: '.Contract::STATUS_APPROVED)
+                // The prompt rules teach the denial sentence, so the check
+                // is for the wall itself, not its two words.
+                && ! str_contains($system, 'Access Denied. The user is an Engineer');
+        });
+    }
+
+    public function test_engineer_is_denied_the_same_contract_balance_question(): void
+    {
+        Http::fake(['api.openai.com/*' => Http::response(self::completion('You do not have permission to view that data.'))]);
+
+        $contract = Contract::factory()->create([
+            'contract_number' => 'HMC-2026-4242',
+            'status' => Contract::STATUS_APPROVED,
+            'total_amount' => 25000,
+            'amount_paid' => 9750,
+            'balance_remaining' => 15250,
+        ]);
+        $clientName = (string) $contract->client->full_name;
+
+        $this->actingAs($this->userWithRole('engineer'))
+            ->postJson('/api/help-bot', ['message' => 'What is the balance on contract HMC-2026-4242?'])
+            ->assertOk();
+
+        // The same question from the same database must produce the denial
+        // wall and none of the record: not the amounts, not the client.
+        Http::assertSent(function ($request) use ($clientName): bool {
+            $system = (string) ($request->data()['messages'][0]['content'] ?? '');
+
+            return str_contains($system, 'LIVE DATABASE RESULTS:')
+                && str_contains($system, 'Access Denied. The user is an Engineer and cannot view contract/financial data.')
+                // The prompt rule fires on the section *beginning* with the
+                // denial — pin that ordering, the model depends on it.
+                && preg_match('/LIVE DATABASE RESULTS:\s*Access Denied\. The user is an Engineer/', $system) === 1
+                && ! str_contains($system, 'Contract HMC-2026-4242:')
+                && ! str_contains($system, '15,250.00')
+                && ! str_contains($system, $clientName);
+        });
+    }
+
+    public function test_engineer_can_query_lot_geometry_but_not_financials(): void
+    {
+        Plot::factory()->create([
+            'plot_number' => 'A-113',
+            'section' => 'A-1',
+            'lot_type' => 'single',
+            'lot_view' => 'single',
+            'status' => 'available',
+            'capacity' => 5,
+            'price' => 2000,
+            'ordinance_price' => 1800,
+            'lat' => 16.5874,
+            'lng' => 121.1462,
+            'width' => 4,
+            'height' => 5,
+        ]);
+
+        $sent = [];
+        Http::fake(function ($request) use (&$sent) {
+            $sent[] = (string) ($request->data()['messages'][0]['content'] ?? '');
+
+            return Http::response(self::completion('ok'));
+        });
+
+        $engineer = $this->userWithRole('engineer');
+
+        // A lot question is allowed: geometry and status come through.
+        $this->actingAs($engineer)
+            ->postJson('/api/help-bot', ['message' => 'Tell me about lot A-113.'])
+            ->assertOk()
+            ->assertJsonPath('data.reply', 'ok');
+
+        // A price question about the same lot is financial data: blocked.
+        $this->actingAs($engineer)
+            ->postJson('/api/help-bot', ['message' => 'What is the price of lot A-113?'])
+            ->assertOk()
+            ->assertJsonPath('data.reply', 'ok');
+
+        $geometry = (string) ($sent[0] ?? '');
+        $this->assertStringContainsString('LIVE DATABASE RESULTS:', $geometry);
+        $this->assertStringContainsString('Lot A-113:', $geometry);
+        $this->assertStringContainsString('- Section: A-1', $geometry);
+        $this->assertStringContainsString('- Location: 16.587400, 121.146200', $geometry);
+        $this->assertStringContainsString('- Size: 4.00 m x 5.00 m', $geometry);
+        $this->assertStringContainsString('- Status: available', $geometry);
+        $this->assertStringNotContainsString('2,000.00', $geometry, 'The price must be stripped from an engineer lot lookup.');
+        $this->assertStringNotContainsString('1,800.00', $geometry, 'The ordinance price must be stripped too.');
+        $this->assertStringNotContainsString("Permission: the user's role", $geometry, 'The allowed-role verdict line belongs to rcc/super_admin blocks only.');
+        $this->assertStringNotContainsString('Access Denied. The user is an Engineer', $geometry, 'A plain lot lookup is allowed — no denial wall belongs here.');
+
+        $priced = (string) ($sent[1] ?? '');
+        $this->assertStringContainsString('Access Denied. The user is an Engineer and cannot view contract/financial data.', $priced);
+        $this->assertStringContainsString('Lot A-113:', $priced, 'The lot geometry may still be shown alongside the denial.');
+        $this->assertStringNotContainsString('2,000.00', $priced, 'The price must not leak through the lot block.');
+    }
+
+    public function test_a_how_to_question_about_money_carries_no_database_section(): void
+    {
+        Http::fake(['api.openai.com/*' => Http::response(self::completion('ok'))]);
+
+        // "payment" is a financial word, but "How do I record..." is a guide
+        // question: it must not trigger a lookup, and an engineer asking it
+        // must not be handed a denial for a how-to.
+        $this->actingAs($this->userWithRole('engineer'))
+            ->postJson('/api/help-bot', ['message' => 'How do I record a payment?'])
+            ->assertOk()
+            ->assertJsonPath('data.reply', 'ok');
+
+        Http::assertSent(function ($request): bool {
+            $system = (string) ($request->data()['messages'][0]['content'] ?? '');
+
+            return ! str_contains($system, 'LIVE DATABASE RESULTS:')
+                && ! str_contains($system, 'Access Denied. The user is an Engineer');
+        });
+    }
+
+    public function test_rcc_financial_question_without_a_number_asks_for_the_identifier(): void
+    {
+        Http::fake(['api.openai.com/*' => Http::response(self::completion('ok'))]);
+
+        $this->actingAs($this->userWithRole('rcc'))
+            ->postJson('/api/help-bot', ['message' => 'What is the balance on the Barrientos contract?'])
+            ->assertOk()
+            ->assertJsonPath('data.reply', 'ok');
+
+        // No identifier to look up — the model must be told to ask for the
+        // contract number rather than guess at names.
+        Http::assertSent(function ($request): bool {
+            $system = (string) ($request->data()['messages'][0]['content'] ?? '');
+
+            return str_contains($system, 'LIVE DATABASE RESULTS:')
+                && str_contains($system, 'No contract number or lot name was found in the message.');
+        });
     }
 }
