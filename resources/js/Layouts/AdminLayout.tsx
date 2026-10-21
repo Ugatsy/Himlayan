@@ -10,6 +10,7 @@ import {
     Bell,
     PanelLeftClose,
     PanelLeftOpen,
+    BookOpen,
 } from 'lucide-react';
 
 import AccountMenu from '@/Components/AccountMenu';
@@ -115,6 +116,9 @@ export default function AdminLayout({ children }: AdminLayoutProps) {
         { name: 'User Accounts', path: '/admin/users', icon: Users },
         { name: 'Control Panel', path: '/admin/control-panel', icon: LayoutDashboard },
         { name: 'Settings', path: '/admin/settings', icon: Settings },
+        // The guide is staff-wide, not admin-only — role:super_admin above
+        // gates the workspace rows, while /guide also admits rcc and engineer.
+        { name: 'Help & Guide', path: '/guide', icon: BookOpen },
     ];
 
     // Every item here is already behind role:super_admin in routes/web.php, so
@@ -331,7 +335,14 @@ export default function AdminLayout({ children }: AdminLayoutProps) {
                 style={{ paddingBottom: 'env(safe-area-inset-bottom)' }}
                 className="lg:hidden fixed inset-x-0 bottom-0 z-40 bg-primary border-t border-primary-dark shadow-[0_-2px_10px_rgba(4,17,38,0.30)]"
             >
-                <div className="grid grid-cols-5">
+                {/* Columns are counted, not hardcoded: a fixed `grid-cols-5`
+                    wrapped the sixth item into a second row (a taller bar
+                    under the `pb-24` the shell reserves) as soon as Help &
+                    Guide was added. Same approach RccLayout already uses. */}
+                <div
+                    className="grid"
+                    style={{ gridTemplateColumns: `repeat(${navItems.length}, minmax(0, 1fr))` }}
+                >
                     {navItems.map((item) => {
                         const Icon = item.icon;
                         const isActive = currentPath === item.path;

@@ -17,7 +17,9 @@ bootstrap/cache
 docker-compose.yml
 Dockerfile
 render.yaml
-docs
+# `docs` deliberately ships: docs/user-guide/USER_GUIDE.md is read at runtime
+# by GET /guide (GuideController), so excluding it 404s that page in Docker.
+# (`*.md` below only matches root-level files like README.md.)
 *.md
 *.xls
 *.docx

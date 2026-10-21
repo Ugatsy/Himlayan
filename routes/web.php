@@ -143,6 +143,13 @@ Route::get('/engineer/workspace', fn () => Inertia::render('Engineer/EngineerWor
     ->middleware(['auth', 'verified', 'role:engineer,silent'])
     ->name('engineer.workspace');
 
+// End-user guide (docs/user-guide/USER_GUIDE.md) — staff only. It embeds the
+// /images/guide/*.png screenshots, which show real client and deceased
+// records, so it must never be reachable by guests.
+Route::get('/guide', [\App\Http\Controllers\GuideController::class, 'show'])
+    ->middleware(['auth', 'verified', 'role:rcc,engineer,super_admin'])
+    ->name('guide');
+
 // Fallback for `/storage/{path}` on hosts where `public/storage` is not a
 // symlink into `storage/app/public` — notably the Hostinger layout, where the
 // document root is `public_html` but the app is a sibling `laravel-app`

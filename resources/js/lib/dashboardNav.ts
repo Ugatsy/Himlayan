@@ -8,6 +8,7 @@ import {
     Briefcase,
     Scale,
     Ruler,
+    BookOpen,
 } from 'lucide-react';
 import type { FeaturesConfig, UserRole } from '@/types';
 
@@ -38,6 +39,7 @@ const adminNav: DashboardNavItem[] = [
     { name: 'User Accounts', path: '/admin/users', icon: Users },
     { name: 'Control Panel', path: '/admin/control-panel', icon: Settings },
     { name: 'Settings', path: '/admin/settings', icon: Settings },
+    { name: 'Help & Guide', path: '/guide', icon: BookOpen },
 ];
 
 const rccNav: DashboardNavItem[] = [
@@ -46,10 +48,14 @@ const rccNav: DashboardNavItem[] = [
     { name: 'Map', path: '/rcc/map', icon: MapPin, module: 'map' },
     { name: 'Reports', path: '/rcc/reports', icon: Briefcase, module: 'reports' },
     { name: 'Ordinance', path: '/rcc/ordinance', icon: Scale, module: 'ordinance' },
+    { name: 'Help & Guide', path: '/guide', icon: BookOpen },
 ];
 
 const engineerNav: DashboardNavItem[] = [
     { name: 'Engineer Workspace', path: '/engineer', icon: Ruler },
+    // /guide is one document for every role, so it carries no module flag —
+    // filterNavByFeatures keeps an unflagged item for all of them.
+    { name: 'Help & Guide', path: '/guide', icon: BookOpen },
 ];
 
 /**

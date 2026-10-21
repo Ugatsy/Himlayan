@@ -11,6 +11,7 @@ import {
     PanelLeftClose,
     PanelLeftOpen,
     Briefcase,
+    BookOpen,
 } from 'lucide-react';
 
 import AccountMenu from '@/Components/AccountMenu';
@@ -117,6 +118,10 @@ export default function RccLayout({ children }: RccLayoutProps) {
         { name: 'Map', path: '/rcc/map', icon: MapPin, module: 'map' },
         { name: 'Reports', path: '/rcc/reports', icon: Briefcase, module: 'reports' },
         { name: 'Ordinance', path: '/rcc/ordinance', icon: Scale, module: 'ordinance' },
+        // No `module`: /guide is the manual for every role and is never
+        // flag-gated, so it survives moduleEnabled() and the bottom bar's
+        // count-driven grid sizes itself around the extra item.
+        { name: 'Help & Guide', path: '/guide', icon: BookOpen },
         // "My Profile" is intentionally absent: the avatar is the account entry
         // point (AccountMenu), so it is not repeated as a nav row.
     ];

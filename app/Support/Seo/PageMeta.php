@@ -114,6 +114,7 @@ final class PageMeta
         'confirm-password' => 'Confirm Password',
         'verify-email' => 'Email Verification',
         'dashboard' => 'Dashboard',
+        'guide' => 'User Guide',
         'profile.edit' => 'Profile',
         'invite.show' => 'Set Your Password',
     ];

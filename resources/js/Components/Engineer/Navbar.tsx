@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { Link, router, usePage } from '@inertiajs/react';
 import { motion, AnimatePresence } from 'motion/react';
-import { ArrowRight, MapPin, LogIn, LogOut, Wrench, Home, Shield, User, Mail, Pencil, Camera, Check, X, Lock, RotateCcw, RotateCw, Bell, Trash2, Download, Map as MapIcon, ChevronDown } from 'lucide-react';
+import { ArrowRight, MapPin, LogIn, LogOut, Wrench, Home, Shield, User, Mail, Pencil, Camera, Check, X, Lock, RotateCcw, RotateCw, Bell, BookOpen, Trash2, Download, Map as MapIcon, ChevronDown } from 'lucide-react';
 import type { AuthUser } from '@/types/inertia';
 import type { UserNotification } from '@/types';
 import PasswordChangeSection from '@/Components/PasswordChangeSection';
@@ -601,6 +601,18 @@ className={`relative p-2 rounded-full border border-transparent transition-all c
                   </AnimatePresence>
                 </div>
 
+                {/* Help & Guide — the staff manual at /guide (role-gated: its
+                    screenshots show real records). Sits outside the
+                    notifications ref, so opening it is not an "outside click". */}
+                <Link
+                  href="/guide"
+                  title="Help & Guide"
+                  aria-label="Help & Guide"
+                  className={`p-2 rounded-full border border-transparent transition-all cursor-pointer ${iconBtnIdle}`}
+                >
+                  <BookOpen className="w-4 h-4" />
+                </Link>
+
                 {/* Avatar stack + account trigger + collaborator panel.
                     One ref wraps all three so outside-clicks are judged
                     against the whole group, not just the stack. */}
@@ -839,6 +851,14 @@ className={`relative p-2 rounded-full border border-transparent transition-all c
                         >
                           <User className="w-3.5 h-3.5 text-muted-fg" />
                           Edit Profile
+                        </Link>
+                        <Link
+                          href="/guide"
+                          onClick={() => setShowProfileModal(false)}
+                          className="w-full py-1.5 px-3 bg-card hover:bg-muted text-muted-fg rounded-lg font-medium text-xs transition-colors flex items-center justify-center gap-1.5 border border-border"
+                        >
+                          <BookOpen className="w-3.5 h-3.5 text-muted-fg" />
+                          Help & Guide
                         </Link>
                         <button
                           onClick={openPasswordModal}
