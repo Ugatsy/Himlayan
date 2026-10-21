@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\Contract;
 use App\Models\Plot;
+use App\Models\Setting;
 use App\Models\User;
 use App\Support\UserGuide;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -468,5 +469,71 @@ class HelpBotTest extends TestCase
                 && str_contains($system, '- Occupied plots: 2')
                 && ! str_contains($system, 'Access Denied. The user is an Engineer');
         });
+    }
+
+    // ── Company name + role-aware fallback ─────────────────────────────
+
+    public function test_the_company_name_comes_from_settings(): void
+    {
+        Http::fake(['api.openai.com/*' => Http::response(self::completion('ok'))]);
+
+        Setting::set('cemetery_name', 'St. Peter Memorial Park');
+
+        $this->actingAs($this->userWithRole('rcc'))
+            ->postJson('/api/help-bot', ['message' => 'How do I create a contract?'])
+            ->assertOk()
+            ->assertJsonPath('data.reply', 'ok');
+
+        Http::assertSent(function ($request): bool {
+            $system = (string) ($request->data()['messages'][0]['content'] ?? '');
+
+            return str_contains($system, 'St. Peter Memorial Park')
+                && str_contains($system, 'USER GUIDE:');
+        });
+    }
+
+    public function test_an_unconfigured_install_uses_a_neutral_identity(): void
+    {
+        Http::fake(['api.openai.com/*' => Http::response(self::completion('ok'))]);
+
+        // No cemetery_name row: the bot must not invent one.
+        $this->actingAs($this->userWithRole('rcc'))
+            ->postJson('/api/help-bot', ['message' => 'How do I create a contract?'])
+            ->assertOk()
+            ->assertJsonPath('data.reply', 'ok');
+
+        Http::assertSent(function ($request): bool {
+            $system = (string) ($request->data()['messages'][0]['content'] ?? '');
+
+            return str_contains($system, 'You are the cemetery management system Help Bot.');
+        });
+    }
+
+    public function test_the_fallback_contact_is_role_aware(): void
+    {
+        $sent = [];
+        Http::fake(function ($request) use (&$sent) {
+            $sent[] = (string) ($request->data()['messages'][0]['content'] ?? '');
+
+            return Http::response(self::completion('ok'));
+        });
+
+        // An out-of-guide question exercises the fallback rule rather than
+        // the guide corpus, so the role-specific contact is the thing that
+        // varies across the three prompts.
+        foreach (['engineer', 'rcc', 'super_admin'] as $role) {
+            $this->actingAs($this->userWithRole($role))
+                ->postJson('/api/help-bot', ['message' => 'How do I defragment the flux capacitor?'])
+                ->assertOk()
+                ->assertJsonPath('data.reply', 'ok');
+        }
+
+        $this->assertStringContainsString('the Engineering Lead or the System Administrator', $sent[0]);
+        $this->assertStringNotContainsString('the RCC memorial clerk', $sent[0]);
+        $this->assertStringNotContainsString('the RCC Supervisor', $sent[0]);
+        $this->assertStringContainsString('the RCC Supervisor', $sent[1]);
+        $this->assertStringContainsString('IT Support', $sent[2]);
+        // The synonym rule ships in every prompt.
+        $this->assertStringContainsString('"design", "draw", "create" and "edit" as synonyms', $sent[0]);
     }
 }
