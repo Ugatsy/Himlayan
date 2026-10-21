@@ -161,6 +161,24 @@ class HelpBotTest extends TestCase
             ->assertJsonMissing(['message' => 'upstream exploded']);
     }
 
+    public function test_markdown_in_a_completion_is_normalised_to_plain_text(): void
+    {
+        // Live models drift toward Markdown even when the prompt forbids it,
+        // so the conversion is deterministic server-side. Italics (`*x*`) are
+        // left alone — they read fine as asterisks and are rare in answers.
+        Http::fake(['api.openai.com/*' => Http::response(self::completion(
+            "### Steps\n1. Open the **Contracts** page.\n2. Click `Create Contract`.\n> Note: see [the guide](/guide) first."
+        ))]);
+
+        $this->actingAs($this->userWithRole('rcc'))
+            ->postJson('/api/help-bot', ['message' => 'How do I assign a plot?'])
+            ->assertOk()
+            ->assertJsonPath(
+                'data.reply',
+                "Steps\n1. Open the Contracts page.\n2. Click Create Contract.\nNote: see the guide first."
+            );
+    }
+
     public function test_the_guide_corpus_strips_screenshot_paths_but_keeps_prose(): void
     {
         $corpus = UserGuide::forModel(60000);
