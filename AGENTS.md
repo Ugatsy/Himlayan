@@ -195,6 +195,18 @@ Two separate mechanisms, deliberately not merged.
 - **Not covered:** `/broadcasting/auth` and `POST /invite/{token}` are deliberately outside `throttle:api`. The invite route self-limits (`UserInviteController::MAX_ATTEMPTS`, which locks the invite) and a second limiter produced a confusing double lockout on the password form.
 - `tests/Feature/ApiRateLimitTest.php` pins the tiering, the account-keying, the per-IP ceiling, the zero-disables semantics and the login lockout.
 
+## AI Help Bot (`POST /api/help-bot`)
+
+The floating chat widget (RCC + Admin shells) and the Engineer Navbar's header chat button answer staff questions from `docs/user-guide/USER_GUIDE.md` through an OpenAI-compatible chat-completions API. Backend: `HelpBotController` + `config/helpbot.php`. Frontend: `resources/js/Components/HelpBot/` — `HelpBotPanel` is the conversation window (self-contained state), `HelpBotWidget` the floating launcher, `HelpBotHeaderButton` the engineer one.
+
+- **No key = off, not broken.** `provider()` resolves `HELP_BOT_PROVIDER=auto` → `OPENAI_API_KEY` first, then `OPENROUTER_API_KEY`; with neither the endpoint answers 503 `not_configured` and the widget shows copy naming the fix. The key is the kill switch — deliberately no feature flag.
+- **The role comes from the session, never the request body** (`$request->user()->role`; a client-sent `role` field is ignored), behind the same `role:rcc,engineer,super_admin` gate as /guide.
+- **Stateless**: the client replays its own last turns and the server re-caps to `HELP_BOT_HISTORY_MESSAGES`. Nothing about a chat is stored — no table, no PII at rest.
+- **`UserGuide` (`app/Support/UserGuide.php`) owns the guide path** for both /guide and the bot corpus, so they cannot drift apart. `forModel()` strips image/link targets, collapses whitespace and caps at `HELP_BOT_GUIDE_MAX_CHARS`, cached on mtime+cap.
+- **`throttle:help-bot` is hardcoded** (20 / 5 min per account) in `AppServiceProvider::configureRateLimiting()` — every request spends provider tokens, so it is not env-tunable, like the credential budgets. It stacks on the group's `throttle:api`.
+- The engineer launcher is header-mounted on purpose: the workspace's bottom-right corner is the map control stack, so a floating button there would sit on live controls.
+- The three new frontend files + `lib/helpBot.ts` are in the `lint` script and need no `eslint.config.js` override (they lint strict). `tests/Feature/HelpBotTest.php` pins the role-from-session rule, the history cap, the 503/502 paths and the corpus sanitization.
+
 ## Google OAuth gotchas (`redirect_uri_mismatch`)
 
 - Google rejects the request with `Error 400: redirect_uri_mismatch` **before it ever reaches this app** when the `redirect_uri` it receives isn't registered verbatim in the Google Cloud Console OAuth client. Two separate URIs are in play:

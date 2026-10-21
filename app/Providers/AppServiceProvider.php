@@ -268,6 +268,19 @@ class AppServiceProvider extends ServiceProvider
             );
         });
 
+        // AI Help Bot: every request spends provider tokens, so this budget is
+        // hardcoded like the credential endpoints above rather than configured
+        // in config/rate-limiting.php — an env edit should not be able to uncap
+        // a billable endpoint. 20 questions / 5 min per account is generous for
+        // a human asking for help and tight enough that a runaway client cannot
+        // run up a bill. It stacks on the group's generic `throttle:api` write
+        // budget instead of replacing it.
+        RateLimiter::for('help-bot', function (Request $request) {
+            return Limit::perMinutes(5, 20)->by(
+                'help-bot|'.($request->user()?->getAuthIdentifier() ?? $request->ip())
+            );
+        });
+
         $this->configureApiRateLimiting();
     }
 

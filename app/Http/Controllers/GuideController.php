@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Support\UserGuide;
 use Illuminate\Support\Facades\Cache;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -15,27 +16,23 @@ use League\CommonMark\MarkdownConverter;
 class GuideController extends Controller
 {
     /**
-     * The guide is one Markdown document checked into the repository, so the
-     * repository copy is the only source of truth — there is no second,
-     * admin-edited copy to drift out of sync.
-     *
-     * NOTE: `docs` must stay out of `.dockerignore` or this file is missing
-     * from the production image and /guide 404s only on Render.
-     */
-    private const SOURCE = 'docs/user-guide/USER_GUIDE.md';
-
-    /**
      * Render the end-user guide for the staff-only /guide page.
      *
      * Gated by `role:rcc,engineer,super_admin` on the route because the
      * embedded screenshots (public/images/guide/*.png) show real client and
      * deceased records.
      *
-     * @return Response
+     * The guide is one Markdown document checked into the repository, so the
+     * repository copy is the only source of truth — there is no second,
+     * admin-edited copy to drift out of sync. `UserGuide` owns the path, so
+     * this page and the Help Bot corpus read the same file by construction.
+     *
+     * NOTE: `docs` must stay out of `.dockerignore` or this file is missing
+     * from the production image and /guide 404s only on Render.
      */
     public function show(): Response
     {
-        $path = base_path(self::SOURCE);
+        $path = UserGuide::path();
         abort_unless(is_file($path), 404, 'Guide source not found.');
 
         // Keyed on mtime: editing the document invalidates the entry without

@@ -12,6 +12,7 @@ import CollaboratorPanel, {
   type NormalizedCollaborator,
 } from '@/Components/Engineer/CollaboratorPanel';
 import { useEngineerPresence } from '@/Components/Engineer/EngineerCollaborationProvider';
+import HelpBotHeaderButton from '@/Components/HelpBot/HelpBotHeaderButton';
 
 import solanoLguSealImg from '@/assets/images/solano_lgu_seal.jpg';
 import { HimlayanMark } from '@/Components/Brand/HimlayanMark';
@@ -612,6 +613,11 @@ className={`relative p-2 rounded-full border border-transparent transition-all c
                 >
                   <BookOpen className="w-4 h-4" />
                 </Link>
+
+                {/* AI Help Bot — asks the same guide the link above opens.
+                    Header-mounted rather than a floating bottom-right button:
+                    on the workspace that corner is the map control stack. */}
+                <HelpBotHeaderButton iconClassName={iconBtnIdle} />
 
                 {/* Avatar stack + account trigger + collaborator panel.
                     One ref wraps all three so outside-clicks are judged
