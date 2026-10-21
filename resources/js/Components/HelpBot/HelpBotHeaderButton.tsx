@@ -1,5 +1,4 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { MessageCircle } from 'lucide-react';
 import HelpBotPanel from '@/Components/HelpBot/HelpBotPanel';
 
 interface HelpBotHeaderButtonProps {
@@ -53,9 +52,16 @@ export default function HelpBotHeaderButton({ iconClassName = '' }: HelpBotHeade
                 aria-expanded={open}
                 aria-controls="help-bot-panel"
                 title="Help Bot"
-                className={`cursor-pointer rounded-full border border-transparent p-2 transition-all ${iconClassName}`}
+                className={`cursor-pointer rounded-full border border-transparent p-1 transition-all ${iconClassName}`}
             >
-                <MessageCircle className="h-4 w-4" />
+                {/* Same mascot as the floating launcher, sized to sit beside
+                    the 16px header icons without breaking their row rhythm.
+                    alt="" — the button's aria-label carries the meaning. */}
+                <img
+                    src="/images/mummy-bot.png"
+                    alt=""
+                    className="h-7 w-7 rounded-full object-cover"
+                />
             </button>
             <HelpBotPanel
                 open={open}

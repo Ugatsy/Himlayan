@@ -105,6 +105,34 @@
     }
 }
 
+/* ── Help Bot hover ────────────────────────────────────────────────────
+ * The floating launcher's mascot bobs on the Y axis while its drop-shadow
+ * tightens as it rises, so the badge reads as hovering a few pixels above
+ * the page rather than sliding flatly up and down. The shadow uses the
+ * same ink the shells use for their float shadows
+ * (shadow-[0_-2px_10px_rgba(4,17,38,0.30)]) so it belongs to the palette.
+ *
+ * The source PNG is opaque (24bpp, white background), so the shadow traces
+ * the circular disc the image is clipped to, not the mascot's silhouette.
+ * The global prefers-reduced-motion block above collapses this to a single
+ * frame for users who ask for it.
+ * --------------------------------------------------------------------- */
+@keyframes float-bot {
+    0%,
+    100% {
+        transform: translateY(0);
+        filter: drop-shadow(0 8px 8px rgba(4, 17, 38, 0.35));
+    }
+    50% {
+        transform: translateY(-7px);
+        filter: drop-shadow(0 2px 3px rgba(4, 17, 38, 0.15));
+    }
+}
+
+.animate-float-bot {
+    animation: float-bot 3.2s ease-in-out infinite;
+}
+
 @layer base {
     :root {
         --font-heading: 'Playfair Display', serif;

@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Loader2, MessageCircle, SendHorizontal, X } from 'lucide-react';
+import { Loader2, SendHorizontal, X } from 'lucide-react';
 import { askHelpBot, type HelpBotTurn } from '@/lib/helpBot';
 
 interface ChatMessage {
@@ -114,9 +114,14 @@ export default function HelpBotPanel({ open, onClose, className = '' }: HelpBotP
             } ${className}`}
         >
             <div className="flex items-center gap-2.5 border-b border-border bg-primary px-4 py-3 text-primary-fg">
-                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-secondary/20 text-secondary">
-                    <MessageCircle className="h-4 w-4" />
-                </span>
+                {/* The same mascot the two launchers show. The gold ring keeps
+                    the accent the old icon circle carried against the navy
+                    header. alt="" — the title beside it names the bot. */}
+                <img
+                    src="/images/mummy-bot.png"
+                    alt=""
+                    className="h-9 w-9 shrink-0 rounded-full object-cover ring-2 ring-secondary/40"
+                />
                 <div className="min-w-0 flex-1">
                     <p className="text-sm font-bold leading-tight">Help Bot</p>
                     <p className="text-[11px] leading-tight text-primary-fg/70">
