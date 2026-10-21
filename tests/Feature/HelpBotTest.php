@@ -359,4 +359,114 @@ class HelpBotTest extends TestCase
                 && str_contains($system, 'No contract number or lot name was found in the message.');
         });
     }
+
+    // ── Aggregate counts ───────────────────────────────────────────────
+
+    /**
+     * A plot the computed-status scopes count as "occupied": one active
+     * contract on a plot with spare capacity. The factory's occupied()
+     * state only writes the raw (denormalizable) status column, which the
+     * scopes deliberately ignore.
+     */
+    private function occupiedPlot(): Plot
+    {
+        $plot = Plot::factory()->create(['lot_type' => 'family', 'capacity' => 4]);
+        Contract::factory()->create(['plot_id' => $plot->id, 'status' => Contract::STATUS_APPROVED]);
+
+        return $plot;
+    }
+
+    public function test_rcc_gets_real_plot_counts_in_the_prompt(): void
+    {
+        Http::fake(['api.openai.com/*' => Http::response(self::completion('There are 3 available plots.'))]);
+
+        Plot::factory()->count(3)->create();
+        $this->occupiedPlot();
+        $this->occupiedPlot();
+
+        $this->actingAs($this->userWithRole('rcc'))
+            ->postJson('/api/help-bot', ['message' => 'How many available plots are there?'])
+            ->assertOk()
+            ->assertJsonPath('data.reply', 'There are 3 available plots.');
+
+        Http::assertSent(function ($request): bool {
+            $system = (string) ($request->data()['messages'][0]['content'] ?? '');
+
+            return str_contains($system, 'LIVE DATABASE RESULTS:')
+                && str_contains($system, '- Available plots: 3')
+                && str_contains($system, "Permission: the user's role is allowed to see these records.")
+                // Only what was asked: the occupied count was not requested.
+                && ! str_contains($system, 'Occupied plots:')
+                && ! str_contains($system, 'Access Denied. The user is an Engineer');
+        });
+    }
+
+    public function test_engineer_is_denied_contract_counts(): void
+    {
+        Http::fake(['api.openai.com/*' => Http::response(self::completion('You do not have permission.'))]);
+
+        Contract::factory()->count(2)->create(['status' => Contract::STATUS_PENDING_APPROVAL]);
+        Contract::factory()->create(['status' => Contract::STATUS_DRAFT]);
+
+        $this->actingAs($this->userWithRole('engineer'))
+            ->postJson('/api/help-bot', ['message' => 'How many pending contracts?'])
+            ->assertOk();
+
+        // Contract counts are contract data: the denial wall, and none of
+        // the numbers — not the status counts, not a total, not a breakdown.
+        Http::assertSent(function ($request): bool {
+            $system = (string) ($request->data()['messages'][0]['content'] ?? '');
+
+            return preg_match('/LIVE DATABASE RESULTS:\s*Access Denied\. The user is an Engineer/', $system) === 1
+                && ! str_contains($system, 'Contracts (pending_approval)')
+                && ! str_contains($system, '- Total contracts')
+                && ! str_contains($system, 'Contracts by status:');
+        });
+    }
+
+    public function test_rcc_generic_contract_counts_break_down_by_status(): void
+    {
+        Http::fake(['api.openai.com/*' => Http::response(self::completion('ok'))]);
+
+        Contract::factory()->count(2)->create(['status' => Contract::STATUS_PENDING_APPROVAL]);
+        Contract::factory()->count(3)->create(['status' => Contract::STATUS_APPROVED]);
+
+        $this->actingAs($this->userWithRole('rcc'))
+            ->postJson('/api/help-bot', ['message' => 'How many contracts are there in total?'])
+            ->assertOk()
+            ->assertJsonPath('data.reply', 'ok');
+
+        Http::assertSent(function ($request): bool {
+            $system = (string) ($request->data()['messages'][0]['content'] ?? '');
+
+            // No status was named, so the block carries the total plus the
+            // per-status breakdown — order-independent fragments.
+            return str_contains($system, '- Total contracts: 5')
+                && str_contains($system, '- Contracts by status:')
+                && str_contains($system, 'pending_approval 2')
+                && str_contains($system, 'approved 3');
+        });
+    }
+
+    public function test_engineer_gets_plot_counts_but_never_a_denial_for_them(): void
+    {
+        Http::fake(['api.openai.com/*' => Http::response(self::completion('ok'))]);
+
+        Plot::factory()->count(3)->create();
+        $this->occupiedPlot();
+        $this->occupiedPlot();
+
+        $this->actingAs($this->userWithRole('engineer'))
+            ->postJson('/api/help-bot', ['message' => 'How many available and occupied plots are there?'])
+            ->assertOk()
+            ->assertJsonPath('data.reply', 'ok');
+
+        Http::assertSent(function ($request): bool {
+            $system = (string) ($request->data()['messages'][0]['content'] ?? '');
+
+            return str_contains($system, '- Available plots: 3')
+                && str_contains($system, '- Occupied plots: 2')
+                && ! str_contains($system, 'Access Denied. The user is an Engineer');
+        });
+    }
 }

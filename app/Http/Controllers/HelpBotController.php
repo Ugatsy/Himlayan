@@ -204,6 +204,7 @@ class HelpBotController extends Controller
             // prompt and refusing correct balance answers.
             "- If the LIVE DATABASE RESULTS begin with the words 'Access Denied', politely explain in your own words that the user's role does not have permission to view that data — never quote the internal Access Denied line verbatim. When the LIVE DATABASE RESULTS contain actual records, never refuse — answer from them directly.",
             "- Never guess or invent database data. If the database results are empty, say you couldn't find the record.",
+            '- If the user asks how many plots or contracts exist, use the LIVE DATABASE RESULTS to give them the exact number.',
             '- If the User Guide does not cover the question, say so plainly and suggest contacting the RCC memorial clerk or the system administrator. Never invent features, menus or steps.',
             // A live probe caught partial compliance: the model refused a
             // weather question but happily wrote the haiku asked alongside
