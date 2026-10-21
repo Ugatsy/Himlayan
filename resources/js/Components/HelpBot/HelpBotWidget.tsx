@@ -1,50 +1,157 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
+import { motion, useReducedMotion } from 'framer-motion';
 import { X } from 'lucide-react';
 import HelpBotPanel from '@/Components/HelpBot/HelpBotPanel';
 
 /**
  * Floating Help Bot launcher for the RCC and Admin shells.
  *
+ * The mascot is draggable (Framer Motion) so a user can park it out of the
+ * way of whatever they are working on; the chat panel repositions itself to
+ * follow the launcher and never leaves the viewport. Dragging does not open
+ * the chat — only a genuine click (no movement) does.
+ *
  * `bottom-24` clears the fixed bottom navigation bar those shells render
  * below `lg` (plus its safe-area padding); at `lg` and above there is no bar,
  * so the button drops to `bottom-6`. The panel parks directly above the
- * button at both sizes.
+ * button at both sizes until it is dragged.
  *
  * The Engineer header does not use this — its workspace's bottom-right corner
  * is the map control stack, so it mounts HelpBotHeaderButton instead.
  */
 export default function HelpBotWidget() {
     const [open, setOpen] = useState(false);
+    const [panelPos, setPanelPos] = useState<{ left: number; top: number } | null>(null);
+
+    const buttonRef = useRef<HTMLButtonElement>(null);
+    const constraintsRef = useRef<HTMLDivElement>(null);
+    const hasDragged = useRef(false);
+
+    const reduceMotion = useReducedMotion();
+
+    // Keep the panel glued to the launcher (and on-screen) whenever it opens
+    // or the window resizes. The first positioning happens on the next frame
+    // so the launcher's rect is already laid out.
+    useEffect(() => {
+        if (!open) return;
+
+        const reposition = () => {
+            const button = buttonRef.current;
+            if (!button) return;
+            const rect = button.getBoundingClientRect();
+            const viewportWidth = window.innerWidth;
+            const viewportHeight = window.innerHeight;
+            const panelWidth = Math.min(352, viewportWidth - 32);
+            const panelHeight = Math.min(480, viewportHeight - 224);
+            const margin = 8;
+
+            // Prefer the panel above the launcher, right-aligned with it.
+            let left = rect.right - panelWidth;
+            let top = rect.top - panelHeight - margin;
+
+            // Not enough room above? Drop below instead.
+            if (top < margin) {
+                top = rect.bottom + margin;
+            }
+
+            left = Math.max(margin, Math.min(left, viewportWidth - panelWidth - margin));
+            top = Math.max(margin, Math.min(top, viewportHeight - panelHeight - margin));
+
+            setPanelPos({ left, top });
+        };
+
+        const frame = requestAnimationFrame(reposition);
+        window.addEventListener('resize', reposition);
+        return () => {
+            cancelAnimationFrame(frame);
+            window.removeEventListener('resize', reposition);
+        };
+    }, [open]);
+
+    const repositionOnDragEnd = () => {
+        if (!open) return;
+        requestAnimationFrame(() => {
+            const button = buttonRef.current;
+            if (!button) return;
+            const rect = button.getBoundingClientRect();
+            const viewportWidth = window.innerWidth;
+            const viewportHeight = window.innerHeight;
+            const panelWidth = Math.min(352, viewportWidth - 32);
+            const panelHeight = Math.min(480, viewportHeight - 224);
+            const margin = 8;
+
+            let left = rect.right - panelWidth;
+            let top = rect.top - panelHeight - margin;
+            if (top < margin) top = rect.bottom + margin;
+            left = Math.max(margin, Math.min(left, viewportWidth - panelWidth - margin));
+            top = Math.max(margin, Math.min(top, viewportHeight - panelHeight - margin));
+
+            setPanelPos({ left, top });
+        });
+    };
 
     return (
         <>
+            {/* Full-viewport drag boundary so the launcher can never leave
+                the screen. pointer-events-none keeps it out of the hit test. */}
+            <div
+                ref={constraintsRef}
+                className="pointer-events-none fixed inset-0 z-[56]"
+                aria-hidden="true"
+            />
+
             <HelpBotPanel
                 open={open}
                 onClose={() => setOpen(false)}
-                className="fixed bottom-40 right-4 lg:bottom-24 lg:right-6"
+                style={panelPos ? { left: panelPos.left, top: panelPos.top } : undefined}
+                className={
+                    panelPos
+                        ? 'fixed z-[55] h-[min(30rem,calc(100dvh-14rem))] w-[min(22rem,calc(100vw-2rem))] flex-col overflow-hidden rounded-2xl border border-border bg-card shadow-2xl'
+                        : 'fixed bottom-40 right-4 z-[55] h-[min(30rem,calc(100dvh-14rem))] w-[min(22rem,calc(100vw-2rem))] flex-col overflow-hidden rounded-2xl border border-border bg-card shadow-2xl lg:bottom-24 lg:right-6'
+                }
             />
-            <button
+
+            <motion.button
+                ref={buttonRef}
                 type="button"
-                onClick={() => setOpen((o) => !o)}
+                drag
+                dragConstraints={constraintsRef}
+                dragElastic={0.1}
+                dragMomentum={false}
+                whileDrag={{ scale: 1.1 }}
+                whileHover={{ scale: 1.05 }}
+                onPointerDown={() => {
+                    hasDragged.current = false;
+                }}
+                onDrag={() => {
+                    hasDragged.current = true;
+                }}
+                onDragEnd={repositionOnDragEnd}
+                onClick={() => {
+                    if (hasDragged.current) {
+                        hasDragged.current = false;
+                        return;
+                    }
+                    setOpen((previous) => !previous);
+                }}
                 aria-label={open ? 'Close Help Bot' : 'Open Help Bot'}
                 aria-expanded={open}
                 aria-controls="help-bot-panel"
                 title="Help Bot"
-                className="fixed bottom-24 right-4 z-[56] flex h-14 w-14 cursor-pointer items-center justify-center rounded-full bg-primary p-1 text-primary-fg shadow-lg transition-colors hover:bg-primary-dark lg:bottom-6 lg:right-6"
+                className="fixed bottom-24 right-4 z-[56] flex h-14 w-14 cursor-grab items-center justify-center rounded-full bg-primary p-1 text-primary-fg shadow-lg transition-colors hover:bg-primary-dark lg:bottom-6 lg:right-6 active:cursor-grabbing"
             >
                 {open ? (
                     <X className="h-5 w-5" />
                 ) : (
-                    /* The mascot, bobbing: float-bot moves the disc while its
-                       drop-shadow tightens, so it hovers instead of sliding.
-                       alt="" — the button's aria-label carries the meaning. */
-                    <img
+                    <motion.img
                         src="/images/mummy-bot.png"
                         alt=""
-                        className="animate-float-bot h-full w-full rounded-full object-cover"
+                        className="h-full w-full rounded-full object-cover"
+                        animate={reduceMotion ? {} : { y: [0, -10, 0] }}
+                        transition={{ repeat: Infinity, duration: 3, ease: 'easeInOut' }}
                     />
                 )}
-            </button>
+            </motion.button>
         </>
     );
 }

@@ -13,6 +13,8 @@ interface HelpBotPanelProps {
     onClose: () => void;
     /** Positioning classes — the panel is fixed, so its wrapper decides where. */
     className?: string;
+    /** Optional inline positioning (used when the launcher is dragged). */
+    style?: React.CSSProperties;
 }
 
 /** Starter questions for the empty state; each sends on click. */
@@ -39,7 +41,7 @@ const REPLAYED_TURNS = 10;
  * the engineer dock's "mounted and hidden with CSS" pattern — and only
  * focuses its input on the `open` transition, never on page load.
  */
-export default function HelpBotPanel({ open, onClose, className = '' }: HelpBotPanelProps) {
+export default function HelpBotPanel({ open, onClose, className = '', style }: HelpBotPanelProps) {
     const [messages, setMessages] = useState<ChatMessage[]>([]);
     const [draft, setDraft] = useState('');
     const [busy, setBusy] = useState(false);
@@ -109,6 +111,7 @@ export default function HelpBotPanel({ open, onClose, className = '' }: HelpBotP
             id="help-bot-panel"
             role="dialog"
             aria-label="Help Bot"
+            style={style}
             className={`z-[55] h-[min(30rem,calc(100dvh-14rem))] w-[min(22rem,calc(100vw-2rem))] flex-col overflow-hidden rounded-2xl border border-border bg-card shadow-2xl ${
                 open ? 'flex' : 'hidden'
             } ${className}`}

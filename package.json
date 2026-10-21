@@ -14,6 +14,7 @@
         "@headlessui/react": "^2.2.10",
         "@inertiajs/react": "^2.3.27",
         "axios": "^1.19.0",
+        "framer-motion": "^14.5.0",
         "laravel-echo": "^2.6.1",
         "leaflet": "^1.9.4",
         "lucide-react": "^0.546.0",
