@@ -11,6 +11,11 @@ import HelpBotPanel from '@/Components/HelpBot/HelpBotPanel';
  * follow the launcher and never leaves the viewport. Dragging does not open
  * the chat — only a genuine click (no movement) does.
  *
+ * Two layers keep the drag and the hover-bob independent: the outer element
+ * carries the drag (position) and the inner element carries the bob (y) plus
+ * the dark disc and the image, so the background follows the image as it
+ * hovers instead of staying put.
+ *
  * `bottom-24` clears the fixed bottom navigation bar those shells render
  * below `lg` (plus its safe-area padding); at `lg` and above there is no bar,
  * so the button drops to `bottom-6`. The panel parks directly above the
@@ -23,7 +28,7 @@ export default function HelpBotWidget() {
     const [open, setOpen] = useState(false);
     const [panelPos, setPanelPos] = useState<{ left: number; top: number } | null>(null);
 
-    const buttonRef = useRef<HTMLButtonElement>(null);
+    const wrapperRef = useRef<HTMLDivElement>(null);
     const constraintsRef = useRef<HTMLDivElement>(null);
     const hasDragged = useRef(false);
 
@@ -36,9 +41,9 @@ export default function HelpBotWidget() {
         if (!open) return;
 
         const reposition = () => {
-            const button = buttonRef.current;
-            if (!button) return;
-            const rect = button.getBoundingClientRect();
+            const wrapper = wrapperRef.current;
+            if (!wrapper) return;
+            const rect = wrapper.getBoundingClientRect();
             const viewportWidth = window.innerWidth;
             const viewportHeight = window.innerHeight;
             const panelWidth = Math.min(352, viewportWidth - 32);
@@ -71,9 +76,9 @@ export default function HelpBotWidget() {
     const repositionOnDragEnd = () => {
         if (!open) return;
         requestAnimationFrame(() => {
-            const button = buttonRef.current;
-            if (!button) return;
-            const rect = button.getBoundingClientRect();
+            const wrapper = wrapperRef.current;
+            if (!wrapper) return;
+            const rect = wrapper.getBoundingClientRect();
             const viewportWidth = window.innerWidth;
             const viewportHeight = window.innerHeight;
             const panelWidth = Math.min(352, viewportWidth - 32);
@@ -111,15 +116,12 @@ export default function HelpBotWidget() {
                 }
             />
 
-            <motion.button
-                ref={buttonRef}
-                type="button"
+            <motion.div
+                ref={wrapperRef}
                 drag
                 dragConstraints={constraintsRef}
                 dragElastic={0.1}
                 dragMomentum={false}
-                whileDrag={{ scale: 1.1 }}
-                whileHover={{ scale: 1.05 }}
                 onPointerDown={() => {
                     hasDragged.current = false;
                 }}
@@ -127,31 +129,38 @@ export default function HelpBotWidget() {
                     hasDragged.current = true;
                 }}
                 onDragEnd={repositionOnDragEnd}
-                onClick={() => {
-                    if (hasDragged.current) {
-                        hasDragged.current = false;
-                        return;
-                    }
-                    setOpen((previous) => !previous);
-                }}
-                aria-label={open ? 'Close Help Bot' : 'Open Help Bot'}
-                aria-expanded={open}
-                aria-controls="help-bot-panel"
-                title="Help Bot"
-                className="fixed bottom-24 right-4 z-[56] flex h-14 w-14 cursor-grab items-center justify-center rounded-full bg-primary p-1 text-primary-fg shadow-lg transition-colors hover:bg-primary-dark lg:bottom-6 lg:right-6 active:cursor-grabbing"
+                className="fixed bottom-24 right-4 z-[56] cursor-grab lg:bottom-6 lg:right-6 active:cursor-grabbing"
             >
-                {open ? (
-                    <X className="h-5 w-5" />
-                ) : (
-                    <motion.img
-                        src="/images/mummy-bot.png"
-                        alt=""
-                        className="h-full w-full rounded-full object-cover"
-                        animate={reduceMotion ? {} : { y: [0, -10, 0] }}
-                        transition={{ repeat: Infinity, duration: 3, ease: 'easeInOut' }}
-                    />
-                )}
-            </motion.button>
+                <motion.button
+                    type="button"
+                    onClick={() => {
+                        if (hasDragged.current) {
+                            hasDragged.current = false;
+                            return;
+                        }
+                        setOpen((previous) => !previous);
+                    }}
+                    whileHover={{ scale: 1.05 }}
+                    whileDrag={{ scale: 1.1 }}
+                    animate={reduceMotion ? {} : { y: [0, -10, 0] }}
+                    transition={{ repeat: Infinity, duration: 3, ease: 'easeInOut' }}
+                    aria-label={open ? 'Close Help Bot' : 'Open Help Bot'}
+                    aria-expanded={open}
+                    aria-controls="help-bot-panel"
+                    title="Help Bot"
+                    className="flex h-14 w-14 items-center justify-center rounded-full bg-primary p-1 text-primary-fg shadow-lg transition-colors hover:bg-primary-dark"
+                >
+                    {open ? (
+                        <X className="h-5 w-5" />
+                    ) : (
+                        <img
+                            src="/images/mummy-bot.png"
+                            alt=""
+                            className="h-full w-full rounded-full object-cover"
+                        />
+                    )}
+                </motion.button>
+            </motion.div>
         </>
     );
 }
