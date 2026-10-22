@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout';
 
 interface GuideIndexProps {
@@ -24,6 +24,33 @@ interface GuideIndexProps {
  * prose styles are hand-written and scoped to this page).
  */
 export default function GuideIndex({ html, updated }: GuideIndexProps) {
+    const articleRef = useRef<HTMLDivElement>(null);
+    const [toc, setToc] = useState<Array<{ id: string; text: string; level: number }>>([]);
+
+    useEffect(() => {
+        const root = articleRef.current;
+        if (!root) return;
+
+        const items = Array.from(root.querySelectorAll('h2, h3'))
+            .map((heading) => ({
+                id: heading.id,
+                text: heading.textContent?.trim() ?? '',
+                level: heading.tagName === 'H2' ? 2 : 3,
+            }))
+            .filter((item) => item.id !== '' && item.text !== '');
+
+        setToc(items);
+    }, [html]);
+
+    const scrollTo = (id: string) => (event: React.MouseEvent<HTMLAnchorElement>) => {
+        event.preventDefault();
+        const target = document.getElementById(id);
+        if (target) {
+            target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+            window.history.replaceState(null, '', `#${id}`);
+        }
+    };
+
     return (
         <AuthenticatedLayout
             header={
@@ -40,10 +67,33 @@ export default function GuideIndex({ html, updated }: GuideIndexProps) {
                 </div>
             }
         >
-            <article className="guide-body mx-auto mt-4 max-w-5xl rounded-2xl border border-border bg-card p-4 shadow-sm sm:mt-6 sm:p-8">
-                {/* Trusted, server-produced markup — see GuideController. */}
-                <div dangerouslySetInnerHTML={{ __html: html }} />
-            </article>
+            <div className="mx-auto mt-4 flex max-w-7xl gap-6 sm:mt-6">
+                <aside className="hidden w-64 shrink-0 lg:block">
+                    <nav className="sticky top-6 max-h-[calc(100vh-3rem)] overflow-y-auto rounded-2xl border border-border bg-card p-4">
+                        <p className="text-[11px] font-semibold uppercase tracking-widest text-muted-fg">
+                            On this page
+                        </p>
+                        <ul className="mt-3 space-y-1 text-sm">
+                            {toc.map((item) => (
+                                <li key={item.id} className={item.level === 3 ? 'ml-3' : ''}>
+                                    <a
+                                        href={`#${item.id}`}
+                                        onClick={scrollTo(item.id)}
+                                        className="block rounded-md px-2 py-1 text-muted-fg transition-colors hover:bg-muted hover:text-foreground"
+                                    >
+                                        {item.text}
+                                    </a>
+                                </li>
+                            ))}
+                        </ul>
+                    </nav>
+                </aside>
+
+                <article className="guide-body min-w-0 flex-1 rounded-2xl border border-border bg-card p-4 shadow-sm sm:p-8">
+                    {/* Trusted, server-produced markup — see GuideController. */}
+                    <div ref={articleRef} dangerouslySetInnerHTML={{ __html: html }} />
+                </article>
+            </div>
         </AuthenticatedLayout>
     );
 }
