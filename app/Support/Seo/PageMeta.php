@@ -37,7 +37,7 @@ use Illuminate\Support\Facades\Cache;
  */
 final class PageMeta
 {
-    public const SITE_NAME = 'Himlayan Memorial Park';
+    public const SITE_NAME = 'Himlayan';
 
     public const SITE_LGU = 'Municipality of Solano';
 
@@ -58,7 +58,7 @@ final class PageMeta
      *
      * `title` is the page's own name; the site name is appended. `home` is the
      * exception: its title is the query the page should answer, and
-     * "Cemetery in Solano, Nueva Vizcaya | Himlayan Memorial Park" is the whole
+     * "Cemetery in Solano, Nueva Vizcaya | Himlayan" is the whole
      * string Google gets to truncate.
      *
      * The descriptions interpolate the configured cemetery name, so an admin

@@ -50,7 +50,7 @@ class SeoRoutesTest extends TestCase
         $html = $this->get('/')->assertOk()->getContent();
 
         $this->assertStringContainsString(
-            '<title>Cemetery in Solano, Nueva Vizcaya | Himlayan Memorial Park</title>',
+            '<title>Cemetery in Solano, Nueva Vizcaya | Himlayan</title>',
             $html,
         );
         $this->assertStringContainsString('name="description"', $html);
@@ -227,7 +227,7 @@ class SeoRoutesTest extends TestCase
         // with `document.title =`; it must be the full title, brand included.
         $props = $this->get('/map')->assertOk()->viewData('page')['props'];
 
-        $this->assertSame('Interactive Memorial Map | Himlayan Memorial Park', $props['pageTitle']);
+        $this->assertSame('Interactive Memorial Map | Himlayan', $props['pageTitle']);
     }
 
     public function test_robots_txt_disallows_the_private_areas_and_advertises_the_sitemap(): void
