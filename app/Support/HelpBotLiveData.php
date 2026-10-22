@@ -119,8 +119,9 @@ class HelpBotLiveData
         $lotNames = self::lotNames($message);
         $asksFinancially = self::asksForFinancialData($message);
         $counts = self::countRequests($message);
+        $asksDeceasedList = self::asksForDeceasedList($message);
 
-        if ($contractNumbers === [] && $lotNames === [] && ! $asksFinancially && $counts === null) {
+        if ($contractNumbers === [] && $lotNames === [] && ! $asksFinancially && $counts === null && ! $asksDeceasedList) {
             return null;
         }
 
@@ -130,7 +131,7 @@ class HelpBotLiveData
         // contract balance question. One denial line per message, whatever
         // combination of identifiers, money words and counts triggered it.
         $deniedContractData = ! $canSeeRecords
-            && ($contractNumbers !== [] || $asksFinancially || ($counts !== null && $counts['contracts'] !== null));
+            && ($contractNumbers !== [] || $asksFinancially || ($counts !== null && $counts['contracts'] !== null) || $asksDeceasedList);
 
         if ($deniedContractData) {
             $lines[] = $user?->role === User::ROLE_ENGINEER
@@ -160,6 +161,10 @@ class HelpBotLiveData
 
         foreach ($lotNames as $lot) {
             $lines[] = self::lotResult($lot, ! $canSeeRecords);
+        }
+
+        if ($asksDeceasedList && $canSeeRecords) {
+            $lines[] = self::deceasedListResult();
         }
 
         if ($lines === []) {
@@ -234,6 +239,18 @@ class HelpBotLiveData
         }
 
         return preg_match(self::FINANCIAL_PATTERN, $message) === 1;
+    }
+
+    /**
+     * Whether the message asks to list/show deceased names.
+     */
+    private static function asksForDeceasedList(string $message): bool
+    {
+        if (preg_match('/\bdeceased\b/iu', $message) !== 1) {
+            return false;
+        }
+
+        return preg_match('/\b(list|names|who|show|all|records?)\b/iu', $message) === 1;
     }
 
     /**
@@ -398,18 +415,36 @@ class HelpBotLiveData
             $lines[] = '- Additional fees: '.self::money($contract->additional_fees_total);
         }
 
-        $lines[] = '- Lot: '.($contract->plot !== null
-            ? $contract->plot->plot_number.(filled($contract->plot->section) ? ' (Section '.$contract->plot->section.')' : '')
-            : 'Not assigned');
+        $lines[] = '- Full details: [View contract](/rcc/contracts)';
 
-        $term = collect([$contract->commencement_date, $contract->expiration_date])
+        return implode("\n", $lines);
+    }
+
+    /**
+     * List deceased names (capped) for RCC/super_admin, with a link to the
+     * full Deceased records report.
+     */
+    private static function deceasedListResult(): string
+    {
+        $total = \App\Models\DeceasedRecord::count();
+
+        $names = \App\Models\DeceasedRecord::query()
+            ->orderBy('last_name')
+            ->limit(20)
+            ->get()
+            ->map(static fn (\App\Models\DeceasedRecord $record): string => $record->full_name ?: 'Unknown')
             ->filter()
-            ->map(static fn ($date): string => $date->format('Y-m-d'))
-            ->implode(' to ');
+            ->values();
 
-        if ($term !== '') {
-            $lines[] = '- Term: '.$term;
+        $lines = ['Deceased records: '.$total.' total.'];
+
+        if ($names->isEmpty()) {
+            $lines[] = '- No deceased records found.';
+        } else {
+            $lines[] = '- First '.min($names->count(), 20).': '.$names->implode(', ').'.';
         }
+
+        $lines[] = '- Full list: [Deceased records](/rcc/reports)';
 
         return implode("\n", $lines);
     }
@@ -456,6 +491,7 @@ class HelpBotLiveData
         }
 
         if ($restricted) {
+            $lines[] = '- Full details: [View on map](/map)';
             return implode("\n", $lines);
         }
 
@@ -477,6 +513,8 @@ class HelpBotLiveData
                 filled($contract->client?->full_name) ? $contract->client->full_name : 'no client on record',
                 self::money($contract->balance_remaining)
             ))->implode('; ');
+
+        $lines[] = '- Full details: [View on map](/map)';
 
         return implode("\n", $lines);
     }

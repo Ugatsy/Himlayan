@@ -44,7 +44,7 @@ return [
     'temperature' => (float) env('HELP_BOT_TEMPERATURE', 0.2),
 
     // ~2-3 short paragraphs or a numbered step list. Generous, not open-ended.
-    'max_tokens' => (int) env('HELP_BOT_MAX_TOKENS', 700),
+    'max_tokens' => (int) env('HELP_BOT_MAX_TOKENS', 400),
 
     // AI providers are slower than this app's own endpoints; a tight timeout
     // turns a slow completion into a user-visible error for no benefit.
@@ -62,6 +62,6 @@ return [
     | still covering the most common workflows; raise it if you have paid
     | credits. The cache key includes this value.
     */
-    'guide_max_chars' => (int) env('HELP_BOT_GUIDE_MAX_CHARS', 12000),
+    'guide_max_chars' => (int) env('HELP_BOT_GUIDE_MAX_CHARS', 6000),
 
 ];

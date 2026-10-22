@@ -239,7 +239,7 @@ class HelpBotTest extends TestCase
         $this->actingAs($this->userWithRole('rcc'))
             ->postJson('/api/help-bot', ['message' => 'What is the balance on contract HMC-2026-4242?'])
             ->assertOk()
-            ->assertJsonPath('data.reply', 'The balance on that contract is PHP 15,250.00.');
+            ->assertJsonPath('data.reply', "The balance on that contract is PHP 15,250.00.\n\n[View contract](/rcc/contracts)");
 
         // The reply is canned — what matters is that the real record, with
         // its real amounts, reached the model under the agreed heading.
@@ -324,13 +324,13 @@ class HelpBotTest extends TestCase
         $this->actingAs($engineer)
             ->postJson('/api/help-bot', ['message' => 'Tell me about lot A-113.'])
             ->assertOk()
-            ->assertJsonPath('data.reply', 'ok');
+            ->assertJsonPath('data.reply', "ok\n\n[View on map](/map)");
 
         // A price question about the same lot is financial data: blocked.
         $this->actingAs($engineer)
             ->postJson('/api/help-bot', ['message' => 'What is the price of lot A-113?'])
             ->assertOk()
-            ->assertJsonPath('data.reply', 'ok');
+            ->assertJsonPath('data.reply', "ok\n\n[View on map](/map)");
 
         $geometry = (string) ($sent[0] ?? '');
         $this->assertStringContainsString('LIVE DATABASE RESULTS:', $geometry);
