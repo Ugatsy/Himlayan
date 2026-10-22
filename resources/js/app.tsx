@@ -18,9 +18,12 @@ function GlobalHelpBot() {
     const [mounted, setMounted] = useState(false);
     useEffect(() => setMounted(true), []);
 
-    const { url } = usePage();
+    const { url, props } = usePage();
+    const user = (props as { auth?: { user?: { role?: string } | null } })?.auth?.user;
+    const isStaff = !!user && ['super_admin', 'rcc', 'engineer'].includes(user.role ?? '');
 
     if (!mounted) return null;
+    if (!isStaff) return null;
 
     const path = url.split('?')[0];
     if (path.startsWith('/engineer')) return null;

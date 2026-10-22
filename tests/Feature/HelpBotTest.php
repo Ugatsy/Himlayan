@@ -51,14 +51,10 @@ class HelpBotTest extends TestCase
         ];
     }
 
-    public function test_guests_can_ask_the_help_bot(): void
+    public function test_guests_cannot_ask_the_help_bot(): void
     {
-        Http::fake(['api.openai.com/*' => Http::response(self::completion('ok'))]);
-
         $this->postJson('/api/help-bot', ['message' => 'How do I create a contract?'])
-            ->assertOk()
-            ->assertJsonPath('success', true)
-            ->assertJsonPath('data.reply', 'ok');
+            ->assertUnauthorized();
     }
 
     public function test_plain_text_preserves_internal_links_but_strips_external(): void

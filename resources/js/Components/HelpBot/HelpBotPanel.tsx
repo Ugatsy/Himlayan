@@ -268,7 +268,7 @@ export default function HelpBotPanel({ open, onClose, className = '', style }: H
                             void send(draft);
                         }
                     }}
-                    placeholder="Ask about the system…"
+                    placeholder={isGuest ? 'Ask about the cemetery…' : 'Ask about the system…'}
                     aria-label="Message the Help Bot"
                     className="max-h-24 min-h-9 flex-1 resize-none rounded-xl border border-border bg-card px-3 py-2 text-xs text-foreground placeholder:text-muted-fg focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary"
                 />

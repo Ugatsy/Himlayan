@@ -56,10 +56,12 @@ return [
     /*
     | The guide is ~93 KB of Markdown; sending it whole on every question is
     | wasteful, and it only grows. The corpus is sanitized (images and link
-    | targets stripped, whitespace collapsed) and hard-capped here — 60,000
-    | characters is roughly 15k tokens and keeps the whole document today.
-    | Raise it if the guide outgrows the cap; the cache key includes this value.
+    | targets stripped, whitespace collapsed) and hard-capped here. 12,000
+    | characters (~3k tokens) keeps the prompt inside free-tier provider limits
+    | (OpenRouter free accounts reject prompts above ~6k-14k tokens) while
+    | still covering the most common workflows; raise it if you have paid
+    | credits. The cache key includes this value.
     */
-    'guide_max_chars' => (int) env('HELP_BOT_GUIDE_MAX_CHARS', 60000),
+    'guide_max_chars' => (int) env('HELP_BOT_GUIDE_MAX_CHARS', 12000),
 
 ];

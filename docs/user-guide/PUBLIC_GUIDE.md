@@ -4,8 +4,9 @@ Welcome to Himlayan Memorial Park. This guide helps public visitors find informa
 about the cemetery, locate loved ones on the memorial map, and submit inquiries.
 
 ## Cemetery Hours
-The cemetery is open to visitors daily during regular business hours. Please check
-the posted schedule at the entrance for holiday hours.
+The online system is available 24 hours a day, 7 days a week. On-site visiting and office hours
+are set by the cemetery administration and posted at the entrance; please check the posted
+schedule for holiday hours, or contact the cemetery office for the current visiting hours.
 
 ## Locating a Loved One
 Use the Memorial Map to search for an interred person by name. The map shows

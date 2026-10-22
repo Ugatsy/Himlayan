@@ -97,6 +97,7 @@ export default function HelpBotWidget() {
     }, [open]);
 
     if (!isPrimary) return null;
+    if (isGuest) return null;
 
     const repositionOnDragEnd = () => {
         if (!open) return;

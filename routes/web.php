@@ -231,10 +231,11 @@ Route::prefix('api')->middleware(['web', 'throttle:api'])->group(function () {
     Route::get('inquirer/municipalities', [InquiryController::class, 'municipalities']);
     Route::get('inquirer/barangays', [InquiryController::class, 'barangays']);
 
-    // AI Help Bot — answers questions from the user guide. Open to guests
-    // (public-safe guide) and staff (full guide); rate-limited for guests.
+    // AI Help Bot — staff only (rcc, engineer, super_admin). Disabled for
+    // public visitors to avoid overwhelming the (billable) provider. Public
+    // pages no longer mount the widget.
     Route::post('help-bot', [\App\Http\Controllers\HelpBotController::class, 'chat'])
-        ->middleware(['throttle:help-bot', 'throttle:5,1']);
+        ->middleware(['auth', 'role:rcc,engineer,super_admin', 'throttle:help-bot', 'throttle:5,1']);
 
     // Authenticated endpoints
     Route::middleware('auth')->group(function () {

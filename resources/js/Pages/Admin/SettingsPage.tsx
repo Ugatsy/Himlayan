@@ -201,7 +201,7 @@ export default function SettingsPage() {
                                         setCemeteryName(e.target.value);
                                         setSaved(false);
                                     }}
-                                    placeholder="Himlayan Memorial Park"
+                                    placeholder="Himlayan"
                                     icon={<Building2 className="w-4 h-4" />}
                                 />
                             </AdminField>
