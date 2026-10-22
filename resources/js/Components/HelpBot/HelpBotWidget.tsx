@@ -26,6 +26,7 @@ import HelpBotPanel from '@/Components/HelpBot/HelpBotPanel';
  */
 export default function HelpBotWidget() {
     const [open, setOpen] = useState(false);
+    const [hovering, setHovering] = useState(false);
     const [panelPos, setPanelPos] = useState<{ left: number; top: number } | null>(null);
 
     const wrapperRef = useRef<HTMLDivElement>(null);
@@ -122,6 +123,9 @@ export default function HelpBotWidget() {
                 dragConstraints={constraintsRef}
                 dragElastic={0.1}
                 dragMomentum={false}
+                onDragStart={(event) => {
+                    event.preventDefault();
+                }}
                 onPointerDown={() => {
                     hasDragged.current = false;
                 }}
@@ -142,8 +146,11 @@ export default function HelpBotWidget() {
                     }}
                     whileHover={{ scale: 1.05 }}
                     whileDrag={{ scale: 1.1 }}
-                    animate={reduceMotion ? {} : { y: [0, -10, 0] }}
+                    animate={reduceMotion || hovering ? {} : { y: [0, -10, 0] }}
                     transition={{ repeat: Infinity, duration: 3, ease: 'easeInOut' }}
+                    onMouseEnter={() => setHovering(true)}
+                    onMouseLeave={() => setHovering(false)}
+                    draggable={false}
                     aria-label={open ? 'Close Help Bot' : 'Open Help Bot'}
                     aria-expanded={open}
                     aria-controls="help-bot-panel"
@@ -156,7 +163,8 @@ export default function HelpBotWidget() {
                         <img
                             src="/images/mummy-bot.png"
                             alt=""
-                            className="h-full w-full rounded-full object-cover"
+                            draggable={false}
+                            className="pointer-events-none h-full w-full rounded-full object-cover"
                         />
                     )}
                 </motion.button>
