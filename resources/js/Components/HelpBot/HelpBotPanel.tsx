@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { Link, usePage } from '@inertiajs/react';
 import { Loader2, SendHorizontal, X } from 'lucide-react';
 import { askHelpBot, type HelpBotTurn } from '@/lib/helpBot';
 
@@ -17,11 +18,44 @@ interface HelpBotPanelProps {
     style?: React.CSSProperties;
 }
 
+/**
+ * Render a chat message, turning internal Markdown links [text](/route) into
+ * Inertia links. External links are already stripped server-side.
+ */
+function renderMessageContent(content: string, onClose: () => void): React.ReactNode {
+    const parts = content.split(/(\[[^\]]+\]\(\/[^)]*\))/g);
+
+    return parts.map((part, index) => {
+        const match = part.match(/^\[([^\]]+)\]\((\/[^)]*)\)$/);
+
+        if (match) {
+            return (
+                <Link
+                    key={index}
+                    href={match[2]}
+                    onClick={onClose}
+                    className="font-medium text-primary underline underline-offset-2"
+                >
+                    {match[1]}
+                </Link>
+            );
+        }
+
+        return <React.Fragment key={index}>{part}</React.Fragment>;
+    });
+}
+
 /** Starter questions for the empty state; each sends on click. */
-const SUGGESTIONS = [
+const STAFF_SUGGESTIONS = [
     'How do I create a new contract?',
     'How do I assign a plot?',
     'How do I run the occupancy report?',
+];
+
+const GUEST_SUGGESTIONS = [
+    'What are the cemetery hours?',
+    'How do I find a loved one on the map?',
+    'How do I submit an inquiry?',
 ];
 
 /**
@@ -49,6 +83,10 @@ export default function HelpBotPanel({ open, onClose, className = '', style }: H
     const nextId = useRef(1);
     const listRef = useRef<HTMLDivElement>(null);
     const inputRef = useRef<HTMLTextAreaElement>(null);
+
+    const { props } = usePage();
+    const user = (props as { auth?: { user?: { role?: string } | null } })?.auth?.user;
+    const isGuest = !user || !['super_admin', 'rcc', 'engineer'].includes(user.role ?? '');
 
     // Follow the conversation as it grows — a new message and the typing
     // indicator both change the list height.
@@ -128,7 +166,7 @@ export default function HelpBotPanel({ open, onClose, className = '', style }: H
                 <div className="min-w-0 flex-1">
                     <p className="text-sm font-bold leading-tight">Help Bot</p>
                     <p className="text-[11px] leading-tight text-primary-fg/70">
-                        Answers from the User Guide
+                        {isGuest ? 'Ask about our cemetery services' : 'Answers from the User Guide'}
                     </p>
                 </div>
                 <button
@@ -152,15 +190,15 @@ export default function HelpBotPanel({ open, onClose, className = '', style }: H
                 {messages.length === 0 && (
                     <div className="space-y-2.5">
                         <div className="max-w-[85%] rounded-2xl rounded-tl-sm bg-muted px-3 py-2 text-xs text-foreground">
-                            Hi! I can explain how to use the system — contracts,
-                            plots, burials, reports and more. What do you need
-                            help with?
+                            {isGuest
+                                ? 'Hi! I can help you with cemetery hours, locating a loved one, and submitting inquiries. What do you need help with?'
+                                : 'Hi! I can explain how to use the system — contracts, plots, burials, reports and more. What do you need help with?'}
                         </div>
                         <p className="text-[10px] font-semibold uppercase tracking-wide text-muted-fg">
                             Try asking
                         </p>
                         <div className="flex flex-wrap gap-1.5">
-                            {SUGGESTIONS.map((suggestion) => (
+                            {(isGuest ? GUEST_SUGGESTIONS : STAFF_SUGGESTIONS).map((suggestion) => (
                                 <button
                                     key={suggestion}
                                     type="button"
@@ -181,14 +219,14 @@ export default function HelpBotPanel({ open, onClose, className = '', style }: H
                             key={message.id}
                             className="ml-auto max-w-[85%] whitespace-pre-wrap break-words rounded-2xl rounded-tr-sm bg-primary px-3 py-2 text-xs text-primary-fg"
                         >
-                            {message.content}
+                            {renderMessageContent(message.content, onClose)}
                         </div>
                     ) : (
                         <div
                             key={message.id}
                             className="mr-auto max-w-[85%] whitespace-pre-wrap break-words rounded-2xl rounded-tl-sm bg-muted px-3 py-2 text-xs text-foreground"
                         >
-                            {message.content}
+                            {renderMessageContent(message.content, onClose)}
                         </div>
                     ),
                 )}

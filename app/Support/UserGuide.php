@@ -18,19 +18,22 @@ class UserGuide
 {
     public const SOURCE = 'docs/user-guide/USER_GUIDE.md';
 
+    /** Public visitor guide — safe, non-staff context for guests. */
+    public const PUBLIC_SOURCE = 'docs/user-guide/PUBLIC_GUIDE.md';
+
     /**
      * Absolute path to the guide. NOTE: `docs` must stay out of `.dockerignore`
      * or the file is missing from the production image and both /guide and the
      * Help Bot break only on Render.
      */
-    public static function path(): string
+    public static function path(?string $source = null): string
     {
-        return base_path(self::SOURCE);
+        return base_path($source ?? self::SOURCE);
     }
 
-    public static function exists(): bool
+    public static function exists(?string $source = null): bool
     {
-        return is_file(self::path());
+        return is_file(self::path($source));
     }
 
     /**
@@ -38,14 +41,18 @@ class UserGuide
      * edited guide invalidate every derived entry without a manual
      * cache:clear.
      */
-    public static function mtime(): int
+    public static function mtime(?string $source = null): int
     {
-        return (int) filemtime(self::path());
+        $path = self::path($source);
+
+        return is_file($path) ? (int) filemtime($path) : 0;
     }
 
-    public static function raw(): string
+    public static function raw(?string $source = null): string
     {
-        return (string) file_get_contents(self::path());
+        $path = self::path($source);
+
+        return is_file($path) ? (string) file_get_contents($path) : '';
     }
 
     /**
@@ -56,17 +63,22 @@ class UserGuide
      * What is dropped is payload a model cannot use — screenshot paths
      * (their alt text stays as a caption) and link targets (their labels
      * stay) — plus the blank-line runs that make the raw Markdown bloated.
+     *
+     * @param  int  $maxChars
+     * @param  string|null  $source  Override the guide file (e.g. PUBLIC_SOURCE).
      */
-    public static function forModel(int $maxChars): string
+    public static function forModel(int $maxChars, ?string $source = null): string
     {
-        if (! self::exists()) {
+        $source = $source ?? self::SOURCE;
+
+        if (! self::exists($source)) {
             return '';
         }
 
         return Cache::remember(
-            'userguide.corpus.'.self::mtime().'.'.$maxChars,
+            'userguide.corpus.'.md5($source).'.'.self::mtime($source).'.'.$maxChars,
             now()->addDay(),
-            fn (): string => self::corpus(self::raw(), $maxChars),
+            fn (): string => self::corpus(self::raw($source), $maxChars),
         );
     }
 

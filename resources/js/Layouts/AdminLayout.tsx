@@ -14,7 +14,6 @@ import {
 } from 'lucide-react';
 
 import AccountMenu from '@/Components/AccountMenu';
-import HelpBotWidget from '@/Components/HelpBot/HelpBotWidget';
 import AdminPresenceProvider from '@/Components/Admin/AdminPresenceProvider';
 
 import solanoLguSealImg from '@/assets/images/solano_lgu_seal.jpg';
@@ -376,10 +375,6 @@ export default function AdminLayout({ children }: AdminLayoutProps) {
                 </div>
             </nav>
 
-            {/* AI Help Bot — floating launcher with its fixed panel. The
-                conversation belongs to the shell (every admin page), not to
-                any one page, so it lives here rather than in each Inertia page. */}
-            <HelpBotWidget />
         </div>
     );
 }

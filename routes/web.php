@@ -231,14 +231,13 @@ Route::prefix('api')->middleware(['web', 'throttle:api'])->group(function () {
     Route::get('inquirer/municipalities', [InquiryController::class, 'municipalities']);
     Route::get('inquirer/barangays', [InquiryController::class, 'barangays']);
 
+    // AI Help Bot — answers questions from the user guide. Open to guests
+    // (public-safe guide) and staff (full guide); rate-limited for guests.
+    Route::post('help-bot', [\App\Http\Controllers\HelpBotController::class, 'chat'])
+        ->middleware(['throttle:help-bot', 'throttle:5,1']);
+
     // Authenticated endpoints
     Route::middleware('auth')->group(function () {
-        // AI Help Bot — answers questions from docs/user-guide/USER_GUIDE.md.
-        // Same role gate as /guide (the corpus describes, and the widget sits
-        // next to, screens holding real client and deceased records) plus the
-        // hardcoded help-bot throttle: each request spends provider tokens.
-        Route::post('help-bot', [\App\Http\Controllers\HelpBotController::class, 'chat'])
-            ->middleware(['role:rcc,engineer,super_admin', 'throttle:help-bot']);
         // Role-separated dashboard payloads. Authorization is enforced here,
         // server-side: Admin figures (revenue, accounts, audit, config) are
         // unreachable from an RCC session and vice versa.

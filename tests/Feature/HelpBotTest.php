@@ -51,10 +51,42 @@ class HelpBotTest extends TestCase
         ];
     }
 
-    public function test_guests_cannot_ask_the_help_bot(): void
+    public function test_guests_can_ask_the_help_bot(): void
     {
+        Http::fake(['api.openai.com/*' => Http::response(self::completion('ok'))]);
+
         $this->postJson('/api/help-bot', ['message' => 'How do I create a contract?'])
-            ->assertUnauthorized();
+            ->assertOk()
+            ->assertJsonPath('success', true)
+            ->assertJsonPath('data.reply', 'ok');
+    }
+
+    public function test_plain_text_preserves_internal_links_but_strips_external(): void
+    {
+        Http::fake(['api.openai.com/*' => Http::response(self::completion('See [Contracts](/rcc/contracts) and [Google](https://google.com)'))]);
+
+        $this->actingAs($this->userWithRole('rcc'))
+            ->postJson('/api/help-bot', ['message' => 'How do I create a contract?'])
+            ->assertOk()
+            ->assertJsonPath('data.reply', 'See [Contracts](/rcc/contracts) and Google');
+    }
+
+    public function test_system_prompt_includes_route_list(): void
+    {
+        Http::fake(['api.openai.com/*' => Http::response(self::completion('ok'))]);
+
+        $this->actingAs($this->userWithRole('rcc'))
+            ->postJson('/api/help-bot', ['message' => 'How do I create a contract?'])
+            ->assertOk();
+
+        Http::assertSent(function ($request): bool {
+            $messages = $request->data()['messages'] ?? [];
+            $system = (string) ($messages[0]['content'] ?? '');
+
+            return str_contains($system, 'Valid internal routes:')
+                && str_contains($system, '/rcc/contracts')
+                && str_contains($system, '/admin/users');
+        });
     }
 
     public function test_every_staff_role_can_ask_the_help_bot(): void
@@ -178,7 +210,7 @@ class HelpBotTest extends TestCase
             ->assertOk()
             ->assertJsonPath(
                 'data.reply',
-                "Steps\n1. Open the Contracts page.\n2. Click Create Contract.\nNote: see the guide first."
+                "Steps\n1. Open the Contracts page.\n2. Click Create Contract.\nNote: see [the guide](/guide) first."
             );
     }
 

@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { usePage } from '@inertiajs/react';
 import { motion, useReducedMotion } from 'framer-motion';
 import { X } from 'lucide-react';
 import HelpBotPanel from '@/Components/HelpBot/HelpBotPanel';
@@ -24,16 +25,37 @@ import HelpBotPanel from '@/Components/HelpBot/HelpBotPanel';
  * The Engineer header does not use this — its workspace's bottom-right corner
  * is the map control stack, so it mounts HelpBotHeaderButton instead.
  */
+// Guard against duplicate mounts (e.g. cached layouts) so only one floating
+// launcher is ever rendered at a time.
+let helpBotMountCount = 0;
+
 export default function HelpBotWidget() {
     const [open, setOpen] = useState(false);
     const [hovering, setHovering] = useState(false);
     const [panelPos, setPanelPos] = useState<{ left: number; top: number } | null>(null);
+    const [isPrimary, setIsPrimary] = useState(false);
+
+    const { props } = usePage();
+    const user = (props as { auth?: { user?: { role?: string } | null } })?.auth?.user;
+    const isGuest = !user || !['super_admin', 'rcc', 'engineer'].includes(user.role ?? '');
 
     const wrapperRef = useRef<HTMLDivElement>(null);
     const constraintsRef = useRef<HTMLDivElement>(null);
     const hasDragged = useRef(false);
 
     const reduceMotion = useReducedMotion();
+
+    useEffect(() => {
+        if (helpBotMountCount > 0) {
+            setIsPrimary(false);
+            return;
+        }
+        helpBotMountCount += 1;
+        setIsPrimary(true);
+        return () => {
+            helpBotMountCount = Math.max(0, helpBotMountCount - 1);
+        };
+    }, []);
 
     // Keep the panel glued to the launcher (and on-screen) whenever it opens
     // or the window resizes. The first positioning happens on the next frame
@@ -73,6 +95,8 @@ export default function HelpBotWidget() {
             window.removeEventListener('resize', reposition);
         };
     }, [open]);
+
+    if (!isPrimary) return null;
 
     const repositionOnDragEnd = () => {
         if (!open) return;

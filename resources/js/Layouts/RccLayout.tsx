@@ -15,7 +15,6 @@ import {
 } from 'lucide-react';
 
 import AccountMenu from '@/Components/AccountMenu';
-import HelpBotWidget from '@/Components/HelpBot/HelpBotWidget';
 
 import solanoLguSealImg from '@/assets/images/solano_lgu_seal.jpg';
 import { HimlayanMark } from '@/Components/Brand/HimlayanMark';
@@ -391,10 +390,6 @@ export default function RccLayout({ children }: RccLayoutProps) {
                 )}
             </nav>
 
-            {/* AI Help Bot — floating launcher with its fixed panel. The
-                conversation belongs to the shell (every RCC page), not to any
-                one page, so it lives here rather than in each Inertia page. */}
-            <HelpBotWidget />
         </div>
     );
 }

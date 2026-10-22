@@ -832,7 +832,7 @@ Use the shared account flows: [§2.7](#27-account-management) for profile, passw
 
 **Gated by:** `role:engineer` on every `/engineer/*` route (denials are not audit-logged), plus the **Map Editor** (`map_editor`) module flag and the per-tool **Engineer Tools** flags in the Control Panel.
 
-**Hard rule — never edit these by hand:** `block_id` and a lot's *section* are **derived by the server** from lot coordinates and block polygons. A block drawn over existing lots claims them automatically. Do not attempt to "set" a block or section manually; move the lot or the block and the assignment updates itself.
+**Hard rule — never edit these by hand:** A lot's assigned block and its *section* are **derived by the server** from lot coordinates and block polygons. A block drawn over existing lots claims them automatically. Do not attempt to set a block or section manually; move the lot or the block and the assignment updates itself.
 
 ## 5.2 Getting Started
 
@@ -1284,7 +1284,7 @@ In **User Accounts**, on the user's row:
 ### Workflow 5 — Edit Administrative Settings
 
 1. Go to **Settings** (`/admin/settings`), title **"Administrative Settings"**.
-2. The **Cemetery profile** panel holds the public identity: name, address, contact number, opening hours, coordinates — *"Saved to the settings table and published to the public site."*
+2. The **Cemetery profile** panel holds the public identity: name, address, contact number, opening hours, coordinates — *"Saved to system settings and published to the public site."*
 3. The right-hand panel **"Where these values appear"** is a read-only map of each field's effect on the public site and structured metadata.
 4. Edit, then save.
 5. Use **geocode** (location lookup) if coordinates are needed.
@@ -1477,7 +1477,7 @@ The public **Pathfinding Navigator** has an **Offline** tab designed for use ins
 | **These credentials do not match our records.** | Wrong email or password | Retry carefully, or reset via **Forgot?** |
 | **Too many login attempts. Please try again in N seconds.** | 5 failed attempts per email+IP | Wait for the countdown, then retry |
 | **Sign-in failed** (panel) | Any login rejection — read the line beneath it | Follow the specific message |
-| **Your account has been suspended. Please talk to the administrator.** | `is_active = false` | Contact a Super Administrator |
+| **Your account has been suspended. Please talk to the administrator.** | The account is marked inactive | Contact a Super Administrator |
 | **Your email isn't authorized to use this system.** | No staff account for that Google email | Ask an admin to create your account |
 | **Google sign-in was cancelled.** | Consent screen dismissed | Start over |
 | **Google sign-in is not configured.** | Missing `GOOGLE_CLIENT_ID`/`SECRET` | Report to `[ADMIN/DEV CONTACT]` |
@@ -1608,7 +1608,7 @@ Any status ──(Full Edit)──► Cancelled
 
 **Automatic advances:** assigning a plot, completing contract+plot data, and recording a payment each advance the status one step. Generating and approving are explicit button clicks.
 
-**Separate `term_status`** (for renewals): `active` → `expiring_soon` (≤ 5 months) → `expired` → `renewed`.
+**Separate renewal status** (for renewals): active → expiring soon (≤ 5 months) → expired → renewed.
 
 **Stage pills in the workspace:** **Complete** · **Needs Action** · **Not Started** · **Waiting** · **Historical**.
 
