@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Link, router, usePage } from '@inertiajs/react';
 import type { ReactNode } from 'react';
-import { Bell, Menu, PanelLeftClose, PanelLeftOpen, X } from 'lucide-react';
+import { Bell, ChevronRight, Home, Menu, PanelLeftClose, PanelLeftOpen, X } from 'lucide-react';
 import type { AuthUser } from '@/types/inertia';
 import type { UserNotification } from '@/types';
 import AccountMenu from '@/Components/AccountMenu';
@@ -61,6 +61,31 @@ export default function AuthenticatedLayout({
         () => filterNavByFeatures(navItemsForRole(user?.role), user?.role, props.features),
         [user?.role, props.features],
     );
+
+    /**
+     * Header breadcrumb: [workspace home, current page].
+     *
+     * The home segment reads the *unfiltered* nav, so a flag-disabled module
+     * can never shift it onto another row — an RCC with the dashboard module
+     * off would otherwise breadcrumb from "Contracts". `null` means the path
+     * is unknown to this shell, and the header then falls back to the plain
+     * role context it showed before breadcrumbs existed.
+     */
+    const breadcrumb = useMemo(() => {
+        const home = navItemsForRole(user?.role)[0] ?? null;
+        if (!home) return null;
+
+        const current = navItems.find((item) => item.path === currentPath);
+        // /guide and /profile are not nav rows on every shell, and their page
+        // titles are the labels a reader actually recognises.
+        const knownLabels: Record<string, string> = {
+            '/guide': 'User Guide',
+            '/profile': 'My Profile',
+        };
+        const label = knownLabels[currentPath] ?? current?.name ?? null;
+
+        return label ? { home, label } : null;
+    }, [user?.role, navItems, currentPath]);
 
     useEffect(() => {
         const fetchNotifications = async () => {
@@ -248,9 +273,28 @@ export default function AuthenticatedLayout({
                                     year: 'numeric',
                                 })}
                             </p>
-                            <p className="font-display text-sm font-semibold text-foreground">
-                                {roleContext}
-                            </p>
+                            {breadcrumb ? (
+                                <nav aria-label="Breadcrumb" className="mt-0.5 flex items-center gap-1.5 text-sm">
+                                    <Link
+                                        href={breadcrumb.home.path}
+                                        className="flex min-w-0 items-center gap-1.5 font-medium text-muted-fg transition-colors hover:text-primary"
+                                    >
+                                        <Home className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                                        <span className="truncate">{breadcrumb.home.name}</span>
+                                    </Link>
+                                    <ChevronRight
+                                        className="w-3.5 h-3.5 shrink-0 text-muted-fg/60"
+                                        aria-hidden="true"
+                                    />
+                                    <span className="truncate font-semibold text-foreground">
+                                        {breadcrumb.label}
+                                    </span>
+                                </nav>
+                            ) : (
+                                <p className="font-display text-sm font-semibold text-foreground">
+                                    {roleContext}
+                                </p>
+                            )}
                         </div>
                     </div>
 
