@@ -141,8 +141,8 @@ export const Footer: React.FC = () => {
                             </div>
                         </div>
                         <p className="max-w-xs text-sm leading-relaxed text-navy-fg/65">
-                            The public memorial map and cemetery records system for Himlayan Memorial
-                            Park — lot availability, deceased records and burial requests, all read
+                            The public memorial map and cemetery records system for Himlayan
+                            — lot availability, deceased records and burial requests, all read
                             from the same live records the office uses.
                         </p>
                     </div>

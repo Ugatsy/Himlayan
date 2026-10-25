@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\Setting;
 use App\Models\User;
+use App\Support\HelpBotFallback;
 use App\Support\HelpBotLiveData;
 use App\Support\UserGuide;
 use Illuminate\Http\JsonResponse;
@@ -86,7 +87,7 @@ class HelpBotController extends Controller
         } catch (Throwable $exception) {
             report($exception);
 
-            return $this->unavailable();
+            return $this->localFallback($message, $guideSource);
         }
 
         if ($response->failed()) {
@@ -96,7 +97,7 @@ class HelpBotController extends Controller
                 'Help Bot provider returned '.$response->status().': '.mb_substr($response->body(), 0, 500)
             ));
 
-            return $this->unavailable();
+            return $this->localFallback($message, $guideSource);
         }
 
         $reply = $response->json('choices.0.message.content');
@@ -105,7 +106,7 @@ class HelpBotController extends Controller
             // A 200 without a completion is still a failure to answer.
             report(new RuntimeException('Help Bot provider returned no completion.'));
 
-            return $this->unavailable();
+            return $this->localFallback($message, $guideSource);
         }
 
         // Ensure any navigation links present in the live database results
@@ -328,6 +329,33 @@ class HelpBotController extends Controller
         );
 
         return array_slice($entries, -$max);
+    }
+
+    /**
+     * Answer from the User Guide itself when the provider cannot be reached.
+     *
+     * A timeout, a 402 from an out-of-credit balance or a 5xx upstream all
+     * land here: the question is still worth answering, and the guide is the
+     * same document the model would have quoted from. Falls back to the
+     * honest 502 when the guide has no section for the question — a wrong
+     * answer is worse than no answer.
+     *
+     * Deliberately NOT used for the `not_configured` branch: a missing key is
+     * the documented kill switch for this feature, not an outage, and a
+     * working fallback would quietly undo it.
+     */
+    private function localFallback(string $message, ?string $guideSource): JsonResponse
+    {
+        $answer = HelpBotFallback::answer($message, $guideSource);
+
+        if ($answer === null) {
+            return $this->unavailable();
+        }
+
+        return response()->json([
+            'success' => true,
+            'data' => ['reply' => $answer, 'fallback' => true],
+        ]);
     }
 
     private function unavailable(): JsonResponse

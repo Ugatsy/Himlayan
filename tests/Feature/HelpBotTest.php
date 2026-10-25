@@ -179,16 +179,29 @@ class HelpBotTest extends TestCase
             ->assertJsonPath('error', 'not_configured');
     }
 
-    public function test_provider_failure_returns_a_safe_502(): void
+    public function test_provider_failure_uses_local_fallback_if_guide_matches(): void
     {
         Http::fake(['api.openai.com/*' => Http::response('upstream exploded', 500)]);
 
         $this->actingAs($this->userWithRole('rcc'))
             ->postJson('/api/help-bot', ['message' => 'How do I print a permit?'])
+            ->assertStatus(200)
+            ->assertJsonPath('success', true)
+            ->assertJsonPath('data.fallback', true)
+            // The provider's body must not leak to the client.
+            ->assertJsonMissing(['message' => 'upstream exploded']);
+    }
+
+    public function test_provider_failure_returns_a_safe_502_when_guide_cannot_answer(): void
+    {
+        Http::fake(['api.openai.com/*' => Http::response('upstream exploded', 500)]);
+
+        // Ask something completely unrelated to the guide to force the 502.
+        $this->actingAs($this->userWithRole('rcc'))
+            ->postJson('/api/help-bot', ['message' => 'xyzzy gibberish nonsense'])
             ->assertStatus(502)
             ->assertJsonPath('success', false)
             ->assertJsonPath('error', 'unavailable')
-            // The provider's body must not leak to the client.
             ->assertJsonMissing(['message' => 'upstream exploded']);
     }
 

@@ -46,7 +46,7 @@ export const Stats: React.FC<StatsProps> = ({ mapUsageCount, availablePlotsCount
                 <SectionHeading
                     eyebrow="Our Mission"
                     title="Modernizing Memorial Services with Clarity"
-                    blurb="Himlayan Memorial Park combines sacred tradition with modern digital mapping, contract workflows, and public transparency."
+                    blurb="Himlayan combines sacred tradition with modern digital mapping, contract workflows, and public transparency."
                 />
 
                 <div className="grid grid-cols-1 gap-5 md:grid-cols-3">
