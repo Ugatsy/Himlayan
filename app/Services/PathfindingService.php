@@ -4,6 +4,8 @@ namespace App\Services;
 
 use App\Models\PathConnection;
 use App\Models\PathNode;
+use App\Models\Plot;
+use App\Models\PlotConnection;
 use Illuminate\Support\Collection;
 
 /**
@@ -118,6 +120,9 @@ class PathfindingService
      * identifier, never something to hand a visitor, so the graph records that
      * there is no human name instead of inventing one from the primary key.
      *
+     * @param  ?string  $cemeteryId  null skips cemetery isolation and merges every
+     *                               park into one graph — intended for internal/admin
+     *                               inspection only, never for guest routing.
      * @return array{nodes: array<string, array{id: string, lat: float, lng: float, label: string|null, nodeType: string}>, adjacency: array<string, array<string, int>>}
      */
     public function graph(?string $cemeteryId = null): array
@@ -127,16 +132,18 @@ class PathfindingService
             return $this->graphs[$key];
         }
 
+        /** @var array<string, array{id: string, lat: float, lng: float, label: string|null, nodeType: string}> $nodes */
+        $nodes = [];
+
+        // Walkway vertices (path + entrance nodes).
         $nodeQuery = PathNode::query()->where('is_accessible', true);
         if ($cemeteryId !== null) {
             $nodeQuery->where('cemetery_id', $cemeteryId);
         }
-
-        /** @var array<string, array{id: string, lat: float, lng: float, label: string|null, nodeType: string}> $nodes */
-        $nodes = [];
         foreach ($nodeQuery->get(['id', 'lat', 'lng', 'node_label', 'node_type']) as $node) {
             $nodeType = $node->node_type === 'entrance' ? 'entrance' : 'path';
-            $nodes[$node->id] = [
+            $vertexId = 'node:' . $node->id;
+            $nodes[$vertexId] = [
                 'id' => $node->id,
                 'lat' => (float) $node->lat,
                 'lng' => (float) $node->lng,
@@ -145,30 +152,51 @@ class PathfindingService
             ];
         }
 
-        $edgeQuery = PathConnection::query();
+        // Plot vertices: every lot with coordinates is a potential endpoint,
+        // regardless of whether it has been wired into the walkway network.
+        $plotQuery = Plot::query()->whereNotNull('lat')->whereNotNull('lng');
         if ($cemeteryId !== null) {
-            // Rows that predate the cemetery_id backfill carry NULL here; they
-            // are still considered, then filtered by endpoint below.
-            $edgeQuery->where(function ($query) use ($cemeteryId) {
-                $query->where('cemetery_id', $cemeteryId)->orWhereNull('cemetery_id');
-            });
+            $plotQuery->where('cemetery_id', $cemeteryId);
+        }
+        foreach ($plotQuery->get(['id', 'plot_number', 'name', 'lat', 'lng']) as $plot) {
+            $vertexId = 'plot:' . $plot->id;
+            $label = $plot->plot_number;
+            if ($label === null || $label === '') {
+                $label = $plot->name;
+            }
+            if ($label === null || $label === '') {
+                $label = null;
+            }
+            $nodes[$vertexId] = [
+                'id' => $plot->id,
+                'lat' => (float) $plot->lat,
+                'lng' => (float) $plot->lng,
+                'label' => $label,
+                'nodeType' => 'plot',
+            ];
         }
 
         /** @var array<string, array<string, int>> $adjacency */
         $adjacency = [];
-        foreach ($nodes as $id => $_) {
+        foreach (array_keys($nodes) as $id) {
             $adjacency[$id] = [];
         }
 
+        // Path connections (walkway graph).
+        $edgeQuery = PathConnection::query();
+        if ($cemeteryId !== null) {
+            $edgeQuery->where(function ($query) use ($cemeteryId) {
+                $query->where('cemetery_id', $cemeteryId)->orWhereNull('cemetery_id');
+            });
+        }
         foreach ($edgeQuery->get(['from_node_id', 'to_node_id']) as $edge) {
-            $from = $edge->from_node_id;
-            $to = $edge->to_node_id;
+            $from = 'node:' . $edge->from_node_id;
+            $to = 'node:' . $edge->to_node_id;
 
             if ($from === $to) {
                 continue;
             }
             if (! isset($nodes[$from], $nodes[$to])) {
-                // Dangling or cross-scope edge — not part of this walkable graph.
                 continue;
             }
 
@@ -179,8 +207,38 @@ class PathfindingService
                 $nodes[$to]['lng'],
             ));
 
-            // Parallel edges collapse to the cheapest one so A* never walks a
-            // duplicated neighbor twice.
+            $adjacency[$from][$to] = min($adjacency[$from][$to] ?? $weight, $weight);
+            $adjacency[$to][$from] = min($adjacency[$to][$from] ?? $weight, $weight);
+        }
+
+        // Plot connections (lot adjacency, including plot<->walkway edges).
+        // Cost note: vertexForRawId() issues up to two indexed PK lookups per
+        // row here; if plot_connections ever grows large, prefetch id→kind
+        // maps once per graph() build instead.
+        $plotEdgeQuery = PlotConnection::query();
+        if ($cemeteryId !== null) {
+            $plotEdgeQuery->where(function ($query) use ($cemeteryId) {
+                $query->where('cemetery_id', $cemeteryId)->orWhereNull('cemetery_id');
+            });
+        }
+        foreach ($plotEdgeQuery->get(['from_plot_id', 'to_plot_id']) as $edge) {
+            $from = $this->vertexForRawId((string) $edge->from_plot_id, $nodes, $cemeteryId);
+            $to = $this->vertexForRawId((string) $edge->to_plot_id, $nodes, $cemeteryId);
+
+            if ($from === null || $to === null || $from === $to) {
+                continue;
+            }
+            if (! isset($nodes[$from], $nodes[$to])) {
+                continue;
+            }
+
+            $weight = max(1, $this->haversine(
+                $nodes[$from]['lat'],
+                $nodes[$from]['lng'],
+                $nodes[$to]['lat'],
+                $nodes[$to]['lng'],
+            ));
+
             $adjacency[$from][$to] = min($adjacency[$from][$to] ?? $weight, $weight);
             $adjacency[$to][$from] = min($adjacency[$to][$from] ?? $weight, $weight);
         }
@@ -207,10 +265,13 @@ class PathfindingService
         $graph = $this->graph($cemeteryId);
         ['nodes' => $nodes, 'adjacency' => $adjacency] = $graph;
 
-        if (! isset($nodes[$fromNodeId])) {
+        $fromNodeId = $this->resolveVertexId($fromNodeId, $nodes, $cemeteryId);
+        $toNodeId = $this->resolveVertexId($toNodeId, $nodes, $cemeteryId);
+
+        if ($fromNodeId === null) {
             return $this->unreachable('Start node not found in this cemetery');
         }
-        if (! isset($nodes[$toNodeId])) {
+        if ($toNodeId === null) {
             return $this->unreachable('Destination node not found in this cemetery');
         }
 
@@ -269,6 +330,10 @@ class PathfindingService
      * Entrances and lot destinations are stored as coordinates, not graph
      * vertices, so routing resolves them to the nearest node on the network
      * instead of inventing a connection.
+     *
+     * Returns a namespaced graph vertex id (node:{id}). Callers must not
+     * persist or return this value directly; unwrap to a raw id at the
+     * boundary (see PathfindingController::resolveEndpoint()).
      */
     public function nearestNodeId(
         float $lat,
@@ -282,6 +347,10 @@ class PathfindingService
         $bestDistance = INF;
 
         foreach ($nodes as $id => $node) {
+            if ($node['nodeType'] === 'plot') {
+                continue;
+            }
+
             if ($nodeType !== null && $node['nodeType'] !== $nodeType) {
                 continue;
             }
@@ -373,7 +442,7 @@ class PathfindingService
             }
 
             $steps[] = [
-                'nodeId' => $id,
+                'nodeId' => $this->rawVertexId($id),
                 'lat' => $node['lat'],
                 'lng' => $node['lng'],
                 'label' => $node['label'],
@@ -402,6 +471,85 @@ class PathfindingService
             'reachable' => false,
             'reason' => $reason,
         ];
+    }
+
+    /**
+     * Map a persisted id (plot or path node) to its namespaced graph vertex.
+     *
+     * Bare ids resolve PATH NODES FIRST: the HTTP layer validates endpoint
+     * ids against `path_nodes`, so a bare id that reaches the graph from a
+     * request is a path node by construction — and a raw id shared by a plot
+     * and a walkway node must never silently resolve to the plot. A plot
+     * endpoint is addressed explicitly as `plot:{id}`.
+     *
+     * An id that is already an exact graph key (`plot:{id}` / `node:{id}`)
+     * and exists in the vertex set passes through unchanged. Otherwise the
+     * database decides: the node lookup is scoped to the cemetery and only
+     * accepts walkable nodes, and the plot lookup is scoped to the cemetery
+     * too. An id with no matching row in this cemetery resolves to null and
+     * the caller drops the edge — a route can never leak across a cemetery
+     * boundary through a stale or hand-edited row.
+     *
+     * @param  array<string, array{id: string, lat: float, lng: float, label: string|null, nodeType: string}>  $nodes
+     */
+    private function vertexForRawId(string $rawId, array $nodes, ?string $cemeteryId): ?string
+    {
+        // An already-namespaced id is authoritative when the vertex exists.
+        if ((str_starts_with($rawId, 'plot:') || str_starts_with($rawId, 'node:'))
+            && isset($nodes[$rawId])) {
+            return $rawId;
+        }
+
+        $nodeQuery = PathNode::query()
+            ->where('id', $rawId)
+            ->where('is_accessible', true);
+        if ($cemeteryId !== null) {
+            $nodeQuery->where('cemetery_id', $cemeteryId);
+        }
+        if ($nodeQuery->exists()) {
+            return 'node:' . $rawId;
+        }
+
+        $plotQuery = Plot::query()->where('id', $rawId);
+        if ($cemeteryId !== null) {
+            $plotQuery->where('cemetery_id', $cemeteryId);
+        }
+        if ($plotQuery->exists()) {
+            return 'plot:' . $rawId;
+        }
+
+        return null;
+    }
+
+    /**
+     * Normalize an incoming endpoint id (raw or already namespaced) to a
+     * vertex present in this graph.
+     *
+     * Delegates to vertexForRawId() so bare ids get the same node-first
+     * ordering everywhere — one rule, one place.
+     *
+     * @param  array<string, array{id: string, lat: float, lng: float, label: string|null, nodeType: string}>  $nodes
+     */
+    private function resolveVertexId(string $id, array $nodes, ?string $cemeteryId): ?string
+    {
+        $vertex = $this->vertexForRawId($id, $nodes, $cemeteryId);
+
+        return $vertex !== null && isset($nodes[$vertex]) ? $vertex : null;
+    }
+
+    /**
+     * Strip the internal namespace prefix so public responses carry raw ids.
+     *
+     * Public: PathfindingController::resolveEndpoint() unwraps the
+     * namespaced id nearestNodeId() returns before it can flow anywhere else.
+     */
+    public function rawVertexId(string $vertexId): string
+    {
+        if (str_starts_with($vertexId, 'plot:') || str_starts_with($vertexId, 'node:')) {
+            return substr($vertexId, 5);
+        }
+
+        return $vertexId;
     }
 
     private function cacheKey(?string $cemeteryId): string

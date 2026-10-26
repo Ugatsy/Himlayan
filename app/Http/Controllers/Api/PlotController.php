@@ -11,6 +11,7 @@ use App\Models\Burial;
 use App\Models\DeceasedRecord;
 use App\Models\Plot;
 use App\Services\LegacyPlotMatcher;
+use App\Services\PathfindingService;
 use App\Services\RentalComputationService;
 use App\Support\BlockAssignment;
 use Illuminate\Http\JsonResponse;
@@ -372,6 +373,34 @@ class PlotController extends Controller
             }
 
             $plot->save();
+
+            // Invalidate the memo before the broadcast so a reader racing the event never sees a stale graph. Scoped id only.
+            // A plot's coordinates are vertices in the routing graph — edge
+            // weights are haversine distances computed from lat/lng at graph()
+            // build time, so a moved plot changes them. NULL-cemetery (legacy
+            // default park) plots live only in the unscoped '*' graph, which
+            // no guest route builds; skip those — forget(null) would clear
+            // every park's memo for no benefit.
+            if ($plot->wasChanged(['lat', 'lng']) && $plot->cemetery_id !== null) {
+                app(PathfindingService::class)->forget($plot->cemetery_id);
+            }
+
+            // A cross-park move stales two memos: the park the plot left (its
+            // vertex moved away) and the park it joined (its vertex now
+            // appears there). getPrevious() — not getOriginal() — holds the
+            // pre-save id: save()'s finishSave() already ran syncOriginal(),
+            // so getOriginal() would return the destination here. Never
+            // forget(null) for the previous id — that drops every cemetery's
+            // memo (NULL cemetery_id = legacy default park).
+            if ($plot->wasChanged('cemetery_id')) {
+                $prev = $plot->getPrevious()['cemetery_id'] ?? null;
+                if ($prev !== null && $prev !== $plot->cemetery_id) {
+                    app(PathfindingService::class)->forget($prev);
+                }
+                if ($plot->cemetery_id !== null && $plot->cemetery_id !== $prev) {
+                    app(PathfindingService::class)->forget($plot->cemetery_id);
+                }
+            }
 
             // Moving a lot is the other half of the block↔plot link: dropping a
             // plot into a block has to claim it, and dragging one out has to

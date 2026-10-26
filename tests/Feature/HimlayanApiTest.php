@@ -216,9 +216,9 @@ class HimlayanApiTest extends TestCase
         // The graph itself agrees, so anything reading it directly is safe too.
         $graph = app(PathfindingService::class)->graph('default-himlayan');
 
-        $this->assertSame('Entrance', $graph['nodes']['pn-unlabelled-gate']['label']);
-        $this->assertNull($graph['nodes']['pn-f7d6712c-8b1a-4c02-9f77-0a1b2c3d4e5f']['label']);
-        $this->assertSame('Chapel Corner', $graph['nodes']['pn-labelled-end']['label']);
+        $this->assertSame('Entrance', $graph['nodes']['node:pn-unlabelled-gate']['label']);
+        $this->assertNull($graph['nodes']['node:pn-f7d6712c-8b1a-4c02-9f77-0a1b2c3d4e5f']['label']);
+        $this->assertSame('Chapel Corner', $graph['nodes']['node:pn-labelled-end']['label']);
     }
 
     public function test_map_usage_and_cemetery_map_endpoints(): void

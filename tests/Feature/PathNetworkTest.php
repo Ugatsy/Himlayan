@@ -665,8 +665,8 @@ class PathNetworkTest extends TestCase
 
         $graph = app(PathfindingService::class)->graph(self::CEMETERY);
 
-        $this->assertArrayHasKey('pn-a-gate', $graph['nodes']);
-        $this->assertArrayNotHasKey('pn-b-gate', $graph['nodes']);
+        $this->assertArrayHasKey('node:pn-a-gate', $graph['nodes']);
+        $this->assertArrayNotHasKey('node:pn-b-gate', $graph['nodes']);
 
         // A node id from the other park is refused outright, rather than
         // accepted and then reported as unreachable: the endpoint is not part
@@ -805,8 +805,8 @@ class PathNetworkTest extends TestCase
 
         // The closed spur is simply not a node in the graph.
         $graph = app(PathfindingService::class)->graph(self::CEMETERY);
-        $this->assertArrayNotHasKey('pn-closed', $graph['nodes']);
-        $this->assertArrayNotHasKey('pn-closed', $graph['adjacency']['pn-a-mid']);
+        $this->assertArrayNotHasKey('node:pn-closed', $graph['nodes']);
+        $this->assertArrayNotHasKey('node:pn-closed', $graph['adjacency']['node:pn-a-mid']);
     }
 
     public function test_path_connections_are_scoped_by_cemetery(): void
@@ -914,8 +914,8 @@ class PathNetworkTest extends TestCase
         $this->assertSame(0, PathConnection::count());
 
         // It is a real node of the network, just an isolated one for now.
-        $this->assertArrayHasKey($id, app(PathfindingService::class)->graph(self::CEMETERY)['nodes']);
-        $this->assertSame([], app(PathfindingService::class)->graph(self::CEMETERY)['adjacency'][$id]);
+        $this->assertArrayHasKey('node:'.$id, app(PathfindingService::class)->graph(self::CEMETERY)['nodes']);
+        $this->assertSame([], app(PathfindingService::class)->graph(self::CEMETERY)['adjacency']['node:'.$id]);
     }
 
     public function test_two_existing_nodes_can_be_connected_by_hand(): void
@@ -1094,7 +1094,7 @@ class PathNetworkTest extends TestCase
         $graph = app(PathfindingService::class)->graph(self::CEMETERY);
 
         // Degree 3 at the junction — a real branch, not a forced single chain.
-        $this->assertSame(3, count($graph['adjacency'][$midId]));
+        $this->assertSame(3, count($graph['adjacency']['node:'.$midId]));
 
         $this->getJson('/api/pathfinding/find-path?cemetery_id='.self::CEMETERY.'&from='.$spur.'&to='.$endId)
             ->assertOk()
@@ -1513,9 +1513,9 @@ class PathNetworkTest extends TestCase
             ->assertJsonPath('data.reachable', false);
 
         $graph = app(PathfindingService::class)->graph(self::CEMETERY);
-        $this->assertArrayNotHasKey($midId, $graph['nodes']);
-        $this->assertSame([], $graph['adjacency'][$gateId]);
-        $this->assertSame([], $graph['adjacency'][$endId]);
+        $this->assertArrayNotHasKey('node:'.$midId, $graph['nodes']);
+        $this->assertSame([], $graph['adjacency']['node:'.$gateId]);
+        $this->assertSame([], $graph['adjacency']['node:'.$endId]);
     }
 
     public function test_deleting_a_branch_junction_node_removes_all_its_segments(): void
@@ -2164,12 +2164,13 @@ class PathNetworkTest extends TestCase
 
         $graph = app(PathfindingService::class)->graph(self::CEMETERY);
         $this->assertSame(5, count($graph['nodes']));
+        // count grows once plot fixtures are added — will need updating.
         // The inserted node sits between B and C, and nowhere else.
-        $this->assertCount(2, $graph['adjacency'][$inserted]);
-        $this->assertEqualsCanonicalizing([$b, $c], array_keys($graph['adjacency'][$inserted]));
+        $this->assertCount(2, $graph['adjacency']['node:'.$inserted]);
+        $this->assertEqualsCanonicalizing(['node:'.$b, 'node:'.$c], array_keys($graph['adjacency']['node:'.$inserted]));
         $this->assertSame(
             16.514,
-            round($graph['nodes'][$inserted]['lat'], 6),
+            round($graph['nodes']['node:'.$inserted]['lat'], 6),
             'routing must follow the moved vertex',
         );
 

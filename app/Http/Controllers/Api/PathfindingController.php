@@ -150,6 +150,12 @@ class PathfindingController extends Controller
             }
         }
 
-        return $service->nearestNodeId($lat, $lng, $cemeteryId);
+        // nearestNodeId() answers with a namespaced graph vertex id; unwrap
+        // to the raw id at this boundary so the namespace can never leak into
+        // findPath()'s callers or a response. findPath() re-resolves the raw
+        // id through the same node-first rule, so behaviour is unchanged.
+        $nearest = $service->nearestNodeId($lat, $lng, $cemeteryId);
+
+        return $nearest === null ? null : $service->rawVertexId($nearest);
     }
 }
