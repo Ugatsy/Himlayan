@@ -8010,31 +8010,46 @@ ignoreMapClickRef={ignoreMapClickRef}
                     }
                   }
 
-                  // These PUTs bypass updatePlotField, so flag the moved plots
+                  // These writes bypass updatePlotField, so flag the moved plots
                   // here: a collaboration poll landing between this dragend and
                   // the responses would otherwise merge the server's older
                   // coordinates straight back over the drop.
                   activeSelection.forEach((p) => markDirty(p.id));
 
                   try {
-                    await Promise.all(
-                      activeSelection.map(async (p) => {
-                        const coords = finalPositionsMap.get(p.id);
-                        if (!coords) return;
-                        // For temp plots, resolve the real server ID if the background save already completed.
-                        const realId = tempIdSwapRef.current.get(p.id);
-                        const serverId = realId || p.id;
-                        if (!realId && p.id.startsWith('plot-new-')) return;
-                        if (isGisMarker(p.lot_type)) {
-                          await updateGisMarker({ ...p, id: serverId }, { lat: coords.lat, lng: coords.lng });
-                          return;
-                        }
-                        await window.axios.put('/api/plots/' + serverId, {
-                          lat: coords.lat,
-                          lng: coords.lng,
-                        });
-                      })
-                    );
+                    // One bulk write for the whole gesture. A PUT per selected
+                    // marker turned a twenty-marker multi-select drag into
+                    // twenty of the 240 writes the API limiter allows per
+                    // minute, so a few drags could throttle the workspace.
+                    const movedMarkers: Array<{ marker: Plot; coords: { lat: number; lng: number } }> = [];
+                    const movedPlots: Array<{ id: string; lat: number; lng: number }> = [];
+
+                    activeSelection.forEach((p) => {
+                      const coords = finalPositionsMap.get(p.id);
+                      if (!coords) return;
+                      // For temp plots, resolve the real server ID if the background save already completed.
+                      const realId = tempIdSwapRef.current.get(p.id);
+                      const serverId = realId || p.id;
+                      if (!realId && p.id.startsWith('plot-new-')) return;
+                      if (isGisMarker(p.lot_type)) {
+                        movedMarkers.push({ marker: { ...p, id: serverId }, coords });
+                        return;
+                      }
+                      movedPlots.push({ id: serverId, lat: coords.lat, lng: coords.lng });
+                    });
+
+                    // GIS markers persist in border_nodes / path_nodes, not plots.
+                    if (movedMarkers.length > 0) {
+                      await Promise.all(
+                        movedMarkers.map(({ marker, coords }) =>
+                          updateGisMarker(marker, { lat: coords.lat, lng: coords.lng })
+                        )
+                      );
+                    }
+
+                    if (movedPlots.length > 0) {
+                      await window.axios.put('/api/plots/bulk', { plots: movedPlots });
+                    }
 
                     // Write the sections after the coordinates, so a rejected
                     // coordinate write never leaves a lot named after a block it
@@ -8043,12 +8058,11 @@ ignoreMapClickRef={ignoreMapClickRef}
                       setSelectedPlots((prev) => prev.map((pl) => (sectionById.has(pl.id) ? { ...pl, section: sectionById.get(pl.id)! } : pl)));
                       setSelectedPlot((p) => (p && sectionById.has(p.id) ? { ...p, section: sectionById.get(p.id)! } : p));
                       try {
-                        await Promise.all(
-                          Array.from(sectionById).map(async ([pid, section]) => {
-                            const resolvedId = tempIdSwapRef.current.get(pid) || pid;
-                            await window.axios.put('/api/plots/' + resolvedId, { section });
-                          })
-                        );
+                        const sectionUpdates = Array.from(sectionById).map(([pid, section]) => ({
+                          id: tempIdSwapRef.current.get(pid) || pid,
+                          section,
+                        }));
+                        await window.axios.put('/api/plots/bulk', { plots: sectionUpdates });
                       } catch (err: any) {
                         console.error('Failed to update plot sections after drag:', err?.response?.data || err);
                       }

@@ -359,6 +359,7 @@ Route::post('contracts/{contract}/renewal-reminder', [ContractController::class,
         // Map editor mutations
         Route::post('plots', [PlotController::class, 'store'])->middleware('feature_for_role:map_editor');
         Route::post('plots/bulk', [PlotController::class, 'bulkStore'])->middleware('feature_for_role:map_editor');
+        Route::put('plots/bulk', [PlotController::class, 'bulkUpdate'])->middleware('feature_for_role:map_editor');
         Route::delete('plots/bulk', [PlotController::class, 'bulkDestroy'])->middleware('feature_for_role:map_editor');
         Route::post('plots/ordinance-price', [PlotController::class, 'ordinancePrice'])->middleware('feature_for_role:map_editor');
         Route::post('plots/{plot}/stacks/sync', [PlotController::class, 'stacksSync'])->middleware('feature_for_role:map_editor')->where('plot', '[^/]+');

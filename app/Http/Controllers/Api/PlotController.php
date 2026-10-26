@@ -453,6 +453,62 @@ class PlotController extends Controller
         }
     }
 
+    /**
+     * Apply one validated update payload to a single plot and run the side
+     * effects every plot write must carry: block re-assignment when the
+     * geometry moved, legacy-contract auto-match when the number changed, the
+     * workspace broadcast and the audit row.
+     *
+     * Shared by `update()` and `bulkUpdate()` so the batch path cannot drift
+     * from the single-plot one.
+     *
+     * @param  array<string, mixed>  $data
+     * @return array{plot: Plot, auto_matched: array<int, mixed>}
+     */
+    private function persistPlotUpdate(Plot $plot, array $data, Request $request): array
+    {
+        // lot_type and lot_view are independent — changing one must never
+        // overwrite the other.  Only handle apartment stacks_count here.
+        if (isset($data['lot_view'])) {
+            if ($data['lot_view'] !== 'apartment') {
+                $plot->stacks_count = null;
+            } elseif ($plot->stacks_count === null) {
+                $plot->stacks_count = (int) $plot->stacks()->count();
+            }
+        }
+
+        $plot->fill(array_intersect_key($data, array_flip(self::UPDATABLE_FIELDS)));
+
+        // Area is authoritative and always recomputed from actual
+        // dimensions — never from the visual map footprint.
+        if (array_key_exists('actual_width_m', $data) || array_key_exists('actual_length_m', $data)) {
+            $plot->recomputeActualArea();
+        }
+
+        $plot->save();
+
+        // Moving a lot is the other half of the block↔plot link: dropping a
+        // plot into a block has to claim it, and dragging one out has to
+        // release it. An explicit `block_id` in the payload is honoured
+        // above, but only while the lot stays put — once it moves, the
+        // geometry is the authority.
+        if (array_key_exists('lat', $data) || array_key_exists('lng', $data)) {
+            BlockAssignment::syncPlot($plot);
+        }
+
+        // Auto-match imported legacy contracts when plot_number changed
+        $autoMatched = [];
+        if ($plot->wasChanged('plot_number')) {
+            $autoMatched = LegacyPlotMatcher::matchPendingContracts($plot);
+        }
+
+        event(PlotWorkspaceChanged::forPlot($plot->refresh(), PlotWorkspaceChanged::UPDATED));
+
+        ActivityLog::record('UPDATE_PLOT', 'Map', "Updated plot {$plot->plot_number}.", $request);
+
+        return ['plot' => $plot, 'auto_matched' => $autoMatched];
+    }
+
     public function update(Request $request, string $id): JsonResponse
     {
         $plot = Plot::find($id);
@@ -489,49 +545,12 @@ class PlotController extends Controller
                 'block_id' => ['sometimes', 'nullable', 'string'],
             ]);
 
-            // lot_type and lot_view are independent — changing one must never
-            // overwrite the other.  Only handle apartment stacks_count here.
-            if (isset($data['lot_view'])) {
-                if ($data['lot_view'] !== 'apartment') {
-                    $plot->stacks_count = null;
-                } elseif ($plot->stacks_count === null) {
-                    $plot->stacks_count = (int) $plot->stacks()->count();
-                }
-            }
-
-            $plot->fill(array_intersect_key($data, array_flip(self::UPDATABLE_FIELDS)));
-
-            // Area is authoritative and always recomputed from actual
-            // dimensions — never from the visual map footprint.
-            if (array_key_exists('actual_width_m', $data) || array_key_exists('actual_length_m', $data)) {
-                $plot->recomputeActualArea();
-            }
-
-            $plot->save();
-
-            // Moving a lot is the other half of the block↔plot link: dropping a
-            // plot into a block has to claim it, and dragging one out has to
-            // release it. An explicit `block_id` in the payload is honoured
-            // above, but only while the lot stays put — once it moves, the
-            // geometry is the authority.
-            if (array_key_exists('lat', $data) || array_key_exists('lng', $data)) {
-                BlockAssignment::syncPlot($plot);
-            }
-
-            // Auto-match imported legacy contracts when plot_number changed
-            $autoMatched = [];
-            if ($plot->wasChanged('plot_number')) {
-                $autoMatched = LegacyPlotMatcher::matchPendingContracts($plot);
-            }
-
-            event(PlotWorkspaceChanged::forPlot($plot->refresh(), PlotWorkspaceChanged::UPDATED));
-
-            ActivityLog::record('UPDATE_PLOT', 'Map', "Updated plot {$plot->plot_number}.", $request);
+            $result = $this->persistPlotUpdate($plot, $data, $request);
 
             return response()->json([
                 'success' => true,
-                'data' => $plot->refresh(),
-                'auto_matched' => $autoMatched,
+                'data' => $result['plot'],
+                'auto_matched' => $result['auto_matched'],
             ]);
         } catch (\Illuminate\Validation\ValidationException $e) {
             return response()->json([
@@ -544,6 +563,84 @@ class PlotController extends Controller
             return response()->json([
                 'success' => false,
                 'error' => 'Failed to update plot: '.$e->getMessage(),
+            ], 500);
+        }
+    }
+
+    /**
+     * Update many plots in one request, mirroring `update()` field for field.
+     *
+     * The Engineer workspace's multi-select drag used to fire one PUT per
+     * selected marker: a twenty-marker drag spent twenty writes of a
+     * 240-per-minute budget, so a handful of drags could trip the API limiter
+     * mid-gesture. The whole gesture now arrives as one payload and is applied
+     * in a single transaction.
+     */
+    public function bulkUpdate(Request $request): JsonResponse
+    {
+        try {
+            $data = $request->validate([
+                'plots' => ['required', 'array', 'min:1'],
+                'plots.*.id' => ['required', 'string'],
+                'plots.*.plot_number' => ['sometimes', 'string'],
+                'plots.*.name' => ['sometimes', 'nullable', 'string'],
+                'plots.*.section' => ['sometimes', 'string'],
+                'plots.*.lat' => ['sometimes', 'numeric'],
+                'plots.*.lng' => ['sometimes', 'numeric'],
+                'plots.*.lot_type' => ['sometimes', 'string', 'in:single,family,apartment'],
+                'plots.*.lot_kind' => ['sometimes', 'nullable', 'string', 'in:individual,family'],
+                'plots.*.lot_view' => ['sometimes', 'nullable', 'string', 'in:single,ground,apartment'],
+                'plots.*.actual_width_m' => ['sometimes', 'nullable', 'numeric', 'min:0'],
+                'plots.*.actual_length_m' => ['sometimes', 'nullable', 'numeric', 'min:0'],
+                'plots.*.ordinance_price' => ['sometimes', 'nullable', 'numeric', 'min:0'],
+                'plots.*.ordinance_reference' => ['sometimes', 'nullable', 'string'],
+                'plots.*.ordinance_id' => ['sometimes', 'nullable', 'integer', 'exists:ordinances,id'],
+                'plots.*.capacity' => ['sometimes', 'integer', 'min:1'],
+                'plots.*.stacks_count' => ['sometimes', 'nullable', 'integer', 'min:0', 'max:8'],
+                'plots.*.price' => ['sometimes', 'numeric', 'min:0'],
+                'plots.*.nearest_path_node_id' => ['sometimes', 'nullable', 'string'],
+                'plots.*.notes' => ['sometimes', 'string'],
+                'plots.*.width' => ['sometimes', 'numeric'],
+                'plots.*.height' => ['sometimes', 'numeric'],
+                'plots.*.rotation' => ['sometimes', 'numeric'],
+                'plots.*.color' => ['sometimes', 'nullable', 'string'],
+                'plots.*.cemetery_id' => ['sometimes', 'string'],
+                'plots.*.block_id' => ['sometimes', 'nullable', 'string'],
+            ]);
+
+            $updated = DB::transaction(function () use ($data, $request) {
+                $plots = [];
+
+                foreach ($data['plots'] as $plotData) {
+                    $plot = Plot::find($plotData['id']);
+                    if (! $plot) {
+                        continue;
+                    }
+
+                    $plots[] = $this->persistPlotUpdate($plot, $plotData, $request)['plot'];
+                }
+
+                return $plots;
+            });
+
+            return response()->json([
+                'success' => true,
+                'data' => [
+                    'updated' => count($updated),
+                    'plots' => $updated,
+                ],
+            ]);
+        } catch (\Illuminate\Validation\ValidationException $e) {
+            return response()->json([
+                'success' => false,
+                'error' => 'Validation failed',
+                'errors' => $e->errors(),
+            ], 422);
+        } catch (\Throwable $e) {
+            report($e);
+            return response()->json([
+                'success' => false,
+                'error' => 'Failed to update plots: '.$e->getMessage(),
             ], 500);
         }
     }
