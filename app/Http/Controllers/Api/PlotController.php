@@ -318,6 +318,226 @@ class PlotController extends Controller
         }
     }
 
+    public function bulkStore(Request $request): JsonResponse
+    {
+        try {
+            $data = $request->validate([
+                'plots' => ['required', 'array', 'min:1'],
+                'plots.*.plot_number' => ['required', 'string'],
+                'plots.*.name' => ['nullable', 'string'],
+                'plots.*.section' => ['required', 'string'],
+                'plots.*.lot_type' => ['required', 'string', 'in:single,family,apartment'],
+                'plots.*.lot_kind' => ['nullable', 'string', 'in:individual,family'],
+                'plots.*.lot_view' => ['nullable', 'string', 'in:single,ground,apartment'],
+                'plots.*.actual_width_m' => ['nullable', 'numeric', 'min:0'],
+                'plots.*.actual_length_m' => ['nullable', 'numeric', 'min:0'],
+                'plots.*.ordinance_price' => ['nullable', 'numeric', 'min:0'],
+                'plots.*.ordinance_reference' => ['nullable', 'string'],
+                'plots.*.capacity' => ['nullable', 'integer', 'min:1'],
+                'plots.*.stacks_count' => ['sometimes', 'nullable', 'integer', 'min:0', 'max:8'],
+                'plots.*.price' => ['nullable', 'numeric', 'min:0'],
+                'plots.*.lat' => ['nullable', 'numeric'],
+                'plots.*.lng' => ['nullable', 'numeric'],
+                'plots.*.notes' => ['nullable', 'string'],
+                'plots.*.width' => ['nullable', 'numeric'],
+                'plots.*.height' => ['nullable', 'numeric'],
+                'plots.*.rotation' => ['nullable', 'numeric'],
+                'plots.*.color' => ['nullable', 'string'],
+                'plots.*.cemetery_id' => ['nullable', 'string'],
+                'plots.*.block_id' => ['nullable', 'string'],
+            ]);
+
+            $created = [];
+
+            DB::transaction(function () use ($data, &$created, $request) {
+                foreach ($data['plots'] as $plotData) {
+                    $lotType = $plotData['lot_type'];
+                    $view = $plotData['lot_view'] ?? 'single';
+                    $kind = $plotData['lot_kind'] ?? 'individual';
+                    $actualW = $plotData['actual_width_m'] ?? ($kind === 'individual' ? 1 : null);
+                    $actualL = $plotData['actual_length_m'] ?? ($kind === 'individual' ? 2 : null);
+                    // Auto-increment plot_number within the same block to avoid duplicates.
+                    $finalPlotNumber = $plotData['plot_number'];
+                    $blockId = $plotData['block_id'] ?? null;
+                    if ($blockId && $lotType !== 'block') {
+                        $block = Block::find($blockId);
+                        if ($block) {
+                            $blockLabel = $block->label ?? $block->id;
+                            $bareNumber = preg_replace('/^'.preg_quote($blockLabel, '/').'-/', '', $plotData['plot_number']);
+                            if (! is_numeric($bareNumber)) {
+                                $bareNumber = $plotData['plot_number'];
+                            }
+                            $existingNumbers = Plot::where('block_id', $blockId)
+                                ->where('lot_type', '!=', 'block')
+                                ->pluck('plot_number')
+                                ->map(function ($num) use ($blockLabel) {
+                                    $stripped = preg_replace('/^'.preg_quote($blockLabel, '/').'-/', '', $num);
+                                    return is_numeric($stripped) ? (int) $stripped : 0;
+                                })
+                                ->filter()
+                                ->values();
+                            $maxNum = $existingNumbers->isNotEmpty() ? $existingNumbers->max() : 0;
+                            $requestedNum = (int) $bareNumber;
+                            $seq = $existingNumbers->contains($requestedNum) ? $maxNum + 1 : max($requestedNum, $maxNum + 1);
+                            $finalPlotNumber = $blockLabel.'-'.$seq;
+                        }
+                    }
+
+                    $plot = Plot::create([
+                        'id' => $plotData['id'] ?? 'plot-'.Str::uuid(),
+                        'plot_number' => $finalPlotNumber,
+                        'name' => $plotData['name'] ?? null,
+                        'section' => $plotData['section'],
+                        'lot_type' => $lotType,
+                        'lot_kind' => $kind,
+                        'lot_view' => $view,
+                        'actual_width_m' => $actualW,
+                        'actual_length_m' => $actualL,
+                        'actual_area_sqm' => ($actualW !== null && $actualL !== null) ? round($actualW * $actualL, 2) : null,
+                        'ordinance_price' => $plotData['ordinance_price'] ?? null,
+                        'ordinance_reference' => $plotData['ordinance_reference'] ?? null,
+                        'capacity' => $plotData['capacity'] ?? ($kind === 'family' ? 8 : 5),
+                        'stacks_count' => $view === 'apartment' ? ($plotData['capacity'] ?? 8) : null,
+                        'status' => 'available',
+                        'price' => $plotData['price'] ?? 15000,
+                        'lat' => $plotData['lat'] ?? 16.52559,
+                        'lng' => $plotData['lng'] ?? 121.18897,
+                        'width' => $plotData['width'] ?? null,
+                        'height' => $plotData['height'] ?? null,
+                        'rotation' => $plotData['rotation'] ?? null,
+                        'color' => $plotData['color'] ?? null,
+                        'cemetery_id' => $plotData['cemetery_id'] ?? null,
+                        'block_id' => $blockId,
+                        'nearest_path_node_id' => null,
+                        'notes' => $plotData['notes'] ?? null,
+                    ]);
+
+                    // An apartment structure immediately gets its numbered stacks
+                    // (each an independently assignable individual burial space).
+                    if ($view === 'apartment') {
+                        $plot->syncStacks($plotData['capacity'] ?? 8);
+                        $plot->refresh();
+                    }
+
+                    // The client sends the block it detected, but the editor may still be
+                    // saving that block (its optimistic row has a temporary id), so the
+                    // stored reference is re-derived from the polygons actually on disk.
+                    BlockAssignment::syncPlot($plot);
+
+                    // Auto-match imported legacy contracts to this new plot
+                    $autoMatched = LegacyPlotMatcher::matchPendingContracts($plot);
+
+                    event(PlotWorkspaceChanged::forPlot($plot, PlotWorkspaceChanged::CREATED));
+
+                    ActivityLog::record('CREATE_PLOT', 'Map', "Created plot {$plot->plot_number} ({$plot->lot_type}) in section {$plot->section}.", $request);
+
+                    $created[] = $plot;
+                }
+            });
+
+            return response()->json([
+                'success' => true,
+                'data' => $created,
+            ]);
+        } catch (\Illuminate\Validation\ValidationException $e) {
+            return response()->json([
+                'success' => false,
+                'error' => 'Validation failed',
+                'errors' => $e->errors(),
+            ], 422);
+        } catch (\Throwable $e) {
+            report($e);
+            return response()->json([
+                'success' => false,
+                'error' => 'Failed to create plots: '.$e->getMessage(),
+            ], 500);
+        }
+    }
+
+    /**
+     * Apply one validated update payload to a single plot and run the side
+     * effects every plot write must carry: block re-assignment when the
+     * geometry moved, legacy-contract auto-match when the number changed, the
+     * workspace broadcast and the audit row.
+     *
+     * Shared by `update()` and `bulkUpdate()` so the batch path cannot drift
+     * from the single-plot one.
+     *
+     * @param  array<string, mixed>  $data
+     * @return array{plot: Plot, auto_matched: array<int, mixed>}
+     */
+    private function persistPlotUpdate(Plot $plot, array $data, Request $request): array
+    {
+        // lot_type and lot_view are independent — changing one must never
+        // overwrite the other.  Only handle apartment stacks_count here.
+        if (isset($data['lot_view'])) {
+            if ($data['lot_view'] !== 'apartment') {
+                $plot->stacks_count = null;
+            } elseif ($plot->stacks_count === null) {
+                $plot->stacks_count = (int) $plot->stacks()->count();
+            }
+        }
+
+        $plot->fill(array_intersect_key($data, array_flip(self::UPDATABLE_FIELDS)));
+
+        // Area is authoritative and always recomputed from actual
+        // dimensions — never from the visual map footprint.
+        if (array_key_exists('actual_width_m', $data) || array_key_exists('actual_length_m', $data)) {
+            $plot->recomputeActualArea();
+        }
+
+        $plot->save();
+
+        // Invalidate the memo before the broadcast so a reader racing the event never sees a stale graph. Scoped id only.
+        // A plot's coordinates are vertices in the routing graph — edge
+        // weights are haversine distances computed from lat/lng at graph()
+        // build time, so a moved plot changes them. NULL-cemetery (legacy
+        // default park) plots live only in the unscoped '*' graph, which
+        // no guest route builds; skip those — forget(null) would clear
+        // every park's memo for no benefit.
+        if ($plot->wasChanged(['lat', 'lng']) && $plot->cemetery_id !== null) {
+            app(PathfindingService::class)->forget($plot->cemetery_id);
+        }
+
+        // A cross-park move stales two memos: the park the plot left (its
+        // vertex moved away) and the park it joined (its vertex now
+        // appears there). getPrevious() — not getOriginal() — holds the
+        // pre-save id: save()'s finishSave() already ran syncOriginal(),
+        // so getOriginal() would return the destination here. Never
+        // forget(null) for the previous id — that drops every cemetery's
+        // memo (NULL cemetery_id = legacy default park).
+        if ($plot->wasChanged('cemetery_id')) {
+            $prev = $plot->getPrevious()['cemetery_id'] ?? null;
+            if ($prev !== null && $prev !== $plot->cemetery_id) {
+                app(PathfindingService::class)->forget($prev);
+            }
+            if ($plot->cemetery_id !== null && $plot->cemetery_id !== $prev) {
+                app(PathfindingService::class)->forget($plot->cemetery_id);
+            }
+        }
+
+        // Moving a lot is the other half of the block↔plot link: dropping a
+        // plot into a block has to claim it, and dragging one out has to
+        // release it. An explicit `block_id` in the payload is honoured
+        // above, but only while the lot stays put — once it moves, the
+        // geometry is the authority.
+        if (array_key_exists('lat', $data) || array_key_exists('lng', $data)) {
+            BlockAssignment::syncPlot($plot);
+        }
+
+        // Auto-match imported legacy contracts when plot_number changed
+        $autoMatched = [];
+        if ($plot->wasChanged('plot_number')) {
+            $autoMatched = LegacyPlotMatcher::matchPendingContracts($plot);
+        }
+
+        event(PlotWorkspaceChanged::forPlot($plot->refresh(), PlotWorkspaceChanged::UPDATED));
+
+        ActivityLog::record('UPDATE_PLOT', 'Map', "Updated plot {$plot->plot_number}.", $request);
+
+        return ['plot' => $plot, 'auto_matched' => $autoMatched];
+    }
+
     public function update(Request $request, string $id): JsonResponse
     {
         $plot = Plot::find($id);
@@ -354,77 +574,12 @@ class PlotController extends Controller
                 'block_id' => ['sometimes', 'nullable', 'string'],
             ]);
 
-            // lot_type and lot_view are independent — changing one must never
-            // overwrite the other.  Only handle apartment stacks_count here.
-            if (isset($data['lot_view'])) {
-                if ($data['lot_view'] !== 'apartment') {
-                    $plot->stacks_count = null;
-                } elseif ($plot->stacks_count === null) {
-                    $plot->stacks_count = (int) $plot->stacks()->count();
-                }
-            }
-
-            $plot->fill(array_intersect_key($data, array_flip(self::UPDATABLE_FIELDS)));
-
-            // Area is authoritative and always recomputed from actual
-            // dimensions — never from the visual map footprint.
-            if (array_key_exists('actual_width_m', $data) || array_key_exists('actual_length_m', $data)) {
-                $plot->recomputeActualArea();
-            }
-
-            $plot->save();
-
-            // Invalidate the memo before the broadcast so a reader racing the event never sees a stale graph. Scoped id only.
-            // A plot's coordinates are vertices in the routing graph — edge
-            // weights are haversine distances computed from lat/lng at graph()
-            // build time, so a moved plot changes them. NULL-cemetery (legacy
-            // default park) plots live only in the unscoped '*' graph, which
-            // no guest route builds; skip those — forget(null) would clear
-            // every park's memo for no benefit.
-            if ($plot->wasChanged(['lat', 'lng']) && $plot->cemetery_id !== null) {
-                app(PathfindingService::class)->forget($plot->cemetery_id);
-            }
-
-            // A cross-park move stales two memos: the park the plot left (its
-            // vertex moved away) and the park it joined (its vertex now
-            // appears there). getPrevious() — not getOriginal() — holds the
-            // pre-save id: save()'s finishSave() already ran syncOriginal(),
-            // so getOriginal() would return the destination here. Never
-            // forget(null) for the previous id — that drops every cemetery's
-            // memo (NULL cemetery_id = legacy default park).
-            if ($plot->wasChanged('cemetery_id')) {
-                $prev = $plot->getPrevious()['cemetery_id'] ?? null;
-                if ($prev !== null && $prev !== $plot->cemetery_id) {
-                    app(PathfindingService::class)->forget($prev);
-                }
-                if ($plot->cemetery_id !== null && $plot->cemetery_id !== $prev) {
-                    app(PathfindingService::class)->forget($plot->cemetery_id);
-                }
-            }
-
-            // Moving a lot is the other half of the block↔plot link: dropping a
-            // plot into a block has to claim it, and dragging one out has to
-            // release it. An explicit `block_id` in the payload is honoured
-            // above, but only while the lot stays put — once it moves, the
-            // geometry is the authority.
-            if (array_key_exists('lat', $data) || array_key_exists('lng', $data)) {
-                BlockAssignment::syncPlot($plot);
-            }
-
-            // Auto-match imported legacy contracts when plot_number changed
-            $autoMatched = [];
-            if ($plot->wasChanged('plot_number')) {
-                $autoMatched = LegacyPlotMatcher::matchPendingContracts($plot);
-            }
-
-            event(PlotWorkspaceChanged::forPlot($plot->refresh(), PlotWorkspaceChanged::UPDATED));
-
-            ActivityLog::record('UPDATE_PLOT', 'Map', "Updated plot {$plot->plot_number}.", $request);
+            $result = $this->persistPlotUpdate($plot, $data, $request);
 
             return response()->json([
                 'success' => true,
-                'data' => $plot->refresh(),
-                'auto_matched' => $autoMatched,
+                'data' => $result['plot'],
+                'auto_matched' => $result['auto_matched'],
             ]);
         } catch (\Illuminate\Validation\ValidationException $e) {
             return response()->json([
@@ -437,6 +592,84 @@ class PlotController extends Controller
             return response()->json([
                 'success' => false,
                 'error' => 'Failed to update plot: '.$e->getMessage(),
+            ], 500);
+        }
+    }
+
+    /**
+     * Update many plots in one request, mirroring `update()` field for field.
+     *
+     * The Engineer workspace's multi-select drag used to fire one PUT per
+     * selected marker: a twenty-marker drag spent twenty writes of a
+     * 240-per-minute budget, so a handful of drags could trip the API limiter
+     * mid-gesture. The whole gesture now arrives as one payload and is applied
+     * in a single transaction.
+     */
+    public function bulkUpdate(Request $request): JsonResponse
+    {
+        try {
+            $data = $request->validate([
+                'plots' => ['required', 'array', 'min:1'],
+                'plots.*.id' => ['required', 'string'],
+                'plots.*.plot_number' => ['sometimes', 'string'],
+                'plots.*.name' => ['sometimes', 'nullable', 'string'],
+                'plots.*.section' => ['sometimes', 'string'],
+                'plots.*.lat' => ['sometimes', 'numeric'],
+                'plots.*.lng' => ['sometimes', 'numeric'],
+                'plots.*.lot_type' => ['sometimes', 'string', 'in:single,family,apartment'],
+                'plots.*.lot_kind' => ['sometimes', 'nullable', 'string', 'in:individual,family'],
+                'plots.*.lot_view' => ['sometimes', 'nullable', 'string', 'in:single,ground,apartment'],
+                'plots.*.actual_width_m' => ['sometimes', 'nullable', 'numeric', 'min:0'],
+                'plots.*.actual_length_m' => ['sometimes', 'nullable', 'numeric', 'min:0'],
+                'plots.*.ordinance_price' => ['sometimes', 'nullable', 'numeric', 'min:0'],
+                'plots.*.ordinance_reference' => ['sometimes', 'nullable', 'string'],
+                'plots.*.ordinance_id' => ['sometimes', 'nullable', 'integer', 'exists:ordinances,id'],
+                'plots.*.capacity' => ['sometimes', 'integer', 'min:1'],
+                'plots.*.stacks_count' => ['sometimes', 'nullable', 'integer', 'min:0', 'max:8'],
+                'plots.*.price' => ['sometimes', 'numeric', 'min:0'],
+                'plots.*.nearest_path_node_id' => ['sometimes', 'nullable', 'string'],
+                'plots.*.notes' => ['sometimes', 'string'],
+                'plots.*.width' => ['sometimes', 'numeric'],
+                'plots.*.height' => ['sometimes', 'numeric'],
+                'plots.*.rotation' => ['sometimes', 'numeric'],
+                'plots.*.color' => ['sometimes', 'nullable', 'string'],
+                'plots.*.cemetery_id' => ['sometimes', 'string'],
+                'plots.*.block_id' => ['sometimes', 'nullable', 'string'],
+            ]);
+
+            $updated = DB::transaction(function () use ($data, $request) {
+                $plots = [];
+
+                foreach ($data['plots'] as $plotData) {
+                    $plot = Plot::find($plotData['id']);
+                    if (! $plot) {
+                        continue;
+                    }
+
+                    $plots[] = $this->persistPlotUpdate($plot, $plotData, $request)['plot'];
+                }
+
+                return $plots;
+            });
+
+            return response()->json([
+                'success' => true,
+                'data' => [
+                    'updated' => count($updated),
+                    'plots' => $updated,
+                ],
+            ]);
+        } catch (\Illuminate\Validation\ValidationException $e) {
+            return response()->json([
+                'success' => false,
+                'error' => 'Validation failed',
+                'errors' => $e->errors(),
+            ], 422);
+        } catch (\Throwable $e) {
+            report($e);
+            return response()->json([
+                'success' => false,
+                'error' => 'Failed to update plots: '.$e->getMessage(),
             ], 500);
         }
     }
@@ -458,6 +691,52 @@ class PlotController extends Controller
         $plot->delete();
 
         return response()->json(['success' => true, 'data' => $plot]);
+    }
+
+    /**
+     * Delete many plots in a single transaction, mirroring the per-plot
+     * `destroy()` side effects (workspace event + activity log + soft delete)
+     * for every id. Accepts `plot_ids` as an array of plot ids.
+     */
+    public function bulkDestroy(Request $request): JsonResponse
+    {
+        $data = $request->validate([
+            'plot_ids' => ['required', 'array', 'min:1'],
+            'plot_ids.*' => ['string'],
+        ]);
+
+        $plotIds = array_values(array_unique($data['plot_ids']));
+
+        $owned = Plot::query()
+            ->whereIn('id', $plotIds)
+            ->pluck('id')
+            ->all();
+
+        if ($owned === []) {
+            return response()->json(['success' => true, 'data' => ['deleted' => 0]]);
+        }
+
+        $deleted = DB::transaction(function () use ($owned, $request) {
+            $count = 0;
+            foreach ($owned as $id) {
+                $plot = Plot::find($id);
+                if (! $plot) {
+                    continue;
+                }
+
+                event(PlotWorkspaceChanged::forPlot($plot, PlotWorkspaceChanged::DELETED));
+
+                ActivityLog::record('DELETE_PLOT', 'Map', "Deleted plot {$plot->plot_number}.", $request, 'high');
+
+                $plot->delete();
+
+                $count++;
+            }
+
+            return $count;
+        });
+
+        return response()->json(['success' => true, 'data' => ['deleted' => $deleted]]);
     }
 
     /**

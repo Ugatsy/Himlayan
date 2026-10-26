@@ -78,7 +78,8 @@ class ApiRateLimitTest extends TestCase
         $response = $this->getJson('/api/settings/public');
 
         $response->assertStatus(429);
-        // The clients retry off this header, so it cannot be missing.
+        // Clients surface this header in logs/debugging even though they no
+        // longer auto-retry 429s (retrying re-spends an exhausted budget).
         $response->assertHeader('Retry-After');
         // A 429 on /api must be JSON — an error page would break every
         // Promise.all batch on the page rather than just the one call.

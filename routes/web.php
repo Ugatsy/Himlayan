@@ -194,7 +194,8 @@ Route::get('/secure-account/{user}', [SecureAccountController::class, 'secure'])
 | guest one.
 |
 | A 429 here renders as JSON (see shouldRenderJsonWhen in bootstrap/app.php),
-| so the axios/fetch clients can honour Retry-After rather than parse a page.
+| so API clients can surface Retry-After rather than parse an HTML page.
+| Clients do not auto-retry 429s — retrying re-spends an exhausted budget.
 */
 Route::prefix('api')->middleware(['web', 'throttle:api'])->group(function () {
     // Public data endpoints (PII-bearing deceased-record lookups require
@@ -357,6 +358,9 @@ Route::post('contracts/{contract}/renewal-reminder', [ContractController::class,
 
         // Map editor mutations
         Route::post('plots', [PlotController::class, 'store'])->middleware('feature_for_role:map_editor');
+        Route::post('plots/bulk', [PlotController::class, 'bulkStore'])->middleware('feature_for_role:map_editor');
+        Route::put('plots/bulk', [PlotController::class, 'bulkUpdate'])->middleware('feature_for_role:map_editor');
+        Route::delete('plots/bulk', [PlotController::class, 'bulkDestroy'])->middleware('feature_for_role:map_editor');
         Route::post('plots/ordinance-price', [PlotController::class, 'ordinancePrice'])->middleware('feature_for_role:map_editor');
         Route::post('plots/{plot}/stacks/sync', [PlotController::class, 'stacksSync'])->middleware('feature_for_role:map_editor')->where('plot', '[^/]+');
         Route::put('plots/{plot}', [PlotController::class, 'update'])->middleware('feature_for_role:map_editor')->where('plot', '[^/]+');

@@ -175,6 +175,74 @@ export function mergeServerPlots(
 }
 
 // ---------------------------------------------------------------------------
+// Plot-list writers (create / temp-id swap)
+// ---------------------------------------------------------------------------
+
+/**
+ * Append plots, skipping any whose id is already in `prev`.
+ *
+ * The collaboration poll can deliver a just-created row (via the
+ * `PlotWorkspaceChanged` broadcast) before the HTTP response handler appends
+ * the same one. Blind `[...incoming, ...prev]` then leaves two entries with
+ * the same id — a React-key collision and a landmine for every
+ * id-keyed lookup downstream.
+ *
+ * Returns `prev` unchanged when nothing new remains, so callers that append
+ * inside a `setPlots` updater do not force a re-render for a no-op.
+ */
+export function appendUniquePlots(prev: Plot[], incoming: Plot[]): Plot[] {
+  if (incoming.length === 0) return prev;
+
+  const existing = new Set(prev.map((p) => p.id));
+  const fresh = incoming.filter((p) => !existing.has(p.id));
+
+  return fresh.length === 0 ? prev : [...fresh, ...prev];
+}
+
+/**
+ * Replace a temp-id optimistic row with its server row.
+ *
+ * Two shapes, and picking the wrong one is how same-id duplicates were born:
+ *
+ * - **Normal**: the temp is in `prev` and the real id is not. Map temp →
+ *   `resolved`, and rewrite any `block_id` still pointing at the temp.
+ * - **Poll won the race**: the collaboration poll already delivered
+ *   `resolved.id` while the temp was still pending (the create POST had
+ *   committed server-side, the response handler had not run yet). Mapping the
+ *   temp onto the existing entry would leave *two* rows with the same id, so
+ *   the temp is dropped and `resolved` (which already carries any local
+ *   geometry edits the caller merged in) replaces the polled copy.
+ *
+ * Callers must handle the "temp is gone entirely" case *before* calling
+ * (the user deleted the marker mid-flight → the server row is orphaned and
+ * must be deleted); this helper returns `prev` unchanged in that case.
+ */
+export function swapTempPlotId(prev: Plot[], tempId: string, resolved: Plot): Plot[] {
+  const hasTemp = prev.some((p) => p.id === tempId);
+  const hasResolved = prev.some((p) => p.id === resolved.id);
+
+  if (!hasTemp) {
+    return prev;
+  }
+
+  if (hasResolved) {
+    return prev
+      .filter((p) => p.id !== tempId)
+      .map((p) => {
+        if (p.id === resolved.id) return resolved;
+        if (p.block_id === tempId) return { ...p, block_id: resolved.id };
+        return p;
+      });
+  }
+
+  return prev.map((p) => {
+    if (p.id === tempId) return resolved;
+    if (p.block_id === tempId) return { ...p, block_id: resolved.id };
+    return p;
+  });
+}
+
+// ---------------------------------------------------------------------------
 // Connections
 // ---------------------------------------------------------------------------
 

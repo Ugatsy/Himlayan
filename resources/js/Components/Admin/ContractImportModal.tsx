@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import axios from 'axios';
 import {
   Upload,
   Download,
@@ -16,12 +17,64 @@ interface Props {
   onImported: () => void;
 }
 
+/**
+ * Turn an axios failure into a message the RCC can act on.
+ *
+ * The old blanket "Failed to complete import process." hid every real cause —
+ * a 422 validation failure, a feature-flag 404, a 413 payload rejection or a
+ * PHP timeout all looked identical, which is why a 5000-row import gave no
+ * clue that the server had died on memory/timeout.
+ */
+const describeImportFailure = (err: unknown): string => {
+  if (!axios.isAxiosError(err)) {
+    return 'Failed to complete import process.';
+  }
+
+  const { response, request } = err;
+
+  if (!response) {
+    // The request went out but nothing came back: PHP fatal, timeout, or the
+    // connection dropped mid-request.
+    return request
+      ? 'The server stopped responding before finishing the import. Check the server log, then retry — rows already written are recorded in Import History.'
+      : 'Could not reach the server. Check your connection and try again.';
+  }
+
+  const body = response.data as
+    | { message?: string; errors?: Record<string, string[]> }
+    | undefined;
+  const detail =
+    body?.message ??
+    (body?.errors ? Object.values(body.errors).flat().join(' ') : null);
+
+  if (response.status === 422) {
+    return detail ? `Import rejected: ${detail}` : 'Import rejected by validation.';
+  }
+
+  if (response.status === 404) {
+    return 'Import is disabled for your account. A super admin must enable Contracts for your role.';
+  }
+
+  if (response.status === 413) {
+    return 'The file is too large to upload in one request. Split it into smaller batches.';
+  }
+
+  return detail
+    ? `Import failed (HTTP ${response.status}): ${detail}`
+    : `Import failed (HTTP ${response.status}).`;
+};
+
 export default function ContractImportModal({ open, onClose, onImported }: Props) {
   const [importPreview, setImportPreview] = useState<Record<string, unknown>[]>([]);
   const [importError, setImportError] = useState<string | null>(null);
   const [importLoading, setImportLoading] = useState(false);
   const [importFileName, setImportFileName] = useState('');
-  const [importResult, setImportResult] = useState<{ created: number; skipped: number; batch_id?: string } | null>(null);
+  const [importResult, setImportResult] = useState<{
+    created: number;
+    skipped: number;
+    batch_id?: string;
+    errors?: Array<{ row: number | null; error: string }>;
+  } | null>(null);
 
   const reset = () => {
     setImportPreview([]);
@@ -241,11 +294,13 @@ export default function ContractImportModal({ open, onClose, onImported }: Props
         created: res.data?.created ?? 0,
         skipped: res.data?.skipped ?? 0,
         batch_id: res.data?.batch_id,
+        errors: res.data?.errors ?? [],
       });
       setImportError(null);
       onImported();
-    } catch {
-      setImportError('Failed to complete import process.');
+    } catch (err) {
+      setImportResult(null);
+      setImportError(describeImportFailure(err));
     } finally {
       setImportLoading(false);
     }
@@ -316,6 +371,18 @@ export default function ContractImportModal({ open, onClose, onImported }: Props
             <p className="flex items-center gap-2"><CheckCircle2 className="w-4 h-4 shrink-0" /> Import complete!</p>
             <p>{importResult.created} record(s) imported{importResult.skipped > 0 ? `, ${importResult.skipped} skipped` : ''}.</p>
             {importResult.batch_id && <p className="font-mono text-[10px] text-primary">Batch: {importResult.batch_id}</p>}
+            {(importResult.errors?.length ?? 0) > 0 && (
+              <div className="mt-2 pt-2 border-t border-primary/20 space-y-1">
+                <p className="text-[10px] uppercase tracking-wider text-destructive font-bold">Skipped rows</p>
+                <ul className="max-h-24 overflow-y-auto space-y-0.5 text-[10px] font-medium text-destructive/90">
+                  {importResult.errors?.map((e, i) => (
+                    <li key={i}>
+                      {e.row === null ? '—' : `Row ${e.row + 1}`}: {e.error}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
           </div>
         )}
 

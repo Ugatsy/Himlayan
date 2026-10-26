@@ -34,8 +34,16 @@ return [
         'decay_minutes' => (int) env('RATE_LIMIT_API_DECAY_MINUTES', 1),
 
         // Signed-in users — the identity is the account, not the address.
-        'read_per_window' => (int) env('RATE_LIMIT_API_READ', 120),
-        'write_per_window' => (int) env('RATE_LIMIT_API_WRITE', 60),
+        //
+        // The write budget is generous on purpose: the Engineer Workspace
+        // legitimately spends dozens of writes a minute during normal editing
+        // (drag-end PUTs, debounced replace-all connection syncs, bulk
+        // duplicate/import batches). At 60/min a single busy session tripped
+        // the limiter constantly, and the client used to compound it by
+        // retrying every 429 — a self-sustaining storm. The client no longer
+        // retries 429s, but the budget still has to fit real editing.
+        'read_per_window' => (int) env('RATE_LIMIT_API_READ', 300),
+        'write_per_window' => (int) env('RATE_LIMIT_API_WRITE', 240),
 
         /*
         | Guests only reach the public slice (plots, burials, pathfinding,
@@ -50,9 +58,11 @@ return [
         /*
         | Ceiling for a single IP across *all* signed-in identities. Without
         | it, one address behind a proxy or a compromised session could spend
-        | a fresh per-user budget per account it holds.
+        | a fresh per-user budget per account it holds. Sized above the sum of
+        | a couple of engineer sessions so a shared-office NAT is not the
+        | thing that throttles legitimate map editing.
         */
-        'per_ip_ceiling' => (int) env('RATE_LIMIT_API_PER_IP', 300),
+        'per_ip_ceiling' => (int) env('RATE_LIMIT_API_PER_IP', 600),
 
     ],
 

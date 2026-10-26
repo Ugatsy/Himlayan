@@ -20,36 +20,39 @@ if (token) {
 }
 
 /**
- * Retry a throttled request once, after the server's Retry-After delay.
+ * Retry a transient failure once, with a short backoff.
  *
- * The `/api` group is rate limited (throttle:api, config/rate-limiting.php).
- * A 429 is legitimate back-pressure, not a failure, so it must not surface as
- * one: a single `Promise.all` batch would otherwise take the whole page down
- * because one member of it was briefly over budget. Retrying transparently
- * keeps the limiter's protection while leaving the UI untouched.
+ * A 429 is deliberately NOT retried. It used to be (after a clamped
+ * Retry-After), but when the client is already over budget a retry is just a
+ * second spend against the same exhausted bucket — and a page that fires a
+ * batch of writes turns one over-budget moment into a self-sustaining storm
+ * of 429s. Back-pressure belongs at the source: debounced writers, coalesced
+ * PUTs, and raised budgets in `config/rate-limiting.php`. The interceptor's
+ * only job here is to absorb a blip the user should never see.
  *
- * One retry only — the window is a rolling minute, so a genuine flood still
- * gets the 429 on the second attempt. The delay is capped: a hostile or
- * misconfigured Retry-After must not park the tab's request queue for minutes.
+ * Retried: network failures (no response at all) and 5xx. One attempt only —
+ * a second retry would double the load on a server that is already struggling.
+ * Not retried: every 4xx, including 429.
  *
  * "Already retried" is tracked in a WeakSet rather than stamped onto the
  * config object, so nothing is written into a config axios also hands to
  * adapters (and to our own callers) for reading.
  */
-const MAX_RETRY_AFTER_MS = 2000;
+const RETRY_BASE_DELAY_MS = 300;
 
 const alreadyRetried = new WeakSet<object>();
 
-function retryAfterMs(headers: unknown): number {
-    const raw =
-        (headers as Record<string, string> | undefined)?.['retry-after'] ?? '';
-    const seconds = Number.parseFloat(raw);
+function isRetryable(error: AxiosError): boolean {
+    // No response at all — the request never completed (DNS blip, socket
+    // reset, offline moment). Safe to resend: the server never saw it.
+    if (!error.response) {
+        return true;
+    }
 
-    // A non-numeric or absent Retry-After gets a short fixed pause rather
-    // than an immediate resend, which would just burn the next slot.
-    const ms = Number.isFinite(seconds) ? seconds * 1000 : 250;
-
-    return Math.min(Math.max(ms, 0), MAX_RETRY_AFTER_MS);
+    // 5xx is the server saying "I failed, try again later". 4xx (validation,
+    // auth, and especially 429) is the server saying "no" — resending the
+    // identical request changes nothing.
+    return error.response.status >= 500 && error.response.status <= 599;
 }
 
 window.axios.interceptors.response.use(
@@ -57,11 +60,7 @@ window.axios.interceptors.response.use(
     (error: AxiosError) => {
         const config = error.config;
 
-        if (
-            error.response?.status !== 429 ||
-            !config ||
-            alreadyRetried.has(config)
-        ) {
+        if (!config || alreadyRetried.has(config) || !isRetryable(error)) {
             return Promise.reject(error);
         }
 
@@ -70,7 +69,7 @@ window.axios.interceptors.response.use(
         return new Promise((resolve, reject) => {
             window.setTimeout(
                 () => window.axios.request(config).then(resolve, reject),
-                retryAfterMs(error.response?.headers),
+                RETRY_BASE_DELAY_MS,
             );
         });
     },

@@ -82,6 +82,8 @@ export default function ImportBatchList({ showImportAction = true }: ImportBatch
   const statusColor = (s: string) => {
     if (s === 'completed') return 'bg-success/10 text-success border-success/25';
     if (s === 'partial') return 'bg-secondary/10 text-secondary-fg border-secondary/40';
+    if (s === 'processing') return 'bg-primary/10 text-primary border-primary/25';
+    if (s === 'failed') return 'bg-destructive/10 text-destructive border-destructive/25';
     return 'bg-muted text-muted-fg border-border';
   };
 
