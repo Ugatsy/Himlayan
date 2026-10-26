@@ -3813,6 +3813,7 @@ export default function EngineerWorkspacePage() {
         const plot = unlocked[i];
         const pos = targets[i];
         const nextPlotNumber = nextDuplicatePlotNumber(plot.plot_number, existingPlotNumbers);
+        existingPlotNumbers.add(nextPlotNumber);
         // Border perimeter markers duplicate as walkway points; everything else keeps its type.
         const targetLotType = plot.lot_type === 'border' ? 'path' : plot.lot_type;
         // The copy inherits the source's scope, never the picker sentinel.
@@ -4038,6 +4039,20 @@ export default function EngineerWorkspacePage() {
       const existingPlotNumbers = new Set(plots.map((p) => p.plot_number));
       let skippedUnscoped = 0;
 
+      // Pre-compute plot numbers synchronously. The async duplicates below run
+      // concurrently via Promise.all, so each number must be assigned up front
+      // from the shared existingPlotNumbers set; otherwise every copy reads the
+      // same initial state and gets the same number (e.g. 4,4,4 instead of 4,5,6).
+      const plotNumbers: string[] = [];
+      for (let i = 0; i < plotsToDuplicate.length; i++) {
+        const source = plotsToDuplicate[i];
+        const num = source.lot_type === 'border'
+          ? `Border-${Date.now().toString().slice(-4)}-${i}`
+          : nextDuplicatePlotNumber(source.plot_number, existingPlotNumbers);
+        existingPlotNumbers.add(num);
+        plotNumbers.push(num);
+      }
+
       const promises = plotsToDuplicate.map(async (plot, index) => {
         // Place each copy beside its original (to its right) at the current zoom level.
         const srcLat = plot.lat || DEFAULT_MAP_CENTER[0];
@@ -4056,7 +4071,7 @@ export default function EngineerWorkspacePage() {
           return null;
         }
 
-        const nextPlotNumber = plot.lot_type === 'border' ? `Border-${Date.now().toString().slice(-4)}-${index}` : nextDuplicatePlotNumber(plot.plot_number, existingPlotNumbers);
+        const nextPlotNumber = plotNumbers[index];
         // Inherit the source's scope; the picker sentinel is never a real one.
         const dupScope = apiCemeteryId(plot.cemetery_id || activeCemeteryId);
         if (isGisMarker(plot.lot_type) && gisKindOf(plot.lot_type) === 'path' && dupScope === null) {
