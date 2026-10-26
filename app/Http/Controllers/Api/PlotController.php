@@ -317,6 +317,142 @@ class PlotController extends Controller
         }
     }
 
+    public function bulkStore(Request $request): JsonResponse
+    {
+        try {
+            $data = $request->validate([
+                'plots' => ['required', 'array', 'min:1'],
+                'plots.*.plot_number' => ['required', 'string'],
+                'plots.*.name' => ['nullable', 'string'],
+                'plots.*.section' => ['required', 'string'],
+                'plots.*.lot_type' => ['required', 'string', 'in:single,family,apartment'],
+                'plots.*.lot_kind' => ['nullable', 'string', 'in:individual,family'],
+                'plots.*.lot_view' => ['nullable', 'string', 'in:single,ground,apartment'],
+                'plots.*.actual_width_m' => ['nullable', 'numeric', 'min:0'],
+                'plots.*.actual_length_m' => ['nullable', 'numeric', 'min:0'],
+                'plots.*.ordinance_price' => ['nullable', 'numeric', 'min:0'],
+                'plots.*.ordinance_reference' => ['nullable', 'string'],
+                'plots.*.capacity' => ['nullable', 'integer', 'min:1'],
+                'plots.*.stacks_count' => ['sometimes', 'nullable', 'integer', 'min:0', 'max:8'],
+                'plots.*.price' => ['nullable', 'numeric', 'min:0'],
+                'plots.*.lat' => ['nullable', 'numeric'],
+                'plots.*.lng' => ['nullable', 'numeric'],
+                'plots.*.notes' => ['nullable', 'string'],
+                'plots.*.width' => ['nullable', 'numeric'],
+                'plots.*.height' => ['nullable', 'numeric'],
+                'plots.*.rotation' => ['nullable', 'numeric'],
+                'plots.*.color' => ['nullable', 'string'],
+                'plots.*.cemetery_id' => ['nullable', 'string'],
+                'plots.*.block_id' => ['nullable', 'string'],
+            ]);
+
+            $created = [];
+
+            DB::transaction(function () use ($data, &$created, $request) {
+                foreach ($data['plots'] as $plotData) {
+                    $lotType = $plotData['lot_type'];
+                    $view = $plotData['lot_view'] ?? 'single';
+                    $kind = $plotData['lot_kind'] ?? 'individual';
+                    $actualW = $plotData['actual_width_m'] ?? ($kind === 'individual' ? 1 : null);
+                    $actualL = $plotData['actual_length_m'] ?? ($kind === 'individual' ? 2 : null);
+                    // Auto-increment plot_number within the same block to avoid duplicates.
+                    $finalPlotNumber = $plotData['plot_number'];
+                    $blockId = $plotData['block_id'] ?? null;
+                    if ($blockId && $lotType !== 'block') {
+                        $block = Block::find($blockId);
+                        if ($block) {
+                            $blockLabel = $block->label ?? $block->id;
+                            $bareNumber = preg_replace('/^'.preg_quote($blockLabel, '/').'-/', '', $plotData['plot_number']);
+                            if (! is_numeric($bareNumber)) {
+                                $bareNumber = $plotData['plot_number'];
+                            }
+                            $existingNumbers = Plot::where('block_id', $blockId)
+                                ->where('lot_type', '!=', 'block')
+                                ->pluck('plot_number')
+                                ->map(function ($num) use ($blockLabel) {
+                                    $stripped = preg_replace('/^'.preg_quote($blockLabel, '/').'-/', '', $num);
+                                    return is_numeric($stripped) ? (int) $stripped : 0;
+                                })
+                                ->filter()
+                                ->values();
+                            $maxNum = $existingNumbers->isNotEmpty() ? $existingNumbers->max() : 0;
+                            $requestedNum = (int) $bareNumber;
+                            $seq = $existingNumbers->contains($requestedNum) ? $maxNum + 1 : max($requestedNum, $maxNum + 1);
+                            $finalPlotNumber = $blockLabel.'-'.$seq;
+                        }
+                    }
+
+                    $plot = Plot::create([
+                        'id' => $plotData['id'] ?? 'plot-'.Str::uuid(),
+                        'plot_number' => $finalPlotNumber,
+                        'name' => $plotData['name'] ?? null,
+                        'section' => $plotData['section'],
+                        'lot_type' => $lotType,
+                        'lot_kind' => $kind,
+                        'lot_view' => $view,
+                        'actual_width_m' => $actualW,
+                        'actual_length_m' => $actualL,
+                        'actual_area_sqm' => ($actualW !== null && $actualL !== null) ? round($actualW * $actualL, 2) : null,
+                        'ordinance_price' => $plotData['ordinance_price'] ?? null,
+                        'ordinance_reference' => $plotData['ordinance_reference'] ?? null,
+                        'capacity' => $plotData['capacity'] ?? ($kind === 'family' ? 8 : 5),
+                        'stacks_count' => $view === 'apartment' ? ($plotData['capacity'] ?? 8) : null,
+                        'status' => 'available',
+                        'price' => $plotData['price'] ?? 15000,
+                        'lat' => $plotData['lat'] ?? 16.52559,
+                        'lng' => $plotData['lng'] ?? 121.18897,
+                        'width' => $plotData['width'] ?? null,
+                        'height' => $plotData['height'] ?? null,
+                        'rotation' => $plotData['rotation'] ?? null,
+                        'color' => $plotData['color'] ?? null,
+                        'cemetery_id' => $plotData['cemetery_id'] ?? null,
+                        'block_id' => $blockId,
+                        'nearest_path_node_id' => null,
+                        'notes' => $plotData['notes'] ?? null,
+                    ]);
+
+                    // An apartment structure immediately gets its numbered stacks
+                    // (each an independently assignable individual burial space).
+                    if ($view === 'apartment') {
+                        $plot->syncStacks($plotData['capacity'] ?? 8);
+                        $plot->refresh();
+                    }
+
+                    // The client sends the block it detected, but the editor may still be
+                    // saving that block (its optimistic row has a temporary id), so the
+                    // stored reference is re-derived from the polygons actually on disk.
+                    BlockAssignment::syncPlot($plot);
+
+                    // Auto-match imported legacy contracts to this new plot
+                    $autoMatched = LegacyPlotMatcher::matchPendingContracts($plot);
+
+                    event(PlotWorkspaceChanged::forPlot($plot, PlotWorkspaceChanged::CREATED));
+
+                    ActivityLog::record('CREATE_PLOT', 'Map', "Created plot {$plot->plot_number} ({$plot->lot_type}) in section {$plot->section}.", $request);
+
+                    $created[] = $plot;
+                }
+            });
+
+            return response()->json([
+                'success' => true,
+                'data' => $created,
+            ]);
+        } catch (\Illuminate\Validation\ValidationException $e) {
+            return response()->json([
+                'success' => false,
+                'error' => 'Validation failed',
+                'errors' => $e->errors(),
+            ], 422);
+        } catch (\Throwable $e) {
+            report($e);
+            return response()->json([
+                'success' => false,
+                'error' => 'Failed to create plots: '.$e->getMessage(),
+            ], 500);
+        }
+    }
+
     public function update(Request $request, string $id): JsonResponse
     {
         $plot = Plot::find($id);
@@ -429,6 +565,52 @@ class PlotController extends Controller
         $plot->delete();
 
         return response()->json(['success' => true, 'data' => $plot]);
+    }
+
+    /**
+     * Delete many plots in a single transaction, mirroring the per-plot
+     * `destroy()` side effects (workspace event + activity log + soft delete)
+     * for every id. Accepts `plot_ids` as an array of plot ids.
+     */
+    public function bulkDestroy(Request $request): JsonResponse
+    {
+        $data = $request->validate([
+            'plot_ids' => ['required', 'array', 'min:1'],
+            'plot_ids.*' => ['string'],
+        ]);
+
+        $plotIds = array_values(array_unique($data['plot_ids']));
+
+        $owned = Plot::query()
+            ->whereIn('id', $plotIds)
+            ->pluck('id')
+            ->all();
+
+        if ($owned === []) {
+            return response()->json(['success' => true, 'data' => ['deleted' => 0]]);
+        }
+
+        $deleted = DB::transaction(function () use ($owned, $request) {
+            $count = 0;
+            foreach ($owned as $id) {
+                $plot = Plot::find($id);
+                if (! $plot) {
+                    continue;
+                }
+
+                event(PlotWorkspaceChanged::forPlot($plot, PlotWorkspaceChanged::DELETED));
+
+                ActivityLog::record('DELETE_PLOT', 'Map', "Deleted plot {$plot->plot_number}.", $request, 'high');
+
+                $plot->delete();
+
+                $count++;
+            }
+
+            return $count;
+        });
+
+        return response()->json(['success' => true, 'data' => ['deleted' => $deleted]]);
     }
 
     /**

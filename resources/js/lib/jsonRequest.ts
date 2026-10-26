@@ -4,18 +4,26 @@ export type JsonApiResponse = {
     body: Record<string, unknown>;
 };
 
-/** Server-directed back-pressure pause, clamped so a bad header cannot hang us. */
-const MAX_RETRY_AFTER_MS = 2000;
-
 /**
  * Small JSON fetch wrapper for Inertia pages that talk to API-style
  * controllers returning JSON (not Inertia redirects). Attaches the
  * XSRF token cookie as the X-XSRF-TOKEN header Laravel expects.
  *
- * A 429 is retried once after the server's Retry-After — same reasoning as the
- * axios interceptor in bootstrap.ts. These two clients have to agree, or one
- * of them turns a momentary over-budget into a user-visible error.
+ * Transient failures are retried once with a short backoff — same policy as
+ * the axios interceptor in bootstrap.ts. These two clients have to agree, or
+ * one of them turns a momentary outage into a user-visible error while the
+ * other shrugs it off.
+ *
+ * A 429 is deliberately NOT retried (see bootstrap.ts): resending against an
+ * exhausted budget is what turns a brief overage into a request storm.
+ * Retried: network failures and 5xx. One attempt only.
  */
+const RETRY_BASE_DELAY_MS = 300;
+
+function isRetryableStatus(status: number): boolean {
+    return status >= 500 && status <= 599;
+}
+
 export async function jsonRequest(
     url: string,
     method: 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE',
@@ -40,18 +48,22 @@ export async function jsonRequest(
             body: body === undefined ? undefined : JSON.stringify(body),
         });
 
-    let response = await send();
-
-    if (response.status === 429 && !isRetry) {
-        const seconds = Number.parseFloat(
-            response.headers.get('Retry-After') ?? '',
-        );
-        const ms = Number.isFinite(seconds) ? seconds * 1000 : 250;
-
+    let response: Response;
+    try {
+        response = await send();
+    } catch (err) {
+        // Network failure — the request never reached the server.
+        if (isRetry) throw err;
         await new Promise((resolve) => {
-            window.setTimeout(resolve, Math.min(Math.max(ms, 0), MAX_RETRY_AFTER_MS));
+            window.setTimeout(resolve, RETRY_BASE_DELAY_MS);
         });
+        response = await send();
+    }
 
+    if (isRetryableStatus(response.status) && !isRetry) {
+        await new Promise((resolve) => {
+            window.setTimeout(resolve, RETRY_BASE_DELAY_MS);
+        });
         response = await send();
     }
 

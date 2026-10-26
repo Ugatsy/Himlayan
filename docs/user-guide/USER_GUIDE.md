@@ -1453,7 +1453,7 @@ Shared flows: [§2.7](#27-account-management) (profile, password with 6-digit PI
 3. Files are rejected with a message if the type or size is wrong — adjust and retry.
 4. Never upload a file containing personal data you are not authorized to process.
 
-> `POST /invite/{token}` and broadcast endpoints are deliberately outside the API rate limiter; most `/api` calls allow `[N]` requests per minute per account. If you see **429**, wait a moment — both the web app and API clients retry once automatically.
+> `POST /invite/{token}` and broadcast endpoints are deliberately outside the API rate limiter; most `/api` calls allow `[N]` requests per minute per account. If you see **429**, wait a moment and try again — the app does not auto-retry rate-limited requests.
 
 ## 7.4 Working offline on the memorial map
 
@@ -1483,7 +1483,7 @@ The public **Pathfinding Navigator** has an **Offline** tab designed for use ins
 | **Google sign-in is not configured.** | Missing `GOOGLE_CLIENT_ID`/`SECRET` | Report to `[ADMIN/DEV CONTACT]` |
 | **Access Denied (403)** | Role violation | You opened another role's page — use your own sidebar |
 | **Not Found (404)** on a known page | Feature flag disabled | Ask a Super Administrator to check the Control Panel |
-| **429 Too Many Requests** | Rate limit | Wait a few seconds; the app retries once automatically |
+| **429 Too Many Requests** | Rate limit | Wait a few seconds, then try again |
 | **Invalid invite link / expired / already used / locked** | Invite problem | Ask an admin to **Resend** |
 | **Invalid PIN. / PIN has expired.** | Password-change PIN wrong or >10 min old | Request a new password change |
 | **We couldn't send the … email right now.** | SMTP failure | Retry in a few minutes; report if persistent |

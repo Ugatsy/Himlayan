@@ -43,6 +43,8 @@ import {
 import {
   mergeServerConnections,
   mergeServerPlots,
+  appendUniquePlots,
+  swapTempPlotId,
   plotScopeOf,
   PLOTS_UPDATED_STORAGE_KEY,
   scopeOf,
@@ -2016,6 +2018,7 @@ export default function EngineerWorkspacePage() {
   const [cadImportResult, setCadImportResult] = useState<CadImportResult | null>(null);
   const [isCadImporting, setIsCadImporting] = useState(false);
   const [cadImportError, setCadImportError] = useState<string | null>(null);
+  const [isDuplicating, setIsDuplicating] = useState(false);
 
   // Reference image overlay state
   const [referenceImages, setReferenceImages] = useState<ReferenceImage[]>([]);
@@ -2096,7 +2099,17 @@ export default function EngineerWorkspacePage() {
   }, []);
   const lastFlownCemeteryRef = useRef<string | null>(null);
   const markerRefs = useRef<Map<string, L.Marker>>(new Map());
+  const plotsRef = useRef<Plot[]>(plots);
+  const referenceImagesRef = useRef<ReferenceImage[]>(referenceImages);
   const polygonLoadedFromServerRef = useRef<boolean>(false);
+
+  // Keep these refs current so `saveToUndoStack` (used by drag/delete gestures)
+  // can be a stable, dependency-free callback that always snapshots the latest
+  // plots instead of closing over a stale render's array.
+  useEffect(() => {
+    plotsRef.current = plots;
+    referenceImagesRef.current = referenceImages;
+  }, [plots, referenceImages]);
 
   // Clear vertex selection when the selected block changes or is cleared.
   useEffect(() => {
@@ -2198,12 +2211,12 @@ export default function EngineerWorkspacePage() {
     }
   }, []);
 
-  const saveToUndoStack = () => {
-    setUndoStack((prev) => [...prev.slice(-49), plots.map((p) => ({ ...p }))]);
+  const saveToUndoStack = useCallback(() => {
+    setUndoStack((prev) => [...prev.slice(-49), plotsRef.current.map((p) => ({ ...p }))]);
     setRedoStack([]);
-    setRefImageUndoStack((prev) => [...prev.slice(-49), referenceImages.map((r) => ({ ...r }))]);
+    setRefImageUndoStack((prev) => [...prev.slice(-49), referenceImagesRef.current.map((r) => ({ ...r }))]);
     setRefImageRedoStack([]);
-  };
+  }, []);
 
   const saveRefImageOnlyToUndoStack = () => {
     setRefImageUndoStack((prev) => [...prev.slice(-49), referenceImages.map((r) => ({ ...r }))]);
@@ -2991,7 +3004,7 @@ export default function EngineerWorkspacePage() {
           const tempId = `plot-new-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`;
           pendingTempIdsRef.current.add(tempId);
           const localNode = makeLocalPathNode(tempId, point[0], point[1]);
-          setPlots((prev) => [...prev, localNode]);
+          setPlots((prev) => appendUniquePlots(prev, [localNode]));
           setSelectedPlot(localNode);
           setSelectedPlots([]);
           setPathStatus({
@@ -3006,7 +3019,7 @@ export default function EngineerWorkspacePage() {
           lat: point[0],
           lng: point[1],
         });
-        setPlots((prev) => [...prev, created]);
+        setPlots((prev) => appendUniquePlots(prev, [created]));
         setSelectedPlot(created);
         setSelectedPlots([]);
         setPathStatus({ tone: 'info', message: 'Node added. Switch to Connect to join it to another node.' });
@@ -3182,7 +3195,7 @@ export default function EngineerWorkspacePage() {
           }));
         }
 
-        setPlots((prev) => [...prev, created]);
+        setPlots((prev) => appendUniquePlots(prev, [created]));
         setConnections((prev) => [
           // Drop the original by id *and* by endpoint pair, so a stale local id
           // can never leave the pre-split edge drawn underneath the new segments.
@@ -3865,7 +3878,7 @@ export default function EngineerWorkspacePage() {
       }
       if (created.length === 0) return;
 
-      setPlots((prev) => [...created, ...prev]);
+      setPlots((prev) => appendUniquePlots(prev, created));
       setSelectedPlots(created);
       setSelectedPlot(created[0]);
     } catch (err: any) {
@@ -3963,6 +3976,16 @@ export default function EngineerWorkspacePage() {
         chainGroups.set(key, group);
       });
 
+      // Regular burial plots: one bulk delete for a multi-select instead of
+      // one DELETE per plot (each burned a write budget slot in the
+      // throttle:api bucket — the same storm that produced the rate-limit
+      // errors on bulk duplicate).
+      const regularPlots = plotsToRemove
+        .filter((p) => p.lot_type !== 'path' && p.lot_type !== 'entrance')
+        .filter((p) => !isGisMarker(p.lot_type))
+        .filter((p) => !p.id.startsWith('plot-new-'));
+      const isMultiRegularDelete = regularPlots.length > 1;
+
       await Promise.all([
         ...Array.from(chainGroups.values()).map((ids) => deletePathway(activeCemeteryId, ids)),
         ...plotsToRemove
@@ -3976,6 +3999,10 @@ export default function EngineerWorkspacePage() {
                 await deleteGisMarker(plot.id, plot.lot_type);
                 return;
               }
+              if (isMultiRegularDelete) {
+                // Handled by the single bulk delete below.
+                return;
+              }
               await window.axios.delete('/api/plots/' + plot.id);
             } catch (err: any) {
               if (err?.response?.status === 404) {
@@ -3986,6 +4013,14 @@ export default function EngineerWorkspacePage() {
             }
           }),
       ]);
+
+      if (isMultiRegularDelete) {
+        try {
+          await window.axios.delete('/api/plots/bulk', { data: { plot_ids: regularPlots.map((p) => p.id) } });
+        } catch (err: any) {
+          console.error('Failed to delete plots on server:', err?.response?.data || err);
+        }
+      }
     } catch (err: any) {
       console.error('Failed to delete plots on server:', err?.response?.data || err);
     }
@@ -4032,6 +4067,7 @@ export default function EngineerWorkspacePage() {
 
   const duplicateMultiplePlots = async (plotsToDuplicate: Plot[]) => {
     try {
+      setIsDuplicating(true);
       saveToUndoStack();
       const idMap = new Map<string, string>();
 
@@ -4039,10 +4075,8 @@ export default function EngineerWorkspacePage() {
       const existingPlotNumbers = new Set(plots.map((p) => p.plot_number));
       let skippedUnscoped = 0;
 
-      // Pre-compute plot numbers synchronously. The async duplicates below run
-      // concurrently via Promise.all, so each number must be assigned up front
-      // from the shared existingPlotNumbers set; otherwise every copy reads the
-      // same initial state and gets the same number (e.g. 4,4,4 instead of 4,5,6).
+      // Pre-compute plot numbers synchronously so the batch stays sequential
+      // (1,2,3 -> 4,5,6) instead of every copy reading the same initial state.
       const plotNumbers: string[] = [];
       for (let i = 0; i < plotsToDuplicate.length; i++) {
         const source = plotsToDuplicate[i];
@@ -4053,7 +4087,29 @@ export default function EngineerWorkspacePage() {
         plotNumbers.push(num);
       }
 
-      const promises = plotsToDuplicate.map(async (plot, index) => {
+      // Build ALL payloads in one pass (same fields as single duplicate).
+      // Only plots that pass the boundary + scope filters are included.
+      type DupPayload = {
+        plot_number: string;
+        section: string;
+        lot_type: string;
+        capacity: number | null | undefined;
+        price: number | null | undefined;
+        status: string;
+        lat: number;
+        lng: number;
+        rotation: number | null | undefined;
+        width: number | null | undefined;
+        height: number | null | undefined;
+        cemetery_id: string | null | undefined;
+        notes: string;
+      };
+      const payloads: DupPayload[] = [];
+      const sources: Plot[] = [];
+      for (let i = 0; i < plotsToDuplicate.length; i++) {
+        const plot = plotsToDuplicate[i];
+        const nextPlotNumber = plotNumbers[i];
+
         // Place each copy beside its original (to its right) at the current zoom level.
         const srcLat = plot.lat || DEFAULT_MAP_CENTER[0];
         const srcLng = plot.lng || DEFAULT_MAP_CENTER[1];
@@ -4068,106 +4124,115 @@ export default function EngineerWorkspacePage() {
         }
 
         if (boundary.length >= 3 && !isPointInPolygon([offsetLat, offsetLng], boundary)) {
-          return null;
+          continue;
         }
 
-        const nextPlotNumber = plotNumbers[index];
         // Inherit the source's scope; the picker sentinel is never a real one.
         const dupScope = apiCemeteryId(plot.cemetery_id || activeCemeteryId);
         if (isGisMarker(plot.lot_type) && gisKindOf(plot.lot_type) === 'path' && dupScope === null) {
           // `path_nodes.cemetery_id` is required, so an unscoped walkway node
-          // has no valid payload. Nothing is on screen yet, so skip the create
-          // instead of letting the 422 abort the whole duplicate batch.
+          // has no valid payload. Skip instead of letting the 422 abort the batch.
           skippedUnscoped += 1;
-          return null;
+          continue;
         }
-        const dupSource: Plot = {
-          ...plot,
+
+        payloads.push({
           plot_number: nextPlotNumber,
+          section: plot.section,
+          lot_type: plot.lot_type,
+          capacity: plot.capacity,
+          price: plot.price,
+          status: plot.status,
           lat: offsetLat,
           lng: offsetLng,
-          cemetery_id: dupScope ?? undefined,
-        };
-        let newPlot: Plot | null = null;
-        if (isGisMarker(plot.lot_type)) {
-          newPlot = await createGisMarker(dupSource);
-        } else {
-          const res = await window.axios.post('/api/plots', {
-            plot_number: nextPlotNumber,
-            section: plot.section,
-            lot_type: plot.lot_type,
-            capacity: plot.capacity,
-            price: plot.price,
-            status: plot.status,
-            lat: offsetLat,
-            lng: offsetLng,
-            rotation: plot.rotation,
-            width: plot.width,
-            height: plot.height,
-            cemetery_id: dupScope,
-            notes: `Duplicated from Lot #${plot.plot_number}`
-          });
-          if (res.data?.success && res.data.data) {
-            newPlot = res.data.data as Plot;
-          }
+          rotation: plot.rotation,
+          width: plot.width,
+          height: plot.height,
+          cemetery_id: dupScope,
+          notes: `Duplicated from Lot #${plot.plot_number}`,
+        });
+        sources.push(plot);
+      }
+
+      if (payloads.length === 0) {
+        if (skippedUnscoped > 0) {
+          alert(
+            `${skippedUnscoped} walkway duplicate(s) were skipped: select a cemetery first so the nodes have a scope to save under.`,
+          );
         }
-        if (newPlot) {
-          idMap.set(plot.id, newPlot.id);
-          return newPlot;
-        }
-        return null;
+        return;
+      }
+
+      // Send ONE request instead of N concurrent POSTs.
+      const res = await window.axios.post('/api/plots/bulk', { plots: payloads });
+      if (!res.data?.success || !Array.isArray(res.data.data)) {
+        throw new Error(res.data?.error || 'Bulk create failed');
+      }
+
+      const created = res.data.data as Plot[];
+
+      // Map source IDs to real server IDs (created order matches payload order).
+      for (let i = 0; i < created.length; i++) {
+        idMap.set(sources[i].id, created[i].id);
+      }
+
+      // ONE React state update at the end — no updates inside a loop.
+      // Skip ids the collaboration poll already delivered: each create fires a
+      // `PlotWorkspaceChanged` broadcast, so a sync landing between the POST
+      // and this callback would otherwise append the same rows twice.
+      setPlots((prev) => {
+        const existing = new Set(prev.map((p) => p.id));
+        return [...created.filter((c) => !existing.has(c.id)), ...prev];
       });
-      const results = await Promise.all(promises);
-      const validResults = results.filter((r): r is Plot => r !== null);
+      setSelectedPlots(created);
+
       if (skippedUnscoped > 0) {
         alert(
           `${skippedUnscoped} walkway duplicate(s) were skipped: select a cemetery first so the nodes have a scope to save under.`,
         );
       }
-      if (validResults.length > 0) {
-        setPlots((prev) => [...validResults, ...prev]);
-        setSelectedPlots(validResults);
 
-        const newConnections: Array<{ id: string; fromId: string; toId: string; cemetery_id?: string }> = [];
-        connections.forEach((conn) => {
-          if (idMap.has(conn.fromId) && idMap.has(conn.toId)) {
+      const newConnections: Array<{ id: string; fromId: string; toId: string; cemetery_id?: string }> = [];
+      connections.forEach((conn) => {
+        if (idMap.has(conn.fromId) && idMap.has(conn.toId)) {
+          newConnections.push({
+            id: `conn-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`,
+            fromId: idMap.get(conn.fromId)!,
+            toId: idMap.get(conn.toId)!,
+            cemetery_id: conn.cemetery_id || activeCemeteryId,
+          });
+        }
+      });
+
+      // Ensure duplicated border nodes are automatically connected to each other into an independent perimeter loop
+      const duplicatedBorderPlots = created.filter((p) => p.lot_type === 'border');
+      if (duplicatedBorderPlots.length >= 2) {
+        const sortedBorders = sortBorderPlotsByPlacement(duplicatedBorderPlots);
+
+        for (let i = 0; i < sortedBorders.length; i++) {
+          const curr = sortedBorders[i];
+          const next = sortedBorders[(i + 1) % sortedBorders.length];
+          const exists = newConnections.some(
+            c => (c.fromId === curr.id && c.toId === next.id) || (c.fromId === next.id && c.toId === curr.id)
+          );
+          if (!exists) {
             newConnections.push({
               id: `conn-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`,
-              fromId: idMap.get(conn.fromId)!,
-              toId: idMap.get(conn.toId)!,
-              cemetery_id: conn.cemetery_id || activeCemeteryId,
+              fromId: curr.id,
+              toId: next.id,
+              cemetery_id: activeCemeteryId,
             });
           }
-        });
-
-        // Ensure duplicated border nodes are automatically connected to each other into an independent perimeter loop
-        const duplicatedBorderPlots = validResults.filter(p => p.lot_type === 'border');
-        if (duplicatedBorderPlots.length >= 2) {
-          const sortedBorders = sortBorderPlotsByPlacement(duplicatedBorderPlots);
-
-          for (let i = 0; i < sortedBorders.length; i++) {
-            const curr = sortedBorders[i];
-            const next = sortedBorders[(i + 1) % sortedBorders.length];
-            const exists = newConnections.some(
-              c => (c.fromId === curr.id && c.toId === next.id) || (c.fromId === next.id && c.toId === curr.id)
-            );
-            if (!exists) {
-              newConnections.push({
-                id: `conn-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`,
-                fromId: curr.id,
-                toId: next.id,
-                cemetery_id: activeCemeteryId,
-              });
-            }
-          }
         }
+      }
 
-        if (newConnections.length > 0) {
-          setConnections((prev) => [...prev, ...newConnections]);
-        }
+      if (newConnections.length > 0) {
+        setConnections((prev) => [...prev, ...newConnections]);
       }
     } catch (err: any) {
       console.error('Failed to duplicate multiple plots:', err?.response?.data || err);
+    } finally {
+      setIsDuplicating(false);
     }
   };
 
@@ -4341,12 +4406,7 @@ export default function EngineerWorkspacePage() {
         }
         const local = prev.find((p) => p.id === tempId)!;
         const merged: Plot = { ...saved, polygon_vertices: local.polygon_vertices ?? saved.polygon_vertices };
-        // Update block_id references from temp to real id
-        return prev.map((p) => {
-          if (p.id === tempId) return merged;
-          if (p.block_id === tempId) return { ...p, block_id: saved.id };
-          return p;
-        });
+        return swapTempPlotId(prev, tempId, merged);
       });
       setSelectedPlot((prev) => prev && prev.id === tempId ? { ...saved, polygon_vertices: optimisticPlot.polygon_vertices } : prev);
     }).catch((err: any) => {
@@ -4586,7 +4646,7 @@ export default function EngineerWorkspacePage() {
               rotation: local.rotation ?? undefined,
             });
           }
-          return prev.map((p) => p.id === tempId ? merged : p);
+          return swapTempPlotId(prev, tempId, merged);
         });
         setSelectedPlot((prev) => prev && prev.id === tempId ? {
           ...saved,
@@ -4674,7 +4734,7 @@ export default function EngineerWorkspacePage() {
               updatePlotField(savedPlot.id, reSync);
             }
           }
-          return prev.map((p) => p.id === tempId ? merged : p);
+          return swapTempPlotId(prev, tempId, merged);
         });
         setSelectedPlot((prev) => prev && prev.id === tempId ? {
           ...savedPlot,
@@ -4761,7 +4821,7 @@ export default function EngineerWorkspacePage() {
           if (res.data?.success && res.data.data) {
             const savedPlot = res.data.data;
             pendingTempIdsRef.current.delete(tempId);
-            setPlots((prev) => prev.map((pl) => pl.id === tempId ? savedPlot : pl));
+            setPlots((prev) => swapTempPlotId(prev, tempId, savedPlot));
             setSelectedPlot((prev) => prev && prev.id === tempId ? savedPlot : prev);
           }
         }).catch((err: any) => {
@@ -4770,7 +4830,7 @@ export default function EngineerWorkspacePage() {
           setPlots((prev) => prev.filter((pl) => pl.id !== tempId));
         });
       }
-      setPlots((prev) => [...added, ...prev]);
+      setPlots((prev) => appendUniquePlots(prev, added));
     } finally {
       setIsCadImporting(false);
     }
@@ -6369,7 +6429,26 @@ export default function EngineerWorkspacePage() {
   // Cemetery scope only: `searchQuery` used to filter by plot number/section
   // here, but nothing ever called its setter, so the query was pinned to ''
   // and the branch was dead code. A real plot search needs an input to drive it.
-  const filteredPlots = plots.filter((p) => (p.cemetery_id || DEFAULT_CEMETERY_ID) === activeCemeteryId);
+  //
+  // Safety net first: drop same-id duplicates before anything renders. The
+  // collaboration poll can land a just-created plot (via the
+  // `PlotWorkspaceChanged` broadcast) while the HTTP response handler is still
+  // about to append the same row — a real race that produced
+  // "two children with the same key, plot-xxxx". Deduping here keeps React
+  // keys unique without changing single-plot delete, numbering, or reconnect.
+  const uniquePlots = useMemo(() => {
+    const seen = new Set<string>();
+    return plots.filter((p) => {
+      if (seen.has(p.id)) return false;
+      seen.add(p.id);
+      return true;
+    });
+  }, [plots]);
+
+  const filteredPlots = useMemo(
+    () => uniquePlots.filter((p) => (p.cemetery_id || DEFAULT_CEMETERY_ID) === activeCemeteryId),
+    [uniquePlots, activeCemeteryId]
+  );
 
   const handleUpdateSelection = (id: string, updates: any) => {
     // If the plot is still under a temporary id that has since been swapped to its
