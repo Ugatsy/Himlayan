@@ -144,8 +144,8 @@ final class PageMeta
 
         // Every indexable title gets the brand suffix; `home`'s constant is
         // chosen so the concatenation lands inside Google's ~60-character
-        // truncation ("Cemetery in Solano, Nueva Vizcaya | Himlayan Memorial
-        // Park" is the string Google actually renders).
+        // truncation ("Cemetery in Solano, Nueva Vizcaya | Himlayan"
+        // is the string Google actually renders).
         $documentTitle = $title.' | '.$siteName;
 
         $url = url($path);
