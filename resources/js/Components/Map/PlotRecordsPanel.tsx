@@ -1,6 +1,20 @@
+import { useState } from 'react';
 import type { Burial, Plot } from '@/types';
-import { FileText, User, CalendarDays } from 'lucide-react';
+import { FileText, User, CalendarDays, Plus, Eye, Pencil } from 'lucide-react';
+import DeceasedRecordModal, { type DeceasedRecord } from '@/Components/Admin/DeceasedRecordModal';
 
+function statusLabel(s: string | null | undefined): string {
+  if (s === 'missing') return 'Needs verification';
+  if (s === 'partial') return 'Partial';
+  if (s === 'complete') return 'Complete';
+  return s || 'Partial';
+}
+function statusBadgeClass(status?: string | null): string {
+  if (status === 'missing') return 'bg-rose-100 text-rose-800';
+  if (status === 'partial') return 'bg-amber-100 text-amber-800';
+  if (status === 'complete') return 'bg-emerald-100 text-emerald-800';
+  return 'bg-slate-100 text-slate-600';
+}
 function formatDate(value?: string | null): string | null {
   if (!value) return null;
   const d = new Date(value);
@@ -18,13 +32,14 @@ function contractStatusClass(status?: string): string {
 interface PlotRecordsPanelProps {
   plot: Plot;
   burials?: Burial[];
+  onRefresh?: () => void;
 }
 
 /**
  * Read-only "records inside this plot" card for the RCC memorial map sidebar.
  * Data comes from GET /api/plots (occupying_contracts) + /api/burials joined by plot_id.
  */
-export default function PlotRecordsPanel({ plot, burials = [] }: PlotRecordsPanelProps) {
+export default function PlotRecordsPanel({ plot, burials = [], onRefresh }: PlotRecordsPanelProps) {
   const contracts = plot.occupying_contracts ?? [];
   const occupants = plot.occupants ?? [];
   const plotBurials = burials.filter((b) => b.plot_id === plot.id);
@@ -35,6 +50,30 @@ export default function PlotRecordsPanel({ plot, burials = [] }: PlotRecordsPane
       : plot.computed_status === 'occupied'
         ? 'Occupied'
         : 'Available';
+
+  const [modalRecord, setModalRecord] = useState<DeceasedRecord | null>(null);
+  const [modalMode, setModalMode] = useState<'view' | 'edit'>('view');
+  const [modalContractId, setModalContractId] = useState<string | null>(null);
+
+  const [addContractId, setAddContractId] = useState<string | null>(null);
+
+  const openView = (record: DeceasedRecord) => {
+    setModalRecord(record);
+    setModalMode('view');
+    setModalContractId(null);
+  };
+
+  const openEdit = (record: DeceasedRecord | null, contractId: string | null) => {
+    setModalRecord(record);
+    setModalMode('edit');
+    setModalContractId(contractId);
+  };
+
+  const closeModal = () => {
+    setModalRecord(null);
+    setModalMode('view');
+    setModalContractId(null);
+  };
 
   return (
     <div className="space-y-3">
@@ -132,6 +171,56 @@ export default function PlotRecordsPanel({ plot, burials = [] }: PlotRecordsPane
             <span>Contracts &amp; Deceased</span>
             <span className="text-[9px] font-normal text-slate-400 ml-1">({contracts.length})</span>
           </span>
+        {(() => {
+          const activeWithoutDeceased = contracts.filter((c) => !c.deceased);
+          if (contracts.length === 0) {
+            return (
+              <>
+                {contracts.length === 0 && (plot.held_contracts?.length ?? 0) === 0 && (
+                  <p className="text-[11px] text-slate-400 italic">
+                    No contract for this plot yet.
+                  </p>
+                )}
+                {contracts.length === 0 && (plot.held_contracts?.length ?? 0) > 0 && (
+                  <p className="text-[10px] text-slate-400 italic">
+                    Activate the contract first to add deceased data.
+                  </p>
+                )}
+              </>
+            );
+          }
+          if (activeWithoutDeceased.length === 0) {
+            return null;
+          }
+          const selectedId = addContractId ?? activeWithoutDeceased[0].id;
+          return (
+            <div className="space-y-1.5">
+              {activeWithoutDeceased.length > 1 && (
+                <div className="flex items-center gap-2">
+                  <label className="text-[10px] text-slate-500">Which contract?</label>
+                  <select
+                    value={selectedId}
+                    onChange={(e) => setAddContractId(e.target.value)}
+                    className="border border-slate-200 rounded-md px-2 py-1 text-xs"
+                  >
+                    {activeWithoutDeceased.map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {c.contract_number ?? c.id.slice(0, 8)}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
+              <button
+                type="button"
+                onClick={() => openEdit(null, selectedId)}
+                className="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-1 rounded-md bg-primary text-white hover:bg-primary/90"
+              >
+                <Plus className="w-3 h-3" /> Add Deceased Record
+              </button>
+            </div>
+          );
+        })()}
         </div>
         <div className="space-y-2 max-h-52 overflow-y-auto pr-1">
           {contracts.length === 0 ? (
@@ -152,9 +241,63 @@ export default function PlotRecordsPanel({ plot, burials = [] }: PlotRecordsPane
                 </div>
                 {c.deceased ? (
                   <div className="pl-4 space-y-0.5">
-                    <p className="font-semibold text-blue-800 text-[11px]">
-                      {c.deceased.full_name || 'Unknown'}
-                    </p>
+                    <div className="flex items-center gap-2">
+                      <p className="font-semibold text-blue-800 text-[11px]">{c.deceased.full_name || 'Unknown'}</p>
+                      {c.deceased.data_status === 'missing' && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            openEdit(
+                              {
+                                id: c.deceased?.id ?? '',
+                                full_name: c.deceased?.full_name ?? null,
+                                first_name: null,
+                                last_name: null,
+                                middle_initial: null,
+                                gender: null,
+                                date_of_birth: c.deceased?.date_of_birth ?? null,
+                                date_of_death: c.deceased?.date_of_death ?? null,
+                                contract_id: c.id,
+                                inquiry_id: null,
+                                data_status: c.deceased?.data_status ?? null,
+                                created_at: '',
+                              },
+                              c.id,
+                            )
+                          }
+                          className="text-[9px] font-bold px-1.5 py-0.5 rounded-full bg-rose-100 text-rose-800"
+                        >
+                          Needs verification · Add details
+                        </button>
+                      )}
+                      {c.deceased.data_status === 'partial' && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            openEdit(
+                              {
+                                id: c.deceased?.id ?? '',
+                                full_name: c.deceased?.full_name ?? null,
+                                first_name: null,
+                                last_name: null,
+                                middle_initial: null,
+                                gender: null,
+                                date_of_birth: c.deceased?.date_of_birth ?? null,
+                                date_of_death: c.deceased?.date_of_death ?? null,
+                                contract_id: c.id,
+                                inquiry_id: null,
+                                data_status: c.deceased?.data_status ?? null,
+                                created_at: '',
+                              },
+                              c.id,
+                            )
+                          }
+                          className="text-[9px] font-bold px-1.5 py-0.5 rounded-full bg-amber-100 text-amber-800"
+                        >
+                          Partial · Update
+                        </button>
+                      )}
+                    </div>
                     {formatDate(c.deceased.date_of_birth) && (
                       <p className="text-[10px] text-slate-500">
                         Born: {formatDate(c.deceased.date_of_birth)}
@@ -207,6 +350,18 @@ export default function PlotRecordsPanel({ plot, burials = [] }: PlotRecordsPane
           )}
         </div>
       </div>
+    <DeceasedRecordModal
+      record={modalRecord}
+      mode={modalMode}
+      contractId={modalContractId}
+      onClose={closeModal}
+      onSaved={() => {
+        closeModal();
+        onRefresh?.();
+      }}
+    />
     </div>
   );
 }
+
+

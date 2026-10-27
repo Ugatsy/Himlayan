@@ -16,7 +16,7 @@ class Plot extends Model
 
     public $incrementing = false;
 
-    protected $appends = ['computed_status', 'occupant_count', 'remaining_capacity', 'occupying_contracts'];
+    protected $appends = ['computed_status', 'occupant_count', 'remaining_capacity', 'occupying_contracts', 'held_contracts'];
 
     protected $fillable = [
         'id',
@@ -279,9 +279,42 @@ class Plot extends Model
                 'contract_number' => $contract->contract_number,
                 'status' => $contract->status,
                 'deceased' => $deceased ? [
+                    'id' => $deceased->id,
                     'full_name' => $deceased->full_name,
                     'date_of_birth' => $deceased->date_of_birth,
                     'date_of_death' => $deceased->date_of_death,
+                    'data_status' => $deceased->data_status,
+                ] : null,
+            ];
+        })->toArray();
+    }
+
+    /**
+     * Contracts that are NOT occupying a slot (draft / cancelled /
+     * for_plot_assignment). Used by the RCC map UI to distinguish a
+     * plot with no contracts at all from one that only has held/draft
+     * contracts (which cannot yet carry deceased records).
+     */
+    public function getHeldContractsAttribute(): array
+    {
+        $contracts = $this->contracts()
+            ->whereIn('status', [
+                Contract::STATUS_DRAFT,
+                Contract::STATUS_CANCELLED,
+                Contract::STATUS_FOR_PLOT_ASSIGNMENT,
+            ])
+            ->with('deceasedRecord')
+            ->get();
+
+        return $contracts->map(function ($contract) {
+            $deceased = $contract->deceasedRecord;
+            return [
+                'id' => $contract->id,
+                'contract_number' => $contract->contract_number,
+                'status' => $contract->status,
+                'deceased' => $deceased ? [
+                    'id' => $deceased->id,
+                    'full_name' => $deceased->full_name,
                 ] : null,
             ];
         })->toArray();

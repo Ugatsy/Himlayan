@@ -195,10 +195,19 @@ export interface Plot {
         contract_number?: string;
         status?: string;
         deceased?: {
+            id?: string;
             full_name?: string | null;
             date_of_birth?: string | null;
             date_of_death?: string | null;
+            data_status?: string | null;
         } | null;
+    }>;
+    /** Computed: contracts that do NOT occupy a slot (draft/cancelled/for_plot_assignment). */
+    held_contracts?: Array<{
+        id: string;
+        contract_number: string | null;
+        status: string;
+        deceased: { id: string; full_name: string | null } | null;
     }>;
     price?: number;
     nearest_path_node_id?: string;
@@ -417,8 +426,35 @@ export interface DeceasedRecord {
     date_of_death?: string | null;
     contract_id?: string | null;
     inquiry_id?: string | null;
+    data_status?: string | null;
+    is_verified?: boolean;
+    notes?: string | null;
     created_at?: string;
     updated_at?: string;
+}
+
+export interface DeceasedSearchResult {
+    id: string;
+    full_name?: string | null;
+    first_name?: string | null;
+    last_name?: string | null;
+    middle_initial?: string | null;
+    gender?: string | null;
+    date_of_birth?: string | null;
+    date_of_death?: string | null;
+    contract_id?: string | null;
+    inquiry_id?: string | null;
+    data_status?: string | null;
+    is_verified?: boolean;
+    notes?: string | null;
+    created_at?: string;
+    updated_at?: string;
+    contract?: {
+        id: string;
+        contract_number: string | null;
+        client?: { id: string; full_name: string; contact_number?: string | null } | null;
+        plot?: { id: string; plot_number: string; section: string; lot_type: string } | null;
+    } | null;
 }
 
 export interface Inquiry {

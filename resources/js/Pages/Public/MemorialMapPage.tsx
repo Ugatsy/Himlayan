@@ -2451,7 +2451,18 @@ const handleSelectSuggestion = (suggestion: {
 
                             {/* Plot records (RCC embed): contracts, deceased, burials inside this plot */}
                             {isEmbedded && selectedPlot && (
-                                <PlotRecordsPanel plot={selectedPlot} burials={burials} />
+                                <PlotRecordsPanel
+                                    plot={selectedPlot}
+                                    burials={burials}
+                                    onRefresh={async () => {
+                                        try {
+                                            const res = await window.axios.get('/api/burials');
+                                            if (res.data?.success) setBurials(res.data.data ?? []);
+                                        } catch {
+                                            /* ignore */
+                                        }
+                                    }}
+                                />
                             )}
 
 

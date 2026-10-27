@@ -1,5 +1,6 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { FileText, MapPin, User, X } from 'lucide-react';
+import { firstErrorMessage, jsonRequest } from '@/lib/jsonRequest';
 import { formatClientName, formatMiddleName } from '@/lib/clientFormat';
 import Modal from '@/Components/Modal';
 
@@ -26,6 +27,9 @@ export interface DeceasedRecord {
   date_of_death: string | null;
   contract_id: string | null;
   inquiry_id: string | null;
+  data_status?: string | null;
+  is_verified?: boolean;
+  notes?: string | null;
   created_at: string;
   updated_at?: string;
   contract?: DeceasedRecordContract | null;
@@ -82,8 +86,117 @@ export function capDeceasedGender(g?: string | null): string {
   animated dialog is the one place that reads as a website rather than a
   records system.
 */
-export default function DeceasedRecordModal({ record, onClose }: { record: DeceasedRecord | null; onClose: () => void }) {
+export default function DeceasedRecordModal({ record, onClose, mode = 'view', contractId = null, onSaved }: { record: DeceasedRecord | null; onClose: () => void; mode?: 'view' | 'edit'; contractId?: string | null; onSaved?: (record: DeceasedRecord) => void }) {
+  const editMode = mode === 'edit';
+  if (!editMode && !record) return null;
+  const [fullName, setFullName] = useState(record?.full_name ?? '');
+  const [firstName, setFirstName] = useState(record?.first_name ?? '');
+  const [lastName, setLastName] = useState(record?.last_name ?? '');
+  const [middleInitial, setMiddleInitial] = useState(record?.middle_initial ?? '');
+  const [gender, setGender] = useState(record?.gender ?? '');
+  const [dateOfBirth, setDateOfBirth] = useState(record?.date_of_birth ?? '');
+  const [dateOfDeath, setDateOfDeath] = useState(record?.date_of_death ?? '');
+  const [notes, setNotes] = useState(record?.notes ?? '');
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    setFullName(record?.full_name ?? '');
+    setFirstName(record?.first_name ?? '');
+    setLastName(record?.last_name ?? '');
+    setMiddleInitial(record?.middle_initial ?? '');
+    setGender(record?.gender ?? '');
+    setDateOfBirth(record?.date_of_birth ?? '');
+    setDateOfDeath(record?.date_of_death ?? '');
+    setNotes(record?.notes ?? '');
+  }, [record]);
+
+  const hasName =
+    fullName.trim() !== '' ||
+    firstName.trim() !== '' ||
+    lastName.trim() !== '';
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSaving(true);
+    setError(null);
+    try {
+      const payload: Record<string, unknown> = {
+        full_name: fullName || null,
+        first_name: firstName || null,
+        last_name: lastName || null,
+        middle_initial: middleInitial || null,
+        gender: gender || null,
+        date_of_birth: dateOfBirth || null,
+        date_of_death: dateOfDeath || null,
+        notes: notes || null,
+      };
+      if (!record?.id) {
+        payload.contract_id = contractId ?? record?.contract_id ?? null;
+      }
+      const url = record?.id ? `/api/deceased-records/${record.id}` : '/api/deceased-records';
+      const method = record?.id ? 'PUT' : 'POST';
+      const res = await jsonRequest(url, method, payload);
+      if (!res.ok) {
+        const bag = res.body.errors as Record<string, unknown> | undefined;
+        throw new Error(firstErrorMessage(bag, 'full_name') ?? (typeof res.body.message === 'string' ? res.body.message : 'Failed to save deceased record.'));
+      }
+      const saved = (res.body.data as DeceasedRecord) ?? (res.body as unknown as DeceasedRecord);
+      onSaved?.(saved);
+      onClose();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to save deceased record.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+
+  if (editMode) {
+    return (
+      <Modal show={true} onClose={onClose} maxWidth="lg" motion="static">
+        <div className="relative max-h-[85dvh] overflow-y-auto overscroll-contain p-5 sm:p-6 space-y-4 text-foreground">
+          <div className="absolute top-0 left-0 right-0 h-1.5 bg-primary" aria-hidden="true" />
+          <div className="flex items-center justify-between gap-3 border-b border-border pb-2">
+            <h3 className="text-base sm:text-lg font-display italic font-bold text-foreground">{record?.id ? 'Edit Deceased Record' : 'Add Deceased Record'}</h3>
+            <button type="button" onClick={onClose} aria-label="Close" className="p-2 -m-1 hover:bg-muted rounded-md cursor-pointer shrink-0"><X className="w-4 h-4 text-muted-fg" aria-hidden="true" /></button>
+          </div>
+          <p className="text-[11px] text-muted-fg">Name is required. Born and died are optional — you can update them later.</p>
+          {error && <div className="text-xs text-rose-600 bg-rose-50 border border-rose-200 rounded-md p-2">{error}</div>}
+          <form onSubmit={handleSubmit} className="space-y-3 text-xs">
+            <div><label className="block text-[10px] uppercase tracking-wider text-muted-fg mb-1">Full Name</label><input type="text" value={fullName} onChange={(e) => setFullName(e.target.value)} className="w-full border border-border rounded-md px-2 py-1.5 text-xs" /></div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div><label className="block text-[10px] uppercase tracking-wider text-muted-fg mb-1">First Name</label><input type="text" value={firstName} onChange={(e) => setFirstName(e.target.value)} className="w-full border border-border rounded-md px-2 py-1.5 text-xs" /></div>
+              <div><label className="block text-[10px] uppercase tracking-wider text-muted-fg mb-1">Last Name</label><input type="text" value={lastName} onChange={(e) => setLastName(e.target.value)} className="w-full border border-border rounded-md px-2 py-1.5 text-xs" /></div>
+            </div>
+            {!hasName && (
+              <p className="text-[10px] text-rose-600 mt-1">
+                Enter at least one name field. Use a temporary label like
+                "Unknown male, body #47" if the name is unknown.
+              </p>
+            )}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div><label className="block text-[10px] uppercase tracking-wider text-muted-fg mb-1">Middle Initial</label><input type="text" value={middleInitial} onChange={(e) => setMiddleInitial(e.target.value)} className="w-full border border-border rounded-md px-2 py-1.5 text-xs" /></div>
+              <div><label className="block text-[10px] uppercase tracking-wider text-muted-fg mb-1">Gender</label><input type="text" value={gender} onChange={(e) => setGender(e.target.value)} className="w-full border border-border rounded-md px-2 py-1.5 text-xs" /></div>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div><label className="block text-[10px] uppercase tracking-wider text-muted-fg mb-1">Date of Birth</label><input type="date" value={dateOfBirth ? dateOfBirth.slice(0, 10) : ''} onChange={(e) => setDateOfBirth(e.target.value)} className="w-full border border-border rounded-md px-2 py-1.5 text-xs" /></div>
+              <div><label className="block text-[10px] uppercase tracking-wider text-muted-fg mb-1">Date of Death</label><input type="date" value={dateOfDeath ? dateOfDeath.slice(0, 10) : ''} onChange={(e) => setDateOfDeath(e.target.value)} className="w-full border border-border rounded-md px-2 py-1.5 text-xs" /></div>
+            </div>
+            <div><label className="block text-[10px] uppercase tracking-wider text-muted-fg mb-1">Notes</label><textarea value={notes} onChange={(e) => setNotes(e.target.value)} className="w-full border border-border rounded-md px-2 py-1.5 text-xs" rows={3} /></div>
+            <div className="flex gap-2 pt-2">
+              <button type="button" onClick={onClose} className="flex-1 min-h-[40px] bg-muted hover:bg-border text-foreground font-bold py-2 rounded-md text-xs cursor-pointer">Cancel</button>
+              <button type="submit" disabled={saving || !hasName} className="flex-1 min-h-[40px] bg-primary hover:bg-primary/90 text-white font-bold py-2 rounded-md text-xs cursor-pointer disabled:opacity-60">{saving ? 'Saving…' : 'Save'}</button>
+            </div>
+          </form>
+        </div>
+      </Modal>
+    );
+  }
+
   if (!record) return null;
+
+
 
   return (
     <Modal show={record !== null} onClose={onClose} maxWidth="lg" motion="static">
@@ -128,6 +241,14 @@ export default function DeceasedRecordModal({ record, onClose }: { record: Decea
             <div className="bg-muted p-3 rounded-md border border-border">
               <span className="text-muted-fg text-[10px] uppercase tracking-wider block">Date of Death</span>
               <span className="text-foreground block font-bold mt-1">{formatDeceasedDate(record.date_of_death)}</span>
+            </div>
+            <div className="bg-muted p-3 rounded-md border border-border">
+              <span className="text-muted-fg text-[10px] uppercase tracking-wider block">Data Status</span>
+              <span className="text-foreground block font-bold mt-1">{record.data_status || 'partial'}</span>
+            </div>
+            <div className="bg-muted p-3 rounded-md border border-border">
+              <span className="text-muted-fg text-[10px] uppercase tracking-wider block">Verified</span>
+              <span className="text-foreground block font-bold mt-1">{record.is_verified ? 'Yes' : 'No'}</span>
             </div>
             <div className="bg-muted p-3 rounded-md border border-border">
               <span className="text-muted-fg text-[10px] uppercase tracking-wider block">Record Created</span>

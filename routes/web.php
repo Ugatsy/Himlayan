@@ -265,7 +265,12 @@ Route::prefix('api')->middleware(['web', 'throttle:api'])->group(function () {
 
         // PII-bearing deceased records — authenticated only.
         Route::get('deceased-records', [\App\Http\Controllers\Api\DeceasedRecordController::class, 'index']);
+        Route::get('deceased-records/search', [\App\Http\Controllers\Api\DeceasedRecordController::class, 'search']);
+        Route::post('deceased-records/{record}/link-to-contract', [\App\Http\Controllers\Api\DeceasedRecordController::class, 'linkToContract'])->where('record', '[^/]+');
         Route::get('deceased-records/{record}', [\App\Http\Controllers\Api\DeceasedRecordController::class, 'show'])->where('record', '[^/]+');
+        Route::post('deceased-records', [\App\Http\Controllers\Api\DeceasedRecordController::class, 'store']);
+        Route::put('deceased-records/{record}', [\App\Http\Controllers\Api\DeceasedRecordController::class, 'update'])->where('record', '[^/]+');
+        Route::delete('deceased-records/{record}', [\App\Http\Controllers\Api\DeceasedRecordController::class, 'destroy'])->where('record', '[^/]+');
 
         // Reports Center registers — server-filtered pagination; the client
         // re-fetches with per_page=all for CSV/Excel export of the same set.

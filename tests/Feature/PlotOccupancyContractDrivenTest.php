@@ -344,4 +344,23 @@ class PlotOccupancyContractDrivenTest extends TestCase
         $plot->refresh();
         $this->assertSame('available', $plot->status);
     }
+
+    public function test_plot_exposes_held_contracts_separately_from_occupying(): void
+    {
+        $plot = $this->createPlot(['capacity' => 2]);
+        $draft = $this->createContract($plot, ['status' => Contract::STATUS_DRAFT]);
+        $active = $this->createContract($plot, ['status' => Contract::STATUS_APPROVED]);
+
+        $plot = $plot->fresh();
+        $held = $plot->held_contracts;
+        $occupying = $plot->occupying_contracts;
+
+        $heldIds = array_column($held, 'id');
+        $occIds = array_column($occupying, 'id');
+
+        $this->assertContains($draft->id, $heldIds);
+        $this->assertNotContains($draft->id, $occIds);
+        $this->assertContains($active->id, $occIds);
+        $this->assertNotContains($active->id, $heldIds);
+    }
 }

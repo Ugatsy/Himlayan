@@ -868,6 +868,14 @@ class ContractController extends Controller
                     }
                 }
             } elseif (! empty($data['deceased_name_new']) || ! empty($data['born_on_new']) || ! empty($data['died_on_new'])) {
+                [$derivedStatus, $derivedVerified] = DeceasedRecord::deriveStatus(
+                    $data['deceased_name_new'] ?? null,
+                    $data['deceased_first_name'] ?? null,
+                    $data['deceased_last_name'] ?? null,
+                    $data['born_on_new'] ?? null,
+                    $data['died_on_new'] ?? null,
+                );
+
                 DeceasedRecord::create([
                     'id' => 'dr-'.Str::uuid(),
                     'full_name' => $data['deceased_name_new'] ?? null,
@@ -878,6 +886,8 @@ class ContractController extends Controller
                     'date_of_birth' => $data['born_on_new'] ?? null,
                     'date_of_death' => $data['died_on_new'] ?? null,
                     'contract_id' => $contract->id,
+                    'data_status' => $derivedStatus,
+                    'is_verified' => $derivedVerified,
                 ]);
             }
 
@@ -1600,12 +1610,12 @@ TOOLBAR;
         $validated = $request->validate([
             'add_deceased' => 'required|boolean',
             // New deceased fields (required when add_deceased = true)
-            'deceased_first_name' => 'required_if:add_deceased,true|nullable|string|max:255',
-            'deceased_last_name' => 'required_if:add_deceased,true|nullable|string|max:255',
+            'deceased_first_name' => 'nullable|string|max:255',
+            'deceased_last_name' => 'nullable|string|max:255',
             'deceased_middle_initial' => 'nullable|string|max:100',
             'deceased_gender' => 'nullable|string|max:20',
             'deceased_date_of_birth' => 'nullable|date',
-            'deceased_date_of_death' => 'required_if:add_deceased,true|nullable|date',
+            'deceased_date_of_death' => 'nullable|date',
             // Payment info (required for renewal)
             'payment_amount' => 'required|numeric|min:0.01',
             'payment_date' => 'required|date',
@@ -1697,12 +1707,16 @@ TOOLBAR;
             }
 
             // ── 1. Handle deceased records ──
-            if (! empty($validated['add_deceased']) && ! empty($validated['deceased_last_name'])) {
+            if (! empty($validated['add_deceased'])) {
                 $firstName = $validated['deceased_first_name'] ?? '';
                 $lastName = $validated['deceased_last_name'] ?? '';
                 $rawMiddle = $validated['deceased_middle_initial'] ?? '';
                 $mi = \App\Support\NameFormat::middle($rawMiddle);
                 $fullName = $mi !== '' ? "{$firstName} {$mi} {$lastName}" : "{$firstName} {$lastName}";
+                $fullName = trim($fullName);
+                if ($fullName === '') {
+                    $fullName = null;
+                }
 
                 // Compute sort_order: max existing + 1
                 $maxSort = $contract->deceasedRecords()->max('sort_order') ?? -1;
@@ -1718,6 +1732,20 @@ TOOLBAR;
                     'date_of_death' => $validated['deceased_date_of_death'] ?? null,
                     'contract_id' => $contract->id,
                     'sort_order' => $maxSort + 1,
+                    'data_status' => DeceasedRecord::deriveStatus(
+                        $fullName,
+                        $firstName,
+                        $lastName,
+                        $validated['deceased_date_of_birth'] ?? null,
+                        $validated['deceased_date_of_death'] ?? null,
+                    )[0],
+                    'is_verified' => DeceasedRecord::deriveStatus(
+                        $fullName,
+                        $firstName,
+                        $lastName,
+                        $validated['deceased_date_of_birth'] ?? null,
+                        $validated['deceased_date_of_death'] ?? null,
+                    )[1],
                 ]);
 
                 // Refresh to pick up the new record

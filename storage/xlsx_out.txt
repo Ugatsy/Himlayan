@@ -1,0 +1,6 @@
+﻿=== D:\CapSProj\himlayan-cemetery-management\CemeteryLotApplicationnewupdated.xls
+err openpyxl does not support the old .xls file format, please use xlrd to read this file, or convert it to the more recent .xlsx file format.
+=== D:\CapSProj\himlayan-cemetery-management\storage\app\private\app\temp\imports\8017c124-1b43-40d6-8444-e39d16b74ee4.xls
+err openpyxl does not support the old .xls file format, please use xlrd to read this file, or convert it to the more recent .xlsx file format.
+=== D:\CapSProj\himlayan-cemetery-management\storage\app\private\app\temp\imports\f6409bdb-7300-4148-9039-fec5a92a594b.xls
+err openpyxl does not support the old .xls file format, please use xlrd to read this file, or convert it to the more recent .xlsx file format.
