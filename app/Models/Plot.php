@@ -16,7 +16,7 @@ class Plot extends Model
 
     public $incrementing = false;
 
-    protected $appends = ['computed_status', 'occupant_count', 'remaining_capacity', 'occupying_contracts', 'held_contracts'];
+    protected $appends = ['computed_status', 'occupant_count', 'remaining_capacity', 'occupying_contracts', 'held_contracts', 'has_direct_deceased', 'direct_deceased_records'];
 
     protected $fillable = [
         'id',
@@ -142,6 +142,24 @@ class Plot extends Model
     public function contracts(): HasMany
     {
         return $this->hasMany(Contract::class);
+    }
+
+    /**
+     * Deceased records attached directly to this plot (via plot_id).
+     *
+     * A contract-linked record also gets plot_id derived server-side so the
+     * two links stay in sync, but only a record with no contract counts as a
+     * "direct" plot occupant. Otherwise every contract record would be listed
+     * twice in the RCC panel.
+     */
+    public function deceasedRecords(): HasMany
+    {
+        return $this->hasMany(DeceasedRecord::class, 'plot_id');
+    }
+
+    public function directDeceasedRecords(): HasMany
+    {
+        return $this->deceasedRecords()->whereNull('contract_id');
     }
 
     /**
@@ -321,9 +339,42 @@ class Plot extends Model
     }
 
     /**
-     * Computed status derived from contracts. This is the authoritative
-     * value — the raw DB `status` column is a denormalized cache that
-     * may be stale.
+     * True when a deceased record is attached directly to this plot with no
+     * contract (an informal burial recorded before paperwork existed).
+     */
+    public function getHasDirectDeceasedAttribute(): bool
+    {
+        return $this->directDeceasedRecords()->exists();
+    }
+
+    /**
+     * Directly linked deceased records for the RCC sidebar. Contract-linked
+     * records are exposed through occupying_contracts instead.
+     *
+     * @return array<int, array{id: string, full_name: string|null, first_name: string|null, last_name: string|null, date_of_birth: string|null, date_of_death: string|null, data_status: string|null, is_verified: bool}>
+     */
+    public function getDirectDeceasedRecordsAttribute(): array
+    {
+        return $this->directDeceasedRecords()
+            ->get()
+            ->map(fn ($r) => [
+                'id' => $r->id,
+                'full_name' => $r->full_name,
+                'first_name' => $r->first_name,
+                'last_name' => $r->last_name,
+                'date_of_birth' => $r->date_of_birth,
+                'date_of_death' => $r->date_of_death,
+                'data_status' => $r->data_status,
+                'is_verified' => $r->is_verified,
+            ])
+            ->toArray();
+    }
+
+    /**
+     * Computed status derived from contracts plus direct plot-linked deceased
+     * records. This is the authoritative value — the raw DB `status` column
+     * is a denormalized cache that may be stale, and the contract-only
+     * observer does not know about direct records.
      */
     public function getComputedStatusAttribute(): string
     {
@@ -333,7 +384,7 @@ class Plot extends Model
 
         $count = $contracts->count();
 
-        if ($count === 0) {
+        if ($count === 0 && ! $this->has_direct_deceased) {
             return 'available';
         }
 

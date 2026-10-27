@@ -209,6 +209,19 @@ export interface Plot {
         status: string;
         deceased: { id: string; full_name: string | null } | null;
     }>;
+    /** Computed: true when a deceased record is linked directly to this plot. */
+    has_direct_deceased?: boolean;
+    /** Computed: plot-linked deceased records with no contract. */
+    direct_deceased_records?: Array<{
+        id: string;
+        full_name: string | null;
+        first_name: string | null;
+        last_name: string | null;
+        date_of_birth: string | null;
+        date_of_death: string | null;
+        data_status: string | null;
+        is_verified: boolean;
+    }>;
     price?: number;
     nearest_path_node_id?: string;
     notes?: string;
@@ -425,6 +438,7 @@ export interface DeceasedRecord {
     date_of_birth?: string | null;
     date_of_death?: string | null;
     contract_id?: string | null;
+    plot_id?: string | null;
     inquiry_id?: string | null;
     data_status?: string | null;
     is_verified?: boolean;
@@ -443,6 +457,7 @@ export interface DeceasedSearchResult {
     date_of_birth?: string | null;
     date_of_death?: string | null;
     contract_id?: string | null;
+    plot_id?: string | null;
     inquiry_id?: string | null;
     data_status?: string | null;
     is_verified?: boolean;

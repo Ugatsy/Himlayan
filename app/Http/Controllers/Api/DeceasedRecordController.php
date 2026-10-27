@@ -21,6 +21,7 @@ class DeceasedRecordController extends Controller
                 $q->with(['client', 'plot']);
             },
             'inquiry',
+            'plot',
         ])
             ->orderByDesc('date_of_death')
             ->orderByDesc('created_at')
@@ -39,6 +40,7 @@ class DeceasedRecordController extends Controller
                 $q->with(['client', 'plot']);
             },
             'inquiry',
+            'plot',
         ])->findOrFail($id);
 
         return response()->json([
@@ -61,6 +63,7 @@ class DeceasedRecordController extends Controller
                 $q2->with(['client', 'plot']);
             },
             'inquiry',
+            'plot',
         ])
             ->where(function ($query) use ($like) {
                 $query->whereRaw('LOWER(COALESCE(full_name, \'\')) LIKE ?', [$like])
@@ -77,6 +80,9 @@ class DeceasedRecordController extends Controller
                     })
                     ->orWhereHas('inquiry', function ($i) use ($like) {
                                 $i->whereRaw('LOWER(COALESCE(full_name, \'\')) LIKE ?', [$like]);
+                    })
+                    ->orWhereHas('plot', function ($p) use ($like) {
+                        $p->whereRaw('LOWER(COALESCE(plot_number, \'\')) LIKE ?', [$like]);
                     });
             })
             ->limit(20)
@@ -110,13 +116,23 @@ class DeceasedRecordController extends Controller
             'date_of_birth' => ['nullable', 'date'],
             'date_of_death' => ['nullable', 'date'],
             'contract_id' => ['nullable', 'string', 'exists:contracts,id'],
+            'plot_id' => ['nullable', 'string', 'exists:plots,id'],
             'inquiry_id' => ['nullable', 'string'],
             'sort_order' => ['nullable', 'integer'],
             'import_batch_id' => ['nullable', 'string'],
             'notes' => ['nullable', 'string'],
         ]);
 
+        // A contract-linked record keeps plot_id in sync with its contract.
+        // When there is no contract, plot_id is the direct plot attachment.
+        if (! empty($data['contract_id']) && empty($data['plot_id'])) {
+            $contract = Contract::find($data['contract_id']);
+            $data['plot_id'] = $contract?->plot_id;
+        }
+
         // Reject creating a deceased record linked to a plot that is already full.
+        // Direct plot linkage deliberately bypasses this guard: recording a
+        // burial that predates its contract must never be blocked by capacity.
         if (! empty($data['contract_id'])) {
             $contract = Contract::with('plot')->find($data['contract_id']);
             if ($contract && $contract->plot) {
@@ -142,6 +158,7 @@ class DeceasedRecordController extends Controller
             'date_of_birth' => $data['date_of_birth'] ?? null,
             'date_of_death' => $data['date_of_death'] ?? null,
             'contract_id' => $data['contract_id'] ?? null,
+            'plot_id' => $data['plot_id'] ?? null,
             'inquiry_id' => $data['inquiry_id'] ?? null,
             'sort_order' => $data['sort_order'] ?? 0,
             'import_batch_id' => $data['import_batch_id'] ?? null,
@@ -152,7 +169,7 @@ class DeceasedRecordController extends Controller
 
         return response()->json([
             'success' => true,
-            'data' => $record->fresh()->load(['contract.client', 'contract.plot', 'inquiry']),
+            'data' => $record->fresh()->load(['contract.client', 'contract.plot', 'inquiry', 'plot']),
         ]);
     }
 
@@ -169,11 +186,21 @@ class DeceasedRecordController extends Controller
             'date_of_birth' => ['nullable', 'date'],
             'date_of_death' => ['nullable', 'date'],
             'contract_id' => ['nullable', 'string', 'exists:contracts,id'],
+            'plot_id' => ['nullable', 'string', 'exists:plots,id'],
             'inquiry_id' => ['nullable', 'string'],
             'sort_order' => ['nullable', 'integer'],
             'import_batch_id' => ['nullable', 'string'],
             'notes' => ['nullable', 'string'],
         ]);
+
+        // Consistency rule: a non-null contract_id is authoritative, so the
+        // record's plot_id is derived from that contract. Sending plot_id on
+        // its own reassigns a direct record; omitting both leaves the stored
+        // links untouched (the UI's normal update path).
+        if (! empty($data['contract_id'])) {
+            $contract = Contract::find($data['contract_id']);
+            $data['plot_id'] = $contract?->plot_id;
+        }
 
         // Capacity guard when (re)linking to a different contract.
         if (array_key_exists('contract_id', $data) && $data['contract_id'] !== $record->contract_id) {
@@ -192,7 +219,7 @@ class DeceasedRecordController extends Controller
                 }
             }
         }
-            foreach (['full_name', 'first_name', 'last_name', 'middle_initial', 'gender', 'date_of_birth', 'date_of_death', 'contract_id', 'inquiry_id', 'import_batch_id', 'notes'] as $field) {
+            foreach (['full_name', 'first_name', 'last_name', 'middle_initial', 'gender', 'date_of_birth', 'date_of_death', 'contract_id', 'plot_id', 'inquiry_id', 'import_batch_id', 'notes'] as $field) {
             if (array_key_exists($field, $data)) {
                 $record->{$field} = $data[$field];
             }
@@ -206,7 +233,7 @@ class DeceasedRecordController extends Controller
 
         return response()->json([
             'success' => true,
-            'data' => $record->fresh()->load(['contract.client', 'contract.plot', 'inquiry']),
+            'data' => $record->fresh()->load(['contract.client', 'contract.plot', 'inquiry', 'plot']),
         ]);
     }
 
@@ -234,13 +261,14 @@ class DeceasedRecordController extends Controller
         }
 
         $record->contract_id = $contract->id;
+        $record->plot_id = $contract->plot_id;
         $record->save();
 
         ActivityLog::record('LINK_DECEASED_RECORD', 'Records', "Linked deceased record {$record->id} to contract {$contract->id}.", $request);
 
         return response()->json([
             'success' => true,
-            'data' => $record->fresh()->load(['contract.client', 'contract.plot', 'inquiry']),
+            'data' => $record->fresh()->load(['contract.client', 'contract.plot', 'inquiry', 'plot']),
         ]);
     }
 

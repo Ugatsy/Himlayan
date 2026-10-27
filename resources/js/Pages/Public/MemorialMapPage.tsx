@@ -955,7 +955,29 @@ export const MemorialMapPage: React.FC = () => {
                     plot: p,
                     dateStr: undefined,
                 });
-                break;
+                return;
+            }
+
+            // A burial recorded before any contract is linked directly to the
+            // plot, so it is not inside occupying_contracts. Scan it here or
+            // those names are invisible to the public "Find a loved one" search.
+            for (const record of p.direct_deceased_records ?? []) {
+                const name =
+                    record.full_name ||
+                    [record.last_name, record.first_name].filter(Boolean).join(', ');
+                if (!name || !name.toLowerCase().includes(query)) continue;
+
+                seenPlotIds.add(p.id);
+                results.push({
+                    id: `plot-direct-deceased-${p.id}-${record.id}`,
+                    name,
+                    plotNumber: p.plot_number,
+                    section: p.section,
+                    type: 'deceased',
+                    plot: p,
+                    dateStr: record.date_of_death ?? undefined,
+                });
+                return;
             }
         });
 
@@ -1037,11 +1059,19 @@ const handleSelectSuggestion = (suggestion: {
                 ) {
                     return true;
                 }
-                return (p.occupying_contracts ?? []).some((c) => {
+                const contractMatch = (p.occupying_contracts ?? []).some((c) => {
                     const name = c.deceased?.full_name?.toLowerCase() ?? '';
                     const contractNo = c.contract_number?.toLowerCase() ?? '';
                     const status = c.status?.toLowerCase() ?? '';
                     return name.includes(q) || contractNo.includes(q) || status.includes(q);
+                });
+                if (contractMatch) return true;
+                return (p.direct_deceased_records ?? []).some((r) => {
+                    const name = (
+                        r.full_name ||
+                        [r.last_name, r.first_name].filter(Boolean).join(', ')
+                    ).toLowerCase();
+                    return name.includes(q);
                 });
             })
             .slice(0, 8);
@@ -1140,24 +1170,29 @@ const handleSelectSuggestion = (suggestion: {
         for (const c of selectedPlotContracts) {
             if (c.deceased?.full_name) return c.deceased.full_name;
         }
-        return null;
-    }, [selectedPlotContracts]);
+        const direct = selectedPlot?.direct_deceased_records?.[0];
+        return (
+            direct?.full_name ||
+            [direct?.last_name, direct?.first_name].filter(Boolean).join(', ') ||
+            null
+        );
+    }, [selectedPlotContracts, selectedPlot]);
 
-    /** First DOB from contracts → deceased_records. */
+    /** First DOB from contracts → deceased_records, falling back to a direct plot record. */
     const contractDob = useMemo(() => {
         for (const c of selectedPlotContracts) {
             if (c.deceased?.date_of_birth) return c.deceased.date_of_birth;
         }
-        return null;
-    }, [selectedPlotContracts]);
+        return selectedPlot?.direct_deceased_records?.[0]?.date_of_birth ?? null;
+    }, [selectedPlotContracts, selectedPlot]);
 
-    /** First DOD from contracts → deceased_records. */
+    /** First DOD from contracts → deceased_records, falling back to a direct plot record. */
     const contractDod = useMemo(() => {
         for (const c of selectedPlotContracts) {
             if (c.deceased?.date_of_death) return c.deceased.date_of_death;
         }
-        return null;
-    }, [selectedPlotContracts]);
+        return selectedPlot?.direct_deceased_records?.[0]?.date_of_death ?? null;
+    }, [selectedPlotContracts, selectedPlot]);
 
     const showSidebar = Boolean(selectedPlot);
 
@@ -1185,6 +1220,11 @@ const handleSelectSuggestion = (suggestion: {
         () => mapBottomInsetPx + (hasBottomTabBar && !isDesktop ? NAV_BOTTOM_BAR_PX : 0),
         [mapBottomInsetPx, hasBottomTabBar, isDesktop],
     );
+
+    // RCC embed: the shell's bottom nav is `lg:hidden`, so on mobile it covers
+    // the bottom of the map. Lift Leaflet's bottom controls above it even
+    // though the records panel itself is not a bottom sheet.
+    const rccBottomInset = isEmbedded && !isDesktop ? NAV_BOTTOM_BAR_PX : 0;
 
     /** Reserved space above the route, under the search bar and legend chip. */
     const routeFitInset = useMemo(
@@ -1768,12 +1808,10 @@ const handleSelectSuggestion = (suggestion: {
                     the framed route can never disagree. */}
                 <div
                     className={`flex-1 h-full relative ${
-                        isEmbedded ? '' : 'map-with-sheet'
+                        isEmbedded ? 'map-with-sheet' : 'map-with-sheet'
                     }`}
                     style={
-                        isEmbedded
-                            ? undefined
-                            : ({ '--map-bottom-inset': `${mapBottomInset}px` } as React.CSSProperties)
+                        ({ '--map-bottom-inset': `${isEmbedded ? rccBottomInset : mapBottomInset}px` } as React.CSSProperties)
                     }
                 >
                     {/* Public "Find a loved one" search, pinned to the top of the map.
@@ -2334,7 +2372,7 @@ const handleSelectSuggestion = (suggestion: {
                     records browser, not a wayfinding tool, and the public
                     navigator above replaces it only for visitors. */}
                 {isEmbedded && showSidebar && !isSidebarCollapsed && (
-                    <div className="w-full lg:w-96 bg-white border-t lg:border-t-0 lg:border-l border-slate-200 p-3 sm:p-4 lg:p-5 flex flex-col justify-between z-20 overflow-y-auto max-h-[50vh] lg:max-h-none shadow-xl animate-fadeIn">
+                    <div className="w-full lg:w-96 bg-white border-t lg:border-t-0 lg:border-l border-slate-200 p-3 sm:p-4 lg:p-5 flex flex-col justify-between z-20 overflow-y-auto max-h-[40vh] lg:max-h-none shadow-xl animate-fadeIn">
                         <div className="space-y-3 lg:space-y-4">
                             {/* Header + Collapse & Close buttons */}
                             <div className="flex items-start justify-between gap-2">

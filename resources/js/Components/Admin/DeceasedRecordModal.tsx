@@ -86,7 +86,7 @@ export function capDeceasedGender(g?: string | null): string {
   animated dialog is the one place that reads as a website rather than a
   records system.
 */
-export default function DeceasedRecordModal({ record, onClose, mode = 'view', contractId = null, onSaved }: { record: DeceasedRecord | null; onClose: () => void; mode?: 'view' | 'edit'; contractId?: string | null; onSaved?: (record: DeceasedRecord) => void }) {
+export default function DeceasedRecordModal({ record, onClose, mode = 'view', contractId = null, plotId = null, onSaved }: { record: DeceasedRecord | null; onClose: () => void; mode?: 'view' | 'edit'; contractId?: string | null; plotId?: string | null; onSaved?: (record: DeceasedRecord) => void }) {
   const editMode = mode === 'edit';
   if (!editMode && !record) return null;
   const [fullName, setFullName] = useState(record?.full_name ?? '');
@@ -133,6 +133,7 @@ export default function DeceasedRecordModal({ record, onClose, mode = 'view', co
       };
       if (!record?.id) {
         payload.contract_id = contractId ?? record?.contract_id ?? null;
+        payload.plot_id = contractId ? null : (plotId ?? null);
       }
       const url = record?.id ? `/api/deceased-records/${record.id}` : '/api/deceased-records';
       const method = record?.id ? 'PUT' : 'POST';
