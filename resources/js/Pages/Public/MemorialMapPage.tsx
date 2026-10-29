@@ -15,13 +15,14 @@ import NavigatorDetailsTab from '@/Components/Map/NavigatorDetailsTab';
 import type { NavigatorLotStatus } from '@/Components/Map/NavigatorDetailsTab';
 import LegendChip from '@/Components/Map/LegendChip';
 import LovedOneSearch from '@/Components/Map/LovedOneSearch';
+import PlotMarker from '@/Components/Map/PlotMarker';
 import { Plot, PathStep, PathNode, Burial, PlotConnection, ReferenceImage, CemeteryMap } from '@/types';
 import { incrementMapUsageCount } from '@/utils/mapUsageTracker';
 import { buildWalkwayRuns, type LatLng } from '@/lib/pathNetwork';
 import { formatPeso } from '@/lib/money';
 import { condenseSteps, describeStep } from '@/lib/directionsCopy';
 import { buildOfflineMapHtml } from '@/lib/offlineMapHtml';
-import { createGateIcon, gateIconHtml, GateSwatch } from '@/lib/gateIcon';
+import { createGateIcon, GateSwatch } from '@/lib/gateIcon';
 import { bumpCounter } from '@/lib/verifyCounters';
 import { useIsDesktop, useHasBottomTabBar } from '@/hooks/useIsDesktop';
 import {
@@ -31,7 +32,6 @@ import {
     FALLBACK_PLOT_LNG,
     DEFAULT_MAP_ZOOM,
     FOCUS_ZOOM_LEVEL,
-    pixelsPerMeter,
     MAP_TOP_OVERLAY_PX,
     NAV_BOTTOM_BAR_PX,
     WALKWAY_COLOR,
@@ -48,6 +48,15 @@ import {
     ChevronLeft,
     X,
 } from 'lucide-react';
+
+/**
+ * How long the "Find a loved one" box waits before running the matcher.
+ *
+ * Long enough that a name typed at human speed costs one scan rather than one
+ * per character, short enough that the suggestion list still feels attached to
+ * the input. Programmatic sets bypass it entirely — see `setSearchQueryNow`.
+ */
+const SEARCH_DEBOUNCE_MS = 180;
 
 // Custom Map FlyTo Controller
 const MapFlyToController = ({
@@ -118,100 +127,9 @@ const RefImageOverlay = ({ image }: { image: ReferenceImage }) => {
     return null;
 };
 
-// Default real-world footprint (meters) per lot type, mirroring the engineer workspace.
-const defaultMeterSize = (lotType: Plot['lot_type']): { w: number; h: number } => {
-    if (lotType === 'path' || lotType === 'border' || lotType === 'entrance') return { w: 2, h: 2 };
-    if (lotType === 'block') return { w: 30, h: 20 };
-    return { w: 2.5, h: 3 };
-};
-
-// Custom Colored Markers / DivIcons for plots matching legend box
-const createPlotIcon = (plot: Plot, zoomLevel: number = 16, showAvailable: boolean = true, showOccupied: boolean = true) => {
-    const { computed_status, lot_type: lotType, lot_view: lotView, width, height, rotation, capacity } = plot;
-    const status = computed_status;
-    let color = showAvailable ? '#00c853' : '#94a3b8'; // Green (available) or neutral gray
-    if (status === 'occupied' && showOccupied) color = '#ff1744'; // Red
-    else if (status === 'full' && showOccupied) color = '#f59e0b'; // Amber
-
-    // Width/height are real-world meters; scale to screen px at the plot's
-    // latitude so the footprint stays geographically accurate when zooming.
-    const scale = pixelsPerMeter(plot.lat ?? FALLBACK_PLOT_LAT, zoomLevel);
-
-    const baseW = width || defaultMeterSize(lotType).w;
-    const baseH = height || defaultMeterSize(lotType).h;
-    const r = rotation || 0;
-
-    let w = baseW * scale;
-    let h = baseH * scale;
-
-    // Keep path, border, and entrance nodes tappable on small screens.
-    if (lotType === 'path' || lotType === 'border' || lotType === 'entrance') {
-        w = Math.max(w, 10);
-        h = Math.max(h, 10);
-    }
-
-    const styleStr = `width: ${w}px; height: ${h}px; transform: rotate(${r}deg);`;
-
-    // lot_view is the single source of truth for burial lot visuals.
-    // lot_type is only used for infrastructure markers (path/border/entrance)
-    // which have no lot_view.
-    const view = lotView ?? lotType;
-
-    if (lotType === 'entrance') {
-        const entW = Math.max(w, 24);
-        const entH = Math.max(h, 24);
-        return L.divIcon({
-            className: 'custom-plot-marker',
-            html: gateIconHtml({
-                size: entW,
-                hitSize: entW,
-                rotation: r,
-                className: 'custom-plot-marker',
-                title: plot.name || 'Main Entrance Node',
-            }),
-            iconSize: [entW, entH],
-            iconAnchor: [entW / 2, entH / 2],
-        });
-    } else if (lotType === 'path') {
-        return L.divIcon({
-            className: 'custom-plot-marker',
-            html: `<div style="background-color: #14b8a6; border-radius: 50%; border: 2.5px solid #0f766e; box-shadow: 0 0 8px #14b8a6; cursor: pointer; ${styleStr}"></div>`,
-            iconSize: [w, h],
-            iconAnchor: [w / 2, h / 2],
-        });
-    } else if (lotType === 'border') {
-        return L.divIcon({
-            className: 'custom-plot-marker',
-            html: `<div style="background-color: #10b981; border-radius: 50%; border: 2.5px solid #047857; box-shadow: 0 0 8px #10b981; cursor: pointer; ${styleStr}"></div>`,
-            iconSize: [w, h],
-            iconAnchor: [w / 2, h / 2],
-        });
-    } else if (view === 'apartment') {
-        // Show the number of stack positions, not deceased capacity.
-        const stackLabel = plot.stacks_count != null ? String(plot.stacks_count) : '';
-        return L.divIcon({
-            className: 'custom-plot-marker',
-            html: `<div style="background-color: ${color}; border: 2px solid white; border-radius: 3px; display: flex; align-items: center; justify-content: center; font-weight: bold; font-size: 10px; color: white; box-shadow: 0 0 8px ${color}; cursor: pointer; ${styleStr}">${stackLabel}</div>`,
-            iconSize: [w, h],
-            iconAnchor: [w / 2, h / 2],
-        });
-    } else if (view === 'ground') {
-        return L.divIcon({
-            className: 'custom-plot-marker',
-            html: `<div style="background-color: ${color}; border: 2px solid white; border-radius: 3px; display: flex; align-items: center; justify-content: center; box-shadow: 0 0 8px ${color}; cursor: pointer; ${styleStr}"><div style="width: 6px; height: 6px; border: 1.5px solid white; transform: rotate(45deg);"></div></div>`,
-            iconSize: [w, h],
-            iconAnchor: [w / 2, h / 2],
-        });
-    } else {
-        // single / default — standard rectangle
-        return L.divIcon({
-            className: 'custom-plot-marker',
-            html: `<div style="background-color: ${color}; border: 2px solid white; border-radius: 2px; box-shadow: 0 0 8px ${color}; cursor: pointer; ${styleStr}"></div>`,
-            iconSize: [w, h],
-            iconAnchor: [w / 2, h / 2],
-        });
-    }
-};
+// The plot icon factory lives in `@/lib/plotIcon` alongside its DivIcon cache;
+// markers go through `Components/Map/PlotMarker`, never through a bare
+// `createPlotIcon` call in a render loop.
 
 /**
  * Gate marker used by the public map.
@@ -694,9 +612,37 @@ export const MemorialMapPage: React.FC = () => {
 
     // Search Loved One state (public map only)
     const [mapSearchQuery, setMapSearchQuery] = useState('');
+    /**
+     * The query the suggestion matcher is allowed to run against.
+     *
+     * `mapSearchQuery` has to update on every keystroke — it is the input's
+     * controlled value — but `findDeceasedMatches` walks all 10 000 plots and
+     * the contracts nested inside each one, so tying it to the raw value made
+     * one name search cost a full corpus scan per character. Settling first
+     * means fast typing re-renders only the field: the matcher and the marker
+     * list both read this value instead.
+     *
+     * The debounce is cancelled by `setSearchQueryNow`, which every
+     * programmatic set (submit, select, deep link, clear) uses so a search the
+     * visitor actually asked for shows its results immediately rather than
+     * after a timer they never asked to wait on.
+     */
+    const [debouncedSearchQuery, setDebouncedSearchQuery] = useState('');
     const [selectedDeceasedName, setSelectedDeceasedName] = useState<string | null>(null);
     const [searchFeedback, setSearchFeedback] = useState<string | null>(null);
     const [isDropdownOpen, setIsDropdownOpen] = useState(false);
+
+    useEffect(() => {
+        if (mapSearchQuery === debouncedSearchQuery) return;
+        const timer = setTimeout(() => setDebouncedSearchQuery(mapSearchQuery), SEARCH_DEBOUNCE_MS);
+        return () => clearTimeout(timer);
+    }, [mapSearchQuery, debouncedSearchQuery]);
+
+    /** Set the query and let the matcher catch up at once — no debounce wait. */
+    const setSearchQueryNow = useCallback((value: string) => {
+        setMapSearchQuery(value);
+        setDebouncedSearchQuery(value);
+    }, []);
 
     // RCC embed: plot search + cemetery/block navigation state
     const [blocks, setBlocks] = useState<MapBlockRow[]>([]);
@@ -962,10 +908,11 @@ export const MemorialMapPage: React.FC = () => {
         return results;
     }, []);
 
-    // The suggestion dropdown reads the shared matcher.
+    // The suggestion dropdown reads the shared matcher. Keyed on the settled
+    // query so a burst of keystrokes scans the corpus once, not once each.
     const searchSuggestions = useMemo(
-        () => findDeceasedMatches(mapSearchQuery, plots).slice(0, 8),
-        [findDeceasedMatches, mapSearchQuery, plots],
+        () => findDeceasedMatches(debouncedSearchQuery, plots).slice(0, 8),
+        [findDeceasedMatches, debouncedSearchQuery, plots],
     );
 
 const handleSelectSuggestion = (suggestion: {
@@ -975,7 +922,7 @@ const handleSelectSuggestion = (suggestion: {
         plotNumber: string;
         type?: 'deceased' | 'plot';
     }) => {
-        setMapSearchQuery(suggestion.name);
+        setSearchQueryNow(suggestion.name);
         setIsDropdownOpen(false);
 
         // Selecting a person also activates that person's cemetery, which is
@@ -1048,10 +995,13 @@ const handleSelectSuggestion = (suggestion: {
     }, [plotSearchQuery, plots, blocks]);
 
     /** Sync the cemetery/block navigation to a plot's hierarchy without moving the map. */
-    const syncNavToPlot = (plot: Plot) => {
-        selectPlotInCemetery(plot);
-        setSelectedBlockId(plot.block_id ?? null);
-    };
+    const syncNavToPlot = useCallback(
+        (plot: Plot) => {
+            selectPlotInCemetery(plot);
+            setSelectedBlockId(plot.block_id ?? null);
+        },
+        [selectPlotInCemetery],
+    );
 
     const handleSelectPlotFromSearch = (plot: Plot) => {
         syncNavToPlot(plot);
@@ -1064,11 +1014,72 @@ const handleSelectSuggestion = (suggestion: {
         setTimeout(() => setSearchFeedback(null), 8000);
     };
 
-    const handleOpenPlotOnMap = (plot: Plot) => {
-        syncNavToPlot(plot);
-        setSelectedDeceasedName(null);
-        setIsSidebarCollapsed(false);
-    };
+    /**
+     * Open a plot from an embedded marker.
+     *
+     * Stable on purpose: it is a prop of every `PlotMarker`, and a fresh
+     * function here would break the memo on all of them at once.
+     */
+    const handleOpenPlotOnMap = useCallback(
+        (plot: Plot) => {
+            syncNavToPlot(plot);
+            setSelectedDeceasedName(null);
+            setIsSidebarCollapsed(false);
+        },
+        [syncNavToPlot],
+    );
+
+    /**
+     * The plot marker elements — built once, reused across renders.
+     *
+     * This is the expensive part of the map, in both directions: it filters the
+     * whole plot set and then allocates one element per survivor, up to 10 000
+     * of them. Returning the *same array* is what buys the page its mobile
+     * typing back: an identical child element is never reconciled, so a
+     * keystroke, a feedback message, a dropdown toggle or a sheet height report
+     * all leave the entire marker tree untouched instead of rebuilding every
+     * marker's DOM.
+     *
+     * Every dependency is deliberately something a search keystroke does not
+     * touch. Adding one that is not (a message string, an inline arrow) quietly
+     * reintroduces the original cost, so treat this list as load-bearing.
+     */
+    const plotMarkers = useMemo(() => {
+        const source = isEmbedded && selectedBlockId ? blockFilteredPlots : plots;
+        return source
+            .filter((plot) => {
+                // Entrances render as gate markers below; path & border nodes
+                // are drawn as lines only (no node dots) on the public map.
+                if (plot.lot_type === 'entrance') return false;
+                if (plot.lot_type === 'path' || plot.lot_type === 'border') return false;
+                if (plot.lot_type === 'block') return false;
+                if (filterType !== 'all' && plot.lot_type !== filterType) return false;
+                if (filterStatus !== 'all' && plot.computed_status !== filterStatus) return false;
+                return true;
+            })
+            .map((plot) => (
+                <PlotMarker
+                    key={plot.id}
+                    plot={plot}
+                    zoomLevel={zoomLevel}
+                    showAvailable={showAvailable}
+                    showOccupied={showOccupied}
+                    interactive={isEmbedded}
+                    onOpen={isEmbedded ? handleOpenPlotOnMap : undefined}
+                />
+            ));
+    }, [
+        plots,
+        blockFilteredPlots,
+        isEmbedded,
+        selectedBlockId,
+        filterType,
+        filterStatus,
+        zoomLevel,
+        showAvailable,
+        showOccupied,
+        handleOpenPlotOnMap,
+    ]);
 
     /** Fly to a cemetery border: border-plot bounds → GeoJSON ring → lat/lng/zoom. */
     const handleSelectCemetery = (cemeteryKey: string | null) => {
@@ -1167,7 +1178,7 @@ const handleSelectSuggestion = (suggestion: {
         selectPlotInCemetery(null);
         setSelectedDeceasedName(null);
         setSearchFeedback(null);
-        setMapSearchQuery('');
+        setSearchQueryNow('');
         // Stops the Directions pager from holding the map on the last point of
         // a route that no longer exists.
         setFocusPoint(null);
@@ -1461,7 +1472,7 @@ const handleSelectSuggestion = (suggestion: {
                     searchParams.get('search') || searchParams.get('q') || searchParams.get('query');
 
                 if (searchQueryParam && !isEmbedded) {
-                    setMapSearchQuery(searchQueryParam);
+                    setSearchQueryNow(searchQueryParam);
                     executeDeceasedSearch(searchQueryParam, loadedPlots);
                 }
             } catch (err) {
@@ -1569,7 +1580,7 @@ const handleSelectSuggestion = (suggestion: {
             // cemeteries. Choosing arbitrarily would send the visitor to the
             // wrong park, so surface the list and let them pick the person.
             // The query stays in the box, which is what drives the dropdown.
-            setMapSearchQuery(queryText);
+            setSearchQueryNow(queryText);
             setIsDropdownOpen(true);
 
             const cemeteryCount = new Set(matches.map((m) => m.plot.cemetery_id || 'unassigned')).size;
@@ -2023,42 +2034,11 @@ const handleSelectSuggestion = (suggestion: {
                                 </Marker>
                             ))}
 
-                        {/* Plot Markers (keep all cemetery assets visible; the searched plot is highlighted separately) */}
-                        {(isEmbedded && selectedBlockId ? blockFilteredPlots : plots)
-                            .filter((plot) => {
-                                // Entrances render as gate markers below; path & border nodes
-                                // are drawn as lines only (no node dots) on the public map.
-                                if (plot.lot_type === 'entrance') return false;
-                                if (plot.lot_type === 'path' || plot.lot_type === 'border') return false;
-                                if (plot.lot_type === 'block') return false;
-                                if (filterType !== 'all' && plot.lot_type !== filterType) return false;
-                                if (filterStatus !== 'all' && plot.computed_status !== filterStatus) return false;
-                                return true;
-                            })
-                            .map((plot) => {
-                                const pLat = plot.lat || FALLBACK_PLOT_LAT;
-                                const pLng = plot.lng || FALLBACK_PLOT_LNG;
-
-                                return (
-                                    <Marker
-                                        key={plot.id}
-                                        position={[pLat, pLng]}
-                                        icon={createPlotIcon(plot, zoomLevel, showAvailable, showOccupied)}
-                                        interactive={isEmbedded}
-                                        eventHandlers={
-                                            isEmbedded
-                                                ? {
-                                                      click: () => handleOpenPlotOnMap(plot),
-                                                      contextmenu: (e: L.LeafletMouseEvent) => {
-                                                          L.DomEvent.stopPropagation(e.originalEvent);
-                                                          handleOpenPlotOnMap(plot);
-                                                      },
-                                                  }
-                                                : undefined
-                                        }
-                                    />
-                                );
-                            })}
+                        {/* Plot Markers (keep all cemetery assets visible; the searched plot is highlighted separately).
+                            Built once by `plotMarkers` above — the filter, the
+                            element allocation and the icon cache all sit behind
+                            that memo so a keystroke cannot reach them. */}
+                        {plotMarkers}
 
                         {/* Selected / Searched Plot Special Pulsing Highlight Marker */}
                         {selectedPlot &&
