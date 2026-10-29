@@ -23,6 +23,7 @@ class DeceasedRecord extends Model
         'date_of_birth',
         'date_of_death',
         'contract_id',
+        'plot_id',
         'sort_order',
         'inquiry_id',
         'import_batch_id',
@@ -113,6 +114,11 @@ class DeceasedRecord extends Model
     public function contract(): BelongsTo
     {
         return $this->belongsTo(Contract::class);
+    }
+
+    public function plot(): BelongsTo
+    {
+        return $this->belongsTo(Plot::class);
     }
 
     public function inquiry(): BelongsTo

@@ -8,7 +8,7 @@ import MemorialMapPage from '@/Pages/Public/MemorialMapPage';
  */
 export default function RccMapPage() {
   return (
-    <div className="h-full min-h-0 -m-2 sm:-m-4 lg:-m-6">
+    <div className="h-full min-h-0 -mx-4 -mt-4 -mb-24 lg:-m-6">
       <MemorialMapPage />
     </div>
   );

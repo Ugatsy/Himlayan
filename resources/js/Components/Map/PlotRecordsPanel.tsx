@@ -41,6 +41,7 @@ interface PlotRecordsPanelProps {
  */
 export default function PlotRecordsPanel({ plot, burials = [], onRefresh }: PlotRecordsPanelProps) {
   const contracts = plot.occupying_contracts ?? [];
+  const directRecords = plot.direct_deceased_records ?? [];
   const occupants = plot.occupants ?? [];
   const plotBurials = burials.filter((b) => b.plot_id === plot.id);
   const contractById = new Map(contracts.map((c) => [c.id, c]));
@@ -54,25 +55,48 @@ export default function PlotRecordsPanel({ plot, burials = [], onRefresh }: Plot
   const [modalRecord, setModalRecord] = useState<DeceasedRecord | null>(null);
   const [modalMode, setModalMode] = useState<'view' | 'edit'>('view');
   const [modalContractId, setModalContractId] = useState<string | null>(null);
+  const [modalPlotId, setModalPlotId] = useState<string | null>(null);
 
   const [addContractId, setAddContractId] = useState<string | null>(null);
+
+  const activeWithoutDeceased = contracts.filter((c) => !c.deceased);
+  const selectedAddContractId = addContractId ?? activeWithoutDeceased[0]?.id ?? null;
+
+  const directRecordToModal = (r: NonNullable<Plot['direct_deceased_records']>[number]): DeceasedRecord => ({
+    id: r.id,
+    full_name: r.full_name,
+    first_name: r.first_name,
+    last_name: r.last_name,
+    middle_initial: null,
+    gender: null,
+    date_of_birth: r.date_of_birth,
+    date_of_death: r.date_of_death,
+    contract_id: null,
+    inquiry_id: null,
+    data_status: r.data_status,
+    is_verified: r.is_verified,
+    created_at: '',
+  });
 
   const openView = (record: DeceasedRecord) => {
     setModalRecord(record);
     setModalMode('view');
     setModalContractId(null);
+    setModalPlotId(null);
   };
 
-  const openEdit = (record: DeceasedRecord | null, contractId: string | null) => {
+  const openEdit = (record: DeceasedRecord | null, contractId: string | null, plotId: string | null = null) => {
     setModalRecord(record);
     setModalMode('edit');
     setModalContractId(contractId);
+    setModalPlotId(plotId);
   };
 
   const closeModal = () => {
     setModalRecord(null);
     setModalMode('view');
     setModalContractId(null);
+    setModalPlotId(null);
   };
 
   return (
@@ -171,62 +195,48 @@ export default function PlotRecordsPanel({ plot, burials = [], onRefresh }: Plot
             <span>Contracts &amp; Deceased</span>
             <span className="text-[9px] font-normal text-slate-400 ml-1">({contracts.length})</span>
           </span>
-        {(() => {
-          const activeWithoutDeceased = contracts.filter((c) => !c.deceased);
-          if (contracts.length === 0) {
-            return (
-              <>
-                {contracts.length === 0 && (plot.held_contracts?.length ?? 0) === 0 && (
-                  <p className="text-[11px] text-slate-400 italic">
-                    No contract for this plot yet.
-                  </p>
-                )}
-                {contracts.length === 0 && (plot.held_contracts?.length ?? 0) > 0 && (
-                  <p className="text-[10px] text-slate-400 italic">
-                    Activate the contract first to add deceased data.
-                  </p>
-                )}
-              </>
-            );
-          }
-          if (activeWithoutDeceased.length === 0) {
-            return null;
-          }
-          const selectedId = addContractId ?? activeWithoutDeceased[0].id;
-          return (
-            <div className="space-y-1.5">
-              {activeWithoutDeceased.length > 1 && (
-                <div className="flex items-center gap-2">
-                  <label className="text-[10px] text-slate-500">Which contract?</label>
-                  <select
-                    value={selectedId}
-                    onChange={(e) => setAddContractId(e.target.value)}
-                    className="border border-slate-200 rounded-md px-2 py-1 text-xs"
-                  >
-                    {activeWithoutDeceased.map((c) => (
-                      <option key={c.id} value={c.id}>
-                        {c.contract_number ?? c.id.slice(0, 8)}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              )}
-              <button
-                type="button"
-                onClick={() => openEdit(null, selectedId)}
-                className="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-1 rounded-md bg-primary text-white hover:bg-primary/90"
+        <div className="space-y-1.5">
+          {activeWithoutDeceased.length > 1 && (
+            <div className="flex items-center gap-2">
+              <label className="text-[10px] text-slate-500">Which contract?</label>
+              <select
+                value={selectedAddContractId ?? ''}
+                onChange={(e) => setAddContractId(e.target.value)}
+                className="border border-slate-200 rounded-md px-2 py-1 text-xs"
               >
-                <Plus className="w-3 h-3" /> Add Deceased Record
-              </button>
+                {activeWithoutDeceased.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.contract_number ?? c.id.slice(0, 8)}
+                  </option>
+                ))}
+              </select>
             </div>
-          );
-        })()}
+          )}
+          {/* Always show. When a contract is available it is attached via
+              contract_id; otherwise the modal attaches the record directly
+              to this plot via plot_id. */}
+          <button
+            type="button"
+            onClick={() =>
+              openEdit(
+                null,
+                activeWithoutDeceased.length > 0 ? selectedAddContractId : null,
+                plot.id,
+              )
+            }
+            className="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-1 rounded-md bg-primary text-white hover:bg-primary/90"
+          >
+            <Plus className="w-3 h-3" /> Add Deceased Record
+          </button>
+        </div>
         </div>
         <div className="space-y-2 max-h-52 overflow-y-auto pr-1">
-          {contracts.length === 0 ? (
-            <p className="text-[11px] text-slate-400 italic">No deceased records linked.</p>
-          ) : (
-            contracts.map((c) => (
+          {contracts.length === 0 && directRecords.length === 0 && (
+            <p className="text-[11px] text-slate-400 italic">
+              No contract or deceased record yet. Click + to add a deceased record.
+            </p>
+          )}
+          {contracts.map((c) => (
               <div key={c.id} className="bg-white border border-slate-200 rounded-lg p-2 space-y-1">
                 <div className="flex items-center justify-between gap-2">
                   <span className="flex items-center gap-1 font-bold text-[11px] text-slate-700">
@@ -313,8 +323,60 @@ export default function PlotRecordsPanel({ plot, burials = [], onRefresh }: Plot
                   <p className="pl-4 text-[10px] text-slate-400 italic">No deceased record</p>
                 )}
               </div>
-            ))
-          )}
+            ))}
+          {directRecords.map((r) => {
+            const directName =
+              r.full_name || [r.last_name, r.first_name].filter(Boolean).join(', ') || 'Unknown';
+            return (
+              <div key={`direct-${r.id}`} className="bg-white border border-dashed border-amber-300 rounded-lg p-2 space-y-1">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="flex items-center gap-1 font-bold text-[11px] text-slate-700">
+                    <User className="w-3 h-3 text-amber-500" />
+                    Direct plot record
+                  </span>
+                  <span className="text-[9px] font-bold px-1.5 py-0.5 rounded-full bg-slate-100 text-slate-600">
+                    No contract
+                  </span>
+                </div>
+                <div className="pl-4 space-y-0.5">
+                  <div className="flex items-center gap-2">
+                    <p className="font-semibold text-blue-800 text-[11px]">{directName}</p>
+                    {r.data_status === 'missing' && (
+                      <button
+                        type="button"
+                        onClick={() => openEdit(directRecordToModal(r), null, plot.id)}
+                        className="text-[9px] font-bold px-1.5 py-0.5 rounded-full bg-rose-100 text-rose-800"
+                      >
+                        Needs verification · Add details
+                      </button>
+                    )}
+                    {r.data_status === 'partial' && (
+                      <button
+                        type="button"
+                        onClick={() => openEdit(directRecordToModal(r), null, plot.id)}
+                        className="text-[9px] font-bold px-1.5 py-0.5 rounded-full bg-amber-100 text-amber-800"
+                      >
+                        Partial · Update
+                      </button>
+                    )}
+                  </div>
+                  {formatDate(r.date_of_birth) && (
+                    <p className="text-[10px] text-slate-500">
+                      Born: {formatDate(r.date_of_birth)}
+                    </p>
+                  )}
+                  {formatDate(r.date_of_death) && (
+                    <p className="text-[10px] text-slate-500">
+                      Died: {formatDate(r.date_of_death)}
+                    </p>
+                  )}
+                  <p className="text-[10px] text-slate-400 italic">
+                    Linked directly to this plot — no contract yet.
+                  </p>
+                </div>
+              </div>
+            );
+          })}
         </div>
       </div>
 
@@ -354,6 +416,7 @@ export default function PlotRecordsPanel({ plot, burials = [], onRefresh }: Plot
       record={modalRecord}
       mode={modalMode}
       contractId={modalContractId}
+      plotId={modalPlotId ?? plot.id}
       onClose={closeModal}
       onSaved={() => {
         closeModal();
