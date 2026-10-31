@@ -18,6 +18,21 @@ class Plot extends Model
 
     protected $appends = ['computed_status', 'occupant_count', 'remaining_capacity', 'occupying_contracts', 'held_contracts', 'has_direct_deceased', 'direct_deceased_records'];
 
+    /**
+     * Eager-loaded only to make the appended accessors above cheap — never
+     * meant to appear as their own top-level fields. `nonOccupyingContractsWithDeceased`
+     * carries raw Contract rows (amounts, payment type) that `held_contracts`
+     * already exposes sanitized; `directDeceasedRecordsEagerLoad` exists
+     * solely so its name doesn't collide with the `direct_deceased_records`
+     * attribute (see that relation's docblock).
+     */
+    // Hidden by their relation method name, not its snake-cased array key:
+    // Eloquent's getArrayableRelations() filters $this->relations (keyed by
+    // the camelCase name passed to with()) against $hidden *before*
+    // relationsToArray() snake-cases it for output, unlike $appends, which
+    // is already snake-cased when $hidden is checked against it.
+    protected $hidden = ['nonOccupyingContractsWithDeceased', 'directDeceasedRecordsEagerLoad'];
+
     protected $fillable = [
         'id',
         'plot_number',
@@ -163,6 +178,24 @@ class Plot extends Model
     }
 
     /**
+     * Eager-loadable alias of directDeceasedRecords(), under a name that
+     * does not collide with the `direct_deceased_records` appended attribute.
+     *
+     * Eloquent snake-cases a loaded relation's name for array/JSON output
+     * (`directDeceasedRecords` -> `direct_deceased_records`) and merges
+     * relations *after* attributes in toArray(), so eager-loading the
+     * same-named relation silently overwrote the sanitized
+     * getDirectDeceasedRecordsAttribute() shape with the raw DeceasedRecord
+     * rows (every column, including import/verification metadata) in the
+     * actual API response — invisible to a plain property-access comparison
+     * since accessors win over relations there, only visible in toArray().
+     */
+    public function directDeceasedRecordsEagerLoad(): HasMany
+    {
+        return $this->directDeceasedRecords();
+    }
+
+    /**
      * Contracts that hold a slot on this plot — excludes draft, cancelled,
      * and for_plot_assignment (which always has plot_id = null).
      */
@@ -184,6 +217,23 @@ class Plot extends Model
         return $this->occupyingContracts()->with('deceasedRecord');
     }
 
+    /**
+     * Eager-loadable variant of the "held but not occupying" contract set
+     * used by getHeldContractsAttribute() (draft / cancelled /
+     * for_plot_assignment) — named separately from heldContracts(), which
+     * is a different set (occupying contracts plus drafts).
+     */
+    public function nonOccupyingContractsWithDeceased(): HasMany
+    {
+        return $this->contracts()
+            ->whereIn('status', [
+                Contract::STATUS_DRAFT,
+                Contract::STATUS_CANCELLED,
+                Contract::STATUS_FOR_PLOT_ASSIGNMENT,
+            ])
+            ->with('deceasedRecord');
+    }
+
     public function inquiries(): HasMany
     {
         return $this->hasMany(Inquiry::class);
@@ -201,7 +251,9 @@ class Plot extends Model
      */
     public function getOccupantCountAttribute(): int
     {
-        return $this->occupyingContracts()->count();
+        return $this->relationLoaded('occupyingContractsWithDeceased')
+            ? $this->getRelation('occupyingContractsWithDeceased')->count()
+            : $this->occupyingContracts()->count();
     }
 
     /**
@@ -315,14 +367,16 @@ class Plot extends Model
      */
     public function getHeldContractsAttribute(): array
     {
-        $contracts = $this->contracts()
-            ->whereIn('status', [
-                Contract::STATUS_DRAFT,
-                Contract::STATUS_CANCELLED,
-                Contract::STATUS_FOR_PLOT_ASSIGNMENT,
-            ])
-            ->with('deceasedRecord')
-            ->get();
+        $contracts = $this->relationLoaded('nonOccupyingContractsWithDeceased')
+            ? $this->getRelation('nonOccupyingContractsWithDeceased')
+            : $this->contracts()
+                ->whereIn('status', [
+                    Contract::STATUS_DRAFT,
+                    Contract::STATUS_CANCELLED,
+                    Contract::STATUS_FOR_PLOT_ASSIGNMENT,
+                ])
+                ->with('deceasedRecord')
+                ->get();
 
         return $contracts->map(function ($contract) {
             $deceased = $contract->deceasedRecord;
@@ -344,7 +398,9 @@ class Plot extends Model
      */
     public function getHasDirectDeceasedAttribute(): bool
     {
-        return $this->directDeceasedRecords()->exists();
+        return $this->relationLoaded('directDeceasedRecordsEagerLoad')
+            ? $this->getRelation('directDeceasedRecordsEagerLoad')->isNotEmpty()
+            : $this->directDeceasedRecords()->exists();
     }
 
     /**
@@ -355,8 +411,11 @@ class Plot extends Model
      */
     public function getDirectDeceasedRecordsAttribute(): array
     {
-        return $this->directDeceasedRecords()
-            ->get()
+        $records = $this->relationLoaded('directDeceasedRecordsEagerLoad')
+            ? $this->getRelation('directDeceasedRecordsEagerLoad')
+            : $this->directDeceasedRecords()->get();
+
+        return $records
             ->map(fn ($r) => [
                 'id' => $r->id,
                 'full_name' => $r->full_name,

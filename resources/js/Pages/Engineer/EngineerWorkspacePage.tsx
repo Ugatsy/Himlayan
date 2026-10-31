@@ -2011,6 +2011,22 @@ export default function EngineerWorkspacePage() {
    * unnecessary; it is the backstop for any field that still churns.
    */
   const pollOriginRef = useRef(false);
+  /**
+   * Coalesces overlapping collaboration syncs into one in-flight request.
+   *
+   * `sync()` is reachable from three independent triggers (the 250 ms
+   * `plot.workspace.changed` debounce, the slow safety-net interval, and
+   * tab-visibility resume) and does six parallel GETs including a full
+   * `/api/plots?limit=10000` — a HAR capture of a ~20-plot delete burst
+   * showed up to 19 of those firing concurrently because each broadcast
+   * started a brand new round trip without waiting for the last one, which
+   * saturated the browser's per-origin connection limit and starved the
+   * DELETE requests behind them. A call that arrives while one is already
+   * running now just asks the in-flight call to run once more when it
+   * finishes, instead of starting a competing one.
+   */
+  const syncInFlightRef = useRef(false);
+  const syncAgainRequestedRef = useRef(false);
 
   const [plots, setPlots] = useState<Plot[]>([]);
   const [selectedPlot, setSelectedPlot] = useState<Plot | null>(null);
@@ -2035,6 +2051,12 @@ export default function EngineerWorkspacePage() {
     message: string;
   } | null>(null);
   const [deletePlotsConfirmWord, setDeletePlotsConfirmWord] = useState('');
+  const [isConfirmingDelete, setIsConfirmingDelete] = useState(false);
+  /** Transient delete feedback shown in the HUD — mirrors pathStatus's shape. */
+  const [deleteStatus, setDeleteStatus] = useState<{ tone: 'info' | 'error'; message: string } | null>(null);
+  /** Plot ids with an in-flight DELETE, so a duplicate click/submit is dropped
+   *  instead of re-sent while the first request is still pending. */
+  const deletingPlotIdsRef = useRef<Set<string>>(new Set());
 
   const dragStartLatLngRef = useRef<L.LatLng | null>(null);
   const blockPreDragVerticesRef = useRef<Map<string, [number, number][]>>(new Map());
@@ -2068,6 +2090,59 @@ export default function EngineerWorkspacePage() {
   const dragUndoSnapshotTakenRef = useRef(false);
   const dragLastGoodPosRef = useRef<{ lat: number; lng: number } | null>(null);
   const isDraggingRef = useRef(false);
+  /**
+   * Coalesces the per-pointer-move `setPlots` calls fired by plot/vertex/block
+   * dragging to at most once per animation frame. Each `drag` handler still
+   * runs its boundary-clamp / collision checks and visual marker updates
+   * synchronously on every raw mousemove — only the React state write (which
+   * re-renders every plot marker) is deferred.
+   *
+   * `dragend`/`onUp` must call `flushScheduledSetPlots`, not
+   * `cancelScheduledSetPlots`, whenever it then reads final geometry back out
+   * of `plots`/`plotsRef`. mouseup commonly fires in the same tick as the
+   * last mousemove, well before that mousemove's RAF has run — cancelling at
+   * that point discards the last pending frame outright, so the handler would
+   * persist the second-to-last position instead of the actual drop position.
+   * Only skip the flush when the handler already derives the final position
+   * from its own event (e.g. `marker.getLatLng()`) instead of from `plots`.
+   */
+  const plotsRafIdRef = useRef<number | null>(null);
+  const pendingPlotsUpdateRef = useRef<((prev: Plot[]) => Plot[]) | null>(null);
+  const scheduleSetPlots = useCallback((updater: (prev: Plot[]) => Plot[]) => {
+    pendingPlotsUpdateRef.current = updater;
+    if (plotsRafIdRef.current === null) {
+      plotsRafIdRef.current = requestAnimationFrame(() => {
+        plotsRafIdRef.current = null;
+        const pending = pendingPlotsUpdateRef.current;
+        pendingPlotsUpdateRef.current = null;
+        if (pending) setPlots(pending);
+      });
+    }
+  }, []);
+  const cancelScheduledSetPlots = useCallback(() => {
+    if (plotsRafIdRef.current !== null) {
+      cancelAnimationFrame(plotsRafIdRef.current);
+      plotsRafIdRef.current = null;
+    }
+    pendingPlotsUpdateRef.current = null;
+  }, []);
+  /** Cancels any pending frame but, unlike cancelScheduledSetPlots, applies it
+   *  synchronously first and returns the resulting array — so a caller that
+   *  needs the just-dropped geometry right away never has to wait for (or
+   *  settle for a frame older than) the next React render. */
+  const flushScheduledSetPlots = useCallback((): Plot[] | null => {
+    if (plotsRafIdRef.current !== null) {
+      cancelAnimationFrame(plotsRafIdRef.current);
+      plotsRafIdRef.current = null;
+    }
+    const pending = pendingPlotsUpdateRef.current;
+    pendingPlotsUpdateRef.current = null;
+    if (!pending) return null;
+    const next = pending(plotsRef.current);
+    plotsRef.current = next;
+    setPlots(next);
+    return next;
+  }, []);
   // True while a resize/rotate handle drag is in progress (PlotEditorOverlay /
   // MultiSelectOverlay). The live-collab sync and remote-update fetch must NOT
   // overwrite local geometry mid-drag, or the box snaps back to the server size.
@@ -3890,8 +3965,65 @@ export default function EngineerWorkspacePage() {
     await duplicatePlots([plot]);
   };
 
-  const executeDeletePlotsDirectly = async (plotsToRemove: Plot[]) => {
+  /**
+   * Undo the optimistic removal for exactly the plots whose server-side
+   * delete was rejected. Reads `plotsRef.current` rather than the render-time
+   * `plots` closure — this runs after an awaited network round trip, by which
+   * point `plots` may be stale — and mirrors executeDeletePlotsDirectly's own
+   * border/block-membership recompute so a rejected border-node deletion
+   * doesn't leave the perimeter polygon missing a vertex it still has.
+   */
+  const restoreFailedDeletions = (failedPlots: Plot[]) => {
+    if (failedPlots.length === 0) return;
+
+    const restored = appendUniquePlots(plotsRef.current, failedPlots);
+    const released = syncBlockMembership(restored, activeCemeteryId);
+    persistSectionChanges(released.sectionChanges);
+    setPlots(released.plots);
+
+    const borderPlots = released.plots.filter(
+      (p) => p.lot_type === 'border' && (p.cemetery_id || DEFAULT_CEMETERY_ID) === activeCemeteryId
+    );
+    if (borderPlots.length === 0) {
+      setPolygonCoords([]);
+      const emptyGeoJson = JSON.stringify({ type: 'FeatureCollection', features: [] }, null, 2);
+      setGeojsonText(emptyGeoJson);
+      setCemeteries((cPrev) =>
+        cPrev.map((c) =>
+          c.id === activeCemeteryId ? { ...c, polygonCoords: [], geojsonText: emptyGeoJson } : c
+        )
+      );
+    } else if (borderPlots.length >= 3) {
+      const sorted = sortBorderPlotsByPlacement(borderPlots);
+      const updatedCoords = sorted.map((p) => [p.lat || 0, p.lng || 0] as [number, number]);
+      setPolygonCoords(updatedCoords);
+      setCemeteries((cPrev) =>
+        cPrev.map((c) => (c.id === activeCemeteryId ? { ...c, polygonCoords: updatedCoords } : c))
+      );
+    } else {
+      const updatedCoords = borderPlots.map((p) => [p.lat || 0, p.lng || 0] as [number, number]);
+      setPolygonCoords(updatedCoords);
+      setCemeteries((cPrev) =>
+        cPrev.map((c) => (c.id === activeCemeteryId ? { ...c, polygonCoords: updatedCoords } : c))
+      );
+    }
+  };
+
+  const executeDeletePlotsDirectly = async (plotsToRemoveRequested: Plot[]) => {
+    if (plotsToRemoveRequested.length === 0) return;
+
+    // A plot already mid-delete (a duplicate click, or a double-submit from
+    // the confirmation modal) is dropped here rather than re-sent — it is
+    // either already gone from the map or about to be, and a second DELETE
+    // for the same id only adds load to an already-slow request queue.
+    const plotsToRemove = plotsToRemoveRequested.filter((p) => !deletingPlotIdsRef.current.has(p.id));
     if (plotsToRemove.length === 0) return;
+    plotsToRemove.forEach((p) => deletingPlotIdsRef.current.add(p.id));
+
+    setDeleteStatus({
+      tone: 'info',
+      message: plotsToRemove.length === 1 ? 'Deleting plot…' : `Deleting ${plotsToRemove.length} plots…`,
+    });
 
     saveToUndoStack();
 
@@ -3960,7 +4092,25 @@ export default function EngineerWorkspacePage() {
     setPlotContextMenu(null);
     setContextMenu(null);
 
-    // Fire off background deletion calls
+    // Fire off background deletion calls. Every branch below resolves
+    // (never rejects) and records its own outcome in `failedPlots` instead —
+    // a server rejection must roll back the optimistic removal and surface an
+    // error, never look identical to a success (see restoreFailedDeletions).
+    const plotById = new Map(plotsToRemove.map((p) => [p.id, p]));
+    const failedPlots: Plot[] = [];
+    let lastErrorMessage: string | null = null;
+    const recordFailure = (ids: string[], err: unknown, fallback: string) => {
+      if ((err as { response?: { status?: number } })?.response?.status === 404) {
+        // Already gone server-side — not a failure, nothing to roll back.
+        return;
+      }
+      lastErrorMessage = apiErrorMessage(err, fallback);
+      ids.forEach((id) => {
+        const plot = plotById.get(id);
+        if (plot) failedPlots.push(plot);
+      });
+    };
+
     try {
       // A walkway is deleted as one chain so its nodes, routing edges and
       // adjacency rows go away together instead of one request per node.
@@ -3987,7 +4137,13 @@ export default function EngineerWorkspacePage() {
       const isMultiRegularDelete = regularPlots.length > 1;
 
       await Promise.all([
-        ...Array.from(chainGroups.values()).map((ids) => deletePathway(activeCemeteryId, ids)),
+        ...Array.from(chainGroups.values()).map(async (ids) => {
+          try {
+            await deletePathway(activeCemeteryId, ids);
+          } catch (err) {
+            recordFailure(ids, err, 'Could not delete the walkway.');
+          }
+        }),
         ...plotsToRemove
           .filter((p) => p.lot_type !== 'path' && p.lot_type !== 'entrance')
           .map(async (plot) => {
@@ -4004,12 +4160,8 @@ export default function EngineerWorkspacePage() {
                 return;
               }
               await window.axios.delete('/api/plots/' + plot.id);
-            } catch (err: any) {
-              if (err?.response?.status === 404) {
-                // Plot already deleted or never existed on server, ignore
-                return;
-              }
-              console.error(`Failed to delete plot ${plot.id}:`, err?.response?.data || err);
+            } catch (err) {
+              recordFailure([plot.id], err, `Could not delete plot ${plot.plot_number}.`);
             }
           }),
       ]);
@@ -4017,12 +4169,24 @@ export default function EngineerWorkspacePage() {
       if (isMultiRegularDelete) {
         try {
           await window.axios.delete('/api/plots/bulk', { data: { plot_ids: regularPlots.map((p) => p.id) } });
-        } catch (err: any) {
-          console.error('Failed to delete plots on server:', err?.response?.data || err);
+        } catch (err) {
+          recordFailure(regularPlots.map((p) => p.id), err, 'Could not delete the selected plots.');
         }
       }
-    } catch (err: any) {
-      console.error('Failed to delete plots on server:', err?.response?.data || err);
+    } catch (err) {
+      recordFailure(plotsToRemove.map((p) => p.id), err, 'Could not delete the selected plots.');
+    } finally {
+      plotsToRemove.forEach((p) => deletingPlotIdsRef.current.delete(p.id));
+    }
+
+    if (failedPlots.length > 0) {
+      restoreFailedDeletions(failedPlots);
+      setDeleteStatus({
+        tone: 'error',
+        message: lastErrorMessage ?? 'Some plots could not be deleted and were restored.',
+      });
+    } else {
+      setDeleteStatus(null);
     }
   };
 
@@ -4058,11 +4222,23 @@ export default function EngineerWorkspacePage() {
   };
 
   const executeDeleteConfirmed = async () => {
-    if (!deleteConfirmState || deleteConfirmState.plotsToDelete.length === 0) return;
+    if (!deleteConfirmState || deleteConfirmState.plotsToDelete.length === 0 || isConfirmingDelete) return;
     const plotsToRemove = deleteConfirmState.plotsToDelete;
-    setDeleteConfirmState(null);
-    setDeletePlotsConfirmWord('');
-    await executeDeletePlotsDirectly(plotsToRemove);
+    setIsConfirmingDelete(true);
+    try {
+      // The modal (with its Confirm button disabled and spinning) stays up
+      // for the duration of the delete — this is the one confirmation dialog
+      // in the workspace and the riskiest delete path, so it gets the
+      // deliberate loading state Phase 5 asked for instead of the ambient
+      // HUD banner alone. Closed after, success or failure either way, so
+      // the failure path's error (surfaced via the HUD banner) is never
+      // hidden behind a stuck modal.
+      await executeDeletePlotsDirectly(plotsToRemove);
+    } finally {
+      setIsConfirmingDelete(false);
+      setDeleteConfirmState(null);
+      setDeletePlotsConfirmWord('');
+    }
   };
 
   const duplicateMultiplePlots = async (plotsToDuplicate: Plot[]) => {
@@ -5780,6 +5956,22 @@ export default function EngineerWorkspacePage() {
       // requests and re-renders for a view that is not on screen.
       if (typeof document !== 'undefined' && document.hidden) return;
 
+      if (syncInFlightRef.current) {
+        syncAgainRequestedRef.current = true;
+        return;
+      }
+      syncInFlightRef.current = true;
+      try {
+        do {
+          syncAgainRequestedRef.current = false;
+          await runSync();
+        } while (syncAgainRequestedRef.current);
+      } finally {
+        syncInFlightRef.current = false;
+      }
+    };
+
+    const runSync = async () => {
       const cemeteryAtSync = activeCemeteryId;
       try {
         const [plotsRes, connRes, bordersRes, blocksRes, pathNodesRes, pathConnsRes] = await Promise.all([
@@ -6450,6 +6642,47 @@ export default function EngineerWorkspacePage() {
     [uniquePlots, activeCemeteryId]
   );
 
+  const firstPathPlotId = useMemo(
+    () => plots.find((p) => p.lot_type === 'entrance')?.id || plots.find((p) => p.lot_type === 'path')?.id,
+    [plots]
+  );
+
+  // The visibility filter + render-order sort for the plot marker pass below,
+  // split out so it does not re-run on every render of this ~9,000-line
+  // component — only when the plot list or the layer toggles that gate it
+  // actually change. The per-plot JSX (icons, drag handlers) still rebuilds
+  // on every render; memoizing that too would mean auditing every closure's
+  // dependencies for staleness, which is not done here.
+  const visibleSortedPlots = useMemo(() => {
+    return filteredPlots
+      .filter((plot) => {
+        // Check layer visibility for this plot type
+        if (plot.lot_type === 'path' || plot.lot_type === 'entrance') {
+          return ws.shouldRender.pathing && ws.layerVisibility.pathSub.nodes;
+        }
+        if (plot.lot_type === 'border') {
+          return ws.shouldRender.polygon && ws.layerVisibility.polygonSub.borderNodes;
+        }
+        if (plot.lot_type === 'block') {
+          return ws.shouldRender.polygon && ws.layerVisibility.polygonSub.block;
+        }
+        if (!ws.shouldRender.plots) return false;
+        // Use lot_view for burial lot sub-type visibility (lot_type only for infrastructure)
+        const view = plot.lot_view ?? plot.lot_type;
+        if (view === 'single' && !ws.layerVisibility.plotSub.single) return false;
+        if (view === 'apartment' && !ws.layerVisibility.plotSub.apartment) return false;
+        if (view === 'ground' && !ws.layerVisibility.plotSub.ground) return false;
+        return true;
+      })
+      .sort((a, b) => {
+        // Render order: border(0) → block(1) → entrance(2) → path(3) → plots(4)
+        const order: Record<string, number> = { border: 0, block: 1, entrance: 2, path: 3, point: 3, standard: 4, apartment: 4, family: 4, ground: 4 };
+        const aKey = a.lot_type === 'block' || a.lot_type === 'border' || a.lot_type === 'path' || a.lot_type === 'entrance' ? a.lot_type : (a.lot_view ?? a.lot_type);
+        const bKey = b.lot_type === 'block' || b.lot_type === 'border' || b.lot_type === 'path' || b.lot_type === 'entrance' ? b.lot_type : (b.lot_view ?? b.lot_type);
+        return (order[aKey] ?? 4) - (order[bKey] ?? 4);
+      });
+  }, [filteredPlots, ws.shouldRender, ws.layerVisibility]);
+
   const handleUpdateSelection = (id: string, updates: any) => {
     // If the plot is still under a temporary id that has since been swapped to its
     // real server id (background save completed mid-drag), redirect the update so
@@ -6752,6 +6985,38 @@ export default function EngineerWorkspacePage() {
             >
               ×
             </button>
+          </div>
+        )}
+
+        {/* Delete feedback: an info banner the moment a delete is confirmed
+            (clears itself once the request settles) or an error banner that
+            stays up until dismissed — the optimistic removal rolled back by
+            restoreFailedDeletions is otherwise invisible, so this is the only
+            place a rejected delete becomes visible to the engineer. */}
+        {deleteStatus && (
+          <div
+            role="status"
+            aria-live="polite"
+            onMouseDown={(e) => e.stopPropagation()}
+            onMouseUp={(e) => e.stopPropagation()}
+            onClick={(e) => e.stopPropagation()}
+            className={`pointer-events-auto px-4 py-2 rounded-lg shadow-xl border text-xs font-bold flex items-center gap-2 ${
+              deleteStatus.tone === 'error'
+                ? 'bg-red-700/95 border-red-400/60 text-white'
+                : 'bg-primary/95 border-primary-dark text-primary-fg'
+            }`}
+          >
+            {deleteStatus.tone === 'info' && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+            <span>{deleteStatus.message}</span>
+            {deleteStatus.tone === 'error' && (
+              <button
+                onClick={() => setDeleteStatus(null)}
+                className="opacity-70 hover:opacity-100 cursor-pointer"
+                title="Dismiss"
+              >
+                ×
+              </button>
+            )}
           </div>
         )}
 
@@ -7487,34 +7752,7 @@ ignoreMapClickRef={ignoreMapClickRef}
 
           {/* Individual Plot Markers */}
           {(() => {
-            const firstPathPlotId = plots.find((p) => p.lot_type === 'entrance')?.id || plots.find((p) => p.lot_type === 'path')?.id;
-            return filteredPlots
-              .filter((plot) => {
-                // Check layer visibility for this plot type
-                if (plot.lot_type === 'path' || plot.lot_type === 'entrance') {
-                  return ws.shouldRender.pathing && ws.layerVisibility.pathSub.nodes;
-                }
-                if (plot.lot_type === 'border') {
-                  return ws.shouldRender.polygon && ws.layerVisibility.polygonSub.borderNodes;
-                }
-                if (plot.lot_type === 'block') {
-                  return ws.shouldRender.polygon && ws.layerVisibility.polygonSub.block;
-                }
-                if (!ws.shouldRender.plots) return false;
-                // Use lot_view for burial lot sub-type visibility (lot_type only for infrastructure)
-                const view = plot.lot_view ?? plot.lot_type;
-                if (view === 'single' && !ws.layerVisibility.plotSub.single) return false;
-                if (view === 'apartment' && !ws.layerVisibility.plotSub.apartment) return false;
-                if (view === 'ground' && !ws.layerVisibility.plotSub.ground) return false;
-                return true;
-              })
-              .sort((a, b) => {
-                // Render order: border(0) → block(1) → entrance(2) → path(3) → plots(4)
-                const order: Record<string, number> = { border: 0, block: 1, entrance: 2, path: 3, point: 3, standard: 4, apartment: 4, family: 4, ground: 4 };
-                const aKey = a.lot_type === 'block' || a.lot_type === 'border' || a.lot_type === 'path' || a.lot_type === 'entrance' ? a.lot_type : (a.lot_view ?? a.lot_type);
-                const bKey = b.lot_type === 'block' || b.lot_type === 'border' || b.lot_type === 'path' || b.lot_type === 'entrance' ? b.lot_type : (b.lot_view ?? b.lot_type);
-                return (order[aKey] ?? 4) - (order[bKey] ?? 4);
-              })
+            return visibleSortedPlots
               .map((plot) => {
               // Blocks: always render as Polygon (guaranteed polygon_vertices by finishBlockPolygon)
               if (plot.lot_type === 'block') {
@@ -7586,16 +7824,18 @@ ignoreMapClickRef={ignoreMapClickRef}
                               ([vLat, vLng]) => [vLat + dLat, vLng + dLng] as [number, number]
                             );
                             const c = computeCentroid(newVerts);
-                            setPlots((prev) => prev.map((p) => p.id === plot.id ? { ...p, polygon_vertices: newVerts, lat: c[0], lng: c[1] } : p));
+                            scheduleSetPlots((prev) => prev.map((p) => p.id === plot.id ? { ...p, polygon_vertices: newVerts, lat: c[0], lng: c[1] } : p));
                           };
                           const onUp = () => {
                             map.off('mousemove', onMove);
                             map.off('mouseup', onUp);
+                            const flushed = flushScheduledSetPlots();
                             if (!blockDragRef.current || blockDragRef.current.blockId !== plot.id) return;
                             if (blockDragDidDragRef.current) {
-                              const updated = plots.find((p) => p.id === plot.id);
+                              const finalPlots = flushed ?? plots;
+                              const updated = finalPlots.find((p) => p.id === plot.id);
                               if (updated?.polygon_vertices) {
-                                const err = validateBlockMutation(updated.polygon_vertices, plots, activeCemeteryId, polygonCoords, plot.id);
+                                const err = validateBlockMutation(updated.polygon_vertices, finalPlots, activeCemeteryId, polygonCoords, plot.id);
                                 if (err) {
                                   const orig = blockDragRef.current.preDragVertices;
                                   const origC = computeCentroid(orig);
@@ -7605,7 +7845,7 @@ ignoreMapClickRef={ignoreMapClickRef}
                                 } else {
                                   const c = computeCentroid(updated.polygon_vertices);
                                   updatePlotField(plot.id, { polygon_vertices: updated.polygon_vertices, lat: c[0], lng: c[1] });
-                                  const moved = plots.map((p) => p.id === plot.id ? { ...p, polygon_vertices: updated.polygon_vertices, lat: c[0], lng: c[1] } : p);
+                                  const moved = finalPlots.map((p) => p.id === plot.id ? { ...p, polygon_vertices: updated.polygon_vertices, lat: c[0], lng: c[1] } : p);
                                   const synced = syncBlockMembership(moved, activeCemeteryId);
                                   setPlots(synced.plots);
                                   persistSectionChanges(synced.sectionChanges);
@@ -7729,12 +7969,14 @@ ignoreMapClickRef={ignoreMapClickRef}
                             const pos = e.target.getLatLng();
                             const newVerts = [...vertices];
                             newVerts[idx] = [pos.lat, pos.lng];
-                            setPlots((prev) => prev.map((p) => p.id === plot.id ? { ...p, polygon_vertices: newVerts, lat: computeCentroid(newVerts)[0], lng: computeCentroid(newVerts)[1] } : p));
+                            scheduleSetPlots((prev) => prev.map((p) => p.id === plot.id ? { ...p, polygon_vertices: newVerts, lat: computeCentroid(newVerts)[0], lng: computeCentroid(newVerts)[1] } : p));
                           },
                           dragend: () => {
-                            const updated = plots.find((p) => p.id === plot.id);
+                            const flushed = flushScheduledSetPlots();
+                            const finalPlots = flushed ?? plots;
+                            const updated = finalPlots.find((p) => p.id === plot.id);
                             if (updated?.polygon_vertices) {
-                              const err = validateBlockMutation(updated.polygon_vertices, plots, activeCemeteryId, polygonCoords, plot.id);
+                              const err = validateBlockMutation(updated.polygon_vertices, finalPlots, activeCemeteryId, polygonCoords, plot.id);
                               if (err) {
                                 // Revert to pre-drag vertices
                                 const original = blockPreDragVerticesRef.current.get(plot.id);
@@ -7749,7 +7991,7 @@ ignoreMapClickRef={ignoreMapClickRef}
                               }
                               const centroid = computeCentroid(updated.polygon_vertices);
                               updatePlotField(plot.id, { polygon_vertices: updated.polygon_vertices, lat: centroid[0], lng: centroid[1] });
-                              const moved = plots.map((p) => p.id === plot.id ? { ...p, polygon_vertices: updated.polygon_vertices, lat: centroid[0], lng: centroid[1] } : p);
+                              const moved = finalPlots.map((p) => p.id === plot.id ? { ...p, polygon_vertices: updated.polygon_vertices, lat: centroid[0], lng: centroid[1] } : p);
                               const synced = syncBlockMembership(moved, activeCemeteryId);
                               setPlots(synced.plots);
                               persistSectionChanges(synced.sectionChanges);
@@ -7901,7 +8143,7 @@ ignoreMapClickRef={ignoreMapClickRef}
 
                   const initialPositions = dragStartPlotsPositionsRef.current;
                   if (initialPositions && Object.keys(initialPositions).length > 0) {
-                    setPlots((prev) =>
+                    scheduleSetPlots((prev) =>
                       prev.map((p) => {
                         const init = initialPositions[p.id];
                         if (init) {
@@ -7918,6 +8160,7 @@ ignoreMapClickRef={ignoreMapClickRef}
                 },
                 dragend: async (e) => {
                   if (!dragStartLatLngRef.current) return;
+                  cancelScheduledSetPlots();
                   const marker = e.target;
                   const currentPos = marker.getLatLng();
                   const startPos = dragStartLatLngRef.current;
@@ -9015,7 +9258,8 @@ ignoreMapClickRef={ignoreMapClickRef}
                 onChange={(e) => setDeletePlotsConfirmWord(e.target.value)}
                 placeholder="Type DELETE"
                 autoComplete="off"
-                className="w-full bg-muted border border-border rounded-xl px-3.5 py-2.5 text-xs text-foreground placeholder:text-muted-fg focus:outline-none focus:border-rose-500 focus:bg-card transition-all"
+                disabled={isConfirmingDelete}
+                className="w-full bg-muted border border-border rounded-xl px-3.5 py-2.5 text-xs text-foreground placeholder:text-muted-fg focus:outline-none focus:border-rose-500 focus:bg-card transition-all disabled:opacity-60"
               />
 
               <div className="flex gap-2.5 pt-1">
@@ -9024,17 +9268,28 @@ ignoreMapClickRef={ignoreMapClickRef}
                     setDeleteConfirmState(null);
                     setDeletePlotsConfirmWord('');
                   }}
-                  className="flex-1 bg-muted hover:bg-border text-foreground font-bold py-2.5 rounded-xl text-xs transition-colors cursor-pointer"
+                  disabled={isConfirmingDelete}
+                  className="flex-1 bg-muted hover:bg-border text-foreground font-bold py-2.5 rounded-xl text-xs transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
                 >
                   Cancel
                 </button>
                 <button
                   onClick={executeDeleteConfirmed}
-                  disabled={deletePlotsConfirmWord.trim().toUpperCase() !== 'DELETE'}
+                  disabled={deletePlotsConfirmWord.trim().toUpperCase() !== 'DELETE' || isConfirmingDelete}
+                  aria-busy={isConfirmingDelete}
                   className="flex-1 bg-rose-600 hover:bg-rose-700 text-white font-bold py-2.5 rounded-xl text-xs transition-all cursor-pointer shadow-md flex items-center justify-center gap-1.5 disabled:opacity-40 disabled:cursor-not-allowed"
                 >
-                  <Trash2 className="w-3.5 h-3.5" />
-                  <span>Delete</span>
+                  {isConfirmingDelete ? (
+                    <>
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                      <span>Deleting…</span>
+                    </>
+                  ) : (
+                    <>
+                      <Trash2 className="w-3.5 h-3.5" />
+                      <span>Delete</span>
+                    </>
+                  )}
                 </button>
               </div>
             </div>

@@ -92,7 +92,19 @@ class PlotController extends Controller
         $page = max(1, (int) $request->query('page', 1));
         $limit = min(max(1, (int) $request->query('limit', 100)), 10000);
 
-        $paginator = $query->with('occupyingContractsWithDeceased')
+        // A fully-occupied, large cemetery's plot payload (each plot carrying
+        // its contract + deceased relations) exceeds the default 128M PHP
+        // memory_limit around a few thousand plots per page — this request
+        // alone gets more headroom rather than raising the ceiling globally.
+        if ($limit > 2000) {
+            ini_set('memory_limit', '512M');
+        }
+
+        $paginator = $query->with([
+            'occupyingContractsWithDeceased',
+            'nonOccupyingContractsWithDeceased',
+            'directDeceasedRecordsEagerLoad',
+        ])
             ->orderBy('plot_number')
             ->paginate($limit, ['*'], 'page', $page);
 
@@ -116,7 +128,11 @@ class PlotController extends Controller
 
     public function show(Request $request, string $idOrPlotNumber): JsonResponse
     {
-        $plot = Plot::with('occupyingContractsWithDeceased')
+        $plot = Plot::with([
+            'occupyingContractsWithDeceased',
+            'nonOccupyingContractsWithDeceased',
+            'directDeceasedRecordsEagerLoad',
+        ])
             ->where('id', $idOrPlotNumber)
             ->orWhere('plot_number', $idOrPlotNumber)
             ->first();

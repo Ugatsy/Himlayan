@@ -1,0 +1,110 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Events\PlotWorkspaceChanged;
+use App\Models\Plot;
+use App\Models\User;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Event;
+use Tests\TestCase;
+
+/**
+ * API-level coverage for the delete paths the Engineer workspace's optimistic
+ * UI relies on (see EngineerWorkspacePage's executeDeletePlotsDirectly): a
+ * frontend rollback decision is only correct if "404" really does mean
+ * "already gone, not a failure" and every other rejection really is visible
+ * as a non-2xx response, never a silent/soft failure inside a 200.
+ */
+class PlotDeleteApiTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private function engineer(): User
+    {
+        return User::factory()->create(['role' => 'super_admin']);
+    }
+
+    private function makePlot(string $id): Plot
+    {
+        return Plot::create([
+            'id' => $id,
+            'plot_number' => 'DEL-'.$id,
+            'section' => 'A',
+            'lot_type' => 'single',
+            'lot_kind' => 'individual',
+            'capacity' => 1,
+            'status' => 'available',
+        ]);
+    }
+
+    public function test_delete_single_plot_succeeds_and_actually_removes_it(): void
+    {
+        $plot = $this->makePlot('del-ok');
+
+        $response = $this->actingAs($this->engineer())->deleteJson('/api/plots/'.$plot->id);
+
+        $response->assertOk()->assertJson(['success' => true]);
+        $this->assertDatabaseMissing('plots', ['id' => $plot->id, 'deleted_at' => null]);
+    }
+
+    public function test_delete_nonexistent_plot_returns_404_not_a_fabricated_success(): void
+    {
+        $response = $this->actingAs($this->engineer())->deleteJson('/api/plots/does-not-exist');
+
+        $response->assertStatus(404)->assertJson(['success' => false]);
+    }
+
+    public function test_delete_dispatches_workspace_changed_event_for_sync(): void
+    {
+        Event::fake([PlotWorkspaceChanged::class]);
+        $plot = $this->makePlot('del-evt');
+
+        $this->actingAs($this->engineer())->deleteJson('/api/plots/'.$plot->id)->assertOk();
+
+        Event::assertDispatched(PlotWorkspaceChanged::class);
+    }
+
+    public function test_bulk_delete_removes_every_requested_plot(): void
+    {
+        $a = $this->makePlot('del-bulk-a');
+        $b = $this->makePlot('del-bulk-b');
+
+        $response = $this->actingAs($this->engineer())
+            ->deleteJson('/api/plots/bulk', ['plot_ids' => [$a->id, $b->id]]);
+
+        $response->assertOk()->assertJson(['success' => true, 'data' => ['deleted' => 2]]);
+        $this->assertDatabaseMissing('plots', ['id' => $a->id, 'deleted_at' => null]);
+        $this->assertDatabaseMissing('plots', ['id' => $b->id, 'deleted_at' => null]);
+    }
+
+    public function test_bulk_delete_without_plot_ids_is_a_visible_validation_error_not_a_silent_noop(): void
+    {
+        $response = $this->actingAs($this->engineer())->deleteJson('/api/plots/bulk', []);
+
+        $response->assertStatus(422);
+    }
+
+    public function test_bulk_delete_skips_ids_already_gone_without_failing_the_whole_request(): void
+    {
+        $a = $this->makePlot('del-bulk-partial');
+
+        // Mirrors a real race: one id in the request was already deleted by
+        // another session between the engineer's click and this request.
+        $response = $this->actingAs($this->engineer())
+            ->deleteJson('/api/plots/bulk', ['plot_ids' => [$a->id, 'already-gone-elsewhere']]);
+
+        $response->assertOk()->assertJson(['success' => true, 'data' => ['deleted' => 1]]);
+        $this->assertDatabaseMissing('plots', ['id' => $a->id, 'deleted_at' => null]);
+    }
+
+    public function test_delete_requires_authentication(): void
+    {
+        $plot = $this->makePlot('del-unauth');
+
+        $response = $this->deleteJson('/api/plots/'.$plot->id);
+
+        $response->assertStatus(401);
+        $this->assertDatabaseHas('plots', ['id' => $plot->id, 'deleted_at' => null]);
+    }
+}

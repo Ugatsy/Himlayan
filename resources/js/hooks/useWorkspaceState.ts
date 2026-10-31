@@ -1,4 +1,4 @@
-import { useState, useCallback, useEffect } from 'react';
+import { useState, useCallback, useEffect, useMemo } from 'react';
 import {
   type WorkspaceMode,
   type PlacementTool,
@@ -197,21 +197,40 @@ export function useWorkspaceState() {
   }, []);
 
   // Derived: should a given layer type render?
-  const shouldRender = {
-    polygon: layerVisibility.polygon,
-    plots: layerVisibility.plots,
-    pathing: layerVisibility.pathing,
-    selectionOverlay: layerVisibility.selectionOverlay,
-    cadPreview: layerVisibility.cadPreview,
-    referenceImages: layerVisibility.referenceImages,
-  };
+  //
+  // Memoized on the underlying flags rather than rebuilt as a fresh object on
+  // every render — this is read as `ws.shouldRender` inside the Engineer
+  // Workspace's plot-rendering useMemo, and a new object identity every
+  // render silently defeats any memoization keyed on it, recomputing the
+  // full filter/sort/render pass for all plots on every unrelated re-render.
+  const shouldRender = useMemo(
+    () => ({
+      polygon: layerVisibility.polygon,
+      plots: layerVisibility.plots,
+      pathing: layerVisibility.pathing,
+      selectionOverlay: layerVisibility.selectionOverlay,
+      cadPreview: layerVisibility.cadPreview,
+      referenceImages: layerVisibility.referenceImages,
+    }),
+    [
+      layerVisibility.polygon,
+      layerVisibility.plots,
+      layerVisibility.pathing,
+      layerVisibility.selectionOverlay,
+      layerVisibility.cadPreview,
+      layerVisibility.referenceImages,
+    ]
+  );
 
-  // Derived: is a given layer type locked?
-  const isLayerLocked = {
-    polygon: layerLockState.polygon,
-    plots: layerLockState.plots,
-    pathing: layerLockState.pathing,
-  };
+  // Derived: is a given layer type locked? Same rationale as `shouldRender`.
+  const isLayerLocked = useMemo(
+    () => ({
+      polygon: layerLockState.polygon,
+      plots: layerLockState.plots,
+      pathing: layerLockState.pathing,
+    }),
+    [layerLockState.polygon, layerLockState.plots, layerLockState.pathing]
+  );
 
   return {
     mode,
