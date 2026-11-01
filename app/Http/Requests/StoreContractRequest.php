@@ -3,6 +3,7 @@
 namespace App\Http\Requests;
 
 use App\Models\Contract;
+use App\Models\DeceasedRecord;
 use Illuminate\Foundation\Http\FormRequest;
 
 class StoreContractRequest extends FormRequest
@@ -18,6 +19,7 @@ class StoreContractRequest extends FormRequest
             'client_id' => ['required', 'string', 'exists:clients,id'],
             'plot_id' => ['nullable', 'string', 'exists:plots,id'],
             'inquiry_id' => ['nullable', 'string', 'exists:inquiries,id'],
+            'deceased_record_id' => ['nullable', 'string', 'exists:deceased_records,id'],
             'space_number' => ['nullable', 'string'],
             'contract_date' => ['nullable', 'date'],
             'contract_type' => ['required', 'string', 'in:new,renewal'],
@@ -63,6 +65,16 @@ class StoreContractRequest extends FormRequest
                     $validator->errors()->add(
                         'inquiry_id',
                         'This inquiry already has an associated contract.'
+                    );
+                }
+            }
+
+            if ($this->deceased_record_id) {
+                $record = DeceasedRecord::find($this->deceased_record_id);
+                if ($record && $record->contract_id !== null) {
+                    $validator->errors()->add(
+                        'deceased_record_id',
+                        'This deceased record is already linked to a contract.'
                     );
                 }
             }

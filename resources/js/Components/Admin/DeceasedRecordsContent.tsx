@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState, useDeferredValue } from 'react';
+import { router } from '@inertiajs/react';
 import {
   Search,
   Eye,
@@ -10,6 +11,7 @@ import {
   ChevronRight,
   Users,
   FileText,
+  FilePlus,
   User,
 } from 'lucide-react';
 import { formatClientName } from '@/lib/clientFormat';
@@ -51,6 +53,10 @@ export default function DeceasedRecordsContent() {
   }, [page, deferredSearch, genderFilter]);
 
   const { rows, meta, loading, summary, reload } = useReportRows<DeceasedRecord, DeceasedSummary>(URL, params);
+
+  const handleCreateContract = (recordId: string) => {
+    router.visit(`/rcc/contracts/create?deceased_record_id=${recordId}`);
+  };
 
   const stats = summary ?? { total: 0, with_contract: 0, male: 0, female: 0 };
 
@@ -221,9 +227,14 @@ export default function DeceasedRecordsContent() {
                     </td>
                     <td className="p-3 text-right pr-6 space-x-1.5 shrink-0 whitespace-nowrap">
                       {!r.contract_id && (
-                        <button type="button" onClick={() => setEditingRecord(r)} title="Edit deceased record and Tomb/Lot No." className="p-1.5 bg-muted hover:bg-muted text-muted-fg hover:text-foreground rounded-md cursor-pointer inline-flex border border-border">
-                          <Pencil className="w-3.5 h-3.5" />
-                        </button>
+                        <>
+                          <button type="button" onClick={() => handleCreateContract(r.id)} title="Create a contract for this deceased record" className="p-1.5 bg-primary/10 hover:bg-primary/20 text-primary rounded-md cursor-pointer inline-flex border border-primary/25">
+                            <FilePlus className="w-3.5 h-3.5" />
+                          </button>
+                          <button type="button" onClick={() => setEditingRecord(r)} title="Edit deceased record and Tomb/Lot No." className="p-1.5 bg-muted hover:bg-muted text-muted-fg hover:text-foreground rounded-md cursor-pointer inline-flex border border-border">
+                            <Pencil className="w-3.5 h-3.5" />
+                          </button>
+                        </>
                       )}
                       <button
                         onClick={() => setSelectedRecord(r)}
@@ -276,9 +287,14 @@ export default function DeceasedRecordsContent() {
 
                 <div className="flex items-center gap-1.5 pt-0.5">
                   {!r.contract_id && (
-                    <button type="button" onClick={() => setEditingRecord(r)} title="Edit deceased record and Tomb/Lot No." className="p-1.5 bg-muted hover:bg-muted text-muted-fg hover:text-foreground rounded-md cursor-pointer inline-flex border border-border">
-                      <Pencil className="w-3.5 h-3.5" />
-                    </button>
+                    <>
+                      <button type="button" onClick={() => handleCreateContract(r.id)} title="Create a contract for this deceased record" className="p-1.5 bg-primary/10 hover:bg-primary/20 text-primary rounded-md cursor-pointer inline-flex border border-primary/25">
+                        <FilePlus className="w-3.5 h-3.5" />
+                      </button>
+                      <button type="button" onClick={() => setEditingRecord(r)} title="Edit deceased record and Tomb/Lot No." className="p-1.5 bg-muted hover:bg-muted text-muted-fg hover:text-foreground rounded-md cursor-pointer inline-flex border border-border">
+                        <Pencil className="w-3.5 h-3.5" />
+                      </button>
+                    </>
                   )}
                   <button
                     onClick={() => setSelectedRecord(r)}

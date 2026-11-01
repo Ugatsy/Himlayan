@@ -15,6 +15,20 @@ interface OrdinanceRateRow {
   label?: string;
 }
 
+interface DeceasedRecordPrefill {
+  id: string;
+  full_name: string | null;
+  first_name: string | null;
+  last_name: string | null;
+  middle_initial: string | null;
+  gender: string | null;
+  date_of_birth: string | null;
+  date_of_death: string | null;
+  plot_id: string | null;
+  legacy_plot_location: string | null;
+  plot?: { plot_number: string; section: string } | null;
+}
+
 interface ContractCreatePageProps {
   inquiries: Inquiry[];
   plots: Plot[];
@@ -26,6 +40,7 @@ interface ContractCreatePageProps {
     family_lot_rate?: number;
     new_lot_fee?: number;
   };
+  deceasedRecord: DeceasedRecordPrefill | null;
 }
 
 const creationStages: WorkspaceStages = {
@@ -38,7 +53,7 @@ const creationStages: WorkspaceStages = {
 };
 
 export default function ContractCreatePage() {
-  const { inquiries, plots, cemeteryMaps, rccStaff, ordinanceFees } =
+  const { inquiries, plots, cemeteryMaps, rccStaff, ordinanceFees, deceasedRecord } =
     usePage().props as unknown as ContractCreatePageProps;
 
   const urlInquiryId = useMemo(() => {
@@ -133,6 +148,7 @@ export default function ContractCreatePage() {
           onSelectInquiry={setSelectedInquiry}
           rccStaff={rccStaff}
           ordinanceFees={ordinanceFees}
+          deceasedRecord={activeTab === 'walkin' ? deceasedRecord : null}
         />
       </div>
     </RccLayout>

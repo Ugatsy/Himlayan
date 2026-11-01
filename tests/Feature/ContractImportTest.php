@@ -379,6 +379,75 @@ class ContractImportTest extends TestCase
     }
 
     /**
+     * The real failure mode this covers: a legacy ledger records a family
+     * lot as one row per deceased, each row repeating the SAME "Amount
+     * Paid" for their shared receipt. Importing each row as its own
+     * contract+payment would multiply that one receipt by the family size.
+     */
+    public function test_rows_sharing_or_number_lot_and_informant_merge_into_one_contract(): void
+    {
+        $user = $this->rccUser();
+
+        $response = $this->actingAs($user)->postJson('/api/import/contracts', [
+            'rows' => [
+                $this->row(['deceased_name' => 'Ligaya Bernabe', 'or_number' => 'OR-FAMILY-1', 'loc' => 'Right Wing 4']),
+                $this->row(['deceased_name' => 'Damian Javien', 'or_number' => 'OR-FAMILY-1', 'loc' => 'Right Wing 4']),
+                $this->row(['deceased_name' => 'Revelina Javien', 'or_number' => 'OR-FAMILY-1', 'loc' => 'Right Wing 4']),
+            ],
+            'source_file' => 'legacy-ledger.xlsx',
+        ]);
+
+        $response->assertOk()->assertJsonPath('created', 1)->assertJsonPath('skipped', 0);
+
+        $this->assertSame(1, Contract::count());
+        $this->assertSame(1, Client::count());
+
+        $contract = Contract::firstOrFail();
+        // The receipt's amount is counted once, not summed across the 3 rows.
+        $this->assertSame(1, Payment::where('contract_id', $contract->id)->count());
+        $this->assertSame(15000.0, (float) Payment::where('contract_id', $contract->id)->first()->amount);
+        $this->assertSame(15000.0, (float) $contract->amount_paid);
+
+        $deceased = DeceasedRecord::where('contract_id', $contract->id)->orderBy('sort_order')->pluck('full_name')->all();
+        $this->assertSame(['Ligaya Bernabe', 'Damian Javien', 'Revelina Javien'], $deceased);
+    }
+
+    public function test_rows_sharing_or_number_but_different_lot_are_not_merged(): void
+    {
+        $user = $this->rccUser();
+
+        $response = $this->actingAs($user)->postJson('/api/import/contracts', [
+            'rows' => [
+                $this->row(['deceased_name' => 'Jaime Manzano', 'or_number' => 'OR-SPLIT-1', 'loc' => 'Right Wing 3']),
+                $this->row(['deceased_name' => 'Magdalena Manzano', 'or_number' => 'OR-SPLIT-1', 'loc' => 'Right Wing 3B']),
+            ],
+            'source_file' => 'legacy-ledger.xlsx',
+        ]);
+
+        // A contract can only ever reference one plot, so a receipt split
+        // across two different lots must stay two separate contracts.
+        $response->assertOk()->assertJsonPath('created', 2);
+        $this->assertSame(2, Contract::count());
+    }
+
+    public function test_rows_sharing_lot_and_informant_without_an_or_number_are_not_merged(): void
+    {
+        $user = $this->rccUser();
+
+        $response = $this->actingAs($user)->postJson('/api/import/contracts', [
+            'rows' => [
+                $this->row(['deceased_name' => 'Acob Justo', 'or_number' => null, 'loc' => 'Right Wing 1']),
+                $this->row(['deceased_name' => 'Ablang Salvador', 'or_number' => null, 'loc' => 'Right Wing 1']),
+            ],
+            'source_file' => 'legacy-ledger.xlsx',
+        ]);
+
+        // No OR number is no reliable signal that two rows are one receipt.
+        $response->assertOk()->assertJsonPath('created', 2);
+        $this->assertSame(2, Contract::count());
+    }
+
+    /**
      * Regression: a ledger-scale import used to blow the 512MB memory limit
      * (one transaction + ~5 INSERTs per row) and the 120s execution limit
      * (per-field validation of every row before any write). 3000 rows spans
@@ -625,10 +694,15 @@ class ContractImportTest extends TestCase
     {
         $user = $this->rccUser();
 
+        // Different lots too (not just amount) — same client/deceased/OR/lot
+        // is exactly the shared-receipt pattern groupSharedReceiptRows()
+        // merges into one contract, which would defeat what this test is
+        // actually isolating: that total_amount is part of the duplicate
+        // fingerprint and two differing-amount rows both survive dedupe.
         $response = $this->actingAs($user)->postJson('/api/import/contracts', [
             'rows' => [
                 $this->row(['total_amount' => 15000, 'amount_paid' => 15000]),
-                $this->row(['total_amount' => 30000, 'amount_paid' => 30000]),
+                $this->row(['total_amount' => 30000, 'amount_paid' => 30000, 'loc' => 'Block 1 Lot 3']),
             ],
             'source_file' => 'legacy-ledger.xlsx',
         ]);

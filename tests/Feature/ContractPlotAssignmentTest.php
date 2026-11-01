@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\Client;
+use App\Models\DeceasedRecord;
 use App\Models\Plot;
 use Database\Seeders\DatabaseSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -220,5 +221,62 @@ class ContractPlotAssignmentTest extends TestCase
         $staff = $this->getJson('/api/users/rcc-staff')->assertOk()->json('data');
         $this->assertNotEmpty($staff);
         $this->assertArrayHasKey('name', $staff[0]);
+    }
+
+    public function test_store_with_deceased_record_id_links_existing_record_without_duplicate(): void
+    {
+        $this->actingAs($this->rccUser());
+        // Capacity 1, already "full" via this very deceased record sitting
+        // directly on the plot (no contract). Backfilling a contract for
+        // that same person must not be rejected as PLOT_UNAVAILABLE.
+        $plot = $this->createPlot(['capacity' => 1]);
+        $client = $this->createClient();
+        $deceased = DeceasedRecord::create([
+            'id' => 'dr-test-'.Str::random(8),
+            'full_name' => 'Legacy Juan',
+            'plot_id' => $plot->id,
+            'contract_id' => null,
+        ]);
+
+        $res = $this->postJson('/api/contracts', [
+            'client_id' => $client->id,
+            'plot_id' => $plot->id,
+            'contract_type' => 'new',
+            'deceased_record_id' => $deceased->id,
+            'deceased_first_name' => 'Juan',
+            'deceased_last_name' => 'Legacy',
+        ])->assertOk()->json('data');
+
+        $this->assertSame($plot->id, $res['plot_id']);
+        $this->assertSame(1, DeceasedRecord::where('plot_id', $plot->id)->count());
+        $deceased->refresh();
+        $this->assertSame($res['id'], $deceased->contract_id);
+        $this->assertSame('Juan', $deceased->first_name);
+    }
+
+    public function test_store_rejects_already_linked_deceased_record_id(): void
+    {
+        $this->actingAs($this->rccUser());
+        $plot = $this->createPlot();
+        $client = $this->createClient();
+
+        $existingContract = $this->postJson('/api/contracts', [
+            'client_id' => $client->id,
+            'contract_type' => 'new',
+        ])->assertOk()->json('data');
+
+        $deceased = DeceasedRecord::create([
+            'id' => 'dr-test-'.Str::random(8),
+            'full_name' => 'Already Linked',
+            'contract_id' => $existingContract['id'],
+        ]);
+
+        $this->postJson('/api/contracts', [
+            'client_id' => $this->createClient()->id,
+            'contract_type' => 'new',
+            'deceased_record_id' => $deceased->id,
+        ])->assertStatus(422)->assertJsonValidationErrors('deceased_record_id');
+
+        $this->assertSame($existingContract['id'], $deceased->refresh()->contract_id);
     }
 }

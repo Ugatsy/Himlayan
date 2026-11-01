@@ -274,6 +274,8 @@ export default function ContractImportModal({ open, onClose, onImported }: Props
             else if (colMap.died2 === undefined) colMap.died2 = idx;
           }
           else if (h === 'name' && colMap.informant_name === undefined) colMap.informant_name = idx;
+          else if (h === 'beginning') colMap.term_begin = idx;
+          else if (h === 'termination') colMap.term_end = idx;
         });
       }
 
@@ -286,7 +288,7 @@ export default function ContractImportModal({ open, onClose, onImported }: Props
           }
           else if (h === 'no.' || h === 'no') colMap.addr_no = idx;
           else if (h === 'street') colMap.addr_street = idx;
-          else if (h.includes('barangay') || h.includes('brgy')) colMap.addr_brgy = idx;
+          else if (h === 'bgy' || h.includes('barangay') || h.includes('brgy')) colMap.addr_brgy = idx;
           else if (h === 'town') colMap.addr_town = idx;
         });
       }
@@ -353,8 +355,11 @@ export default function ContractImportModal({ open, onClose, onImported }: Props
 
         const informantName = get('informant_name') || get('informant');
         const addrParts = [get('addr_no'), get('addr_street'), get('addr_brgy'), get('addr_town')].filter(Boolean);
-        const amount = parseFloat(get('amount')) || 0;
         const amountPaid = parseFloat(get('amount_paid')) || 0;
+        // Some ledgers carry a separate "Amount" (total due) column distinct
+        // from "Amount Paid"; most legacy single-column ledgers do not, in
+        // which case the paid amount is the total — not zero.
+        const amount = colMap.amount !== undefined ? (parseFloat(get('amount')) || 0) : amountPaid;
         const columnJDate = getDate('date_contract');
 
         const dateOfBirth = getDate('born');
@@ -371,8 +376,8 @@ export default function ContractImportModal({ open, onClose, onImported }: Props
           payment_type: 'cash',
           deceased_name: deceasedName,
           address: addrParts.join(', '),
-          term_begin: columnJDate,
-          term_end: columnJDate,
+          term_begin: getDate('term_begin') || columnJDate,
+          term_end: getDate('term_end') || columnJDate,
           or_number: get('or_number'),
           loc: get('loc'),
           tomb: get('tomb'),

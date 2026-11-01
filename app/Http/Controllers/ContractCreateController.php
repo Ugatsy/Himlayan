@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\CemeteryMap;
+use App\Models\DeceasedRecord;
 use App\Models\Inquiry;
 use App\Models\Plot;
 use App\Models\User;
@@ -27,12 +28,18 @@ class ContractCreateController extends Controller
         $rccStaff = User::where('role', 'rcc')->orderBy('name')->get();
         $ordinanceFees = RentalComputationService::fees();
 
+        $deceasedRecordId = $request->query('deceased_record_id');
+        $deceasedRecord = $deceasedRecordId
+            ? DeceasedRecord::with('plot')->whereNull('contract_id')->find($deceasedRecordId)
+            : null;
+
         return Inertia::render('Admin/ContractCreatePage', [
             'inquiries' => $inquiries,
             'plots' => $plots,
             'cemeteryMaps' => $cemeteryMaps,
             'rccStaff' => $rccStaff,
             'ordinanceFees' => $ordinanceFees,
+            'deceasedRecord' => $deceasedRecord,
         ]);
     }
 }

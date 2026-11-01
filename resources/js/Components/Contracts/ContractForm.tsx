@@ -13,6 +13,20 @@ interface OrdinanceRateRow {
   label?: string;
 }
 
+interface DeceasedRecordPrefill {
+  id: string;
+  full_name: string | null;
+  first_name: string | null;
+  last_name: string | null;
+  middle_initial: string | null;
+  gender: string | null;
+  date_of_birth: string | null;
+  date_of_death: string | null;
+  plot_id: string | null;
+  legacy_plot_location: string | null;
+  plot?: { plot_number: string; section: string } | null;
+}
+
 interface ContractFormProps {
   defaults: Record<string, unknown>;
   origin: 'walkin' | 'inquiry';
@@ -26,6 +40,7 @@ interface ContractFormProps {
     family_lot_rate?: number;
     new_lot_fee?: number;
   };
+  deceasedRecord?: DeceasedRecordPrefill | null;
 }
 
 export default function ContractForm({
@@ -35,6 +50,7 @@ export default function ContractForm({
   inquiries = [],
   onSelectInquiry,
   rccStaff,
+  deceasedRecord,
 }: ContractFormProps) {
 
   const [submitting, setSubmitting] = useState(false);
@@ -140,6 +156,18 @@ export default function ContractForm({
       handlePickInquiry(inquiry);
     }
     // Seeds the form from the incoming inquiry exactly once, on mount.
+  }, []);
+
+  // ── Auto-fill from an existing (contract-less) deceased record ──
+  useEffect(() => {
+    if (!deceasedRecord) return;
+    setDeceasedFirstName(deceasedRecord.first_name ?? '');
+    setDeceasedLastName(deceasedRecord.last_name ?? '');
+    setDeceasedMiddleInitial(deceasedRecord.middle_initial ?? '');
+    setDeceasedGender(deceasedRecord.gender ?? '');
+    setBornOnNew(deceasedRecord.date_of_birth ? deceasedRecord.date_of_birth.slice(0, 10) : '');
+    setDiedOnNew(deceasedRecord.date_of_death ? deceasedRecord.date_of_death.slice(0, 10) : '');
+    // Seeds the form from the incoming deceased record exactly once, on mount.
   }, []);
 
   // ── Nueva Vizcaya address data ──
@@ -257,6 +285,8 @@ export default function ContractForm({
         died_on_new: diedOnNew || null,
         born_on_new: bornOnNew || null,
         inquiry_id: inquiry?.id || null,
+        deceased_record_id: deceasedRecord?.id || null,
+        plot_id: deceasedRecord?.plot_id || null,
       });
 
       if (res.data?.success) {
@@ -466,6 +496,19 @@ export default function ContractForm({
 
         {/* ── SECTION 2: Deceased Record ── */}
         <ContractFormSection title="Deceased Record" description="Details of the deceased to be interred">
+          {deceasedRecord && (
+            <div className="mb-3 bg-primary/10 border border-primary/25 rounded-md px-3 py-2.5 text-[11px]">
+              <span className="text-primary font-bold">Backfilling existing record:</span>{' '}
+              <span className="font-bold text-primary">
+                {deceasedRecord.full_name || [deceasedRecord.first_name, deceasedRecord.last_name].filter(Boolean).join(' ')}
+              </span>
+              {deceasedRecord.plot ? (
+                <span className="text-primary/80"> — already on Lot #{deceasedRecord.plot.plot_number} (Sec {deceasedRecord.plot.section}); this contract will keep that lot.</span>
+              ) : deceasedRecord.legacy_plot_location ? (
+                <span className="text-primary/80"> — recorded lot "{deceasedRecord.legacy_plot_location}" is not yet matched to a plot; assign one in the workspace after saving.</span>
+              ) : null}
+            </div>
+          )}
           <div className="grid grid-cols-4 gap-3 mb-3">
             <div>
               <label className="block text-[11px] font-bold text-muted-fg mb-1">Last Name *</label>

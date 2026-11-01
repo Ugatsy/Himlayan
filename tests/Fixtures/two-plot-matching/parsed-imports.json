@@ -1,5 +1,5 @@
 {
-  "parser_sha256": "1b3b7dd0ec46762138f9f8690c997d27b06baa857617a0cb8fbf84df65400b89",
+  "parser_sha256": "18544b3e84c82836fbdc108a38c1b645af185cb999a6d0e6430eccd89207c357",
   "fixtures": [
     {
       "test_id": "AUTO-MATCH-001",

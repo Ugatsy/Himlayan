@@ -770,11 +770,22 @@ class ContractController extends Controller
 
         $commencementDate = $data['commencement_date'] ?? now()->toDateString();
 
+        // Backfilling a contract for a deceased record that already sits
+        // directly on a plot (no contract) is not a new occupant claiming a
+        // slot — it is the same occupant moving from "direct" to
+        // "contract-backed". seedOccupyingCounts() still counts it as a
+        // direct occupant until the record below gets contract_id, so the
+        // availability re-check must be skipped for that one slot.
+        $existingDeceased = ! empty($data['deceased_record_id'])
+            ? DeceasedRecord::find($data['deceased_record_id'])
+            : null;
+        $reclaimsOwnSlot = $existingDeceased && $existingDeceased->plot_id === ($data['plot_id'] ?? null);
+
         // Re-validate availability server-side: the picker staged this plot
         // client-side, so it may have been reserved by someone else in the
         // meantime. Reject with PLOT_UNAVAILABLE so the RCC can reselect —
         // the draft created below holds the slot itself once saved.
-        if (! empty($data['plot_id'])) {
+        if (! empty($data['plot_id']) && ! $reclaimsOwnSlot) {
             $stagedPlot = Plot::query()->lockForUpdate()->find($data['plot_id']);
 
             if (! $stagedPlot || $stagedPlot->free_slots <= 0) {
@@ -788,7 +799,7 @@ class ContractController extends Controller
             }
         }
 
-        $contract = DB::transaction(function () use ($data, $commencementDate, $request) {
+        $contract = DB::transaction(function () use ($data, $commencementDate, $request, $existingDeceased) {
             $contract = Contract::create([
                 'id' => 'ctr-'.Str::uuid(),
                 'contract_number' => 'HMC-2026-'.random_int(1000, 9999),
@@ -846,8 +857,20 @@ class ContractController extends Controller
             // Plot status is recomputed by the ContractObserver — no manual
             // write needed here.
 
-            // If created from an inquiry, create deceased record from inquiry data
-            if (! empty($data['inquiry_id'])) {
+            // Backfilling an existing (contract-less) deceased record: link
+            // it to this new contract instead of minting a duplicate.
+            if ($existingDeceased) {
+                $existingDeceased->update([
+                    'full_name' => $data['deceased_name_new'] ?? $existingDeceased->full_name,
+                    'first_name' => $data['deceased_first_name'] ?? $existingDeceased->first_name,
+                    'last_name' => $data['deceased_last_name'] ?? $existingDeceased->last_name,
+                    'middle_initial' => $data['deceased_middle_initial'] ?? $existingDeceased->middle_initial,
+                    'gender' => $data['deceased_gender'] ?? $existingDeceased->gender,
+                    'date_of_birth' => $data['born_on_new'] ?? $existingDeceased->date_of_birth,
+                    'date_of_death' => $data['died_on_new'] ?? $existingDeceased->date_of_death,
+                    'contract_id' => $contract->id,
+                ]);
+            } elseif (! empty($data['inquiry_id'])) {
                 $inquiry = Inquiry::find($data['inquiry_id']);
                 if ($inquiry) {
                     $deceasedData = InquiryToContractMapper::toDeceasedRecord($inquiry, $contract->id);

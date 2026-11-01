@@ -193,6 +193,11 @@ class ImportController extends Controller
         // confirmation would actually do.
         $prepared = $this->dedupePreparedRows($prepared, $errors, $skipped);
 
+        // ── Phase 1.6: merge rows that are one real-world receipt split
+        // across several deceased (a family lot) — see
+        // groupSharedReceiptRows()'s docblock.
+        $prepared = $this->groupSharedReceiptRows($prepared);
+
         // A tomb/lot-vs-LOC disagreement (Task 2) is advisory, not fatal —
         // the row is still imported (tomb/lot wins as authoritative), but
         // the discrepancy must be reported rather than silently resolved.
@@ -390,6 +395,75 @@ class ImportController extends Controller
         }
 
         return $unique;
+    }
+
+    /**
+     * Merge contract rows that share one OR number, lot/tomb reference, and
+     * informant into a single contract carrying every deceased named
+     * against that receipt. A legacy ledger records a family interment as
+     * one row per deceased, each repeating the SAME "Amount Paid" value for
+     * the shared receipt — one real receipt, not one per row. Importing
+     * each row as its own contract+payment would multiply that one payment
+     * by the family size. The representative row (the first one seen for
+     * the group) supplies every contract-level field, including
+     * total_amount/amount_paid, so the receipt's money is counted once;
+     * every deceased in the group becomes its own DeceasedRecord on that
+     * one contract, in file order (sort_order).
+     *
+     * Rows with no OR number or no lot reference are never merged — without
+     * both, there is no reliable signal that two rows are the same
+     * transaction, so each stays its own standalone contract exactly as
+     * before. `record_type: 'deceased_only'` rows (no client/contract at
+     * all) pass through untouched.
+     *
+     * One contract can only ever carry one plot_id, so this does not (and
+     * must not) merge rows whose OR number repeats across two DIFFERENT
+     * lot references — those are kept as separate groups, one per lot.
+     *
+     * @param  array<int, array{index: int|string, data: array<string, mixed>}>  $prepared
+     * @return array<int, array{index: int|string, data: array<string, mixed>, deceased?: array<int, array{name: string, dob: ?string, dod: ?string}>}>
+     */
+    private function groupSharedReceiptRows(array $prepared): array
+    {
+        $groups = [];
+        $groupIndexByKey = [];
+
+        foreach ($prepared as $item) {
+            $data = $item['data'];
+
+            if (($data['record_type'] ?? 'contract') !== 'contract') {
+                $groups[] = $item;
+
+                continue;
+            }
+
+            $person = $data['deceased_name'] !== null ? [
+                'name' => $data['deceased_name'],
+                'dob' => $data['date_of_birth'],
+                'dod' => $data['date_of_death'],
+            ] : null;
+
+            $canGroup = ! empty($data['or_number']) && ! empty($data['legacy_plot_location']);
+            $key = $canGroup
+                ? $data['or_number'].'|'.$data['legacy_plot_location'].'|'.mb_strtolower(trim((string) $data['client_name']))
+                : null;
+
+            if ($key !== null && isset($groupIndexByKey[$key])) {
+                if ($person !== null) {
+                    $groups[$groupIndexByKey[$key]]['deceased'][] = $person;
+                }
+
+                continue;
+            }
+
+            $groups[] = ['index' => $item['index'], 'data' => $data, 'deceased' => $person !== null ? [$person] : []];
+
+            if ($key !== null) {
+                $groupIndexByKey[$key] = count($groups) - 1;
+            }
+        }
+
+        return $groups;
     }
 
     /**
@@ -819,19 +893,29 @@ class ImportController extends Controller
                 );
             }
 
-            if ($row['deceased_name'] !== null) {
+            // Normally one deceased per contract; a merged family-lot group
+            // (see groupSharedReceiptRows()) carries several, each its own
+            // DeceasedRecord on this same contract, in file order.
+            $people = $item['deceased'] ?? ($row['deceased_name'] !== null ? [[
+                'name' => $row['deceased_name'],
+                'dob' => $row['date_of_birth'],
+                'dod' => $row['date_of_death'],
+            ]] : []);
+
+            foreach ($people as $sortOrder => $person) {
                 $deceasedId = 'dr-'.Str::uuid();
                 $deceasedRows[] = [
                     'id' => $deceasedId,
-                    'full_name' => $row['deceased_name'],
-                    'date_of_birth' => $row['date_of_birth'],
-                    'date_of_death' => $row['date_of_death'],
+                    'full_name' => $person['name'],
+                    'date_of_birth' => $person['dob'],
+                    'date_of_death' => $person['dod'],
                     'contract_id' => $contractId,
+                    'sort_order' => $sortOrder,
                     'import_batch_id' => $batchId,
                     'created_at' => $now,
                     'updated_at' => $now,
                 ];
-                $logRows[] = self::logRow($batchId, $userId, DeceasedRecord::class, $deceasedId, "Created deceased record \"{$row['deceased_name']}\"", $now);
+                $logRows[] = self::logRow($batchId, $userId, DeceasedRecord::class, $deceasedId, "Created deceased record \"{$person['name']}\"", $now);
             }
         }
 
