@@ -213,7 +213,7 @@ export const LandingPage: React.FC = () => {
                 />
             </main>
 
-            <Footer />
+            <Footer showDevTeam />
         </div>
     );
 };

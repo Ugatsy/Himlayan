@@ -4,7 +4,7 @@ import MapTransferControls from '@/Components/Engineer/MapTransferControls';
 import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import { router, usePage } from '@inertiajs/react';
 import { motion, AnimatePresence } from 'motion/react';
-import { MapContainer, TileLayer, Polygon, Polyline, CircleMarker, Marker, Popup, Pane, useMap, useMapEvents, ZoomControl } from 'react-leaflet';
+import { MapContainer, TileLayer, Polygon, Polyline, CircleMarker, Marker, Popup, Pane, useMap, useMapEvents } from 'react-leaflet';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import { Navbar } from '@/Components/Engineer/Navbar';
@@ -312,16 +312,22 @@ const useMapZoom = (map: L.Map | null) => {
   return zoom;
 };
 
-// Bottom-right lat/lng readout shown to the left of the zoom control. Uses the
-// dashboard navy surface (`primary`) so it reads as application chrome rather
-// than as terminal output — same panel treatment as the Admin/RCC shells.
-const MapCoordsReadout: React.FC = () => {
-  const map = useMap();
-  const [coords, setCoords] = useState<[number, number]>([map.getCenter().lat, map.getCenter().lng]);
-  const [zoom, setZoom] = useState(map.getZoom());
+// Lat/lng readout rendered next to the legend chip (left of it, same row) in
+// the map's bottom-right control cluster. Takes `map` as a plain prop instead
+// of `useMap()` — like `MapCursorOverlay`/`PlotEditorOverlay` — because it is
+// rendered in the `mapControls` slot, a sibling of the `<MapContainer>` tree,
+// not a descendant of it. Uses the dashboard navy surface (`primary`) so it
+// reads as application chrome rather than as terminal output — same panel
+// treatment as the Admin/RCC shells.
+const MapCoordsReadout: React.FC<{ map: L.Map | null }> = ({ map }) => {
+  const [coords, setCoords] = useState<[number, number]>(
+    map ? [map.getCenter().lat, map.getCenter().lng] : [0, 0]
+  );
+  const [zoom, setZoom] = useState(map ? map.getZoom() : DEFAULT_MAP_ZOOM);
   const hoveringRef = useRef(false);
 
   useEffect(() => {
+    if (!map) return;
     const syncCenter = () => {
       if (!hoveringRef.current) {
         const c = map.getCenter();
@@ -349,11 +355,13 @@ const MapCoordsReadout: React.FC = () => {
     };
   }, [map]);
 
+  if (!map) return null;
+
   return (
-    <div className="absolute z-[1000] bottom-4 right-4 sm:right-8 px-3 py-1.5 rounded-full bg-primary text-primary-fg text-[11px] font-mono font-bold border border-primary-dark shadow-lg pointer-events-none select-none whitespace-nowrap">
+    <div className="px-3 py-1.5 rounded-full bg-primary text-primary-fg text-[11px] font-mono font-bold border border-primary-dark shadow-lg select-none whitespace-nowrap max-md:px-2 max-md:text-[10px]">
       <span className="text-primary-fg/70">Lat:</span> {coords[0].toFixed(5)}
       <span className="text-primary-fg/70 ml-2">Lng:</span> {coords[1].toFixed(5)}
-      <span className="text-primary-fg/70 ml-2">Zoom:</span> {zoom}
+      <span className="text-primary-fg/70 ml-2 max-md:hidden">Zoom:</span> <span className="max-md:hidden">{zoom}</span>
     </div>
   );
 };
@@ -7608,8 +7616,6 @@ export default function EngineerWorkspacePage() {
           className={`h-full w-full z-10 ${isShiftPressed || ws.isSelectMode || activeGisTool === 'block' ? 'cursor-crosshair' : ''}`}
           style={{ height: '100%', width: '100%' }}
         >
-          <ZoomControl position="bottomleft" />
-          <MapCoordsReadout />
           <MapResizer />
           <MapViewConstraints
             activeCemeteryId={activeCemeteryId}
@@ -8816,12 +8822,15 @@ ignoreMapClickRef={ignoreMapClickRef}
         ))}
 
         </MapContainer></>)}
-        mapControls={(<MapStatusBar
-          showAvailable={showAvailable}
-          showOccupied={showOccupied}
-          activeTile={activeTile}
-          onTileChange={setActiveTile}
-        />)}
+        mapControls={(<div className="flex items-center gap-2">
+          <MapCoordsReadout map={map} />
+          <MapStatusBar
+            showAvailable={showAvailable}
+            showOccupied={showOccupied}
+            activeTile={activeTile}
+            onTileChange={setActiveTile}
+          />
+        </div>)}
 
         toolbar={(<>
           {/* Draggable Helper Text */}

@@ -36,7 +36,7 @@ interface OfficeDetails {
     visitingHours: string;
 }
 
-export const Footer: React.FC = () => {
+export const Footer: React.FC<{ showDevTeam?: boolean }> = ({ showDevTeam = false }) => {
     const { props } = usePage();
     const features = props.features;
 
@@ -223,6 +223,31 @@ export const Footer: React.FC = () => {
                             </div>
                         ))}
                     </dl>
+                )}
+
+                {showDevTeam && (
+                    <div className="mt-10 flex items-center justify-center gap-4">
+                        <h2 className="text-xs font-bold uppercase tracking-[0.2em] text-gold">
+                            Dev team
+                        </h2>
+                        <div className="flex gap-2">
+                            {[
+                                { initials: 'J', email: 'jamesongaluteravalera@gmail.com' },
+                                { initials: 'JV', email: 'uyjosevictor13@gmail.com' },
+                                { initials: 'CM', email: 'marcelinocarlo21@gmail.com' },
+                            ].map(({ initials, email }) => (
+                                <a
+                                    key={email}
+                                    href={`mailto:${email}`}
+                                    aria-label={`Email ${email}`}
+                                    title={email}
+                                    className="flex h-10 w-10 items-center justify-center rounded-full border border-gold/40 bg-white/5 text-xs font-semibold text-navy-fg transition-colors hover:border-gold hover:bg-gold/15 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-gold"
+                                >
+                                    {initials}
+                                </a>
+                            ))}
+                        </div>
+                    </div>
                 )}
 
                 <div className="mt-12 flex flex-col items-center justify-between gap-3 border-t border-white/10 pt-6 text-center text-xs text-navy-fg/50 sm:flex-row sm:text-left">

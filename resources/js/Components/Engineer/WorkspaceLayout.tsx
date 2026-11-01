@@ -112,9 +112,8 @@ const WorkspaceLayout: React.FC<WorkspaceLayoutProps> = ({
 
   return (
     <div {...areaProps} className="relative flex-1 w-full mt-16 overflow-hidden">
-      {/* Map. The arbitrary variant lifts Leaflet's bottom-left zoom control
-          clear of the palette on a phone; at `md` and up it sits in the corner. */}
-      <div className="absolute inset-0 z-0 [&_.leaflet-bottom-left]:mb-[4.75rem] md:[&_.leaflet-bottom-left]:mb-0">
+      {/* Map. */}
+      <div className="absolute inset-0 z-0">
         {map}
       </div>
 
@@ -258,12 +257,14 @@ const WorkspaceLayout: React.FC<WorkspaceLayoutProps> = ({
         </div>
       </div>
 
-      {/* Basemap + legend. Hidden while the bottom sheet is up so the sheet owns
-          the bottom of the screen on a phone. */}
+      {/* Coords readout + basemap/legend. Hidden while the bottom sheet is up
+          so the sheet owns the bottom of the screen on a phone. `bottom-24` on
+          a phone clears the tool palette (`bottom-4`, ~56px tall) without the
+          large gap `bottom-28` left above it. */}
       <div
         className={`${
           inspectorAsSheet ? 'hidden' : 'flex'
-        } absolute right-3 sm:right-8 bottom-20 md:bottom-[4.75rem] z-30 flex-col items-end gap-3`}
+        } absolute right-3 sm:right-8 bottom-24 md:bottom-[4.75rem] z-30 flex-col items-end gap-3`}
       >
         {mapControls}
       </div>
