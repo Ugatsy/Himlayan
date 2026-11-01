@@ -44,7 +44,7 @@ class PathNodeController extends Controller
     private const LONGITUDE = ['required', 'numeric', 'between:-180,180'];
 
     /** Shortest legal walkway segment, in meters. */
-    private const MIN_SEGMENT_METERS = 1;
+    private const MIN_SEGMENT_METERS = 0.5;
 
     public function index(Request $request): JsonResponse
     {

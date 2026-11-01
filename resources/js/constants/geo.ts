@@ -80,7 +80,7 @@ export const COLLAB_POLL_INTERVAL_MS = 60000;
  */
 
 /** A click within this distance of an existing walkway node reuses that node. */
-export const PATH_NODE_SNAP_METERS = 2.5;
+export const PATH_NODE_SNAP_METERS = 0.5;
 
 /**
  * A click within this distance of an existing walkway segment splits it.
@@ -93,7 +93,7 @@ export const PATH_NODE_SNAP_METERS = 2.5;
 export const PATH_SEGMENT_SNAP_METERS = 1.5;
 
 /** Two consecutive draft points closer than this are a duplicate, not a segment. */
-export const PATH_MIN_SEGMENT_METERS = 1;
+export const PATH_MIN_SEGMENT_METERS = 0.5;
 
 /** Duration (seconds) of map.flyTo() animations. */
 export const FLY_DURATION_SECONDS = 0.4;

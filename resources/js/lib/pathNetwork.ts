@@ -12,6 +12,8 @@
  *     converted exactly once, in the workspace's boundary loader/saver.
  */
 
+import { PATH_MIN_SEGMENT_METERS } from '../constants/geo';
+
 /** `[latitude, longitude]` — matches Leaflet's position tuple. */
 export type LatLng = [number, number];
 
@@ -693,7 +695,7 @@ export function validateSplit(
   vertices: readonly PathVertex[],
   edges: readonly PathEdge[],
   cemeteryId?: string,
-  minSegmentMeters = 1,
+  minSegmentMeters = PATH_MIN_SEGMENT_METERS,
 ): SplitRejection | null {
   if (!Number.isFinite(point[0]) || !Number.isFinite(point[1])) return 'invalid-point';
   if (Math.abs(point[0]) > 90 || Math.abs(point[1]) > 180) return 'invalid-point';

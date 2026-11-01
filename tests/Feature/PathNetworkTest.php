@@ -115,6 +115,29 @@ class PathNetworkTest extends TestCase
         $this->assertSame(2, PathConnection::count());
     }
 
+    public function test_drawing_allows_half_meter_spacing_but_still_rejects_near_duplicate_points(): void
+    {
+        $this->actingAs($this->superAdmin());
+        // About 0.67 m apart: below the old 1 m minimum, above the new 0.5 m minimum.
+        $this->postJson('/api/path-nodes/bulk', [
+            'cemetery_id' => self::CEMETERY,
+            'nodes' => [
+                ['lat' => 16.518000, 'lng' => 121.1806],
+                ['lat' => 16.518006, 'lng' => 121.1806],
+            ],
+        ])->assertCreated();
+
+        $this->postJson('/api/path-nodes/bulk', [
+            'cemetery_id' => self::CEMETERY,
+            'nodes' => [
+                ['lat' => 16.518000, 'lng' => 121.1806],
+                ['lat' => 16.518002, 'lng' => 121.1806],
+            ],
+        ])->assertUnprocessable();
+        $this->assertSame(2, PathNode::count());
+        $this->assertSame(1, PathConnection::count());
+    }
+
     public function test_bulk_store_rejects_malformed_geometry_without_persisting_anything(): void
     {
         $admin = $this->superAdmin();
