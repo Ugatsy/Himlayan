@@ -278,6 +278,34 @@ class PlotOccupancyContractDrivenTest extends TestCase
         $res->assertStatus(422)->assertJsonPath('code', 'PLOT_UNAVAILABLE');
     }
 
+    public function test_contract_store_cannot_overbook_a_direct_historical_interment(): void
+    {
+        $this->actingAsRcc();
+        $plot = $this->createPlot(['capacity' => 1]);
+        DeceasedRecord::create(['id' => 'dr-direct-store-capacity', 'full_name' => 'Existing Interment', 'plot_id' => $plot->id]);
+        $this->assertSame(0, $plot->free_slots);
+        $this->postJson('/api/contracts', [
+            'client_id' => $this->createClient()->id, 'plot_id' => $plot->id, 'contract_type' => 'new',
+        ])->assertStatus(422)->assertJsonPath('code', 'PLOT_UNAVAILABLE');
+        $this->assertSame(0, $plot->contracts()->count());
+    }
+
+    public function test_contract_reassignment_cannot_overbook_an_unconfirmed_direct_import(): void
+    {
+        $this->actingAsRcc();
+        $source = $this->createPlot();
+        $target = $this->createPlot(['capacity' => 1]);
+        $contract = $this->createContract($source);
+        DeceasedRecord::create([
+            'id' => 'dr-direct-update-capacity', 'full_name' => 'Pending Imported Interment',
+            'plot_id' => $target->id, 'import_batch_id' => 'legacy-batch', 'historical_occupancy_confirmed' => false,
+        ]);
+        $this->assertSame('available', $target->computed_status);
+        $this->putJson('/api/contracts/'.$contract->id, ['plot_id' => $target->id])
+            ->assertStatus(422)->assertJsonPath('code', 'PLOT_UNAVAILABLE');
+        $this->assertSame($source->id, $contract->refresh()->plot_id);
+    }
+
     // ── Plot status observer integration ───────────────────────────────
 
     public function test_plot_observer_computes_status_on_save(): void

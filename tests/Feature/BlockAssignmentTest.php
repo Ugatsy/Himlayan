@@ -192,4 +192,40 @@ class BlockAssignmentTest extends TestCase
         $this->assertSame(0, BlockAssignment::syncAll(), 'A second pass must not rewrite anything.');
         $this->assertSame($block->id, Plot::findOrFail('plot-a')->block_id);
     }
+
+    /**
+     * The Public Memorial Map and Loved One Search are supposed to be
+     * strictly view-only: a guest must never be able to reach a block-mutating
+     * endpoint, no matter what it sends. These pin that boundary at the HTTP
+     * layer, not just in route-file reading.
+     */
+    public function test_guest_cannot_create_a_block(): void
+    {
+        $this->postJson('/api/blocks', [
+            'lat' => 16.5,
+            'lng' => 121.1,
+            'polygon_vertices' => $this->square(16.5, 121.1),
+        ])->assertStatus(401);
+
+        $this->assertSame(0, Block::count());
+    }
+
+    public function test_guest_cannot_update_a_block(): void
+    {
+        $block = $this->makeBlock('blk-guarded', $this->square(16.5, 121.1));
+
+        $this->putJson('/api/blocks/'.$block->id, ['lat' => 0, 'lng' => 0])
+            ->assertStatus(401);
+
+        $this->assertEquals(16.5, Block::findOrFail('blk-guarded')->lat);
+    }
+
+    public function test_guest_cannot_delete_a_block(): void
+    {
+        $block = $this->makeBlock('blk-guarded-2', $this->square(16.5, 121.1));
+
+        $this->deleteJson('/api/blocks/'.$block->id)->assertStatus(401);
+
+        $this->assertNotNull(Block::find('blk-guarded-2'));
+    }
 }

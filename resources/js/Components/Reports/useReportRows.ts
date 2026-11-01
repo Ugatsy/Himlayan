@@ -32,6 +32,7 @@ export function useReportRows<Row, Summary, Extra extends object = Record<string
   summary: Summary | null;
   loading: boolean;
   extra: (ReportResponse<Row, Summary> & Extra) | null;
+  reload: () => void;
 } {
   const [rows, setRows] = useState<Row[]>([]);
   const [meta, setMeta] = useState<ReportMeta>(EMPTY_META);
@@ -39,6 +40,8 @@ export function useReportRows<Row, Summary, Extra extends object = Record<string
   const [extra, setExtra] = useState<(ReportResponse<Row, Summary> & Extra) | null>(null);
   const [loading, setLoading] = useState(true);
   const seq = useRef(0);
+  const [revision, setRevision] = useState(0);
+  const reload = useCallback(() => setRevision((value) => value + 1), []);
 
   useEffect(() => {
     const mine = ++seq.current;
@@ -62,9 +65,9 @@ export function useReportRows<Row, Summary, Extra extends object = Record<string
       .finally(() => {
         if (mine === seq.current) setLoading(false);
       });
-  }, [url, params]);
+  }, [url, params, revision]);
 
-  return { rows, meta, summary, loading, extra };
+  return { rows, meta, summary, loading, extra, reload };
 }
 
 /**

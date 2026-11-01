@@ -41,6 +41,15 @@ interface LovedOneSearchProps<T extends LovedOneSuggestion> {
      */
     onPointerOutside: () => void;
     className?: string;
+    /**
+     * True when the last lookup failed (network/server error) — shown
+     * instead of the "no results" state, with a retry action. There is no
+     * other fallback once the suggestion list depends on a server request:
+     * an empty `suggestions` array must never be read as "no matches" when
+     * it could just as easily mean "the request failed".
+     */
+    error?: boolean;
+    onRetry?: () => void;
 }
 
 /**
@@ -69,6 +78,8 @@ function LovedOneSearch<T extends LovedOneSuggestion>({
     feedback,
     onPointerOutside,
     className = '',
+    error = false,
+    onRetry,
 }: LovedOneSearchProps<T>) {
     const containerRef = useRef<HTMLDivElement>(null);
 
@@ -122,7 +133,20 @@ function LovedOneSearch<T extends LovedOneSuggestion>({
             {/* Opens downward now that the form is at the top. */}
             {isOpen && query.trim() !== '' && (
                 <div className="absolute left-0 right-0 top-full mt-2 bg-white border border-slate-200/90 rounded-2xl shadow-2xl z-50 overflow-y-auto max-h-[40dvh] divide-y divide-slate-100 text-left animate-fadeIn">
-                    {suggestions.length > 0 ? (
+                    {error ? (
+                        <div className="p-4 text-center text-xs text-slate-600 space-y-2">
+                            <p>Search is temporarily unavailable. Please check your connection and try again.</p>
+                            {onRetry && (
+                                <button
+                                    type="button"
+                                    onClick={onRetry}
+                                    className="font-bold text-blue-700 hover:text-blue-800 underline cursor-pointer"
+                                >
+                                    Retry search
+                                </button>
+                            )}
+                        </div>
+                    ) : suggestions.length > 0 ? (
                         suggestions.map((item) => (
                             <button
                                 key={item.id}

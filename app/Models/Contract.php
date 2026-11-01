@@ -85,6 +85,7 @@ class Contract extends Model
         'date_paid',
         'collected_by',
         'import_batch_id',
+        'historical_occupancy_confirmed',
         'assignment_status',
         'assigned_at',
         'assigned_by',
@@ -95,6 +96,7 @@ class Contract extends Model
     protected function casts(): array
     {
         return [
+            'historical_occupancy_confirmed' => 'boolean',
             'contract_date' => 'date',
             'commencement_date' => 'date',
             'original_commencement_date' => 'date',

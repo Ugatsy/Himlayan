@@ -248,10 +248,10 @@ class GisMarkerSplitTest extends TestCase
         ]);
 
         // Export
-        $exportRes = $this->actingAs($admin)->getJson('/api/cemetery-data/export')->assertOk();
+        $exportRes = $this->actingAs($admin)->getJson('/api/cemetery-data/export?cemetery_id=default-himlayan')->assertOk();
         $bundle = $exportRes->json('data');
         $this->assertSame(1, count($bundle['plots']));
-        $this->assertSame(1, count($bundle['border_nodes']));
+        $this->assertArrayNotHasKey('border_nodes', $bundle);
         $this->assertSame(1, count($bundle['path_nodes']));
 
         // Mutate locally so we can prove import overwrites by id.
@@ -261,7 +261,7 @@ class GisMarkerSplitTest extends TestCase
 
         // Import the earlier snapshot.
         $this->actingAs($admin)
-            ->postJson('/api/cemetery-data/import', ['data' => $bundle])
+            ->postJson('/api/cemetery-data/import', ['cemetery_id' => 'default-himlayan', 'data' => $bundle])
             ->assertOk()
             ->assertJsonPath('data.plots', 1);
 
@@ -624,7 +624,7 @@ class GisMarkerSplitTest extends TestCase
         $plot = Plot::find($res->json('data.id'));
         $this->assertSame('individual', $plot->lot_kind);
         $this->assertSame('single', $plot->lot_view);
-        $this->assertSame(5, (int) $plot->capacity);
+        $this->assertSame(10, (int) $plot->capacity);
         $this->assertSame(1.0, (float) $plot->actual_width_m);
         $this->assertSame(2.0, (float) $plot->actual_length_m);
         $this->assertSame(2.0, (float) $plot->actual_area_sqm);

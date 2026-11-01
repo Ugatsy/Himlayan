@@ -143,6 +143,7 @@ class ReportController extends Controller
 
         $query = DeceasedRecord::query()
             ->with([
+                'plot' => fn ($p) => $p->select(['id', 'plot_number', 'section', 'lot_type']),
                 'contract' => fn ($q) => $q->select([
                     'id', 'client_id', 'plot_id', 'contract_number',
                 ])->with([
@@ -190,17 +191,22 @@ class ReportController extends Controller
      * exactly: computed status via wherePlotStatus, case-insensitive exact
      * section, plot substring, search over plot_number/section/notes/name,
      * date range on created_at. Occupancy is computed in SQL through
-     * Plot::activeContractCountSql() — the Plot accessors each fire a query
-     * per row.
+     * PlotOccupancyService's SQL helpers — the Plot accessors each fire a
+     * query per row. Used capacity is qualifying contracts PLUS direct
+     * (contract-less) deceased records — each direct record is a real,
+     * unpapered burial that occupies one space, not merely a flag that
+     * flips availability — matching PlotOccupancyService::usedCapacity().
      */
     public function occupancy(Request $request): JsonResponse
     {
         [$page, $perPage] = $this->pageParams($request);
 
         $countSql = Plot::activeContractCountSql();
+        $directSql = \App\Services\PlotOccupancyService::directDeceasedCountSql();
+        $usedSql = "({$countSql} + {$directSql})";
 
         $query = Plot::query()
-            ->selectRaw("plots.*, ({$countSql}) as active_contract_count")
+            ->selectRaw("plots.*, ({$countSql}) as active_contract_count, ({$directSql}) as direct_deceased_count")
             ->orderBy('plot_number')
             ->orderBy('id');
 
@@ -209,12 +215,16 @@ class ReportController extends Controller
         // Reorder + replace the row columns: aggregate clones must not carry
         // the select or the ORDER BY (MySQL ONLY_FULL_GROUP_BY).
         $total = (clone $query)->reorder()->count();
-        $summary = (clone $query)->reorder()->select(DB::raw(
+        // Aggregate projected counts so strict MySQL does not treat nested
+        // correlated occupancy subqueries as ungrouped outer columns.
+        $summaryRows = (clone $query)->reorder()->select('plots.capacity')
+            ->selectRaw("{$usedSql} as used_capacity");
+        $summary = DB::query()->fromSub($summaryRows, 'occupancy_rows')->selectRaw(
             'count(*) as total_rows, '
-            . "sum(case when ({$countSql}) = 0 then 1 else 0 end) as available, "
-            . "sum(case when ({$countSql}) > 0 and ({$countSql}) < coalesce(capacity, 0) then 1 else 0 end) as occupied, "
-            . "sum(case when ({$countSql}) > 0 and ({$countSql}) >= coalesce(capacity, 0) then 1 else 0 end) as full"
-        ))->first();
+            . 'sum(case when used_capacity = 0 then 1 else 0 end) as available, '
+            . 'sum(case when used_capacity > 0 and used_capacity < coalesce(capacity, 0) then 1 else 0 end) as occupied, '
+            . 'sum(case when used_capacity >= coalesce(capacity, 0) then 1 else 0 end) as full'
+        )->first();
 
         $rows = $this->slice($query, $page, $perPage)
             ->get()
@@ -649,6 +659,13 @@ class ReportController extends Controller
             'date_of_birth' => $r->date_of_birth?->toDateString(),
             'date_of_death' => $r->date_of_death?->toDateString(),
             'contract_id' => $r->contract_id,
+            'plot_id' => $r->plot_id,
+            'legacy_plot_location' => $r->legacy_plot_location,
+            'import_batch_id' => $r->import_batch_id,
+            'plot' => $r->plot === null ? null : [
+                'id' => $r->plot->id, 'plot_number' => $r->plot->plot_number,
+                'section' => $r->plot->section, 'lot_type' => $r->plot->lot_type,
+            ],
             'inquiry_id' => $r->inquiry_id,
             'created_at' => $r->created_at?->toIso8601String(),
             'contract' => $r->contract === null ? null : [
@@ -677,17 +694,23 @@ class ReportController extends Controller
     }
 
     /**
-     * Occupancy is derived from the `active_contract_count` subquery column
-     * selected by occupancy() — same available/occupied/full rule as
-     * Plot::getComputedStatusAttribute(), without its per-row query.
+     * Occupancy is derived from the `active_contract_count` and
+     * `direct_deceased_count` subquery columns selected by occupancy() — same
+     * used-capacity rule as PlotOccupancyService::usedCapacity(), without its
+     * per-row query. Each direct deceased record is one used space, exactly
+     * like a qualifying contract, not merely an availability flag.
      *
      * @return array<string, mixed>
      */
     private function occupancyRow(Plot $p): array
     {
         $active = (int) ($p->active_contract_count ?? 0);
+        $directDeceased = (int) ($p->direct_deceased_count ?? 0);
+        $used = $active + $directDeceased;
         $capacity = (int) $p->capacity;
-        $status = $active === 0 ? 'available' : ($active >= $capacity ? 'full' : 'occupied');
+        $status = $used === 0
+            ? 'available'
+            : (($used >= $capacity) ? 'full' : 'occupied');
 
         return [
             'id' => $p->id,
@@ -697,8 +720,8 @@ class ReportController extends Controller
             'status' => $p->status,
             'computed_status' => $status,
             'capacity' => $p->capacity,
-            'occupant_count' => $active,
-            'remaining_capacity' => max(0, $capacity - $active),
+            'occupant_count' => $used,
+            'remaining_capacity' => max(0, $capacity - $used),
             'created_at' => $p->created_at,
             'updated_at' => $p->updated_at,
         ];

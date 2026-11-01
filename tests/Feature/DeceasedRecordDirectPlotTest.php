@@ -140,11 +140,20 @@ class DeceasedRecordDirectPlotTest extends TestCase
         $plot = $this->plot();
         $this->directRecord($plot, ['full_name' => 'Unknown male']);
 
-        $res = $this->getJson('/api/plots')->assertOk();
-        $item = collect($res->json('data'))->firstWhere('id', $plot->id);
+        // Phase 10 (docs/automatic-plot-matching-implementation.md): the
+        // guest LIST response is the lightweight marker projection and no
+        // longer carries direct_deceased_records at all (that per-row
+        // relation is exactly what made the old list N+1-prone) — status
+        // alone still has to be correct there, computed from the SQL
+        // aggregate instead. The deceased record itself is a guest's
+        // on-demand DETAIL fetch, same as a contract-linked one.
+        $listRes = $this->getJson('/api/plots')->assertOk();
+        $listItem = collect($listRes->json('data'))->firstWhere('id', $plot->id);
+        $this->assertNotNull($listItem);
+        $this->assertSame('occupied', $listItem['computed_status']);
+        $this->assertArrayNotHasKey('direct_deceased_records', $listItem);
 
-        $this->assertNotNull($item);
-        $this->assertSame('occupied', $item['computed_status']);
-        $this->assertSame('Unknown male', $item['direct_deceased_records'][0]['full_name'] ?? null);
+        $detailRes = $this->getJson("/api/plots/{$plot->id}")->assertOk();
+        $this->assertSame('Unknown male', $detailRes->json('data.direct_deceased_records.0.full_name'));
     }
 }

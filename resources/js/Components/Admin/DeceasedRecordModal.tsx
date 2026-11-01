@@ -26,6 +26,9 @@ export interface DeceasedRecord {
   date_of_birth: string | null;
   date_of_death: string | null;
   contract_id: string | null;
+  plot_id?: string | null;
+  legacy_plot_location?: string | null;
+  plot?: DeceasedRecordContract['plot'];
   inquiry_id: string | null;
   data_status?: string | null;
   is_verified?: boolean;
@@ -97,6 +100,7 @@ export default function DeceasedRecordModal({ record, onClose, mode = 'view', co
   const [dateOfBirth, setDateOfBirth] = useState(record?.date_of_birth ?? '');
   const [dateOfDeath, setDateOfDeath] = useState(record?.date_of_death ?? '');
   const [notes, setNotes] = useState(record?.notes ?? '');
+  const [lotReference, setLotReference] = useState(record?.legacy_plot_location ?? record?.plot?.plot_number ?? '');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -109,6 +113,7 @@ export default function DeceasedRecordModal({ record, onClose, mode = 'view', co
     setDateOfBirth(record?.date_of_birth ?? '');
     setDateOfDeath(record?.date_of_death ?? '');
     setNotes(record?.notes ?? '');
+    setLotReference(record?.legacy_plot_location ?? record?.plot?.plot_number ?? '');
   }, [record]);
 
   const hasName =
@@ -134,6 +139,9 @@ export default function DeceasedRecordModal({ record, onClose, mode = 'view', co
       if (!record?.id) {
         payload.contract_id = contractId ?? record?.contract_id ?? null;
         payload.plot_id = contractId ? null : (plotId ?? null);
+      }
+      if (record?.id && !record.contract_id && lotReference.trim() !== (record.legacy_plot_location ?? record.plot?.plot_number ?? '').trim()) {
+        payload.legacy_plot_location = lotReference.trim() || null;
       }
       const url = record?.id ? `/api/deceased-records/${record.id}` : '/api/deceased-records';
       const method = record?.id ? 'PUT' : 'POST';
@@ -185,6 +193,13 @@ export default function DeceasedRecordModal({ record, onClose, mode = 'view', co
               <div><label className="block text-[10px] uppercase tracking-wider text-muted-fg mb-1">Date of Death</label><input type="date" value={dateOfDeath ? dateOfDeath.slice(0, 10) : ''} onChange={(e) => setDateOfDeath(e.target.value)} className="w-full border border-border rounded-md px-2 py-1.5 text-xs" /></div>
             </div>
             <div><label className="block text-[10px] uppercase tracking-wider text-muted-fg mb-1">Notes</label><textarea value={notes} onChange={(e) => setNotes(e.target.value)} className="w-full border border-border rounded-md px-2 py-1.5 text-xs" rows={3} /></div>
+            {record?.id && !record.contract_id && (
+              <div>
+                <label htmlFor="deceasedLotReference" className="block text-[10px] uppercase tracking-wider text-muted-fg mb-1">Tomb/Lot No.</label>
+                <input id="deceasedLotReference" type="text" maxLength={255} value={lotReference} onChange={(e) => setLotReference(e.target.value)} className="w-full border border-border rounded-md px-2 py-1.5 text-xs" />
+                <p className="mt-1 text-[11px] text-muted-fg">Matches the Engineer plot number. A missing, ambiguous or full plot leaves this record unassigned.</p>
+              </div>
+            )}
             <div className="flex gap-2 pt-2">
               <button type="button" onClick={onClose} className="flex-1 min-h-[40px] bg-muted hover:bg-border text-foreground font-bold py-2 rounded-md text-xs cursor-pointer">Cancel</button>
               <button type="submit" disabled={saving || !hasName} className="flex-1 min-h-[40px] bg-primary hover:bg-primary/90 text-white font-bold py-2 rounded-md text-xs cursor-pointer disabled:opacity-60">{saving ? 'Saving…' : 'Save'}</button>
@@ -218,6 +233,13 @@ export default function DeceasedRecordModal({ record, onClose, mode = 'view', co
         </div>
 
         <div className="space-y-4 text-xs font-semibold">
+          {!record.contract_id && (
+            <div className="bg-muted p-3 rounded-md border border-border">
+              <span className="text-muted-fg text-[10px] uppercase tracking-wider block">Tomb/Lot No.</span>
+              <span className="block mt-1">{record.legacy_plot_location || record.plot?.plot_number || 'Unassigned'}</span>
+              <span className="block text-[11px] text-muted-fg">{record.plot ? `Linked to ${record.plot.plot_number}` : 'Awaiting a matching plot'}</span>
+            </div>
+          )}
           <div className="flex items-center gap-3 bg-muted p-3 rounded-md border border-border">
             <div className="w-10 h-10 rounded-md bg-primary/10 flex items-center justify-center text-primary font-extrabold text-sm uppercase">
               {composeDeceasedName(record).substring(0, 2)}

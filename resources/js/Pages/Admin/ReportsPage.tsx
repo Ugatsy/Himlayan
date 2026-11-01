@@ -8,6 +8,7 @@ import BurialHistoryReport from '@/Components/Reports/BurialHistoryReport';
 import DeceasedRegisterReport from '@/Components/Reports/DeceasedRegisterReport';
 import ContractRegisterReport from '@/Components/Reports/ContractRegisterReport';
 import ImportContractsPanel from '@/Components/Reports/ImportContractsPanel';
+import ReconciliationPanel from '@/Components/Reports/ReconciliationPanel';
 import {
     AdminPageHeader,
     AdminPanel,
@@ -57,7 +58,7 @@ const reportTabCls = (active: boolean) =>
 
 /**
  * RCC Reports Center — single `/rcc/reports` page with tabs (not sub-nav).
- * Top: Reports | Import Contracts | Import History.
+ * Top: Reports | Import Contracts | Import History | Reconciliation.
  * Inside Reports: Occupancy | Financial | Burials | Deceased | Contracts.
  * One filter model drives preview, summary, Excel, CSV, and print.
  */
@@ -95,6 +96,9 @@ export default function ReportsPage() {
           onImported={() => setTopTab('history')}
         />
       );
+    }
+    if (topTab === 'reconciliation') {
+      return <ReconciliationPanel />;
     }
     if (topTab === 'history') {
       return (

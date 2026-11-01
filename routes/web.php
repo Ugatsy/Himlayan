@@ -12,6 +12,7 @@ use App\Http\Controllers\Api\DashboardController;
 use App\Http\Controllers\Api\FeatureController;
 use App\Http\Controllers\Api\InquiryController;
 use App\Http\Controllers\Api\ImportController;
+use App\Http\Controllers\Api\ReconciliationController;
 use App\Http\Controllers\Api\MapUsageController;
 use App\Http\Controllers\Api\OrdinanceController;
 use App\Http\Controllers\Api\BlockController;
@@ -206,6 +207,10 @@ Route::prefix('api')->middleware(['web', 'throttle:api'])->group(function () {
     // Registered before plots/{plot} so the literal segment wins; auth-checked
     // inline because route matching is first-match-wins.
     Route::get('plots/deceased-records', [PlotController::class, 'deceasedRecords'])->middleware('auth');
+    // Phase 10 (docs/automatic-plot-matching-implementation.md): server-side
+    // "Find a loved one" search — same feature gate as the other Memorial
+    // Map endpoints below, since it only exists to serve that page.
+    Route::get('plots/search-deceased', [PlotController::class, 'publicDeceasedSearch'])->middleware('feature:map');
     Route::get('plots/{plot}', [PlotController::class, 'show'])->where('plot', '[^/]+');
     Route::get('burials', [BurialController::class, 'index']);
     Route::get('pathfinding/nodes', [PathfindingController::class, 'nodes'])->middleware('feature:map');
@@ -326,10 +331,17 @@ Route::post('contracts/{contract}/renewal-reminder', [ContractController::class,
         Route::get('contracts/{contract}/fees', [ContractController::class, 'indexFees'])->middleware('feature_for_role:contracts')->where('contract', '[^/]+');
         Route::delete('contracts/{contract}/fees/{fee}', [ContractController::class, 'destroyFee'])->middleware('feature_for_role:contracts')->where('contract', '[^/]+')->where('fee', '[^/]+');
 
-        Route::post('import/contracts', [ImportController::class, 'storeContracts'])->middleware('feature_for_role:contracts');
-        Route::get('import-batches', [ImportController::class, 'index'])->middleware('feature_for_role:contracts');
-        Route::get('import-batches/{id}', [ImportController::class, 'show'])->middleware('feature_for_role:contracts');
-        Route::delete('import-batches/{id}', [ImportController::class, 'destroy'])->middleware('feature_for_role:contracts');
+        Route::middleware('role:rcc,super_admin')->group(function () {
+            Route::post('import/contracts/preview', [ImportController::class, 'previewContracts'])->middleware('feature_for_role:contracts');
+            Route::post('import/contracts', [ImportController::class, 'storeContracts'])->middleware('feature_for_role:contracts');
+            Route::get('import-batches', [ImportController::class, 'index'])->middleware('feature_for_role:contracts');
+            Route::get('import-batches/{id}', [ImportController::class, 'show'])->middleware('feature_for_role:contracts');
+            Route::delete('import-batches/{id}', [ImportController::class, 'destroy'])->middleware('feature_for_role:contracts');
+
+            // Bulk reconciliation of records imported before their plots existed.
+            Route::post('reconciliation/preview', [ReconciliationController::class, 'preview'])->middleware('feature_for_role:contracts');
+            Route::post('reconciliation/confirm', [ReconciliationController::class, 'confirm'])->middleware('feature_for_role:contracts');
+        });
 
         // Plot assignment from inside the Contract workspace. The standalone
         // Plot Assignment page (and its list/stats/history endpoints) is gone;

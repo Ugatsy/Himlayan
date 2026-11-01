@@ -9,13 +9,45 @@ import {
   AlertTriangle,
   Loader2,
 } from 'lucide-react';
-import { formatPeso } from '@/lib/money';
 
 interface Props {
   open: boolean;
   onClose: () => void;
   onImported: () => void;
 }
+
+interface MatchingPreviewRow {
+  row: number;
+  record_type: 'contract' | 'deceased_only';
+  original_lot_reference: string | null;
+  deceased_name: string | null;
+  matched_plot_number: string | null;
+  capacity: number | null;
+  current_capacity_used: number | null;
+  projected_capacity_used: number | null;
+  result: 'MATCHED' | 'AMBIGUOUS' | 'UNMATCHED' | 'CAPACITY_EXCEEDED' | 'INVALID_REFERENCE';
+  reason: string | null;
+  lot_reference_warning: string | null;
+}
+
+interface MatchingPreviewSummary {
+  total_rows: number;
+  matched_contracts: number;
+  matched_deceased: number;
+  unmatched: number;
+  ambiguous: number;
+  capacity_conflicts: number;
+  invalid_reference: number;
+  rows_rejected: number;
+}
+
+const RESULT_BADGE_STYLE: Record<MatchingPreviewRow['result'], string> = {
+  MATCHED: 'bg-success/15 text-primary border-primary/25',
+  AMBIGUOUS: 'bg-amber-100 text-amber-800 border-amber-300',
+  UNMATCHED: 'bg-muted text-muted-fg border-border',
+  CAPACITY_EXCEEDED: 'bg-destructive/10 text-destructive border-destructive/25',
+  INVALID_REFERENCE: 'bg-destructive/10 text-destructive border-destructive/25',
+};
 
 /**
  * Turn an axios failure into a message the RCC can act on.
@@ -69,18 +101,109 @@ export default function ContractImportModal({ open, onClose, onImported }: Props
   const [importError, setImportError] = useState<string | null>(null);
   const [importLoading, setImportLoading] = useState(false);
   const [importFileName, setImportFileName] = useState('');
+  // Explicit, file-level opt-in only — never inferred from a blank client
+  // name (see docs/automatic-plot-matching-implementation.md Task 4). The
+  // existing column parser is tied to one legacy contract-ledger template
+  // and already extracts deceased_name/date_of_birth/date_of_death/loc for
+  // every row regardless of this flag, so flipping it on needs no change to
+  // the parsing logic above — only to what gets sent in handleConfirmImport.
+  const [standaloneDeceasedOnly, setStandaloneDeceasedOnly] = useState(false);
+  // Independent of the toggle above: this is about EVIDENTIARY WEIGHT, not
+  // row shape. An ordinary contract/rental ledger row's date of death is
+  // never, by itself, treated as proof the person is buried in that plot —
+  // only a file explicitly declared a verified historical occupancy
+  // register gets that benefit (see
+  // docs/automatic-plot-matching-implementation.md Task 1). This still
+  // applies when standaloneDeceasedOnly is checked: an IMPORTED standalone
+  // deceased row (this one) is not automatically trusted either — only a
+  // manually created direct deceased record (no import_batch_id at all,
+  // created straight through the Contracts UI, never through this modal)
+  // counts unconditionally. Backend: ImportController::insertChunk() sets
+  // deceased_records.historical_occupancy_confirmed from this same flag for
+  // both row shapes (contract and deceased_only) — confirmed by reading the
+  // controller, not assumed. The two checkboxes answer different questions
+  // (row shape vs. evidentiary weight) and must both stay choosable at once.
+  const [historicalOccupancyRegister, setHistoricalOccupancyRegister] = useState(false);
   const [importResult, setImportResult] = useState<{
     created: number;
     skipped: number;
     batch_id?: string;
+    matched_contracts?: number;
+    matched_deceased?: number;
     errors?: Array<{ row: number | null; error: string }>;
   } | null>(null);
+  // Server-side matching preview (Task 3) — replaces the old client-side-only
+  // guess with the actual PlotMatchingService batch dry-run, so "will this
+  // row auto-link" is answered by the real matcher before anything is saved.
+  const [matchingPreview, setMatchingPreview] = useState<{
+    summary: MatchingPreviewSummary;
+    rows: MatchingPreviewRow[];
+  } | null>(null);
+  const [matchingPreviewLoading, setMatchingPreviewLoading] = useState(false);
+  const [matchingPreviewError, setMatchingPreviewError] = useState<string | null>(null);
 
   const reset = () => {
     setImportPreview([]);
     setImportError(null);
     setImportResult(null);
     setImportFileName('');
+    setStandaloneDeceasedOnly(false);
+    setHistoricalOccupancyRegister(false);
+    setMatchingPreview(null);
+    setMatchingPreviewError(null);
+  };
+
+  /** Mirrors handleConfirmImport's payload shape exactly, so the preview can never disagree with what confirm will actually send. */
+  const buildImportRows = (parsedRows: Record<string, unknown>[], standaloneOnly: boolean) =>
+    parsedRows.map(item =>
+      standaloneOnly
+        ? {
+            record_type: 'deceased_only',
+            deceased_name: item.deceased_name || null,
+            date_of_birth: item.date_of_birth || null,
+            date_of_death: item.date_of_death || null,
+            loc: item.loc || null,
+            tomb: item.tomb || null,
+          }
+        : {
+            client_name: item.client_name || null,
+            client_phone: item.client_phone || null,
+            address: item.address || null,
+            deceased_name: item.deceased_name || null,
+            contract_type: item.contract_type || 'new',
+            total_amount: item.total_amount || 0,
+            amount_paid: item.amount_paid || 0,
+            payment_type: item.payment_type || 'cash',
+            or_number: item.or_number || null,
+            date_paid: item.date_paid || null,
+            location: item.loc || null,
+            loc: item.loc || null,
+            tomb: item.tomb || null,
+            commencement_date: item.date_paid || null,
+            date_of_birth: item.date_of_birth || null,
+            date_of_death: item.date_of_death || null,
+          }
+    );
+
+  /** Dry-run server preview — never writes anything (ImportController::previewContracts). */
+  const fetchMatchingPreview = async (parsedRows: Record<string, unknown>[], standaloneOnly: boolean) => {
+    if (parsedRows.length === 0) {
+      setMatchingPreview(null);
+      return;
+    }
+    setMatchingPreviewLoading(true);
+    setMatchingPreviewError(null);
+    try {
+      const res = await window.axios.post('/api/import/contracts/preview', {
+        rows: buildImportRows(parsedRows, standaloneOnly),
+      });
+      setMatchingPreview({ summary: res.data.summary, rows: res.data.rows });
+    } catch (err) {
+      setMatchingPreview(null);
+      setMatchingPreviewError(describeImportFailure(err));
+    } finally {
+      setMatchingPreviewLoading(false);
+    }
   };
 
   const handleClose = () => {
@@ -130,7 +253,7 @@ export default function ContractImportModal({ open, onClose, onImported }: Props
         else if (h.includes('amount')) colMap.amount = idx;
         else if (h.includes('informant')) colMap.informant = idx;
         else if (h.includes('loc')) colMap.loc = idx;
-        else if (h.includes('tomb') || h.includes('lot')) colMap.tomb = idx;
+        else if ((h.includes('tomb') || h.includes('lot')) && !h.includes('size')) colMap.tomb = idx;
         else if (h.includes('payment') || h.includes('paid')) {
           if (colMap.date_contract === undefined) colMap.date_contract = idx;
         }
@@ -261,39 +384,32 @@ export default function ContractImportModal({ open, onClose, onImported }: Props
 
       setImportPreview(parsedRows);
       setImportError(null);
+      void fetchMatchingPreview(parsedRows, standaloneDeceasedOnly);
     } catch {
       setImportError('Failed to parse spreadsheet file. Ensure it is a valid .xls, .xlsx, or .csv file.');
     }
   };
 
+  const handleToggleStandaloneDeceasedOnly = (checked: boolean) => {
+    setStandaloneDeceasedOnly(checked);
+    void fetchMatchingPreview(importPreview, checked);
+  };
+
   const handleConfirmImport = async () => {
     setImportLoading(true);
     try {
-      const rows = importPreview.map(item => ({
-        client_name: item.client_name || null,
-        client_phone: item.client_phone || null,
-        address: item.address || null,
-        deceased_name: item.deceased_name || null,
-        contract_type: item.contract_type || 'new',
-        total_amount: item.total_amount || 0,
-        amount_paid: item.amount_paid || 0,
-        payment_type: item.payment_type || 'cash',
-        or_number: item.or_number || null,
-        date_paid: item.date_paid || null,
-        location: item.loc || null,
-        loc: item.loc || null,
-        tomb: item.tomb || null,
-        commencement_date: item.date_paid || null,
-        date_of_birth: item.date_of_birth || null,
-        date_of_death: item.date_of_death || null,
-      }));
-
-      const res = await window.axios.post('/api/import/contracts', { rows, source_file: importFileName || 'legacy-import.xlsx' });
+      const res = await window.axios.post('/api/import/contracts', {
+        rows: buildImportRows(importPreview, standaloneDeceasedOnly),
+        source_file: importFileName || 'legacy-import.xlsx',
+        historical_occupancy_register: historicalOccupancyRegister,
+      });
 
       setImportResult({
         created: res.data?.created ?? 0,
         skipped: res.data?.skipped ?? 0,
         batch_id: res.data?.batch_id,
+        matched_contracts: res.data?.matched_contracts ?? 0,
+        matched_deceased: res.data?.matched_deceased ?? 0,
         errors: res.data?.errors ?? [],
       });
       setImportError(null);
@@ -323,7 +439,7 @@ export default function ContractImportModal({ open, onClose, onImported }: Props
 
   return (
     <div className="fixed inset-0 z-50 bg-black/40 backdrop-blur-sm flex items-center justify-center p-4">
-      <div className="bg-card border border-border rounded-md max-w-lg w-full p-6 space-y-4 text-foreground shadow-2xl relative">
+      <div className={`bg-card border border-border rounded-md w-full p-6 space-y-4 text-foreground shadow-2xl relative ${matchingPreview ? 'max-w-3xl' : 'max-w-lg'}`}>
         <div className="flex items-center justify-between border-b border-border pb-2">
           <h3 className="text-lg font-display italic font-bold text-foreground">Import Deed Contracts</h3>
           <button onClick={handleClose} className="p-1 hover:bg-muted rounded-md">
@@ -335,6 +451,38 @@ export default function ContractImportModal({ open, onClose, onImported }: Props
           Upload an Excel spreadsheet (.xls, .xlsx) with legacy deed contract data.
           The system will auto-detect header columns.
         </p>
+
+        <label className="flex items-start gap-2 text-[11px] font-medium text-muted-fg bg-muted p-3 rounded-md border border-border cursor-pointer">
+          <input
+            type="checkbox"
+            checked={standaloneDeceasedOnly}
+            onChange={(e) => handleToggleStandaloneDeceasedOnly(e.target.checked)}
+            className="mt-0.5"
+          />
+          <span>
+            This file lists <strong className="text-foreground">historical deceased records only</strong> — no
+            client or contract information (e.g. a burial register, not a deed ledger). Each row becomes a
+            standalone record preserving its name and lot/location reference, matched to a plotted grave
+            automatically when one exists.
+          </span>
+        </label>
+
+        <label className="flex items-start gap-2 text-[11px] font-medium text-muted-fg bg-muted p-3 rounded-md border border-border cursor-pointer">
+          <input
+            type="checkbox"
+            checked={historicalOccupancyRegister}
+            onChange={(e) => setHistoricalOccupancyRegister(e.target.checked)}
+            className="mt-0.5"
+          />
+          <span>
+            This file is a{' '}
+            <strong className="text-foreground">verified historical grave-occupancy register</strong> — confirms
+            actual physical interment, not just a name and a date on a ledger.{' '}
+            {standaloneDeceasedOnly
+              ? 'Leave unchecked if this burial register has not been verified against the actual grave: an unverified imported record never counts toward a plot\'s occupancy on its own.'
+              : 'Leave unchecked for an ordinary deed/contract ledger: a date of death on its own is never treated as proof of burial in a specific plot unless this is checked.'}
+          </span>
+        </label>
 
         <div className="flex justify-between items-center bg-muted p-3 rounded-md border border-border">
           <span className="text-[10px] font-bold text-muted-fg uppercase tracking-wider">Starter Layout:</span>
@@ -370,6 +518,14 @@ export default function ContractImportModal({ open, onClose, onImported }: Props
           <div className="p-3.5 bg-success/10 border border-primary/25 rounded-md text-[11px] text-primary font-bold space-y-1">
             <p className="flex items-center gap-2"><CheckCircle2 className="w-4 h-4 shrink-0" /> Import complete!</p>
             <p>{importResult.created} record(s) imported{importResult.skipped > 0 ? `, ${importResult.skipped} skipped` : ''}.</p>
+            {((importResult.matched_contracts ?? 0) > 0 || (importResult.matched_deceased ?? 0) > 0) && (
+              <p>
+                Automatically linked to an existing plotted grave:{' '}
+                {(importResult.matched_contracts ?? 0) > 0 && `${importResult.matched_contracts} contract(s)`}
+                {(importResult.matched_contracts ?? 0) > 0 && (importResult.matched_deceased ?? 0) > 0 && ', '}
+                {(importResult.matched_deceased ?? 0) > 0 && `${importResult.matched_deceased} deceased record(s)`}.
+              </p>
+            )}
             {importResult.batch_id && <p className="font-mono text-[10px] text-primary">Batch: {importResult.batch_id}</p>}
             {(importResult.errors?.length ?? 0) > 0 && (
               <div className="mt-2 pt-2 border-t border-primary/20 space-y-1">
@@ -389,28 +545,86 @@ export default function ContractImportModal({ open, onClose, onImported }: Props
         {importPreview.length > 0 && (
           <div className="space-y-2">
             <span className="text-[10px] font-bold text-primary uppercase tracking-wider bg-success/10 px-2 py-0.5 rounded-md">
-              Parsed {importPreview.length} deed contracts successfully
+              Parsed {importPreview.length} {standaloneDeceasedOnly ? 'historical deceased records' : 'deed contracts'} successfully
             </span>
-            <div className="max-h-32 overflow-y-auto border border-border rounded-md bg-muted/50 p-1">
-              <table className="w-full text-left text-[10px] text-muted-fg">
-                <thead className="bg-muted text-muted-fg uppercase text-[8px] tracking-wider font-bold">
-                  <tr>
-                    <th className="p-2">Deceased</th>
-                    <th className="p-2">Client Name</th>
-                    <th className="p-2">Amount</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-border font-medium">
-                  {importPreview.slice(0, 4).map((row, index) => (
-                    <tr key={index}>
-                      <td className="p-2 text-foreground font-bold">{String(row.deceased_name || row.contract_number)}</td>
-                      <td className="p-2">{String(row.client_name || '—')}</td>
-                      <td className="p-2 text-primary font-bold">{row.total_amount ? formatPeso(Number(row.total_amount)) : '—'}</td>
-                    </tr>
+
+            {matchingPreviewLoading && (
+              <div className="flex items-center gap-2 text-[11px] text-muted-fg font-medium p-2">
+                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                <span>Checking matches against plotted graves…</span>
+              </div>
+            )}
+
+            {matchingPreviewError && (
+              <div className="p-2.5 bg-destructive/10 border border-destructive/25 rounded-md text-[10px] text-destructive font-bold flex items-center gap-2">
+                <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+                <span>Could not reach the server to preview matches: {matchingPreviewError}</span>
+              </div>
+            )}
+
+            {matchingPreview && (
+              <>
+                {/* Real PlotMatchingService batch-matcher counts (dry run) —
+                    never a client-side guess at what will link. */}
+                <div className="grid grid-cols-3 sm:grid-cols-6 gap-1.5 text-center">
+                  {[
+                    ['Total', matchingPreview.summary.total_rows, 'text-foreground'],
+                    ['Matched', matchingPreview.summary.matched_contracts + matchingPreview.summary.matched_deceased, 'text-primary'],
+                    ['Ambiguous', matchingPreview.summary.ambiguous, 'text-amber-700'],
+                    ['Unmatched', matchingPreview.summary.unmatched, 'text-muted-fg'],
+                    ['Capacity Conflicts', matchingPreview.summary.capacity_conflicts, 'text-destructive'],
+                    ['Invalid Ref.', matchingPreview.summary.invalid_reference, 'text-destructive'],
+                  ].map(([label, value, colorClass]) => (
+                    <div key={label as string} className="bg-muted border border-border rounded-md p-1.5">
+                      <p className={`text-sm font-bold ${colorClass}`}>{value}</p>
+                      <p className="text-[8px] uppercase tracking-wider text-muted-fg font-bold">{label}</p>
+                    </div>
                   ))}
-                </tbody>
-              </table>
-            </div>
+                </div>
+
+                <div className="max-h-48 overflow-y-auto border border-border rounded-md bg-muted/50">
+                  <table className="w-full text-left text-[10px] text-muted-fg">
+                    <thead className="bg-muted text-muted-fg uppercase text-[8px] tracking-wider font-bold sticky top-0">
+                      <tr>
+                        <th className="p-2">Row</th>
+                        <th className="p-2">Tomb/Lot No.</th>
+                        <th className="p-2">Deceased</th>
+                        <th className="p-2">Contract</th>
+                        <th className="p-2">Matched Plot</th>
+                        <th className="p-2">Occupancy</th>
+                        <th className="p-2">Result</th>
+                        <th className="p-2">Warning</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-border font-medium">
+                      {matchingPreview.rows.map((row) => {
+                        const sourceRow = importPreview[row.row];
+                        return (
+                          <tr key={row.row}>
+                            <td className="p-2">{row.row + 1}</td>
+                            <td className="p-2 font-mono">{row.original_lot_reference || '—'}</td>
+                            <td className="p-2 text-foreground font-bold">{row.deceased_name || '—'}</td>
+                            <td className="p-2">{row.record_type === 'deceased_only' ? '—' : String(sourceRow?.client_name || '—')}</td>
+                            <td className="p-2 font-mono">{row.matched_plot_number || '—'}</td>
+                            <td className="p-2">
+                              {row.capacity != null
+                                ? `${row.current_capacity_used ?? 0}/${row.capacity} → ${row.projected_capacity_used ?? row.current_capacity_used ?? 0}/${row.capacity}`
+                                : '—'}
+                            </td>
+                            <td className="p-2">
+                              <span className={`px-1.5 py-0.5 rounded border text-[8px] font-bold uppercase tracking-wide ${RESULT_BADGE_STYLE[row.result]}`}>
+                                {row.result.replace('_', ' ')}
+                              </span>
+                            </td>
+                            <td className="p-2 text-amber-700">{row.lot_reference_warning || '—'}</td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              </>
+            )}
           </div>
         )}
 

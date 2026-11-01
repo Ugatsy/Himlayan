@@ -53,7 +53,7 @@ export const SectionHeading: React.FC<SectionHeadingProps> = ({
             />
             {blurb && (
                 <p
-                    className={`mt-4 text-sm leading-relaxed sm:text-base ${
+                    className={`mt-5 text-sm leading-relaxed sm:text-base ${
                         isNavy ? 'text-navy-fg/70' : 'text-ink-muted'
                     }`}
                 >

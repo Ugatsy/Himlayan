@@ -684,4 +684,31 @@ class LegacyPlotAssignmentTest extends TestCase
         $this->assertNull($contract->approved_by_treasurer_at);
         $this->assertNull($contract->approved_by_mayor_at);
     }
+
+    // ── Task 3 (second follow-up session): unified capacity rule ───────────
+    // docs/automatic-plot-matching-implementation.md Task 3
+
+    public function test_assign_respects_capacity_already_used_by_a_direct_deceased_record(): void
+    {
+        // Before Task 3, AssignPlotController only counted contracts, so a
+        // plot already full purely from a direct (contract-less) deceased
+        // record could still accept a manual assignment.
+        $this->actingAs($this->rccUser);
+        $plot = $this->createPlot(['capacity' => 1]);
+        \App\Models\DeceasedRecord::create([
+            'id' => 'dr-la-direct',
+            'full_name' => 'Pre-existing Direct Deceased',
+            'plot_id' => $plot->id,
+            'contract_id' => null,
+        ]);
+
+        $contract = $this->createImportedContract();
+
+        $res = $this->postJson("/api/assign-plot/{$contract->id}/assign", [
+            'plot_id' => $plot->id,
+        ]);
+
+        $res->assertStatus(422);
+        $this->assertNull($contract->refresh()->plot_id);
+    }
 }

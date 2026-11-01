@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { router, usePage } from '@inertiajs/react';
 import { Navbar } from '@/Components/Public/Navbar';
 import { Footer } from '@/Components/Public/Footer';
@@ -44,7 +44,7 @@ export const LandingPage: React.FC = () => {
     const [mapUsageCount, setMapUsageCount] = useState(0);
     const [availablePlotsCount, setAvailablePlotsCount] = useState(0);
     const [cemeteries, setCemeteries] = useState<DirectoryCemetery[]>([]);
-    const [allPlots, setAllPlots] = useState<DeceasedBearingPlot[]>([]);
+    const [allPlots, setAllPlots] = useState<PlotStatusSummary[]>([]);
 
     useEffect(() => {
         let cancelled = false;
@@ -59,7 +59,7 @@ export const LandingPage: React.FC = () => {
             try {
                 const response = await window.axios.get('/api/plots', { params: { limit: 1000 } });
                 if (cancelled || !response.data?.success) return;
-                const plots: DeceasedBearingPlot[] = response.data.data;
+                const plots: PlotStatusSummary[] = response.data.data;
                 setAllPlots(plots);
                 setAvailablePlotsCount(
                     plots.filter((plot) => plot.computed_status === 'available').length,
@@ -114,36 +114,56 @@ export const LandingPage: React.FC = () => {
     }, [mapEnabled]);
 
     /**
-     * Name suggestions come from the deceased records already attached to each
-     * plot, so a suggestion always resolves to a real interred person and a real
-     * lot. One entry per plot — a family lot with several contracts shows the
-     * first match rather than the same grave repeated.
+     * Name suggestions for the Hero's preview box.
+     *
+     * Phase 10 (docs/automatic-plot-matching-implementation.md): this used
+     * to scan `occupying_contracts` embedded in the `/api/plots` fetch
+     * above — the same client-side approach the map page's own search used
+     * to take. That fetch's response is now the public map's lightweight
+     * marker projection (no contract/deceased relations at all, for any
+     * guest-facing caller, this page included), so the scan would always
+     * find nothing. This calls the dedicated server-side search endpoint
+     * instead — the same one the map page's "Find a loved one" search now
+     * uses — debounced locally since, unlike the old in-memory scan, each
+     * keystroke would otherwise fire its own request. A suggestion is only
+     * ever a preview here: picking one or submitting plainly both hand the
+     * typed text to `/map`, which resolves the actual grave itself.
      */
-    const suggestions = useMemo<LovedOneSuggestion[]>(() => {
-        const query = searchQuery.trim().toLowerCase();
-        if (!query) return [];
+    const [suggestions, setSuggestions] = useState<LovedOneSuggestion[]>([]);
+    useEffect(() => {
+        const query = searchQuery.trim();
+        if (!query) {
+            setSuggestions([]);
+            return;
+        }
 
-        const results: LovedOneSuggestion[] = [];
-        const seenPlots = new Set<string>();
-
-        allPlots.forEach((plot) => {
-            if (seenPlots.has(String(plot.id))) return;
-            for (const contract of plot.occupying_contracts ?? []) {
-                const fullName = contract.deceased?.full_name;
-                if (!fullName || !fullName.toLowerCase().includes(query)) continue;
-                seenPlots.add(String(plot.id));
-                results.push({
-                    id: `plot-deceased-${plot.id}-${contract.id}`,
-                    name: fullName,
-                    plotNumber: plot.plot_number,
-                    section: plot.section,
+        let cancelled = false;
+        const timer = setTimeout(() => {
+            window.axios
+                .get('/api/plots/search-deceased', { params: { q: query } })
+                .then((res) => {
+                    if (cancelled) return;
+                    const rows: Array<{ id: string; name: string; plot_number: string; section: string }> =
+                        res.data?.data ?? [];
+                    setSuggestions(
+                        rows.slice(0, 8).map((row) => ({
+                            id: row.id,
+                            name: row.name,
+                            plotNumber: row.plot_number,
+                            section: row.section,
+                        })),
+                    );
+                })
+                .catch(() => {
+                    if (!cancelled) setSuggestions([]);
                 });
-                break;
-            }
-        });
+        }, 180);
 
-        return results.slice(0, 8);
-    }, [searchQuery, allPlots]);
+        return () => {
+            cancelled = true;
+            clearTimeout(timer);
+        };
+    }, [searchQuery]);
 
     const goToMapWithSearch = (name: string) => {
         setIsSuggestionOpen(false);
@@ -197,16 +217,12 @@ export const LandingPage: React.FC = () => {
     );
 };
 
-/** The slice of the `/api/plots` payload the name search needs. */
-interface DeceasedBearingPlot {
+/** The slice of the `/api/plots` payload the available-lots counter needs. */
+interface PlotStatusSummary {
     id: string | number;
     plot_number: string;
     section: string;
     computed_status: string;
-    occupying_contracts?: Array<{
-        id: string | number;
-        deceased?: { full_name?: string } | null;
-    }>;
 }
 
 export default LandingPage;

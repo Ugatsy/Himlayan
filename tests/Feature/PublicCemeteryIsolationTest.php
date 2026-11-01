@@ -120,39 +120,40 @@ class PublicCemeteryIsolationTest extends TestCase
     }
 
     /**
-     * Reproduce what the public page does: load the plots, find the person by
-     * name, and take the cemetery from the plot that holds them.
+     * Reproduce what the public page does: call the dedicated server-side
+     * search endpoint, find the person by name, and take the cemetery from
+     * the plot that holds them.
+     *
+     * Phase 10 (docs/automatic-plot-matching-implementation.md): this used
+     * to scan `occupying_contracts` embedded in `GET /api/plots`'s own list
+     * response — the client-side matcher's exact approach, reproduced here
+     * in PHP. That list response no longer carries contract/deceased
+     * relations for a guest at all (the lightweight marker projection), so
+     * this now calls `GET /api/plots/search-deceased` — the endpoint that
+     * search itself moved to — instead. The guarantee under test (a name
+     * search resolves to the correct cemetery, and everything downstream
+     * follows it) is unchanged; only the API this helper calls to get there
+     * reflects where that lookup actually lives now.
      *
      * @return array{plot: Plot, cemeteryId: string}
      */
     private function searchDeceased(string $name): array
     {
-        $plots = $this->getJson('/api/plots?limit=10000')
+        $matches = $this->getJson('/api/plots/search-deceased?q='.urlencode($name))
             ->assertOk()
             ->json('data');
-
-        $matches = [];
-        foreach ($plots as $plot) {
-            foreach ($plot['occupying_contracts'] ?? [] as $contract) {
-                $fullName = $contract['deceased']['full_name'] ?? null;
-                if ($fullName && str_contains(mb_strtolower($fullName), mb_strtolower($name))) {
-                    $matches[] = $plot;
-                    break;
-                }
-            }
-        }
 
         $this->assertNotEmpty($matches, 'the search found nobody');
 
         // Each match carries its own cemetery, so a duplicate name across two
         // parks is presented as two distinct choices rather than one arbitrary one.
-        $cemeteries = array_unique(array_map(fn (array $p) => $p['cemetery_id'] ?? null, $matches));
+        $cemeteries = array_unique(array_map(fn (array $m) => $m['cemetery_id'] ?? null, $matches));
         $this->assertCount(2, $cemeteries, 'the fixture must produce one match per cemetery');
 
         // The caller picks the person; everything after this derives from the plot.
         $chosen = $matches[0];
 
-        return ['plot' => Plot::find($chosen['id']), 'cemeteryId' => $chosen['cemetery_id']];
+        return ['plot' => Plot::find($chosen['plot_id']), 'cemeteryId' => $chosen['cemetery_id']];
     }
 
     public function test_the_public_search_supplies_the_cemetery_and_the_network_follows_it(): void

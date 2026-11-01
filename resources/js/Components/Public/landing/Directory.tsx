@@ -17,6 +17,14 @@ interface DirectoryProps {
 }
 
 /**
+ * Name and location come from rows a clerk typed, so their spacing is whatever
+ * was typed — a stray double space, a trailing newline, a tab. HTML collapses
+ * some of that but not all of it, and a double space is visible in a line this
+ * short, so the run is normalised on the way out.
+ */
+const tidy = (value: string): string => value.replace(/\s+/g, ' ').trim();
+
+/**
  * The published-cemetery directory. Renders nothing when the map tool is off or
  * no cemetery has been published yet, rather than showing invented entries.
  */
@@ -32,7 +40,13 @@ export const Directory: React.FC<DirectoryProps> = ({ cemeteries, mapEnabled }) 
                     blurb="These are the cemeteries currently published on the interactive map. Each one is drawn with its saved boundary, its lots, and its walkway network."
                 />
 
-                <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3">
+                {/* Flex-wrap, not grid: the grid put a lone cemetery in the
+                    first column of a three-column track, hard against the left
+                    edge. Centring the row itself keeps any count — one, two or
+                    six — on the page axis. The width maths is what a `gap-6`
+                    grid would have produced per column: (100% - 2 gaps)/3 for
+                    three across, (100% - 1 gap)/2 for two. */}
+                <div className="flex flex-wrap justify-center gap-6">
                     {cemeteries.map((cemetery, index) => (
                         <motion.div
                             key={cemetery.id}
@@ -40,12 +54,12 @@ export const Directory: React.FC<DirectoryProps> = ({ cemeteries, mapEnabled }) 
                             whileInView={{ opacity: 1, y: 0 }}
                             viewport={{ once: true, amount: 0.2 }}
                             transition={{ duration: 0.8, delay: index * 0.1 }}
-                            className="group flex flex-col overflow-hidden rounded-2xl border border-parchment-line bg-parchment-card transition-all duration-300 hover:border-gold/50 hover:shadow-lg"
+                            className="group flex w-full flex-col overflow-hidden rounded-2xl border border-parchment-line bg-parchment-card transition-all duration-300 hover:border-gold/50 hover:shadow-lg sm:w-[calc(50%-0.75rem)] lg:w-[calc(33.333%-1rem)]"
                         >
                             <div className="relative h-40 overflow-hidden">
                                 <img
                                     src={cemeteryMemorialBgImg}
-                                    alt={cemetery.name}
+                                    alt={tidy(cemetery.name)}
                                     loading="lazy"
                                     className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
                                 />
@@ -56,16 +70,16 @@ export const Directory: React.FC<DirectoryProps> = ({ cemeteries, mapEnabled }) 
                             </div>
                             <div className="flex flex-1 flex-col p-6 text-center">
                                 <h3 className="font-heading text-lg font-bold text-ink">
-                                    {cemetery.name}
+                                    {tidy(cemetery.name)}
                                 </h3>
-                                <p className="mt-2 flex-1 text-xs leading-relaxed text-ink-muted">
-                                    {cemetery.location ?? 'Location not recorded.'}
+                                <p className="mt-3 flex-1 text-xs leading-relaxed text-ink-muted">
+                                    {tidy(cemetery.location ?? 'Location not recorded.')}
                                 </p>
                                 {mapEnabled && (
                                     <button
                                         type="button"
                                         onClick={() => router.visit('/map')}
-                                        className="mx-auto mt-4 inline-flex cursor-pointer items-center justify-center gap-1.5 text-xs font-bold text-gold-deep transition-colors hover:text-navy"
+                                        className="mx-auto mt-5 inline-flex cursor-pointer items-center justify-center gap-1.5 text-xs font-bold text-gold-deep transition-colors hover:text-navy"
                                     >
                                         <span>Open on the map</span>
                                         <ArrowRight className="h-3.5 w-3.5 transition-transform group-hover:translate-x-1" />

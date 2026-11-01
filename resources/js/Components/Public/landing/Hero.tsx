@@ -1,10 +1,10 @@
 import React from 'react';
 import { motion } from 'motion/react';
 import { BlurText } from '@/Components/Public/BlurText';
+import { HimlayanMark } from '@/Components/Brand/HimlayanMark';
 import { HeroSearch, type LovedOneSuggestion } from './HeroSearch';
 
 import municipalHallImg from '@/assets/images/Solano_Municipal_Hall.jpg';
-import solanoLguSealImg from '@/assets/images/solano_lgu_seal.jpg';
 
 interface HeroProps {
     query: string;
@@ -23,15 +23,19 @@ interface HeroProps {
  * vignette, so the hall reads as the seat of government behind the portal
  * rather than competing with the type.
  *
- * The Municipality of Solano seal is the mark that belongs on the page — the
- * Himlayan wordmark owns the header instead. The seal ships as a square JPEG
- * with a white ground, so it is cropped to a circle with `object-cover` rather
- * than floated as a white square, and ringed in gold to match the header seam.
+ * The centred mark is the Himlayan logo, drawn through `HimlayanMark` so the
+ * transparent padding of the source PNG is cropped away and the visible
+ * artwork — not the 500×500 canvas — is what the height means. It is the
+ * dominant element of the hero: `HimlayanMark` takes a pixel height, so the
+ * responsive sizes come from `zoom`, which (unlike `scale`) resizes the
+ * layout box as well as the paint, keeping the mark centred and keeping the
+ * honest box height at every breakpoint instead of leaving a gap under a
+ * shrunken logo.
  *
- * Reveal order — seal, then subhead, then the search pill, then the trust bar —
+ * Reveal order — logo, then subhead, then the search pill, then the trust bar —
  * is staggered so the page assembles itself once on load. Both section links
- * that used to sit under the search were removed; the navbar, the footer and
- * the closing call to action all still reach the map and the inquirer form.
+ * that used to sit under the search were removed; the navbar and the footer
+ * still reach the map and the inquirer form.
  */
 export const Hero: React.FC<HeroProps> = ({
     query,
@@ -62,14 +66,23 @@ export const Hero: React.FC<HeroProps> = ({
         />
 
         <div className="relative z-10 mx-auto flex w-full max-w-3xl flex-col items-center px-5 text-center">
-            <motion.img
+            <motion.div
                 initial={{ filter: 'blur(10px)', opacity: 0, y: 20 }}
                 animate={{ filter: 'blur(0px)', opacity: 1, y: 0 }}
                 transition={{ duration: 0.8, delay: 0.2 }}
-                src={solanoLguSealImg}
-                alt="Municipality of Solano seal"
-                className="mb-5 h-36 w-36 rounded-full object-cover shadow-[0_8px_40px_rgba(0,0,0,0.55)] ring-2 ring-gold/60 sm:mb-6 sm:h-44 sm:w-44 md:h-52 md:w-52"
-            />
+                // 280px of visible artwork: ~400px wide on desktop, ~248px on a
+                // phone once the 0.62 zoom is applied. The drop shadow sits on
+                // the mark itself, never on this wrapper — `motion` writes an
+                // inline `filter` here as it animates, which would win over any
+                // filter utility on the same element.
+                className="mb-5 [zoom:0.62] sm:mb-6 sm:[zoom:0.82] md:[zoom:1]"
+            >
+                <HimlayanMark
+                    height={280}
+                    alt="Himlayan Memorial Park logo"
+                    className="drop-shadow-[0_8px_40px_rgba(0,0,0,0.55)]"
+                />
+            </motion.div>
 
             <p className="mb-3 text-[11px] font-bold uppercase tracking-[0.3em] text-gold">
                 Municipality of Solano

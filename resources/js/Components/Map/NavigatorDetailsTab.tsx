@@ -26,6 +26,17 @@ interface NavigatorDetailsTabProps {
     onSelectOccupant: (name: string) => void;
     /** Gate the walk starts from, when the cemetery has one. */
     gateSummary: string | null;
+    /**
+     * Phase 10 (docs/automatic-plot-matching-implementation.md): true while
+     * the public map's on-demand detail fetch for this exact plot is in
+     * flight. The searched name is already shown from the search result
+     * itself (set before the fetch even starts), so this only needs to
+     * explain why dates and other stacked-lot occupants have not appeared
+     * yet — never blocks the card from rendering.
+     */
+    isLoadingDetail?: boolean;
+    /** Set when the detail fetch failed — shown instead of silently leaving dates/other occupants blank forever. */
+    detailError?: string | null;
 }
 
 function formatDate(dateStr: string | null | undefined): string | null {
@@ -72,6 +83,8 @@ const NavigatorDetailsTab: React.FC<NavigatorDetailsTabProps> = ({
     showDates,
     onSelectOccupant,
     gateSummary,
+    isLoadingDetail = false,
+    detailError = null,
 }) => {
     const selectedBurial = burials.find((b) => b.plot_id === plot.id) ?? null;
 
@@ -115,6 +128,14 @@ const NavigatorDetailsTab: React.FC<NavigatorDetailsTabProps> = ({
                             {dob && dod && <span>•</span>}
                             {dod && <span>Died: {dod}</span>}
                         </div>
+                    )}
+                    {isLoadingDetail && (
+                        <p className="text-[11px] text-blue-300 font-medium mt-1 animate-pulse">
+                            Loading memorial details…
+                        </p>
+                    )}
+                    {detailError && (
+                        <p className="text-[11px] text-amber-300 font-medium mt-1">{detailError}</p>
                     )}
                 </div>
 

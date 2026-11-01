@@ -1,4 +1,5 @@
 import type { Plot } from '@/types';
+import { isGisMarker } from './gisApi';
 
 /**
  * Merge rules for the Engineer workspace's collaboration poll.
@@ -129,6 +130,13 @@ export function plotsEquivalent(a: Plot[], b: Plot[]): boolean {
  *   version kept only `width/height/lat/lng/rotation`, which silently reverted
  *   `polygon_vertices`, `notes`, `color`, `plot_number`, `capacity`,
  *   `is_accessible` and `lot_view` on every single poll.
+ * - **Deleting** (`deletingIds`): a DELETE for this id is in flight. The
+ *   optimistic removal already dropped it from `prev`, so without this case
+ *   it is absent from `localById` and falls through to "clean" — and the
+ *   server, which has not committed the delete yet, hands it straight back.
+ *   A poll landing in that window resurrects a plot the engineer just deleted.
+ *   Dropping it here instead trusts the in-flight local delete over a stale
+ *   server read; the next poll after the delete commits confirms it is gone.
  * - **Clean**: the server object wins outright, so a co-engineer's change lands.
  *
  * Returns the `prev` reference unchanged when nothing differs, which is what
@@ -141,9 +149,10 @@ export function mergeServerPlots(
     cemeteryId: string;
     pendingIds?: ReadonlySet<string>;
     dirtyIds?: ReadonlySet<string>;
+    deletingIds?: ReadonlySet<string>;
   },
 ): Plot[] {
-  const { cemeteryId, pendingIds, dirtyIds } = options;
+  const { cemeteryId, pendingIds, dirtyIds, deletingIds } = options;
 
   const prevActive = prev.filter((p) => plotScopeOf(p) === cemeteryId);
   const prevOthers = prev.filter((p) => plotScopeOf(p) !== cemeteryId);
@@ -152,15 +161,17 @@ export function mergeServerPlots(
 
   const localById = new Map(prevActive.map((p) => [p.id, p]));
 
-  const merged = server.map((incoming) => {
-    const local = localById.get(incoming.id);
-    if (!local) return incoming;
+  const merged = server
+    .filter((incoming) => !deletingIds?.has(incoming.id))
+    .map((incoming) => {
+      const local = localById.get(incoming.id);
+      if (!local) return incoming;
 
-    if (pendingIds?.has(incoming.id)) return local;
-    if (dirtyIds?.has(incoming.id)) return local;
+      if (pendingIds?.has(incoming.id)) return local;
+      if (dirtyIds?.has(incoming.id)) return local;
 
-    return incoming;
-  });
+      return incoming;
+    });
 
   // Keep optimistic markers whose create is still in flight: they are absent
   // from the server payload, but dropping them now makes the background POST
@@ -172,6 +183,65 @@ export function mergeServerPlots(
 
   const next = [...prevOthers, ...merged, ...pendingLocals];
   return plotsEquivalent(prev, next) ? prev : next;
+}
+
+/**
+ * Fold a freshly-fetched cemetery's border/block/path markers into local
+ * state, used when switching the active cemetery.
+ *
+ * Unlike `mergeServerPlots`, `fresh` here is never the complete plot set —
+ * just one cemetery's GIS markers — so this must never drop anything
+ * `mergeServerPlots` would have kept untouched: every ordinary burial plot
+ * (any scope), and every GIS marker belonging to a *different* cemetery.
+ * Only `cemeteryId`'s own border/block/path markers are replaced outright,
+ * exactly as a fresh fetch for that one cemetery dictates — except a pending
+ * create or a locally-dirty marker the fetch does not yet know about, which
+ * are kept so a switch mid-edit cannot discard it.
+ */
+export function mergeCemeteryGisMarkers(
+  prev: Plot[],
+  fresh: Plot[],
+  options: {
+    cemeteryId: string;
+    pendingIds?: ReadonlySet<string>;
+    dirtyIds?: ReadonlySet<string>;
+  },
+): Plot[] {
+  const { cemeteryId, pendingIds, dirtyIds } = options;
+  const freshIds = new Set(fresh.map((p) => p.id));
+
+  const kept = prev.filter((p) => {
+    if (!isGisMarker(p.lot_type)) return true;
+    if (plotScopeOf(p) !== cemeteryId) return true;
+    return ((pendingIds?.has(p.id) ?? false) || (dirtyIds?.has(p.id) ?? false)) && !freshIds.has(p.id);
+  });
+
+  const next = [...kept, ...fresh];
+  return plotsEquivalent(prev, next) ? prev : next;
+}
+
+/**
+ * Roll a failed bulk-drag save back to each plot's pre-drag position — but
+ * only where the plot still sits exactly where the failed attempt left it.
+ *
+ * A plot moved again (another drag, a collaboration-poll update) since the
+ * failed attempt is newer truth than that attempt's own starting point, so
+ * reverting it would silently discard whatever moved it next. Comparing
+ * against `attempted` (not just checking a dirty flag) is what catches that:
+ * only an exact match proves nothing has touched the plot since.
+ */
+export function revertUnconfirmedPositions(
+  plots: Plot[],
+  attempted: ReadonlyMap<string, { lat: number; lng: number }>,
+  original: Record<string, { lat: number; lng: number }>,
+): Plot[] {
+  return plots.map((p) => {
+    const attemptedPos = attempted.get(p.id);
+    const originalPos = original[p.id];
+    if (!attemptedPos || !originalPos) return p;
+    if (p.lat !== attemptedPos.lat || p.lng !== attemptedPos.lng) return p;
+    return { ...p, lat: originalPos.lat, lng: originalPos.lng };
+  });
 }
 
 // ---------------------------------------------------------------------------

@@ -757,6 +757,11 @@ class ContractController extends Controller
 
     public function store(StoreContractRequest $request): JsonResponse
     {
+        return DB::transaction(fn (): JsonResponse => $this->storeInTransaction($request));
+    }
+
+    private function storeInTransaction(StoreContractRequest $request): JsonResponse
+    {
         $data = $request->validated();
 
         if (! empty($data['deceased_first_name']) || ! empty($data['deceased_last_name'])) {
@@ -770,7 +775,7 @@ class ContractController extends Controller
         // meantime. Reject with PLOT_UNAVAILABLE so the RCC can reselect —
         // the draft created below holds the slot itself once saved.
         if (! empty($data['plot_id'])) {
-            $stagedPlot = Plot::find($data['plot_id']);
+            $stagedPlot = Plot::query()->lockForUpdate()->find($data['plot_id']);
 
             if (! $stagedPlot || $stagedPlot->free_slots <= 0) {
                 return response()->json([
@@ -901,6 +906,11 @@ class ContractController extends Controller
 
     public function update(Request $request, string $id): JsonResponse
     {
+        return DB::transaction(fn (): JsonResponse => $this->updateInTransaction($request, $id));
+    }
+
+    private function updateInTransaction(Request $request, string $id): JsonResponse
+    {
         $contract = Contract::find($id);
 
         if (! $contract) {
@@ -969,7 +979,7 @@ class ContractController extends Controller
         // Plot reassignment: the replacement lot must still have free
         // capacity (race-condition guard, drafts included).
         if (! empty($data['plot_id']) && $data['plot_id'] !== $previousPlotId) {
-            $replacement = Plot::find($data['plot_id']);
+            $replacement = Plot::query()->lockForUpdate()->find($data['plot_id']);
 
             if (! $replacement || $replacement->free_slots <= 0) {
                 return response()->json([

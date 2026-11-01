@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState, useDeferredValue } from 'react';
 import {
   Search,
   Eye,
+  Pencil,
   Download,
   Filter,
   FileSpreadsheet,
@@ -36,6 +37,7 @@ export default function DeceasedRecordsContent() {
   const [genderFilter, setGenderFilter] = useState<string>('all');
   const [page, setPage] = useState(1);
   const [selectedRecord, setSelectedRecord] = useState<DeceasedRecord | null>(null);
+  const [editingRecord, setEditingRecord] = useState<DeceasedRecord | null>(null);
   const deferredSearch = useDeferredValue(search);
 
   useEffect(() => setPage(1), [search, genderFilter]);
@@ -48,7 +50,7 @@ export default function DeceasedRecordsContent() {
     return p;
   }, [page, deferredSearch, genderFilter]);
 
-  const { rows, meta, loading, summary } = useReportRows<DeceasedRecord, DeceasedSummary>(URL, params);
+  const { rows, meta, loading, summary, reload } = useReportRows<DeceasedRecord, DeceasedSummary>(URL, params);
 
   const stats = summary ?? { total: 0, with_contract: 0, male: 0, female: 0 };
 
@@ -62,7 +64,7 @@ export default function DeceasedRecordsContent() {
       r.date_of_death || '',
       r.contract?.contract_number || '',
       formatClientName(r.contract?.client) || '',
-      r.contract?.plot ? `Lot #${r.contract.plot.plot_number} (${r.contract.plot.section})` : '',
+      r.contract?.plot ? `Lot #${r.contract.plot.plot_number} (${r.contract.plot.section})` : r.plot?.plot_number ?? r.legacy_plot_location ?? '',
     ]);
 
   const handleExportCsv = async () => {
@@ -214,10 +216,15 @@ export default function DeceasedRecordsContent() {
                           Lot #{r.contract.plot.plot_number} (Sec {r.contract.plot.section})
                         </span>
                       ) : (
-                        <span className="text-muted-fg">—</span>
+                        <span className="text-muted-fg">{r.legacy_plot_location || r.plot?.plot_number || '—'}{r.legacy_plot_location && !r.plot ? ' (awaiting plot)' : ''}</span>
                       )}
                     </td>
                     <td className="p-3 text-right pr-6 space-x-1.5 shrink-0 whitespace-nowrap">
+                      {!r.contract_id && (
+                        <button type="button" onClick={() => setEditingRecord(r)} title="Edit deceased record and Tomb/Lot No." className="p-1.5 bg-muted hover:bg-muted text-muted-fg hover:text-foreground rounded-md cursor-pointer inline-flex border border-border">
+                          <Pencil className="w-3.5 h-3.5" />
+                        </button>
+                      )}
                       <button
                         onClick={() => setSelectedRecord(r)}
                         className="p-1.5 bg-muted hover:bg-muted text-muted-fg hover:text-foreground rounded-md cursor-pointer inline-flex border border-border"
@@ -246,6 +253,9 @@ export default function DeceasedRecordsContent() {
                       Lot #{r.contract.plot.plot_number}
                     </span>
                   )}
+                  {!r.contract_id && (r.legacy_plot_location || r.plot) && (
+                    <span className="text-[10px] text-muted-fg">{r.legacy_plot_location || r.plot?.plot_number}{!r.plot ? ' (awaiting plot)' : ''}</span>
+                  )}
                 </div>
 
                 <div className="flex items-center gap-2 text-[11px] text-muted-fg font-medium">
@@ -265,6 +275,11 @@ export default function DeceasedRecordsContent() {
                 </div>
 
                 <div className="flex items-center gap-1.5 pt-0.5">
+                  {!r.contract_id && (
+                    <button type="button" onClick={() => setEditingRecord(r)} title="Edit deceased record and Tomb/Lot No." className="p-1.5 bg-muted hover:bg-muted text-muted-fg hover:text-foreground rounded-md cursor-pointer inline-flex border border-border">
+                      <Pencil className="w-3.5 h-3.5" />
+                    </button>
+                  )}
                   <button
                     onClick={() => setSelectedRecord(r)}
                     className="p-1.5 bg-muted hover:bg-muted text-muted-fg hover:text-foreground rounded-md cursor-pointer inline-flex border border-border"
@@ -309,6 +324,10 @@ export default function DeceasedRecordsContent() {
       </div>
 
       <DeceasedRecordModal record={selectedRecord} onClose={() => setSelectedRecord(null)} />
+      {editingRecord && <DeceasedRecordModal record={editingRecord} mode="edit" onClose={() => setEditingRecord(null)} onSaved={() => {
+        reload();
+        window.dispatchEvent(new Event('himlayan_plots_updated'));
+      }} />}
     </div>
   );
 }

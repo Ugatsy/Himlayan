@@ -155,7 +155,7 @@ const WorkspaceLayout: React.FC<WorkspaceLayoutProps> = ({
         onClick={(e) => e.stopPropagation()}
         className={`${
           dockOpen ? 'flex' : 'hidden'
-        } absolute left-3 right-3 top-[3.75rem] z-[60] flex-col gap-2 overflow-y-auto overscroll-contain pb-1 lg:left-8 lg:right-auto lg:top-3 lg:z-40 lg:w-72 lg:max-h-[calc(100%-7rem)] max-h-[calc(100%-9rem)]`}
+        } no-scrollbar absolute left-3 right-3 top-[3.75rem] z-[60] flex-col gap-2 overflow-x-hidden overflow-y-auto overscroll-contain pb-1 lg:left-8 lg:right-auto lg:top-3 lg:z-40 lg:w-72 lg:max-h-[calc(100%-7rem)] max-h-[calc(100%-9rem)]`}
       >
         <div className="flex items-center gap-1 rounded-xl border border-primary-dark bg-primary/95 p-1 shadow-xl backdrop-blur-md">
           {DOCK_TABS.map(({ id, label, Icon }) => {
@@ -227,7 +227,7 @@ const WorkspaceLayout: React.FC<WorkspaceLayoutProps> = ({
           id="workspaceDataMenu"
           className={`${
             dataOpen ? 'flex' : 'hidden'
-          } flex-col items-stretch gap-1.5 rounded-xl p-1.5`}
+          } no-scrollbar w-72 max-w-[calc(100vw-1.5rem)] max-h-[calc(100dvh-12rem)] flex-col items-stretch gap-1.5 overflow-x-hidden overflow-y-auto overscroll-contain rounded-lg border border-primary-dark bg-primary/95 p-3 text-primary-fg shadow-xl backdrop-blur-md`}
         >
           {dataMenu}
         </div>

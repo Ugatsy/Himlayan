@@ -1,3 +1,4 @@
+import MapTransferControls from '@/Components/Engineer/MapTransferControls';
 import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import { router, usePage } from '@inertiajs/react';
 import { motion, AnimatePresence } from 'motion/react';
@@ -43,6 +44,8 @@ import {
 import {
   mergeServerConnections,
   mergeServerPlots,
+  mergeCemeteryGisMarkers,
+  revertUnconfirmedPositions,
   appendUniquePlots,
   swapTempPlotId,
   plotScopeOf,
@@ -76,7 +79,7 @@ import {
   PATHWAY_HIT_TOLERANCE_PX,
 } from '@/lib/pathNetwork';
 import { Plot } from '@/types';
-import type { BorderNode, PathNode } from '@/types';
+import type { AutoMatchResult, BorderNode, PathNode } from '@/types';
 import type { ReferenceImage } from '@/types';
 import type { AuthUser } from '@/types/inertia';
 import type { EngineerToolKey, FeaturesConfig } from '@/types';
@@ -88,6 +91,8 @@ import {
   FALLBACK_PLOT_LNG,
   FLY_DURATION_SECONDS,
   PLOT_NUMBER_BASE,
+  DEFAULT_REGULAR_PLOT_CAPACITY,
+  MAX_REGULAR_PLOT_CAPACITY,
   MIN_BORDER_PLOTS,
   MIN_POLYGON_POINTS,
   DEFAULT_MAP_ZOOM,
@@ -117,7 +122,6 @@ import {
   Search,
   Plus,
   Building2,
-  Download,
   User,
   Copy,
   Trash2,
@@ -1188,6 +1192,65 @@ function lotTypeToLayer(lotType: string): EditableLayer {
   return LOT_TYPE_LAYER[lotType] || 'plots';
 }
 
+/**
+ * Turn a plot create/update response's `auto_matched` array into the
+ * real-count feedback the Engineer sees ("2 contracts linked, 1 ambiguous
+ * match found") — never a fabricated message. Returns null when the array
+ * is empty (no candidates existed, nothing to report) or absent (an
+ * unrelated field change, which the backend correctly never triggers
+ * matching for).
+ */
+function summarizeAutoMatchForEngineer(
+  autoMatched: AutoMatchResult[] | undefined | null,
+): { tone: 'info' | 'warning'; message: string } | null {
+  if (!autoMatched || autoMatched.length === 0) return null;
+
+  let linkedContracts = 0;
+  let linkedDeceased = 0;
+  let ambiguous = 0;
+  let capacityExceeded = 0;
+  let unlinked = 0;
+
+  for (const result of autoMatched) {
+    if (result.unlinked) unlinked++;
+    const isDeceasedRow = result.deceased_record_id !== undefined;
+    if (result.assigned) {
+      if (isDeceasedRow) linkedDeceased++;
+      else linkedContracts++;
+    } else if (result.reason === 'ambiguous_plot_number') {
+      ambiguous++;
+    } else if (result.reason === 'capacity_exceeded') {
+      capacityExceeded++;
+    }
+  }
+
+  const linkedParts: string[] = [];
+  if (linkedContracts > 0) linkedParts.push(`${linkedContracts} contract${linkedContracts === 1 ? '' : 's'} linked`);
+  if (linkedDeceased > 0) linkedParts.push(`${linkedDeceased} deceased record${linkedDeceased === 1 ? '' : 's'} associated`);
+
+  const flaggedParts: string[] = [];
+  if (unlinked > 0) flaggedParts.push(`${unlinked} record${unlinked === 1 ? '' : 's'} detached from the previous lot number`);
+  if (ambiguous > 0) flaggedParts.push(`${ambiguous} ambiguous match${ambiguous === 1 ? '' : 'es'}`);
+  if (capacityExceeded > 0) flaggedParts.push(`${capacityExceeded} capacity conflict${capacityExceeded === 1 ? '' : 's'}`);
+
+  if (linkedParts.length === 0 && flaggedParts.length === 0) {
+    return null;
+  }
+
+  if (linkedParts.length > 0 && flaggedParts.length === 0) {
+    return { tone: 'info', message: `Automatic matching complete — ${linkedParts.join(', ')}.` };
+  }
+
+  if (linkedParts.length === 0 && flaggedParts.length > 0) {
+    return { tone: 'warning', message: `Matching review required — ${flaggedParts.join(', ')}, 0 records automatically linked.` };
+  }
+
+  return {
+    tone: 'warning',
+    message: `Automatic matching: ${linkedParts.join(', ')}; ${flaggedParts.join(', ')} need review.`,
+  };
+}
+
 const MultiSelectOverlay: React.FC<{
   plots: Plot[];
   map: L.Map | null;
@@ -2054,9 +2117,80 @@ export default function EngineerWorkspacePage() {
   const [isConfirmingDelete, setIsConfirmingDelete] = useState(false);
   /** Transient delete feedback shown in the HUD — mirrors pathStatus's shape. */
   const [deleteStatus, setDeleteStatus] = useState<{ tone: 'info' | 'error'; message: string } | null>(null);
+  // `updatePlotField`'s only prior failure surface was `console.error` — a
+  // failed drag/edit save (network error, server rejection) left the
+  // optimistic move on screen with nothing telling the engineer it never
+  // reached the server. Mirrors `deleteStatus`'s dismissible-error pattern.
+  const [saveStatus, setSaveStatus] = useState<{ message: string } | null>(null);
+  /** Real backend auto_matched feedback after a plot create or identity
+   *  change (plot_number/block_id/cemetery_id) — mirrors saveStatus's
+   *  dismissible-HUD pattern. Never fabricated; built from the actual
+   *  `auto_matched` array the create/update response carries. */
+  const [matchStatus, setMatchStatus] = useState<{ tone: 'info' | 'warning'; message: string } | null>(null);
+  /** On-demand occupancy breakdown (PlotOccupancyService::summary(), via
+   *  GET /api/plots/{id}) for whichever plot's inspector card is open —
+   *  never computed client-side. Cleared whenever the inspector closes or
+   *  switches to a different plot. */
+  const [inspectorOccupancySummary, setInspectorOccupancySummary] = useState<{
+    plotId: string;
+    summary: NonNullable<Plot['occupancy_summary']>;
+  } | null>(null);
   /** Plot ids with an in-flight DELETE, so a duplicate click/submit is dropped
    *  instead of re-sent while the first request is still pending. */
   const deletingPlotIdsRef = useRef<Set<string>>(new Set());
+  const inspectedPlot = plotContextMenu ? plots.find((plot) => plot.id === plotContextMenu.plotId) : undefined;
+  const inspectedOccupancyKey = inspectedPlot ? `${inspectedPlot.occupant_count}:${inspectedPlot.computed_status}:${inspectedPlot.direct_deceased_records?.length}` : '';
+
+  // Fetches PlotOccupancyService::summary() for the plot behind the
+  // right-click inspector, on demand — not on every map render/pan/zoom,
+  // and not for block/path/border/entrance markers, which have no
+  // contract/deceased relationships to show. Refreshes on inspector open
+  // and on occupancy changes from an RCC edit, rather than every map update.
+  useEffect(() => {
+    if (!plotContextMenu) {
+      setInspectorOccupancySummary(null);
+      return;
+    }
+
+    const plotId = plotContextMenu.plotId;
+    const plot = plotsRef.current.find((p) => p.id === plotId);
+    const isRegularLot = plot && !['block', 'path', 'border', 'entrance'].includes(plot.lot_type);
+
+    if (!isRegularLot) {
+      setInspectorOccupancySummary(null);
+      return;
+    }
+
+    let cancelled = false;
+
+    setInspectorOccupancySummary(null);
+
+    window.axios.get(`/api/plots/${plotId}`)
+      .then((res) => {
+        if (cancelled) return;
+        const summary = res.data?.data?.occupancy_summary;
+        if (summary) {
+          setInspectorOccupancySummary({ plotId, summary });
+        }
+      })
+      .catch(() => {
+        // Silent — the card still renders from the already-loaded plot's
+        // own fields; the summary is a progressive enhancement on top.
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [plotContextMenu, inspectedOccupancyKey]);
+
+  /** Truthful status for a cemetery switch's border/block/path fetch: 'info'
+   *  while in flight, 'error' if it fails and stays up until dismissed. */
+  const [cemeterySwitchStatus, setCemeterySwitchStatus] = useState<{ tone: 'info' | 'error'; message: string } | null>(null);
+  /** Bumped on every `loadCemeteryGisData` call. A response whose token no
+   *  longer matches belongs to a cemetery the engineer has since switched
+   *  away from — applying it would overwrite the newly-selected cemetery's
+   *  (possibly already-loaded) data with a stale one's. */
+  const gisLoadTokenRef = useRef(0);
 
   const dragStartLatLngRef = useRef<L.LatLng | null>(null);
   const blockPreDragVerticesRef = useRef<Map<string, [number, number][]>>(new Map());
@@ -2067,6 +2201,19 @@ export default function EngineerWorkspacePage() {
     preDragVertices: [number, number][];
   } | null>(null);
   const blockDragDidDragRef = useRef(false);
+  /**
+   * Stable `L.DivIcon` instances for block-vertex handles, keyed by
+   * `idx|isVertexSelected`. `L.divIcon({...})` called inline in the render
+   * loop below returns a brand-new object every render even when its content
+   * is unchanged; react-leaflet treats a new `icon` object identity as a
+   * reason to call `marker.setIcon()`, which replaces the marker's DOM node.
+   * Doing that on the vertex currently being dragged destroys the very
+   * element Leaflet's own L.Draggable is tracking mid-gesture, so the drag
+   * dies silently after its first frame and `dragend` never fires. Caching
+   * by key keeps the same icon object across re-renders whenever its actual
+   * content hasn't changed, so an in-progress drag is never interrupted.
+   */
+  const vertexIconCacheRef = useRef<Map<string, L.DivIcon>>(new Map());
   const selectedVertexRef = useRef<{ blockId: string; vertexIdx: number } | null>(null);
   const [selectedVertex, setSelectedVertex] = useState<{ blockId: string; vertexIdx: number } | null>(null);
   // Keep ref and state in sync — ref for synchronous reads in handlers, state for re-renders.
@@ -2195,15 +2342,25 @@ export default function EngineerWorkspacePage() {
   }, [selectedPlot]);
 
   // Attach DOM mousedown listeners to vertex handle elements for selection.
-  // Leaflet's L.Draggable intercepts events on draggable markers before they
-  // reach the Marker's eventHandlers, but raw DOM mousedown still fires on
-  // the icon div. We listen for it here to select the vertex.
+  // Raw DOM mousedown fires on the icon div before React-Leaflet's own
+  // `eventHandlers.mousedown` prop runs, so selection is read here instead.
+  //
+  // This used to also call `e.stopPropagation()`, which silently broke
+  // Leaflet's own L.Draggable for every vertex handle: L.Draggable attaches
+  // its mousedown listener to this exact same icon element, and a
+  // same-element capture-phase listener still fires during the event's
+  // "at target" dispatch, in registration order — stopPropagation() there
+  // only blocks the following bubble phase, but Leaflet's drag-start never
+  // got a chance to begin because nothing was actually consuming the event
+  // before it; dragging simply never started. There is no other listener
+  // here to guard against (the marquee-select handler on the map container
+  // already bails out on `leaflet-marker-icon`/`leaflet-interactive`
+  // targets), so the call was dead weight with an unintended side effect.
   useEffect(() => {
     const handles = document.querySelectorAll('.block-vertex-handle');
     const cleanups: Array<() => void> = [];
     handles.forEach((el) => {
-      const handler = (e: Event) => {
-        e.stopPropagation();
+      const handler = () => {
         // Find which vertex this handle belongs to by reading the title attr
         const title = (el as HTMLElement).querySelector('div')?.getAttribute('title') || '';
         const idxMatch = title.match(/Vertex (\d+)/);
@@ -4346,6 +4503,10 @@ export default function EngineerWorkspacePage() {
       }
 
       const created = res.data.data as Plot[];
+      const matchSummary = summarizeAutoMatchForEngineer(res.data.auto_matched as AutoMatchResult[] | undefined);
+      if (matchSummary) {
+        setMatchStatus(matchSummary);
+      }
 
       // Map source IDs to real server IDs (created order matches payload order).
       for (let i = 0; i < created.length; i++) {
@@ -4425,7 +4586,7 @@ export default function EngineerWorkspacePage() {
    * poll landing mid-flight cannot overwrite the edit with the server's older
    * copy, then cleaned once the server has confirmed it.
    */
-  const updatePlotField = async (plotId: string, fields: Partial<Plot>) => {
+  const updatePlotField = async (plotId: string, fields: Partial<Plot>, rollbackFields?: Partial<Plot>) => {
     const resolvedId = tempIdSwapRef.current.get(plotId) || plotId;
     // The dirty flag is owned entirely by this function: it is set before the
     // first await and cleared in `finally`, so it cannot be left up when the
@@ -4454,10 +4615,37 @@ export default function EngineerWorkspacePage() {
         if (editingPlotDetails?.id === plotId || editingPlotDetails?.id === resolvedId) {
           setEditingPlotDetails(updated);
         }
+        // Real backend auto_matched feedback — only non-null when this
+        // update actually changed a lot-identity field (plot_number/
+        // block_id/cemetery_id) AND found at least one candidate to report;
+        // a geometry-only drag or an unrelated field edit never triggers
+        // matching server-side, so this is silently absent for those.
+        const matchSummary = summarizeAutoMatchForEngineer(res.data.auto_matched as AutoMatchResult[] | undefined);
+        if (matchSummary) {
+          setMatchStatus(matchSummary);
+        }
       }
     } catch (err: any) {
       console.error('Failed to update plot fields:', err?.response?.data || err);
       console.error('HTTP status:', err?.response?.status);
+      if (rollbackFields) {
+        // Only revert where every field this call attempted to save still
+        // holds the attempted value — if something newer (another save, a
+        // poll) already changed it again, that is newer truth and must not
+        // be clobbered by reverting to this failed attempt's starting point.
+        const fieldKeys = Object.keys(fields) as (keyof Plot)[];
+        const revertIfUnchanged = (p: Plot): Plot => {
+          if (p.id !== plotId && p.id !== resolvedId) return p;
+          for (const key of fieldKeys) {
+            if (p[key] !== fields[key]) return p;
+          }
+          return { ...p, ...rollbackFields };
+        };
+        setPlots((prev) => prev.map(revertIfUnchanged));
+        setSelectedPlot((p) => (p ? revertIfUnchanged(p) : p));
+        setSelectedPlots((prev) => prev.map(revertIfUnchanged));
+      }
+      setSaveStatus({ message: apiErrorMessage(err, rollbackFields ? 'Could not save that change — it has been reverted. Try again.' : 'Could not save that change. Try again.') });
     } finally {
       markClean(plotId);
     }
@@ -4639,7 +4827,7 @@ export default function EngineerWorkspacePage() {
     } else if (tool === 'ground') {
       sec = 'B';
       lotType = 'family';
-      capacity = 8;
+      capacity = DEFAULT_REGULAR_PLOT_CAPACITY;
       price = 35000;
       lotKind = 'family';
       lotView = 'ground';
@@ -4667,7 +4855,7 @@ export default function EngineerWorkspacePage() {
       actualW = undefined;
       actualL = undefined;
     } else if (tool === 'standard') {
-      capacity = 5;
+      capacity = DEFAULT_REGULAR_PLOT_CAPACITY;
       price = 2000;
     }
 
@@ -4875,6 +5063,10 @@ export default function EngineerWorkspacePage() {
         const savedPlot = res.data.data as Plot;
         tempIdSwapRef.current.set(tempId, savedPlot.id);
         pendingTempIdsRef.current.delete(tempId);
+        const matchSummary = summarizeAutoMatchForEngineer(res.data.auto_matched as AutoMatchResult[] | undefined);
+        if (matchSummary) {
+          setMatchStatus(matchSummary);
+        }
         setPlots((prev) => {
           if (!prev.some((p) => p.id === tempId)) {
             // Plot was deleted by user before background save finished; delete the orphaned server record
@@ -5146,98 +5338,6 @@ export default function EngineerWorkspacePage() {
   const [savedSuccess, setSavedSuccess] = useState(false);
 
 
-  // ---- Full data export / import (backup & restore across environments) ----
-  const [isTransferring, setIsTransferring] = useState(false);
-  const importFileInputRef = useRef<HTMLInputElement | null>(null);
-
-  const handleExportAllData = async () => {
-    try {
-      setIsTransferring(true);
-      const res = await window.axios.get('/api/cemetery-data/export');
-      const bundle = res.data?.data;
-      if (!bundle) throw new Error('Empty export payload');
-      const blob = new Blob([JSON.stringify(bundle, null, 2)], { type: 'application/json' });
-      const url = URL.createObjectURL(blob);
-      const anchor = document.createElement('a');
-      anchor.href = url;
-      anchor.download = `himlayan-map-data-${new Date().toISOString().slice(0, 10)}.json`;
-      document.body.appendChild(anchor);
-      anchor.click();
-      anchor.remove();
-      URL.revokeObjectURL(url);
-    } catch (err: any) {
-      console.error('Failed to export map data:', err?.response?.data || err);
-      alert('Failed to export map data. See console for details.');
-    } finally {
-      setIsTransferring(false);
-    }
-  };
-
-  // Every collection `DataTransferController::export` writes and
-  // `DataTransferController::import` accepts (`data.version` + `data.plots`
-  // are required there; the rest are nullable).
-  const IMPORT_BUNDLE_COLLECTIONS = [
-    'cemetery_maps',
-    'ordinances',
-    'apartment_stacks',
-    'path_nodes',
-    'border_nodes',
-    'blocks',
-    'path_connections',
-    'plot_connections',
-    'reference_images',
-  ] as const;
-
-  const handleImportFilePicked = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    e.target.value = '';
-    if (!file) return;
-
-    let parsed: unknown;
-    try {
-      parsed = JSON.parse(await file.text());
-    } catch {
-      alert('Invalid file ΓÇö expected a Himlayan map-data export (.json).');
-      return;
-    }
-
-    const bundle = (parsed ?? {}) as Record<string, unknown>;
-    const malformed: string[] = [];
-    if (!Number.isInteger(bundle.version)) malformed.push('version');
-    if (!Array.isArray(bundle.plots)) malformed.push('plots');
-    for (const key of IMPORT_BUNDLE_COLLECTIONS) {
-      if (bundle[key] !== undefined && !Array.isArray(bundle[key])) malformed.push(key);
-    }
-    // Checked *before* the confirmation prompt: `import()` rejects anything
-    // without an integer `version` and a `plots` array (422), and the prompt
-    // promises an irreversible overwrite, so a file that cannot be imported
-    // should never reach it.
-    if (malformed.length > 0) {
-      alert('Invalid file: missing or malformed field(s): ' + malformed.join(', ') + '. This does not look like a Himlayan map-data export.');
-      return;
-    }
-
-    const confirmed = window.confirm(
-      'Import map data backup?\n\nRecords with matching IDs are overwritten; connections are replaced with the backup\'s sets. This cannot be undone.'
-    );
-    if (!confirmed) return;
-
-    try {
-      setIsTransferring(true);
-      const res = await window.axios.post('/api/cemetery-data/import', { data: parsed });
-      if (res.data?.success) {
-        window.location.reload();
-      } else {
-        alert('Import failed. See console for details.');
-      }
-    } catch (err: any) {
-      console.error('Failed to import map data:', err?.response?.data || err);
-      alert('Failed to import map data. See console for details.');
-    } finally {
-      setIsTransferring(false);
-    }
-  };
-
   const handleDownloadCemetery = (cemeteryId: string) => {    const cemetery = cemeteries.find((c) => c.id === cemeteryId);
     if (!cemetery) {
       console.error('Cemetery not found:', cemeteryId);
@@ -5266,7 +5366,6 @@ export default function EngineerWorkspacePage() {
       height: p.height ?? null,
       rotation: p.rotation ?? 0,
       color: p.color ?? null,
-      cemetery_id: p.cemetery_id ?? DEFAULT_CEMETERY_ID,
       occupants: p.occupants ?? [],
       notes: p.notes ?? null,
     });
@@ -5332,7 +5431,6 @@ export default function EngineerWorkspacePage() {
         geometry: { type: 'Polygon', coordinates: [boundaryCoords] },
         properties: {
           role: 'cemetery_boundary',
-          cemetery_id: cemeteryId,
           name: cemetery.name,
           location: cemetery.location,
         },
@@ -5358,7 +5456,6 @@ export default function EngineerWorkspacePage() {
           role: 'plot_connection',
           from_plot_id: c.fromId,
           to_plot_id: c.toId,
-          cemetery_id: cemeteryId,
         },
       });
     });
@@ -5366,7 +5463,6 @@ export default function EngineerWorkspacePage() {
     const geojson = {
       type: 'FeatureCollection',
       name: cemetery.name,
-      cemetery_id: cemeteryId,
       exported_at: new Date().toISOString(),
       features,
     };
@@ -5857,6 +5953,7 @@ export default function EngineerWorkspacePage() {
                 cemeteryId: cemeteryForLoad,
                 pendingIds: pendingTempIdsRef.current,
                 dirtyIds: dirtyPlotIdsRef.current,
+                deletingIds: deletingPlotIdsRef.current,
               })
             );
           } finally {
@@ -5999,6 +6096,7 @@ export default function EngineerWorkspacePage() {
                 cemeteryId: cemeteryAtSync,
                 pendingIds: pendingTempIdsRef.current,
                 dirtyIds: dirtyPlotIdsRef.current,
+                deletingIds: deletingPlotIdsRef.current,
               })
             );
           } finally {
@@ -6809,6 +6907,113 @@ export default function EngineerWorkspacePage() {
     }
   };
 
+  /**
+   * Eagerly load one cemetery's border nodes, blocks, pathway nodes and
+   * both connection graphs, and merge them into local state.
+   *
+   * Switching cemeteries in the sidebar used to only swap local state that
+   * was already in memory from the mount-time load — it never re-fetched
+   * anything, so a cemetery not visited since the page opened showed no
+   * borders, blocks or pathways (and the toolbar's "no border yet" warning)
+   * — and no regular plot markers either, since `plots` state has only ever
+   * held one cemetery's burial plots at a time (both the mount loader and
+   * the collaboration poll replace it with whichever cemetery they last
+   * scoped to) — until the 60s poll happened to catch up, or the page was
+   * reloaded with `?cemeteryId=` in the URL. This is the fetch that was
+   * missing — called directly from the cemetery-switch handler, not tied to
+   * component mount, so it is not a duplicate of the mount-time loader above.
+   *
+   * Deliberately skipped for `DEFAULT_CEMETERY_ID`: that id is a client-side
+   * grouping sentinel, never a real cemetery_id, and border-nodes/path-nodes
+   * require a real one (sending the sentinel 400s there and empties blocks).
+   * The default cemetery's GIS data still loads once, correctly, at mount —
+   * this only needed to cover every *other* cemetery, which the mount loader
+   * never scopes to.
+   */
+  const loadCemeteryGisData = useCallback(async (cemeteryId: string) => {
+    if (cemeteryId === DEFAULT_CEMETERY_ID) return;
+
+    const requestToken = ++gisLoadTokenRef.current;
+    setCemeterySwitchStatus({ tone: 'info', message: 'Loading cemetery map data…' });
+
+    try {
+      const [plotsRes, bordersRes, blocksRes, pathNodesRes, pathConnsRes, plotConnsRes] = await Promise.all([
+        // Scoped, not the unfiltered `?limit=10000` the mount loader uses —
+        // this cemetery's own plots only, the opt-in filter PlotController
+        // added for exactly this kind of targeted read.
+        window.axios.get('/api/plots', { params: { cemetery_id: cemeteryId, limit: 10000 } }),
+        window.axios.get('/api/border-nodes', { params: { cemetery_id: cemeteryId } }),
+        window.axios.get('/api/blocks', { params: { cemetery_id: cemeteryId } }),
+        window.axios.get('/api/path-nodes', { params: { cemetery_id: cemeteryId } }),
+        window.axios.get('/api/path-connections', { params: { cemetery_id: cemeteryId } }),
+        window.axios.get('/api/plot-connections', { params: { cemetery_id: cemeteryId } }),
+      ]);
+
+      // A newer switch (or this same function called again) has started
+      // since this request went out — its own response will settle state
+      // instead, so applying this one now would only overwrite it with
+      // stale data for whatever cemetery is active at this point.
+      if (gisLoadTokenRef.current !== requestToken) return;
+
+      const gisMarkers: Plot[] = [
+        ...((blocksRes.data?.data ?? []) as Record<string, unknown>[]).map((row) => normalizeBlock(row)),
+        ...((bordersRes.data?.data ?? []) as BorderNode[]).map((row) => normalizeBorderNode(row as BorderNode)),
+        ...((pathNodesRes.data?.data ?? []) as PathNode[]).map((row) => normalizePathNode(row as PathNode)),
+      ];
+
+      // `plots` state only ever holds the regular burial plots for whichever
+      // cemetery the mount load or the last poll most recently scoped itself
+      // to — switching cemeteries never left its own plots behind, but it
+      // never brought the newly-selected one's plots in either. Two merges,
+      // called back to back (not awaited apart) so React applies both before
+      // the next render: `mergeServerPlots` folds in this cemetery's regular
+      // plots exactly as the mount loader and collaboration poll do, and
+      // `mergeCemeteryGisMarkers` folds in its border/block/path markers.
+      setPlots((prev) =>
+        mergeServerPlots(prev, plotsRes.data?.success ? (plotsRes.data.data as Plot[]) : [], {
+          cemeteryId,
+          pendingIds: pendingTempIdsRef.current,
+          dirtyIds: dirtyPlotIdsRef.current,
+          deletingIds: deletingPlotIdsRef.current,
+        })
+      );
+      setPlots((prev) =>
+        mergeCemeteryGisMarkers(prev, gisMarkers, {
+          cemeteryId,
+          pendingIds: pendingTempIdsRef.current,
+          dirtyIds: dirtyPlotIdsRef.current,
+        })
+      );
+
+      if (!connectionsDirtyRef.current) {
+        const loadedPlotConnections: WorkspaceConnection[] = (plotConnsRes.data?.data ?? []).map((c: any) => ({
+          id: c.id,
+          fromId: c.from_plot_id,
+          toId: c.to_plot_id,
+          cemetery_id: c.cemetery_id || cemeteryId,
+        }));
+        const loadedPathConnections: WorkspaceConnection[] = (pathConnsRes.data?.data ?? []).map((c: any) => ({
+          id: c.id,
+          fromId: c.from_node_id,
+          toId: c.to_node_id,
+          cemetery_id: c.cemetery_id || cemeteryId,
+        }));
+        setConnections((prev) =>
+          replaceCemeteryConnections(prev, [...loadedPlotConnections, ...loadedPathConnections], cemeteryId)
+        );
+      }
+
+      setCemeterySwitchStatus(null);
+    } catch (err: any) {
+      if (gisLoadTokenRef.current !== requestToken) return;
+      console.error('Failed to load cemetery map data:', err?.response?.data || err);
+      setCemeterySwitchStatus({
+        tone: 'error',
+        message: apiErrorMessage(err, "Could not load this cemetery's borders, blocks and pathways."),
+      });
+    }
+  }, []);
+
   return (
     // One provider, two contexts: presence re-renders only the header panels,
     // and the ~9,000 line subtree below is left alone. `cemeteryResolved`
@@ -7020,6 +7225,90 @@ export default function EngineerWorkspacePage() {
           </div>
         )}
 
+        {/* A failed drag/field save (network error, server rejection) has no
+            other visible trace — the optimistic change is already on screen,
+            so without this the engineer has no way to know it didn't save. */}
+        {saveStatus && (
+          <div
+            role="alert"
+            aria-live="assertive"
+            onMouseDown={(e) => e.stopPropagation()}
+            onMouseUp={(e) => e.stopPropagation()}
+            onClick={(e) => e.stopPropagation()}
+            className="pointer-events-auto px-4 py-2 rounded-lg shadow-xl border text-xs font-bold flex items-center gap-2 bg-red-700/95 border-red-400/60 text-white"
+          >
+            <span>{saveStatus.message}</span>
+            <button
+              onClick={() => setSaveStatus(null)}
+              className="opacity-70 hover:opacity-100 cursor-pointer"
+              title="Dismiss"
+            >
+              ×
+            </button>
+          </div>
+        )}
+
+        {/* Automatic matching feedback after a plot create or identity
+            change (plot_number/block_id/cemetery_id) — real backend
+            auto_matched counts only, built by summarizeAutoMatchForEngineer.
+            'info' (all linked, nothing to review) auto-dismisses; 'warning'
+            (ambiguous/capacity conflicts, or nothing linked) stays until
+            dismissed, since it names something the Engineer should look at. */}
+        {matchStatus && (
+          <div
+            role="status"
+            aria-live="polite"
+            onMouseDown={(e) => e.stopPropagation()}
+            onMouseUp={(e) => e.stopPropagation()}
+            onClick={(e) => e.stopPropagation()}
+            className={`pointer-events-auto px-4 py-2 rounded-lg shadow-xl border text-xs font-bold flex items-center gap-2 ${
+              matchStatus.tone === 'warning'
+                ? 'bg-amber-600/95 border-amber-400/60 text-white'
+                : 'bg-primary/95 border-primary-dark text-primary-fg'
+            }`}
+          >
+            <span>{matchStatus.message}</span>
+            <button
+              onClick={() => setMatchStatus(null)}
+              className="opacity-70 hover:opacity-100 cursor-pointer"
+              title="Dismiss"
+            >
+              ×
+            </button>
+          </div>
+        )}
+
+        {/* Cemetery-switch feedback: info while its borders/blocks/pathways
+            are loading, a dismissible error if that fetch fails — without
+            this, a failed switch looked identical to a cemetery that
+            genuinely has no border drawn yet. */}
+        {cemeterySwitchStatus && (
+          <div
+            role="status"
+            aria-live="polite"
+            onMouseDown={(e) => e.stopPropagation()}
+            onMouseUp={(e) => e.stopPropagation()}
+            onClick={(e) => e.stopPropagation()}
+            className={`pointer-events-auto px-4 py-2 rounded-lg shadow-xl border text-xs font-bold flex items-center gap-2 ${
+              cemeterySwitchStatus.tone === 'error'
+                ? 'bg-red-700/95 border-red-400/60 text-white'
+                : 'bg-primary/95 border-primary-dark text-primary-fg'
+            }`}
+          >
+            {cemeterySwitchStatus.tone === 'info' && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+            <span>{cemeterySwitchStatus.message}</span>
+            {cemeterySwitchStatus.tone === 'error' && (
+              <button
+                onClick={() => setCemeterySwitchStatus(null)}
+                className="opacity-70 hover:opacity-100 cursor-pointer"
+                title="Dismiss"
+              >
+                ×
+              </button>
+            )}
+          </div>
+        )}
+
         {/* A walkway segment picked outside Path mode still needs a way to be
             removed — otherwise the only route to "disconnect these two nodes"
             would be switching tools. */}
@@ -7075,36 +7364,12 @@ export default function EngineerWorkspacePage() {
           </div>
         )}
         </>)}
-        dataMenu={(<>
-          {/* Export / Import full map data (backup & restore) */}
-          <button
-            onClick={handleExportAllData}
-            disabled={isTransferring}
-            title="Download every plot, node, connection, and cemetery boundary as a JSON backup"
-            className="bg-primary/95 backdrop-blur-md hover:bg-primary-dark text-primary-fg font-bold text-xs py-2.5 px-3 rounded-xl shadow-xl flex items-center justify-center gap-2 border border-primary-dark transition-all cursor-pointer disabled:opacity-50"
-          >
-            <Download className="w-4 h-4 text-primary-fg/80" />
-            <span>{isTransferring ? 'Working…' : 'Export Data'}</span>
-          </button>
-          <button
-            onClick={() => importFileInputRef.current?.click()}
-            disabled={isTransferring}
-            title="Restore plots, nodes, connections, and boundaries from a JSON backup"
-            className="bg-primary/95 backdrop-blur-md hover:bg-primary-dark text-primary-fg font-bold text-xs py-2.5 px-3 rounded-xl shadow-xl flex items-center justify-center gap-2 border border-primary-dark transition-all cursor-pointer disabled:opacity-50"
-          >
-            <Upload className="w-4 h-4 text-secondary" />
-            <span>{isTransferring ? 'Working…' : 'Import Data'}</span>
-          </button>
-          {/* Stays mounted even while the menu is closed — CSS-hidden, never
-              unmounted — so this ref is always clickable. */}
-          <input
-            ref={importFileInputRef}
-            type="file"
-            accept="application/json,.json"
-            className="hidden"
-            onChange={handleImportFilePicked}
+        dataMenu={(
+          <MapTransferControls
+            cemeteryId={activeCemeteryId}
+            blocks={plots.filter((plot) => plot.lot_type === 'block' && (plot.cemetery_id || DEFAULT_CEMETERY_ID) === activeCemeteryId).map((plot) => ({ id: plot.id, label: plot.name || plot.plot_number }))}
           />
-        </>)}
+        )}
         cemeteries={(<div className="bg-primary/95 backdrop-blur-md border border-primary-dark rounded-lg p-3 shadow-xl space-y-2 text-primary-fg">
             {/* Top Back Link */}
             <div className="flex items-center justify-between pb-2 border-b border-primary-fg/15 px-1">
@@ -7121,13 +7386,14 @@ export default function EngineerWorkspacePage() {
             </div>
 
             {/* Render all cemetery tabs */}
-            <div className="space-y-1.5 max-h-60 overflow-y-auto pr-0.5">
+            <div className="no-scrollbar space-y-1.5 max-h-60 overflow-x-hidden overflow-y-auto pr-0.5">
               {cemeteries.map((cem) => {
                 const isActive = cem.id === activeCemeteryId;
                 return (
                   <div
                     key={cem.id}
                     onClick={() => {
+                      const switchingCemetery = cem.id !== activeCemeteryId;
                       setActiveCemeteryId(cem.id);
                       setCemeteryName(cem.name);
                       setLocation(cem.location);
@@ -7136,6 +7402,11 @@ export default function EngineerWorkspacePage() {
                       setNeedsBorderNode(cem.polygonCoords.length === 0);
                       if (map && cem.center) {
                         map.flyTo(cem.center, cem.zoom ?? DEFAULT_MAP_ZOOM, { duration: FLY_DURATION_SECONDS });
+                      }
+                      // Re-selecting the cemetery already active is a no-op —
+                      // its data is already loaded and nothing is stale.
+                      if (switchingCemetery) {
+                        void loadCemeteryGisData(cem.id);
                       }
                     }}
                     className={`w-full text-foreground rounded-full px-4 py-2.5 text-xs font-bold font-body flex items-center justify-between shadow-sm border transition-all cursor-pointer ${
@@ -7832,7 +8103,13 @@ ignoreMapClickRef={ignoreMapClickRef}
                             const flushed = flushScheduledSetPlots();
                             if (!blockDragRef.current || blockDragRef.current.blockId !== plot.id) return;
                             if (blockDragDidDragRef.current) {
-                              const finalPlots = flushed ?? plots;
+                              // `plots` here is the closure captured at mousedown, before
+                              // the drag moved anything — stale whenever the per-frame RAF
+                              // already applied and cleared the pending update (any pause,
+                              // even one frame, between the last mousemove and mouseup).
+                              // `plotsRef.current` is kept live by a separate effect and
+                              // always reflects the latest geometry.
+                              const finalPlots = flushed ?? plotsRef.current;
                               const updated = finalPlots.find((p) => p.id === plot.id);
                               if (updated?.polygon_vertices) {
                                 const err = validateBlockMutation(updated.polygon_vertices, finalPlots, activeCemeteryId, polygonCoords, plot.id);
@@ -7844,7 +8121,13 @@ ignoreMapClickRef={ignoreMapClickRef}
                                   alert(err);
                                 } else {
                                   const c = computeCentroid(updated.polygon_vertices);
-                                  updatePlotField(plot.id, { polygon_vertices: updated.polygon_vertices, lat: c[0], lng: c[1] });
+                                  const preDragVertices = blockDragRef.current.preDragVertices;
+                                  const preDragCentroid = computeCentroid(preDragVertices);
+                                  updatePlotField(
+                                    plot.id,
+                                    { polygon_vertices: updated.polygon_vertices, lat: c[0], lng: c[1] },
+                                    { polygon_vertices: preDragVertices, lat: preDragCentroid[0], lng: preDragCentroid[1] },
+                                  );
                                   const moved = finalPlots.map((p) => p.id === plot.id ? { ...p, polygon_vertices: updated.polygon_vertices, lat: c[0], lng: c[1] } : p);
                                   const synced = syncBlockMembership(moved, activeCemeteryId);
                                   setPlots(synced.plots);
@@ -7944,19 +8227,25 @@ ignoreMapClickRef={ignoreMapClickRef}
                     {/* Vertex handles when selected — click to select, right-click or Delete to remove */}
                     {isSelected && !isPolygonLocked && vertices.map((v, idx) => {
                       const isVertexSelected = selectedVertex?.blockId === plot.id && selectedVertex?.vertexIdx === idx;
-                      return (
-                      <Marker
-                        key={`${plot.id}-vertex-${idx}`}
-                        position={v}
-                        draggable={true}
-                        icon={L.divIcon({
+                      const vertexIconKey = `${idx}|${isVertexSelected}`;
+                      let vertexIcon = vertexIconCacheRef.current.get(vertexIconKey);
+                      if (!vertexIcon) {
+                        vertexIcon = L.divIcon({
                           className: 'block-vertex-handle',
                           html: isVertexSelected
                             ? `<div style="width: 14px; height: 14px; background: #ef4444; border: 3px solid white; border-radius: 50%; cursor: move; box-shadow: 0 0 0 2px #ef4444, 0 2px 6px rgba(0,0,0,0.4);" title="Vertex ${idx + 1} — selected, press Delete to remove"></div>`
                             : `<div style="width: 12px; height: 12px; background: #3b82f6; border: 2px solid white; border-radius: 50%; cursor: move; box-shadow: 0 1px 4px rgba(0,0,0,0.3);" title="Vertex ${idx + 1} — click to select, right-click to delete"></div>`,
                           iconSize: isVertexSelected ? [14, 14] : [12, 12],
                           iconAnchor: isVertexSelected ? [7, 7] : [6, 6],
-                        })}
+                        });
+                        vertexIconCacheRef.current.set(vertexIconKey, vertexIcon);
+                      }
+                      return (
+                      <Marker
+                        key={`${plot.id}-vertex-${idx}`}
+                        position={v}
+                        draggable={true}
+                        icon={vertexIcon}
                         eventHandlers={{
                           drag: (e) => {
                             // Save original vertices on first drag event for potential revert
@@ -7973,7 +8262,10 @@ ignoreMapClickRef={ignoreMapClickRef}
                           },
                           dragend: () => {
                             const flushed = flushScheduledSetPlots();
-                            const finalPlots = flushed ?? plots;
+                            // See the whole-block drag's onUp above: `plots` is the
+                            // mousedown-time closure and goes stale once the per-frame
+                            // RAF already applied and cleared the pending update.
+                            const finalPlots = flushed ?? plotsRef.current;
                             const updated = finalPlots.find((p) => p.id === plot.id);
                             if (updated?.polygon_vertices) {
                               const err = validateBlockMutation(updated.polygon_vertices, finalPlots, activeCemeteryId, polygonCoords, plot.id);
@@ -7990,7 +8282,14 @@ ignoreMapClickRef={ignoreMapClickRef}
                                 return;
                               }
                               const centroid = computeCentroid(updated.polygon_vertices);
-                              updatePlotField(plot.id, { polygon_vertices: updated.polygon_vertices, lat: centroid[0], lng: centroid[1] });
+                              const preDragVertices = blockPreDragVerticesRef.current.get(plot.id);
+                              updatePlotField(
+                                plot.id,
+                                { polygon_vertices: updated.polygon_vertices, lat: centroid[0], lng: centroid[1] },
+                                preDragVertices
+                                  ? { polygon_vertices: preDragVertices, lat: computeCentroid(preDragVertices)[0], lng: computeCentroid(preDragVertices)[1] }
+                                  : undefined,
+                              );
                               const moved = finalPlots.map((p) => p.id === plot.id ? { ...p, polygon_vertices: updated.polygon_vertices, lat: centroid[0], lng: centroid[1] } : p);
                               const synced = syncBlockMembership(moved, activeCemeteryId);
                               setPlots(synced.plots);
@@ -8219,6 +8518,10 @@ ignoreMapClickRef={ignoreMapClickRef}
                   // setPlots updater — React defers updaters, which left this map empty
                   // at save time and silently skipped the server persistence.
                   const finalPositionsMap = new Map<string, { lat: number; lng: number }>();
+                  // Snapshotted now, not read again from the ref inside the
+                  // catch below — a new drag started before this one's save
+                  // settles would have already overwritten the ref.
+                  const preDragPositionsForSave = { ...dragStartPlotsPositionsRef.current };
                   Object.entries(dragStartPlotsPositionsRef.current).forEach(([pid, initial]) => {
                     finalPositionsMap.set(pid, { lat: initial.lat + deltaLat, lng: initial.lng + deltaLng });
                   });
@@ -8291,7 +8594,14 @@ ignoreMapClickRef={ignoreMapClickRef}
                     }
 
                     if (movedPlots.length > 0) {
-                      await window.axios.put('/api/plots/bulk', { plots: movedPlots });
+                      const bulkRes = await window.axios.put('/api/plots/bulk', { plots: movedPlots });
+                      // A multi-select drag can shift lots across a block boundary,
+                      // which re-derives block_id server-side (BlockAssignment) —
+                      // report real matching feedback the same as a single-plot move.
+                      const matchSummary = summarizeAutoMatchForEngineer(bulkRes.data?.auto_matched as AutoMatchResult[] | undefined);
+                      if (matchSummary) {
+                        setMatchStatus(matchSummary);
+                      }
                     }
 
                     // Write the sections after the coordinates, so a rejected
@@ -8312,6 +8622,10 @@ ignoreMapClickRef={ignoreMapClickRef}
                     }
                   } catch (err: any) {
                     console.error('Failed to update plot positions after drag:', err?.response?.data || err);
+                    setPlots((prev) => revertUnconfirmedPositions(prev, finalPositionsMap, preDragPositionsForSave));
+                    setSelectedPlots((prev) => revertUnconfirmedPositions(prev, finalPositionsMap, preDragPositionsForSave));
+                    setSelectedPlot((p) => (p ? revertUnconfirmedPositions([p], finalPositionsMap, preDragPositionsForSave)[0] : p));
+                    setSaveStatus({ message: apiErrorMessage(err, 'Could not save the new position — it has been reverted. Try again.') });
                   } finally {
                     // `finally`, not a trailing line: the section pass and the
                     // coordinate pass both sit between `markDirty` and here, and
@@ -9096,19 +9410,85 @@ ignoreMapClickRef={ignoreMapClickRef}
                 );
               })()}
 
+              {/* Direct Historical Deceased — contract-less, linked straight
+                  to this plot. Shown regardless of computed_status, since an
+                  unconfirmed imported one is still a real, legitimate
+                  association even before it counts toward occupancy. */}
+              {(activePlot.direct_deceased_records ?? []).length > 0 && (
+                <div className="bg-muted border border-border rounded-xl p-2.5 space-y-2 text-xs">
+                  <span className="font-bold text-foreground text-[11px] uppercase tracking-wider flex items-center gap-1">
+                    <User className="w-3.5 h-3.5 text-amber-600" />
+                    <span>Direct Historical Deceased</span>
+                    <span className="text-[9px] font-normal text-muted-fg ml-1">({activePlot.direct_deceased_records!.length})</span>
+                  </span>
+                  <div className="space-y-1.5 max-h-32 overflow-y-auto pr-1">
+                    {activePlot.direct_deceased_records!.map((d) => (
+                      <div key={d.id} className="bg-card border border-border rounded-lg p-2">
+                        <p className="font-semibold text-amber-800 text-[11px]">{d.full_name || 'Unknown'}</p>
+                        {formatDate(d.date_of_death) && (
+                          <p className="text-[10px] text-muted-fg">Died: {formatDate(d.date_of_death)}</p>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
               <div className="space-y-2 text-xs">
                 <div className="flex justify-between items-center">
-                  <span className="text-muted-fg font-medium">Section:</span>
+                  <span className="text-muted-fg font-medium">Cemetery:</span>
+                  <span className="font-semibold text-foreground bg-muted px-2.5 py-0.5 rounded-full">
+                    {cemeteries.find((c) => c.id === (activePlot.cemetery_id || DEFAULT_CEMETERY_ID))?.name ?? 'Unassigned'}
+                  </span>
+                </div>
+                <div className="flex justify-between items-center">
+                  <span className="text-muted-fg font-medium">Block / Section:</span>
                   <span className="font-semibold text-foreground bg-muted px-2.5 py-0.5 rounded-full">{activePlot.section}</span>
                 </div>
                 <div className="flex justify-between items-center">
                   <span className="text-muted-fg font-medium">Lot Type:</span>
                   <span className="font-semibold text-foreground capitalize">{activePlot.lot_type}</span>
                 </div>
-                <div className="flex justify-between items-center">
-                  <span className="text-muted-fg font-medium">Capacity:</span>
-                  <span className="font-semibold text-foreground">{activePlot.capacity} pax</span>
-                </div>
+                {/* Used/remaining breakdown — real backend numbers only.
+                    Prefers the on-demand occupancy_summary (richer: also
+                    distinguishes historically-confirmed draft contracts and
+                    direct-vs-contract deceased counts) once it has loaded
+                    for this exact plot; falls back to the bulk-loaded
+                    occupant_count/remaining_capacity (also backend-computed,
+                    just less granular) while that request is in flight. */}
+                {(() => {
+                  const liveSummary = inspectorOccupancySummary?.plotId === activePlot.id ? inspectorOccupancySummary.summary : null;
+                  const used = liveSummary?.used_capacity ?? activePlot.occupant_count ?? 0;
+                  const remaining = liveSummary?.remaining_capacity ?? activePlot.remaining_capacity ?? Math.max(0, activePlot.capacity - used);
+                  return (
+                    <>
+                      <div className="flex justify-between items-center">
+                        <span className="text-muted-fg font-medium">Capacity:</span>
+                        <span className="font-semibold text-foreground">{activePlot.capacity} pax</span>
+                      </div>
+                      <div className="flex justify-between items-center">
+                        <span className="text-muted-fg font-medium">Used / Allocated:</span>
+                        <span className="font-semibold text-foreground">{used} pax</span>
+                      </div>
+                      <div className="flex justify-between items-center">
+                        <span className="text-muted-fg font-medium">Remaining:</span>
+                        <span className="font-semibold text-foreground">{remaining} pax</span>
+                      </div>
+                      {liveSummary && liveSummary.historically_confirmed_draft_count > 0 && (
+                        <div className="flex justify-between items-center">
+                          <span className="text-muted-fg font-medium text-[10px]">Historical (confirmed, unreleased):</span>
+                          <span className="font-semibold text-amber-700 text-[10px]">{liveSummary.historically_confirmed_draft_count}</span>
+                        </div>
+                      )}
+                      {liveSummary && liveSummary.deceased_count > used && (
+                        <div className="flex justify-between items-center">
+                          <span className="text-muted-fg font-medium text-[10px]">Total deceased on record:</span>
+                          <span className="font-semibold text-foreground text-[10px]">{liveSummary.deceased_count}</span>
+                        </div>
+                      )}
+                    </>
+                  );
+                })()}
                 <div className="flex justify-between items-center">
                   <span className="text-muted-fg font-medium">Price:</span>
                   <span className="font-semibold text-foreground">{formatPeso(activePlot.price || 0)}</span>
@@ -9959,17 +10339,19 @@ ignoreMapClickRef={ignoreMapClickRef}
                         <input
                           type="number"
                           min={1}
+                          max={MAX_REGULAR_PLOT_CAPACITY}
+                          step={1}
                           value={editingPlotDetails.capacity}
                           onChange={(e) =>
                             setEditingPlotDetails({
                               ...editingPlotDetails,
-                              capacity: Number(e.target.value),
+                              capacity: Math.max(1, Math.min(MAX_REGULAR_PLOT_CAPACITY, Math.trunc(Number(e.target.value) || 1))),
                             })
                           }
                           className="w-full bg-muted border border-border rounded-xl px-3 py-2 text-foreground focus:outline-none focus:border-primary focus:ring-2 focus:ring-ring/30 focus:bg-card transition-all"
                         />
                         <p className="text-[10px] text-muted-fg mt-1">
-                          Policy default 5–8. Current occupancy tracked against this cap.
+                          Default {DEFAULT_REGULAR_PLOT_CAPACITY}; editable from 1 to {MAX_REGULAR_PLOT_CAPACITY}. Increasing capacity retries pending matches.
                         </p>
                       </div>
                       <div>

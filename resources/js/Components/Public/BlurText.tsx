@@ -23,18 +23,25 @@ export const BlurText: React.FC<BlurTextProps> = ({
     const words = text.split(' ');
 
     return (
-        <Tag className={`flex flex-wrap justify-center gap-y-1 ${className}`}>
+        // Both mechanisms below are load-bearing, and neither alone is enough.
+        //
+        // The text node inside each span is the *semantic* space: it is what a
+        // screen reader announces and what Google indexes. That is why the
+        // original inline `marginRight` had to go — it was invisible to anything
+        // reading text, so the hero went out as "HonoringLives,PreservingMemories".
+        //
+        // The flex `gap` is the *visual* one. A word span is `display:
+        // inline-block`, which makes it a flex item whose contents form their own
+        // line box — and per CSS text processing a collapsible space at the end
+        // of a line box is removed. So the trailing `{' '}` renders zero width
+        // (measured: 0px between spans in Chrome) and, without this gap, every
+        // heading on the site reads as one run-together token despite the DOM
+        // being correct. 0.25em matches a word space at every font size, which a
+        // fixed `gap-1` would not.
+        <Tag className={`flex flex-wrap justify-center gap-x-[0.25em] gap-y-1 ${className}`}>
             {words.map((word, i) => (
                 <motion.span
                     key={`${word}-${i}`}
-                    // No CSS gap here on purpose. The space was originally an
-                    // inline `marginRight`, which is invisible to everything that
-                    // reads text: a screen reader announced the hero as
-                    // "HonoringLives,PreservingMemories", and — once this became
-                    // the page's <h1> and the body is server-rendered — Google
-                    // indexed that same run-together string as one token. A real
-                    // space character is ~0.25em, so the visual rhythm is
-                    // unchanged and the text content is finally correct.
                     style={{ display: 'inline-block' }}
                     initial={{ filter: 'blur(10px)', opacity: 0, y: 50 }}
                     whileInView={{ filter: 'blur(0px)', opacity: 1, y: 0 }}

@@ -89,11 +89,11 @@ export const Navbar: React.FC = () => {
 
                 <div className="relative mx-auto grid h-full max-w-7xl grid-cols-[minmax(0,1fr)_auto] items-center gap-3 px-4 md:grid-cols-[1fr_auto_1fr] md:px-8">
                     <div className="flex min-w-0 items-center gap-2.5">
-                        {/* The Himlayan mark owns the header; the Municipality of
-                            Solano seal belongs to the page, in the hero.
-                            HimlayanMark crops the asset's transparent padding so
-                            38px is the wordmark itself rather than 38px of mostly
-                            empty canvas. */}
+                        {/* The Himlayan mark owns the header — and, since the
+                            hero swap, the hero too, at a much larger size.
+                            HimlayanMark crops the asset's transparent padding
+                            so 38px is the wordmark itself rather than 38px of
+                            mostly empty canvas. */}
                         <HimlayanMark height={38} />
                     </div>
 

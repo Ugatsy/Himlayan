@@ -1,0 +1,86 @@
+{
+    "database": "SQLite :memory: (disposable; no application database used)",
+    "browser_executed": false,
+    "both_scenarios_passed": true,
+    "scenarios": {
+        "AUTO-MATCH-001": {
+            "plot_number": "NMC-NORTH-901",
+            "cemetery_id": "acceptance-two-plot-cemetery",
+            "block_id": "block-acceptance-north",
+            "deceased_record_id": "dr-4d73b3b4-59b0-42ff-abb3-49218ce5f8d3",
+            "plot_id": "plot-auto-match-001",
+            "historical_occupancy_confirmed": true,
+            "confirmed_occupants": 1,
+            "capacity": 2,
+            "remaining_capacity": 1,
+            "computed_status": "occupied",
+            "cached_status": "occupied",
+            "preview": "UNMATCHED",
+            "initially_unassigned": true,
+            "import": {
+                "success": true,
+                "batch_id": "imp-0a904778-805a-416a-9f26-0f771000e8ee",
+                "created": 1,
+                "skipped": 0,
+                "errors": [],
+                "warnings": [],
+                "matched_contracts": 0,
+                "matched_deceased": 0
+            },
+            "auto_matched": [
+                {
+                    "deceased_record_id": "dr-4d73b3b4-59b0-42ff-abb3-49218ce5f8d3",
+                    "assigned": true,
+                    "plot_number": "NMC-NORTH-901"
+                }
+            ],
+            "public_map": {
+                "search": "PASS",
+                "details": "PASS",
+                "privacy": "PASS",
+                "route_node_ids": [
+                    "acceptance-gate",
+                    "acceptance-path-north"
+                ]
+            },
+            "outcome": "PASS"
+        },
+        "AUTO-MATCH-002": {
+            "plot_number": "NMC-SOUTH-901",
+            "cemetery_id": "acceptance-two-plot-cemetery",
+            "block_id": "block-acceptance-south",
+            "deceased_record_id": "dr-ec5b5d11-acb9-4a19-97cb-35b1c826b72d",
+            "plot_id": "plot-6a8afa4a-68c2-4580-853d-b29eb41ebfb4",
+            "historical_occupancy_confirmed": true,
+            "confirmed_occupants": 1,
+            "capacity": 2,
+            "remaining_capacity": 1,
+            "computed_status": "occupied",
+            "cached_status": "occupied",
+            "preview": "MATCHED",
+            "initial_occupants": 0,
+            "initial_status": "available",
+            "import": {
+                "success": true,
+                "batch_id": "imp-94f7ee1e-668d-42a0-bbb1-73c5d08a9104",
+                "created": 1,
+                "skipped": 0,
+                "errors": [],
+                "warnings": [],
+                "matched_contracts": 0,
+                "matched_deceased": 1
+            },
+            "auto_matched_on_import": 1,
+            "public_map": {
+                "search": "PASS",
+                "details": "PASS",
+                "privacy": "PASS",
+                "route_node_ids": [
+                    "acceptance-gate",
+                    "acceptance-path-south"
+                ]
+            },
+            "outcome": "PASS"
+        }
+    }
+}

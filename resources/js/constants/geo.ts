@@ -89,6 +89,9 @@ export const DUPLICATE_SINGLE_OFFSET = 0.0012;
 /** Base number used when generating a next plot number (e.g. "A-101"). */
 export const PLOT_NUMBER_BASE = 101;
 
+export const DEFAULT_REGULAR_PLOT_CAPACITY = 10;
+export const MAX_REGULAR_PLOT_CAPACITY = 20;
+
 /** Minimum number of border nodes required to form a boundary polygon. */
 export const MIN_BORDER_PLOTS = 3;
 

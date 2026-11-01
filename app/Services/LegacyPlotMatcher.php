@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\Contract;
+use App\Models\DeceasedRecord;
 use App\Models\Plot;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -18,6 +19,14 @@ use Illuminate\Support\Facades\Log;
  *   4. Current plot_number must exactly match the normalized legacy reference
  *   5. Plot must exist
  *   6. Plot must have available capacity
+ *   7. The plot's number must be unique among active plots system-wide —
+ *      shares PlotMatchingService's ambiguity policy (see
+ *      docs/automatic-plot-matching-implementation.md §1.A); this is the one
+ *      authoritative "is this safe to guess" rule, consulted by every
+ *      automatic entry point (this class, ContractObserver::relinkByPlotNumber(),
+ *      and PlotMatchingService's own block_id/cemetery_id trigger) so none of
+ *      them can silently link a contract to the wrong one of two same-numbered
+ *      plots.
  *
  * If any condition fails, the record is left for manual assignment.
  */
@@ -43,15 +52,34 @@ class LegacyPlotMatcher
             return [];
         }
 
-        // Find unassigned imported contracts with matching legacy_plot_location
+        // Match the same normalized reference in both creation orders.
+        // An exact SQL comparison would miss lower-case/spaced XLSX values
+        // only when the Engineer draws the plot after the import.
+        $normalized = PlotMatchingService::normalizePlotNumber($plotNumber);
         $pending = Contract::query()
             ->whereNull('plot_id')
-            ->where('legacy_plot_location', $plotNumber)
             ->where('status', Contract::STATUS_FOR_PLOT_ASSIGNMENT)
-            ->get();
+            ->whereNotNull('legacy_plot_location')
+            ->get()
+            ->filter(fn (Contract $c) => PlotMatchingService::normalizePlotNumber($c->legacy_plot_location) === $normalized);
 
         if ($pending->isEmpty()) {
             return [];
+        }
+
+        // Refuse to guess when this number is not unique among active plots
+        // system-wide (Case F — neither contracts nor deceased_records carry
+        // a cemetery/block identifier of their own to disambiguate with).
+        $normalized = PlotMatchingService::normalizePlotNumber($plot->plot_number);
+        if ($normalized !== null && PlotMatchingService::activePlotsSharingNumber($normalized)->count() > 1) {
+            return $pending
+                ->map(fn (Contract $c) => [
+                    'contract_id' => $c->id,
+                    'assigned' => false,
+                    'reason' => 'ambiguous_plot_number',
+                ])
+                ->values()
+                ->all();
         }
 
         $matched = [];
@@ -72,31 +100,40 @@ class LegacyPlotMatcher
     /**
      * Attempt to assign a single contract to a plot.
      *
-     * Enforces capacity within a DB transaction with locking.
-     * Uses markDraft() to transition from for_plot_assignment → draft,
-     * matching the manual assignment flow exactly.
+     * Enforces capacity inside a DB transaction, locking the plot row and
+     * re-counting against PlotMatchingService::seedOccupyingCounts() (the
+     * one shared capacity rule every assignment path now uses — Task 3,
+     * second follow-up session) before writing, so two concurrent callers
+     * targeting the same plot cannot both pass the check. Uses markDraft()
+     * to transition from for_plot_assignment → draft, matching the manual
+     * assignment flow exactly.
      *
      * @return array{contract_id: string, assigned: bool, plot_number?: string, reason?: string}
      */
     private static function tryAssign(Contract $contract, Plot $plot): array
     {
-        $plotNumber = trim((string) $plot->plot_number);
+        $linked = DB::transaction(function () use ($contract, $plot): bool {
+            $lockedPlot = Plot::query()->lockForUpdate()->find($plot->id);
 
-        // Capacity check — count all non-cancelled contracts with this plot assigned (including draft)
-        $occupyingCount = Contract::query()
-            ->where('plot_id', $plot->id)
-            ->where('status', '!=', Contract::STATUS_CANCELLED)
-            ->count();
+            if (! $lockedPlot) {
+                return false;
+            }
 
-        if ($occupyingCount >= (int) $plot->capacity) {
-            return [
-                'contract_id' => $contract->id,
-                'assigned' => false,
-                'reason' => 'capacity_exceeded',
-            ];
-        }
+            $freshContract = Contract::query()->lockForUpdate()->find($contract->id);
+            if (! $freshContract || $freshContract->plot_id !== null
+                || $freshContract->status !== Contract::STATUS_FOR_PLOT_ASSIGNMENT
+                || PlotMatchingService::normalizePlotNumber($freshContract->legacy_plot_location)
+                    !== PlotMatchingService::normalizePlotNumber($lockedPlot->plot_number)) {
+                return false;
+            }
+            $contract = $freshContract;
 
-        DB::transaction(function () use ($contract, $plot) {
+            $occupyingCount = PlotMatchingService::seedOccupyingCounts([$lockedPlot->id])[$lockedPlot->id] ?? 0;
+
+            if ($occupyingCount >= (int) $lockedPlot->capacity) {
+                return false;
+            }
+
             // Step 1: Set plot_id and assignment fields
             $contract->update([
                 'plot_id' => $plot->id,
@@ -111,7 +148,20 @@ class LegacyPlotMatcher
             if ($contract->status === Contract::STATUS_FOR_PLOT_ASSIGNMENT) {
                 $contract->markDraft();
             }
+
+            DeceasedRecord::query()->where('contract_id', $contract->id)
+                ->whereNull('plot_id')->update(['plot_id' => $plot->id]);
+
+            return true;
         });
+
+        if (! $linked) {
+            return [
+                'contract_id' => $contract->id,
+                'assigned' => false,
+                'reason' => 'capacity_exceeded',
+            ];
+        }
 
         return [
             'contract_id' => $contract->id,

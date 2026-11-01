@@ -11,6 +11,7 @@ use Illuminate\Http\Request;
 use App\Models\Plot;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use App\Services\PlotMatchingService;
 
 class DeceasedRecordController extends Controller
 {
@@ -175,6 +176,11 @@ class DeceasedRecordController extends Controller
 
     public function update(Request $request, string $id): JsonResponse
     {
+        return DB::transaction(fn (): JsonResponse => $this->updateInTransaction($request, $id), 3);
+    }
+
+    private function updateInTransaction(Request $request, string $id): JsonResponse
+    {
         $record = DeceasedRecord::findOrFail($id);
 
         $data = $request->validate([
@@ -193,12 +199,28 @@ class DeceasedRecordController extends Controller
             'notes' => ['nullable', 'string'],
         ]);
 
+        $referenceRequested = $request->exists('legacy_plot_location');
+        $effectiveContractId = array_key_exists('contract_id', $data) ? $data['contract_id'] : $record->contract_id;
+        if ($referenceRequested) {
+            abort_unless(in_array($request->user()?->role, ['rcc', 'super_admin'], true), 403);
+            $referenceData = $request->validate(['legacy_plot_location' => ['nullable', 'string', 'max:255']]);
+            if ($effectiveContractId !== null) {
+                throw \Illuminate\Validation\ValidationException::withMessages([
+                    'legacy_plot_location' => 'This record follows its contract. Change the plot assignment on the contract instead.',
+                ]);
+            }
+            $data['legacy_plot_location'] = filled($referenceData['legacy_plot_location'] ?? null)
+                ? trim($referenceData['legacy_plot_location']) : null;
+            // Reference matching owns the link when an RCC edits Tomb/Lot No.
+            unset($data['plot_id']);
+        }
+
         // Consistency rule: a non-null contract_id is authoritative, so the
         // record's plot_id is derived from that contract. Sending plot_id on
         // its own reassigns a direct record; omitting both leaves the stored
         // links untouched (the UI's normal update path).
-        if (! empty($data['contract_id'])) {
-            $contract = Contract::find($data['contract_id']);
+        if ($effectiveContractId !== null) {
+            $contract = Contract::find($effectiveContractId);
             $data['plot_id'] = $contract?->plot_id;
         }
 
@@ -219,7 +241,7 @@ class DeceasedRecordController extends Controller
                 }
             }
         }
-            foreach (['full_name', 'first_name', 'last_name', 'middle_initial', 'gender', 'date_of_birth', 'date_of_death', 'contract_id', 'plot_id', 'inquiry_id', 'import_batch_id', 'notes'] as $field) {
+            foreach (['full_name', 'first_name', 'last_name', 'middle_initial', 'gender', 'date_of_birth', 'date_of_death', 'contract_id', 'plot_id', 'legacy_plot_location', 'inquiry_id', 'import_batch_id', 'notes'] as $field) {
             if (array_key_exists($field, $data)) {
                 $record->{$field} = $data[$field];
             }
@@ -229,11 +251,14 @@ class DeceasedRecordController extends Controller
         }
         $record->save();
 
+        $autoMatched = $referenceRequested ? PlotMatchingService::syncStandaloneReference($record) : [];
+
         ActivityLog::record('UPDATE_DECEASED_RECORD', 'Records', "Updated deceased record {$record->id}.", $request);
 
         return response()->json([
             'success' => true,
             'data' => $record->fresh()->load(['contract.client', 'contract.plot', 'inquiry', 'plot']),
+            'auto_matched' => $autoMatched,
         ]);
     }
 

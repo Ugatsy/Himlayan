@@ -198,11 +198,12 @@ class AuditCoverageTest extends TestCase
         $admin = $this->admin();
 
         $this->actingAs($admin)
-            ->getJson('/api/cemetery-data/export')
+            ->getJson('/api/cemetery-data/export?cemetery_id=default-himlayan')
             ->assertOk();
         $this->assertLogged('EXPORT_MAP_DATA', 'Map');
 
         $this->actingAs($admin)->postJson('/api/cemetery-data/import', [
+            'cemetery_id' => 'default-himlayan',
             'data' => [
                 'version' => 2,
                 'plots' => [

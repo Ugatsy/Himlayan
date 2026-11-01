@@ -2,7 +2,7 @@
 import { formatPesoOrDash } from '@/lib/money';
 
 export type ReportId = 'occupancy' | 'ledger' | 'burials' | 'deceased' | 'contracts';
-export type CenterTab = 'reports' | 'import' | 'history';
+export type CenterTab = 'reports' | 'import' | 'history' | 'reconciliation';
 
 export interface ReportFilterState {
   search: string;
@@ -40,6 +40,7 @@ export const CENTER_TABS: Array<{ id: CenterTab; label: string }> = [
   { id: 'reports', label: 'Reports' },
   { id: 'import', label: 'Import Contracts' },
   { id: 'history', label: 'Import History' },
+  { id: 'reconciliation', label: 'Reconciliation' },
 ];
 
 export function isReportId(v: string | null): v is ReportId {
@@ -47,7 +48,7 @@ export function isReportId(v: string | null): v is ReportId {
 }
 
 export function isCenterTab(v: string | null): v is CenterTab {
-  return v === 'reports' || v === 'import' || v === 'history';
+  return v === 'reports' || v === 'import' || v === 'history' || v === 'reconciliation';
 }
 
 export function hasActiveFilters(f: ReportFilterState): boolean {

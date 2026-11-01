@@ -1,0 +1,43 @@
+{
+  "parser_sha256": "1b3b7dd0ec46762138f9f8690c997d27b06baa857617a0cb8fbf84df65400b89",
+  "fixtures": [
+    {
+      "test_id": "AUTO-MATCH-001",
+      "filename": "TEST_RCC_IMPORT_BEFORE_PLOT.xlsx",
+      "sha256": "6ce9577afc9b917e4215a954e02f21d42e89e3dadf11be5656081b2b07c33df0",
+      "payload": {
+        "rows": [
+          {
+            "record_type": "deceased_only",
+            "deceased_name": "TEST NORTH PERSON",
+            "date_of_birth": null,
+            "date_of_death": null,
+            "loc": "NMC-NORTH",
+            "tomb": "NMC-NORTH-901"
+          }
+        ],
+        "source_file": "TEST_RCC_IMPORT_BEFORE_PLOT.xlsx",
+        "historical_occupancy_register": true
+      }
+    },
+    {
+      "test_id": "AUTO-MATCH-002",
+      "filename": "TEST_RCC_IMPORT_AFTER_PLOT.xlsx",
+      "sha256": "4a9ccf0c06c7d7b83f1a20d2ce40b3038a531a61b10d49e418e10c9859be0419",
+      "payload": {
+        "rows": [
+          {
+            "record_type": "deceased_only",
+            "deceased_name": "TEST SOUTH PERSON",
+            "date_of_birth": null,
+            "date_of_death": null,
+            "loc": "NMC-SOUTH",
+            "tomb": "NMC-SOUTH-901"
+          }
+        ],
+        "source_file": "TEST_RCC_IMPORT_AFTER_PLOT.xlsx",
+        "historical_occupancy_register": true
+      }
+    }
+  ]
+}

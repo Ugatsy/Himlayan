@@ -214,6 +214,14 @@ class BlockAssignment
         return $polygon;
     }
 
+    /** Test block membership with the same polygon normalization as plot assignment. */
+    public static function containsPoint(mixed $vertices, float $lat, float $lng): bool
+    {
+        $polygon = self::normalizePolygon($vertices);
+
+        return $polygon !== null && self::contains($polygon, $lat, $lng);
+    }
+
     /**
      * Ray-casting point-in-polygon over `[lat, lng]` vertices.
      *

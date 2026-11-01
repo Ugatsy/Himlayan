@@ -8,8 +8,11 @@ use App\Models\DeceasedRecord;
 use App\Models\ImportBatch;
 use App\Models\ImportBatchLog;
 use App\Models\Payment;
+use App\Models\Plot;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Str;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
 
 /**
@@ -35,6 +38,69 @@ class ContractImportTest extends TestCase
             'role' => 'rcc',
             'is_active' => true,
         ]);
+    }
+
+    public static function integrationJourneys(): array
+    {
+        $cases = [];
+        foreach (['NMC-NORTH-1', 'NMC-SOUTH-12', 'NMC-EAST-4', 'NMC-MLT-NICHES-1A'] as $reference) {
+            foreach ([true, false] as $plotFirst) {
+                foreach ([true, false] as $standalone) {
+                    $cases[$reference.'-'.($plotFirst ? 'plot-first' : 'import-first').'-'.($standalone ? 'direct' : 'contract')]
+                        = [$reference, $plotFirst, $standalone];
+                }
+            }
+        }
+        return $cases;
+    }
+
+    #[DataProvider('integrationJourneys')]
+    public function test_engineer_rcc_public_matching_journey(string $reference, bool $plotFirst, bool $standalone): void
+    {
+        $rcc = $this->rccUser();
+        $engineer = User::factory()->create(['role' => 'engineer', 'is_active' => true]);
+        $createPlot = function () use ($engineer, $reference): string {
+            $response = $this->actingAs($engineer)->postJson('/api/plots', [
+                'plot_number' => $reference, 'section' => 'A', 'lot_type' => 'single',
+                'capacity' => 1, 'cemetery_id' => 'integration-cemetery', 'lat' => 16.52, 'lng' => 121.19,
+            ])->assertOk();
+            return $response->json('data.id');
+        };
+        $plotId = $plotFirst ? $createPlot() : null;
+        $row = $this->row([
+            'tomb' => strtolower(str_replace('-', ' - ', $reference)),
+            'loc' => 'Unreliable LOC', 'deceased_name' => 'Integration Memorial Person',
+        ]);
+        if ($standalone) {
+            $row['record_type'] = 'deceased_only';
+        }
+        $import = $this->actingAs($rcc)->postJson('/api/import/contracts', [
+            'rows' => [$row], 'historical_occupancy_register' => true,
+        ])->assertOk()->assertJsonPath('created', 1);
+        if (! $plotFirst) {
+            $plotId = $createPlot();
+        }
+
+        $record = DeceasedRecord::where('import_batch_id', $import->json('batch_id'))->firstOrFail();
+        $this->assertSame($plotId, $record->plot_id);
+        $this->assertTrue($standalone ? $record->historical_occupancy_confirmed : $record->contract->historical_occupancy_confirmed);
+        if (! $standalone) {
+            $this->assertSame(Contract::STATUS_DRAFT, $record->contract->status);
+            $this->assertSame($plotId, $record->contract->plot_id);
+        }
+        $this->actingAs($engineer)->getJson('/api/plots/'.$plotId)->assertOk()
+            ->assertJsonPath('data.occupancy_summary.used_capacity', 1)
+            ->assertJsonPath('data.occupancy_summary.remaining_capacity', 0);
+        $this->actingAs($rcc)->postJson('/api/reconciliation/confirm')->assertOk()
+            ->assertJsonPath('summary.total_candidates', 0);
+        $this->app['auth']->forgetGuards();
+        $this->getJson('/api/plots/search-deceased?q=integration memorial')->assertOk()
+            ->assertJsonPath('data.0.plot_id', $plotId)
+            ->assertJsonPath('data.0.cemetery_id', 'integration-cemetery');
+        $detail = $this->getJson('/api/plots/'.$plotId)->assertOk()->assertJsonPath('data.computed_status', 'full');
+        $this->assertStringNotContainsString('balance_remaining', $detail->getContent());
+        $this->assertStringNotContainsString('client_id', $detail->getContent());
+        $this->getJson('/api/plots')->assertOk()->assertJsonPath('data.0.computed_status', 'full');
     }
 
     /** @return array<string, mixed> */
@@ -642,5 +708,560 @@ class ContractImportTest extends TestCase
             ->assertJsonPath('skipped', 0);
 
         $this->assertSame(10, Contract::count());
+    }
+
+    // ── Phase 5: automatic plot matching on import ─────────────────────────
+    // docs/automatic-plot-matching-implementation.md Phase 5
+
+    private function createPlot(array $overrides = []): Plot
+    {
+        return Plot::create(array_merge([
+            'id' => 'plot-imp-'.Str::random(6),
+            'plot_number' => 'IMP-'.Str::random(4),
+            'section' => 'A',
+            'lot_type' => 'family',
+            'lot_kind' => 'family',
+            'capacity' => 5,
+            'status' => 'available',
+            'ordinance_price' => 2000,
+        ], $overrides));
+    }
+
+    public function test_import_auto_matches_a_contract_to_an_existing_plot(): void
+    {
+        $user = $this->rccUser();
+        $plot = $this->createPlot(['plot_number' => 'PLOT-FIRST-1']);
+
+        $response = $this->actingAs($user)->postJson('/api/import/contracts', [
+            'rows' => [$this->row(['loc' => 'PLOT-FIRST-1'])],
+            'source_file' => 'legacy-ledger.xlsx',
+        ]);
+
+        $response->assertOk()->assertJsonPath('matched_contracts', 1);
+
+        $contract = Contract::where('import_batch_id', $response->json('batch_id'))->firstOrFail();
+        $this->assertSame($plot->id, $contract->plot_id);
+        $this->assertSame(Contract::STATUS_DRAFT, $contract->status, 'Auto-match on import must never auto-advance beyond draft');
+
+        $deceased = DeceasedRecord::where('contract_id', $contract->id)->firstOrFail();
+        $this->assertSame($plot->id, $deceased->plot_id, 'Contract-linked deceased plot_id must sync on import auto-match');
+    }
+
+    public function test_import_leaves_contract_unassigned_when_no_plot_exists_yet(): void
+    {
+        // Workflow B: import first, draw the grave later — the matched count
+        // is 0 and the contract keeps its legacy_plot_location for the
+        // Engineer save-trigger to pick up once the grave is drawn.
+        $user = $this->rccUser();
+
+        $response = $this->actingAs($user)->postJson('/api/import/contracts', [
+            'rows' => [$this->row(['loc' => 'NOT-DRAWN-YET'])],
+            'source_file' => 'legacy-ledger.xlsx',
+        ]);
+
+        $response->assertOk()->assertJsonPath('matched_contracts', 0);
+
+        $contract = Contract::where('import_batch_id', $response->json('batch_id'))->firstOrFail();
+        $this->assertNull($contract->plot_id);
+        $this->assertSame('NOT-DRAWN-YET', $contract->legacy_plot_location);
+        $this->assertSame(Contract::STATUS_FOR_PLOT_ASSIGNMENT, $contract->status);
+    }
+
+    public function test_import_does_not_guess_an_ambiguous_plot_number(): void
+    {
+        $user = $this->rccUser();
+        $this->createPlot(['plot_number' => 'DUP-IMP']);
+        $this->createPlot(['plot_number' => 'DUP-IMP']);
+
+        $response = $this->actingAs($user)->postJson('/api/import/contracts', [
+            'rows' => [$this->row(['loc' => 'DUP-IMP'])],
+            'source_file' => 'legacy-ledger.xlsx',
+        ]);
+
+        $response->assertOk()->assertJsonPath('matched_contracts', 0);
+
+        $contract = Contract::where('import_batch_id', $response->json('batch_id'))->firstOrFail();
+        $this->assertNull($contract->plot_id, 'An ambiguous lot number must never be guessed during import');
+    }
+
+    public function test_standalone_deceased_row_is_created_without_a_contract(): void
+    {
+        $user = $this->rccUser();
+
+        $response = $this->actingAs($user)->postJson('/api/import/contracts', [
+            'rows' => [[
+                'record_type' => 'deceased_only',
+                'deceased_name' => 'Historical Only Deceased',
+                'date_of_birth' => '1930-01-01',
+                'date_of_death' => '1990-05-05',
+                'loc' => 'HIST-1',
+            ]],
+            'source_file' => 'deceased-ledger.xlsx',
+        ]);
+
+        $response->assertOk()
+            ->assertJsonPath('success', true)
+            ->assertJsonPath('created', 1)
+            ->assertJsonPath('skipped', 0);
+
+        $this->assertSame(0, Contract::count());
+        $this->assertSame(0, Client::count());
+
+        $record = DeceasedRecord::where('import_batch_id', $response->json('batch_id'))->firstOrFail();
+        $this->assertNull($record->contract_id);
+        $this->assertSame('HIST-1', $record->legacy_plot_location);
+        $this->assertSame('Historical Only Deceased', $record->full_name);
+    }
+
+    public function test_standalone_deceased_row_without_a_lot_reference_is_rejected(): void
+    {
+        $user = $this->rccUser();
+
+        $response = $this->actingAs($user)->postJson('/api/import/contracts', [
+            'rows' => [[
+                'record_type' => 'deceased_only',
+                'deceased_name' => 'No Reference Deceased',
+            ]],
+            'source_file' => 'deceased-ledger.xlsx',
+        ]);
+
+        $response->assertOk()
+            ->assertJsonPath('created', 0)
+            ->assertJsonPath('skipped', 1);
+
+        $this->assertStringContainsString('lot/location reference', $response->json('errors')[0]['error']);
+        $this->assertSame(0, DeceasedRecord::count());
+    }
+
+    public function test_standalone_deceased_row_auto_matches_an_existing_plot(): void
+    {
+        // Task 1 (fourth follow-up session): matching still succeeds without
+        // the historical-register flag — only occupancy-counting requires
+        // it. See test_confirmed_standalone_deceased_import_makes_a_matched_grave_full()
+        // for the confirmed case.
+        $user = $this->rccUser();
+        $plot = $this->createPlot(['plot_number' => 'HIST-MATCH-1', 'capacity' => 1]);
+
+        $response = $this->actingAs($user)->postJson('/api/import/contracts', [
+            'rows' => [[
+                'record_type' => 'deceased_only',
+                'deceased_name' => 'Historical Matched Deceased',
+                'loc' => 'HIST-MATCH-1',
+            ]],
+            'source_file' => 'deceased-ledger.xlsx',
+        ]);
+
+        $response->assertOk()->assertJsonPath('matched_deceased', 1);
+
+        $record = DeceasedRecord::where('import_batch_id', $response->json('batch_id'))->firstOrFail();
+        $this->assertSame($plot->id, $record->plot_id);
+        $this->assertFalse((bool) $record->historical_occupancy_confirmed);
+
+        $plot->refresh();
+        $this->assertSame(
+            'available',
+            $plot->computed_status,
+            'An unconfirmed imported standalone deceased record must not count as physical occupancy',
+        );
+    }
+
+    public function test_confirmed_standalone_deceased_import_makes_a_matched_grave_full(): void
+    {
+        $user = $this->rccUser();
+        $plot = $this->createPlot(['plot_number' => 'HIST-MATCH-2', 'capacity' => 1]);
+
+        $response = $this->actingAs($user)->postJson('/api/import/contracts', [
+            'rows' => [[
+                'record_type' => 'deceased_only',
+                'deceased_name' => 'Confirmed Historical Deceased',
+                'loc' => 'HIST-MATCH-2',
+            ]],
+            'source_file' => 'burial-register.xlsx',
+            'historical_occupancy_register' => true,
+        ]);
+
+        $response->assertOk()->assertJsonPath('matched_deceased', 1);
+
+        $record = DeceasedRecord::where('import_batch_id', $response->json('batch_id'))->firstOrFail();
+        $this->assertTrue((bool) $record->historical_occupancy_confirmed);
+
+        $plot->refresh();
+        $this->assertSame('full', $plot->computed_status);
+    }
+
+    public function test_manually_created_direct_deceased_record_counts_unconditionally(): void
+    {
+        // Task 1 (fourth follow-up session): a MANUALLY created direct
+        // deceased record (no import_batch_id — an authorized RCC action
+        // via DeceasedRecordController) is unconditionally trusted,
+        // regardless of historical_occupancy_confirmed. Only an IMPORTED
+        // standalone record needs the explicit flag.
+        $plot = $this->createPlot(['plot_number' => 'MANUAL-DIRECT-1', 'capacity' => 1]);
+
+        DeceasedRecord::create([
+            'id' => 'dr-manual-direct-1',
+            'full_name' => 'Manually Recorded Deceased',
+            'plot_id' => $plot->id,
+            'contract_id' => null,
+        ]);
+
+        $plot->refresh();
+        $this->assertSame('full', $plot->computed_status);
+    }
+
+    public function test_reimporting_standalone_deceased_rows_is_idempotent(): void
+    {
+        $user = $this->rccUser();
+        $row = [
+            'record_type' => 'deceased_only',
+            'deceased_name' => 'Repeat Import Deceased',
+            'date_of_birth' => '1930-01-01',
+            'date_of_death' => '1990-05-05',
+            'loc' => 'REPEAT-1',
+        ];
+
+        $this->actingAs($user)->postJson('/api/import/contracts', [
+            'rows' => [$row],
+            'source_file' => 'deceased-ledger.xlsx',
+        ])->assertOk()->assertJsonPath('created', 1);
+
+        $response = $this->actingAs($user)->postJson('/api/import/contracts', [
+            'rows' => [$row],
+            'source_file' => 'deceased-ledger-reimport.xlsx',
+        ]);
+
+        $response->assertOk()
+            ->assertJsonPath('created', 0)
+            ->assertJsonPath('skipped', 1);
+
+        $this->assertSame(1, DeceasedRecord::count());
+    }
+
+    // ── Preview (read-only) ─────────────────────────────────────────────
+
+    public function test_preview_never_mutates_the_database(): void
+    {
+        $user = $this->rccUser();
+        $this->createPlot(['plot_number' => 'PREVIEW-1']);
+
+        $response = $this->actingAs($user)->postJson('/api/import/contracts/preview', [
+            'rows' => [$this->row(['loc' => 'PREVIEW-1'])],
+        ]);
+
+        $response->assertOk()->assertJsonPath('preview', true);
+
+        $this->assertSame(0, Contract::count());
+        $this->assertSame(0, Client::count());
+        $this->assertSame(0, DeceasedRecord::count());
+        $this->assertSame(0, ImportBatch::count());
+    }
+
+    public function test_preview_classifies_a_unique_match(): void
+    {
+        $user = $this->rccUser();
+        $plot = $this->createPlot(['plot_number' => 'PREVIEW-MATCH']);
+
+        $response = $this->actingAs($user)->postJson('/api/import/contracts/preview', [
+            'rows' => [$this->row(['loc' => 'PREVIEW-MATCH'])],
+        ]);
+
+        $response->assertOk()->assertJsonPath('summary.matched_contracts', 1);
+        $row = $response->json('rows')[0];
+        $this->assertSame('MATCHED', $row['result']);
+        $this->assertSame($plot->plot_number, $row['matched_plot_number']);
+        $this->assertSame('PREVIEW-MATCH', $row['original_lot_reference']);
+    }
+
+    public function test_preview_classifies_ambiguous_and_unmatched_rows(): void
+    {
+        $user = $this->rccUser();
+        $this->createPlot(['plot_number' => 'PREVIEW-DUP']);
+        $this->createPlot(['plot_number' => 'PREVIEW-DUP']);
+
+        $response = $this->actingAs($user)->postJson('/api/import/contracts/preview', [
+            'rows' => [
+                $this->row(['client_name' => 'A', 'deceased_name' => 'A Dead', 'or_number' => 'OR-A', 'loc' => 'PREVIEW-DUP']),
+                $this->row(['client_name' => 'B', 'deceased_name' => 'B Dead', 'or_number' => 'OR-B', 'loc' => 'PREVIEW-NOWHERE']),
+            ],
+        ]);
+
+        $response->assertOk()
+            ->assertJsonPath('summary.ambiguous', 1)
+            ->assertJsonPath('summary.unmatched', 1);
+
+        $this->assertSame(0, Contract::count(), 'Preview must never write, even for a classified row');
+    }
+
+    public function test_preview_flags_the_same_rejected_rows_as_confirmation_would(): void
+    {
+        $user = $this->rccUser();
+
+        $response = $this->actingAs($user)->postJson('/api/import/contracts/preview', [
+            'rows' => [$this->row(), $this->row(['client_name' => ''])],
+        ]);
+
+        $response->assertOk();
+        $rejected = $response->json('rejected_rows');
+        $this->assertCount(1, $rejected);
+        $this->assertStringContainsString('client/informant name', $rejected[0]['error']);
+    }
+
+    // ── Task 2: mixed contract/deceased capacity conflicts ─────────────────
+    // docs/automatic-plot-matching-implementation.md Task 2
+
+    public function test_mixed_contract_and_standalone_deceased_row_cannot_both_claim_the_same_slot(): void
+    {
+        $user = $this->rccUser();
+        $this->createPlot(['plot_number' => 'MIX-1', 'capacity' => 1]);
+
+        $response = $this->actingAs($user)->postJson('/api/import/contracts', [
+            'rows' => [
+                $this->row(['loc' => 'MIX-1']),
+                [
+                    'record_type' => 'deceased_only',
+                    'deceased_name' => 'Mixed Batch Deceased',
+                    'loc' => 'MIX-1',
+                ],
+            ],
+            'source_file' => 'mixed.xlsx',
+        ]);
+
+        $response->assertOk();
+
+        // Exactly one of the two must have actually claimed the slot.
+        $this->assertSame(1, $response->json('matched_contracts') + $response->json('matched_deceased'));
+
+        $contract = Contract::where('import_batch_id', $response->json('batch_id'))->first();
+        $record = DeceasedRecord::whereNull('contract_id')->where('import_batch_id', $response->json('batch_id'))->first();
+
+        // The contract is matched first, so it claims the only slot; the
+        // standalone deceased row is left unassigned rather than over-filling.
+        $this->assertNotNull($contract->plot_id);
+        $this->assertNull($record->plot_id);
+    }
+
+    public function test_preview_shows_the_same_mixed_batch_conflict_confirmation_would_produce(): void
+    {
+        $user = $this->rccUser();
+        $this->createPlot(['plot_number' => 'MIX-PREVIEW', 'capacity' => 1]);
+
+        $response = $this->actingAs($user)->postJson('/api/import/contracts/preview', [
+            'rows' => [
+                $this->row(['loc' => 'MIX-PREVIEW']),
+                [
+                    'record_type' => 'deceased_only',
+                    'deceased_name' => 'Mixed Preview Deceased',
+                    'loc' => 'MIX-PREVIEW',
+                ],
+            ],
+        ]);
+
+        $response->assertOk();
+
+        $results = collect($response->json('rows'))->pluck('result');
+        $this->assertSame(1, $results->filter(fn ($r) => $r === 'MATCHED')->count());
+        $this->assertSame(1, $results->filter(fn ($r) => $r === 'CAPACITY_EXCEEDED')->count());
+
+        $this->assertSame(0, Contract::count());
+        $this->assertSame(0, DeceasedRecord::count());
+    }
+
+    public function test_standalone_deceased_import_respects_existing_direct_deceased_capacity(): void
+    {
+        // Task 2's narrower sibling bug: the contract batch's own capacity
+        // gate previously only counted contracts, never existing direct
+        // deceased records — so it could overfill a plot that was already
+        // full purely from a prior direct deceased record.
+        $user = $this->rccUser();
+        $plot = $this->createPlot(['plot_number' => 'DIRECT-FULL', 'capacity' => 1]);
+        DeceasedRecord::create([
+            'id' => 'dr-existing-direct',
+            'full_name' => 'Pre-existing Direct Deceased',
+            'plot_id' => $plot->id,
+            'contract_id' => null,
+        ]);
+
+        $response = $this->actingAs($user)->postJson('/api/import/contracts', [
+            'rows' => [$this->row(['loc' => 'DIRECT-FULL'])],
+            'source_file' => 'legacy-ledger.xlsx',
+        ]);
+
+        $response->assertOk()->assertJsonPath('matched_contracts', 0);
+
+        $contract = Contract::where('import_batch_id', $response->json('batch_id'))->firstOrFail();
+        $this->assertNull($contract->plot_id, 'A plot already full via a direct deceased record must not accept a new contract');
+    }
+
+    // ── Task 1 (second follow-up session): historical_occupancy_register ──
+
+    public function test_ordinary_import_never_sets_historical_occupancy_confirmed(): void
+    {
+        $user = $this->rccUser();
+
+        $response = $this->actingAs($user)->postJson('/api/import/contracts', [
+            'rows' => [$this->row()],
+            'source_file' => 'legacy-ledger.xlsx',
+        ]);
+
+        $response->assertOk();
+        $contract = Contract::where('import_batch_id', $response->json('batch_id'))->firstOrFail();
+        $this->assertFalse((bool) $contract->historical_occupancy_confirmed);
+    }
+
+    public function test_historical_occupancy_register_flag_marks_every_contract_row_in_the_batch(): void
+    {
+        $user = $this->rccUser();
+
+        $response = $this->actingAs($user)->postJson('/api/import/contracts', [
+            'rows' => [
+                $this->row(['or_number' => 'OR-REG-1']),
+                $this->row(['client_name' => 'Other Informant', 'deceased_name' => 'Other Deceased', 'or_number' => 'OR-REG-2']),
+            ],
+            'source_file' => 'burial-register.xlsx',
+            'historical_occupancy_register' => true,
+        ]);
+
+        $response->assertOk()->assertJsonPath('created', 2);
+
+        $contracts = Contract::where('import_batch_id', $response->json('batch_id'))->get();
+        $this->assertCount(2, $contracts);
+        foreach ($contracts as $contract) {
+            $this->assertTrue((bool) $contract->historical_occupancy_confirmed);
+        }
+    }
+
+    public function test_historical_occupancy_register_import_makes_a_matched_grave_full(): void
+    {
+        $user = $this->rccUser();
+        $plot = $this->createPlot(['plot_number' => 'REGISTER-1', 'capacity' => 1]);
+
+        $response = $this->actingAs($user)->postJson('/api/import/contracts', [
+            'rows' => [$this->row([
+                'loc' => 'REGISTER-1',
+                'date_of_death' => now()->subYears(10)->toDateString(),
+            ])],
+            'source_file' => 'burial-register.xlsx',
+            'historical_occupancy_register' => true,
+        ]);
+
+        $response->assertOk()->assertJsonPath('matched_contracts', 1);
+
+        $plot->refresh();
+        $this->assertSame('full', $plot->computed_status);
+
+        $contract = Contract::where('import_batch_id', $response->json('batch_id'))->firstOrFail();
+        $this->assertSame(Contract::STATUS_DRAFT, $contract->status, 'Occupancy confirmation must never advance the contract lifecycle');
+    }
+
+    // ── Task 2 (second follow-up session): Tomb/Lot No. priority over LOC ──
+
+    public function test_tomb_lot_number_wins_over_loc_when_both_present(): void
+    {
+        $user = $this->rccUser();
+
+        $response = $this->actingAs($user)->postJson('/api/import/contracts', [
+            'rows' => [$this->row(['tomb' => 'NMC-NORTH-1', 'loc' => 'Block 1 Lot 2'])],
+            'source_file' => 'legacy-ledger.xlsx',
+        ]);
+
+        $response->assertOk();
+        $contract = Contract::where('import_batch_id', $response->json('batch_id'))->firstOrFail();
+        $this->assertSame('NMC-NORTH-1', $contract->legacy_plot_location);
+    }
+
+    public function test_loc_is_used_only_when_tomb_is_absent(): void
+    {
+        $user = $this->rccUser();
+
+        $response = $this->actingAs($user)->postJson('/api/import/contracts', [
+            'rows' => [$this->row(['tomb' => null, 'loc' => 'Block 1 Lot 2'])],
+            'source_file' => 'legacy-ledger.xlsx',
+        ]);
+
+        $response->assertOk();
+        $contract = Contract::where('import_batch_id', $response->json('batch_id'))->firstOrFail();
+        $this->assertSame('Block 1 Lot 2', $contract->legacy_plot_location);
+    }
+
+    public function test_tomb_lot_suffixes_stay_distinct_lots(): void
+    {
+        $user = $this->rccUser();
+        $plotA = $this->createPlot(['plot_number' => 'NMC-MLT-NICHES-1A']);
+        $plotB = $this->createPlot(['plot_number' => 'NMC-MLT-NICHES-1B']);
+
+        $response = $this->actingAs($user)->postJson('/api/import/contracts', [
+            'rows' => [
+                $this->row(['client_name' => 'A', 'deceased_name' => 'A Dead', 'or_number' => 'OR-1A', 'tomb' => 'NMC-MLT-NICHES-1A', 'loc' => null]),
+                $this->row(['client_name' => 'B', 'deceased_name' => 'B Dead', 'or_number' => 'OR-1B', 'tomb' => 'NMC-MLT-NICHES-1B', 'loc' => null]),
+            ],
+            'source_file' => 'legacy-ledger.xlsx',
+        ]);
+
+        $response->assertOk()->assertJsonPath('matched_contracts', 2);
+
+        $ctrA = Contract::where('legacy_plot_location', 'NMC-MLT-NICHES-1A')->firstOrFail();
+        $ctrB = Contract::where('legacy_plot_location', 'NMC-MLT-NICHES-1B')->firstOrFail();
+        $this->assertSame($plotA->id, $ctrA->plot_id);
+        $this->assertSame($plotB->id, $ctrB->plot_id);
+        $this->assertNotSame($ctrA->plot_id, $ctrB->plot_id, '1A and 1B must never be treated as the same lot');
+    }
+
+    public function test_conflicting_tomb_and_loc_is_reported_not_silently_resolved(): void
+    {
+        $user = $this->rccUser();
+        $plot = $this->createPlot(['plot_number' => 'NMC-SOUTH-12']);
+
+        $response = $this->actingAs($user)->postJson('/api/import/contracts', [
+            'rows' => [$this->row(['tomb' => 'NMC-SOUTH-12', 'loc' => 'NMC-EAST-4'])],
+            'source_file' => 'legacy-ledger.xlsx',
+        ]);
+
+        $response->assertOk();
+        $warnings = $response->json('warnings');
+        $this->assertCount(1, $warnings);
+        $this->assertStringContainsString('NMC-SOUTH-12', $warnings[0]['warning']);
+        $this->assertStringContainsString('NMC-EAST-4', $warnings[0]['warning']);
+
+        // Tomb/Lot No. still wins and the row is still imported — reported,
+        // not blocked, and not silently linked to the LOC-implied grave.
+        $contract = Contract::where('import_batch_id', $response->json('batch_id'))->firstOrFail();
+        $this->assertSame('NMC-SOUTH-12', $contract->legacy_plot_location);
+        $this->assertSame($plot->id, $contract->plot_id);
+    }
+
+    public function test_preview_surfaces_the_same_lot_reference_warning(): void
+    {
+        $user = $this->rccUser();
+
+        $response = $this->actingAs($user)->postJson('/api/import/contracts/preview', [
+            'rows' => [$this->row(['tomb' => 'NMC-LOT-5', 'loc' => 'NMC-LOT-9'])],
+        ]);
+
+        $response->assertOk();
+        $row = $response->json('rows')[0];
+        $this->assertNotNull($row['lot_reference_warning']);
+        $this->assertSame('NMC-LOT-5', $row['original_lot_reference']);
+    }
+
+    public function test_standalone_deceased_tomb_priority_applies_too(): void
+    {
+        $user = $this->rccUser();
+        $plot = $this->createPlot(['plot_number' => 'NMC-LOT-5']);
+
+        $response = $this->actingAs($user)->postJson('/api/import/contracts', [
+            'rows' => [[
+                'record_type' => 'deceased_only',
+                'deceased_name' => 'Tomb Priority Deceased',
+                'tomb' => 'NMC-LOT-5',
+                'loc' => 'Some other description',
+            ]],
+            'source_file' => 'deceased-ledger.xlsx',
+        ]);
+
+        $response->assertOk()->assertJsonPath('matched_deceased', 1);
+
+        $record = DeceasedRecord::where('import_batch_id', $response->json('batch_id'))->firstOrFail();
+        $this->assertSame('NMC-LOT-5', $record->legacy_plot_location);
+        $this->assertSame($plot->id, $record->plot_id);
     }
 }

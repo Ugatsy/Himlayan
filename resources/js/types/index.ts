@@ -222,6 +222,25 @@ export interface Plot {
         data_status: string | null;
         is_verified: boolean;
     }>;
+    /**
+     * PlotOccupancyService::summary() — only present on a single-plot fetch
+     * (GET /api/plots/{id}), never on the bulk list (N+1 risk). See
+     * Plot::getOccupancySummaryAttribute()'s docblock.
+     */
+    occupancy_summary?: {
+        plot_id: string;
+        deceased_count: number;
+        qualifying_contract_count: number;
+        historically_confirmed_draft_count: number;
+        direct_deceased_count: number;
+        occupying_direct_deceased_count: number;
+        occupied_spaces: number;
+        allocated_or_reserved_spaces: number;
+        used_capacity: number;
+        remaining_capacity: number;
+        capacity: number;
+        computed_status: PlotStatus;
+    };
     price?: number;
     nearest_path_node_id?: string;
     notes?: string;
@@ -243,6 +262,22 @@ export interface Plot {
     updatedAt?: string;
     created_at?: string;
     updated_at?: string;
+}
+
+/**
+ * One row of PlotController's `auto_matched` array, returned by
+ * POST/PUT /api/plots(/bulk) — the real result of the automatic
+ * contract/deceased-record matching triggered by a plot create or an
+ * identity change (plot_number/block_id/cemetery_id). A row carries either
+ * `contract_id` or `deceased_record_id`, never both.
+ */
+export interface AutoMatchResult {
+    unlinked?: boolean;
+    contract_id?: string;
+    deceased_record_id?: string;
+    assigned: boolean;
+    plot_number?: string;
+    reason?: 'ambiguous_plot_number' | 'capacity_exceeded' | string;
 }
 
 export interface PathNode {

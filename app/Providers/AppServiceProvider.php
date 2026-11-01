@@ -4,9 +4,11 @@ namespace App\Providers;
 
 use App\Models\ActivityLog;
 use App\Models\Contract;
+use App\Models\DeceasedRecord;
 use App\Models\EmailLog;
 use App\Models\Plot;
 use App\Observers\ContractObserver;
+use App\Observers\DeceasedRecordObserver;
 use App\Observers\PlotObserver;
 use App\Services\PathfindingService;
 use App\Support\GoogleRedirectUri;
@@ -48,6 +50,7 @@ class AppServiceProvider extends ServiceProvider
 
         Plot::observe(PlotObserver::class);
         Contract::observe(ContractObserver::class);
+        DeceasedRecord::observe(DeceasedRecordObserver::class);
 
         // Replaces Inertia's own HttpGateway binding (registered in
         // `register()`, which always runs before any `boot()`) so SSR is only

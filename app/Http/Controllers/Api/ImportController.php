@@ -10,6 +10,7 @@ use App\Models\DeceasedRecord;
 use App\Models\ImportBatch;
 use App\Models\ImportBatchLog;
 use App\Models\Payment;
+use App\Services\PlotMatchingService;
 use App\Support\Money;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -33,6 +34,57 @@ class ImportController extends Controller
      * Trims whitespace and filters out placeholder/invalid values.
      * Does NOT aggressively transform (e.g. "01" and "1" remain distinct).
      */
+    /**
+     * Resolve one row's authoritative lot reference — `tomb`/`lot` is the
+     * primary grave identifier for this cemetery's historical records;
+     * `loc` is secondary/descriptive and is used only when no tomb/lot
+     * number is present. (Previously this preferred `loc` over `tomb`,
+     * which was backwards — see
+     * docs/automatic-plot-matching-implementation.md Task 2, second
+     * follow-up session.) An explicit `legacy_plot_location` field (not
+     * produced by the current frontend, but honoured for any future direct
+     * caller) always wins outright over both.
+     *
+     * When both tomb and loc are present and materially disagree, the tomb
+     * value is still used (it is authoritative), but a non-fatal warning is
+     * returned alongside it so the discrepancy is reported for review
+     * rather than silently linking against whichever column happened to be
+     * read first.
+     *
+     * @return array{0: ?string, 1: ?string} [resolved reference, warning or null]
+     */
+    private static function resolveLotReference(array $row): array
+    {
+        $explicit = self::normalizeLegacyLocation(self::cleanString($row['legacy_plot_location'] ?? null));
+        if ($explicit !== null) {
+            return [$explicit, null];
+        }
+
+        $tomb = self::normalizeLegacyLocation(self::cleanString($row['tomb'] ?? null));
+        $loc = self::normalizeLegacyLocation(self::cleanString($row['loc'] ?? null));
+
+        if ($tomb === null) {
+            return [$loc, null];
+        }
+
+        if ($loc === null) {
+            return [$tomb, null];
+        }
+
+        $normalizedTomb = PlotMatchingService::normalizePlotNumber($tomb);
+        $normalizedLoc = PlotMatchingService::normalizePlotNumber($loc);
+
+        $agree = $normalizedTomb === $normalizedLoc
+            || ($normalizedTomb !== null && $normalizedLoc !== null
+                && (str_contains($normalizedTomb, $normalizedLoc) || str_contains($normalizedLoc, $normalizedTomb)));
+
+        if ($agree) {
+            return [$tomb, null];
+        }
+
+        return [$tomb, "Tomb/Lot No. (\"{$tomb}\") and LOC (\"{$loc}\") disagree — used the Tomb/Lot No. as authoritative; review the LOC value."];
+    }
+
     private static function normalizeLegacyLocation(?string $value): ?string
     {
         if ($value === null) {
@@ -77,10 +129,21 @@ class ImportController extends Controller
             'rows' => ['required', 'array', 'min:1', 'max:'.self::MAX_ROWS],
             'rows.*' => ['array'],
             'source_file' => ['nullable', 'string', 'max:255'],
+            // Explicit, batch-level, auditable signal that this file is a
+            // verified historical grave-occupancy register rather than an
+            // ordinary contract/rental ledger — never inferred from row
+            // content (e.g. a death date). Gates
+            // contracts.historical_occupancy_confirmed, which
+            // PlotOccupancyService requires (in addition to a resolved past
+            // date of death) before a draft imported contract counts toward
+            // occupancy. See docs/automatic-plot-matching-implementation.md
+            // Task 1 (second follow-up session).
+            'historical_occupancy_register' => ['sometimes', 'boolean'],
         ]);
 
         $rawRows = $data['rows'];
         $sourceFile = $request->input('source_file') ?: 'unknown';
+        $historicalOccupancyRegister = (bool) ($data['historical_occupancy_register'] ?? false);
         $userId = $request->user()->id;
         $now = Carbon::now();
 
@@ -125,60 +188,30 @@ class ImportController extends Controller
         }
 
         // ── Phase 1.5: reject duplicate rows — both inside this file and
-        // against contracts already in the database. Without this, re-feeding
-        // a ledger that was imported before silently doubles every contract
-        // (the tables carry no unique constraint, so the DB never objects).
-        $existingFingerprints = $this->loadExistingFingerprints();
-        $seenInFile = [];
-        $unique = [];
+        // against records already in the database. Shared with
+        // previewContracts() so the preview can never disagree with what
+        // confirmation would actually do.
+        $prepared = $this->dedupePreparedRows($prepared, $errors, $skipped);
 
+        // A tomb/lot-vs-LOC disagreement (Task 2) is advisory, not fatal —
+        // the row is still imported (tomb/lot wins as authoritative), but
+        // the discrepancy must be reported rather than silently resolved.
+        $warnings = [];
         foreach ($prepared as $item) {
-            $data = $item['data'];
-            $fingerprint = self::duplicateFingerprint(
-                $data['client_name'],
-                $data['deceased_name'],
-                $data['or_number'],
-                $data['date_paid'],
-                $data['total_amount'],
-            );
-
-            if (isset($existingFingerprints[$fingerprint])) {
-                $skipped++;
-                if (count($errors) < self::MAX_ERRORS) {
-                    $errors[] = [
-                        'row' => $item['index'],
-                        'error' => 'Duplicate record: an identical contract already exists (same client, deceased, OR number, date paid and amount).',
-                    ];
-                }
-
-                continue;
+            if (($item['data']['lot_reference_warning'] ?? null) !== null) {
+                $warnings[] = ['row' => $item['index'], 'warning' => $item['data']['lot_reference_warning']];
             }
-
-            if (isset($seenInFile[$fingerprint])) {
-                $skipped++;
-                if (count($errors) < self::MAX_ERRORS) {
-                    $errors[] = [
-                        'row' => $item['index'],
-                        'error' => 'Duplicate record: an identical row appears earlier in this file.',
-                    ];
-                }
-
-                continue;
-            }
-
-            $seenInFile[$fingerprint] = true;
-            $unique[] = $item;
         }
 
-        $prepared = $unique;
-
         $created = 0;
+        $createdContractIds = [];
+        $createdDeceasedRecordIds = [];
 
         // ── Phase 2: bulk-insert, chunk by chunk.
         foreach (array_chunk($prepared, self::CHUNK_SIZE) as $chunk) {
             try {
-                \DB::transaction(function () use ($chunk, $batchId, $userId, $now): void {
-                    $this->insertChunk($chunk, $batchId, $userId, $now);
+                \DB::transaction(function () use ($chunk, $batchId, $userId, $now, $historicalOccupancyRegister, &$createdContractIds, &$createdDeceasedRecordIds): void {
+                    $this->insertChunk($chunk, $batchId, $userId, $now, $createdContractIds, $createdDeceasedRecordIds, $historicalOccupancyRegister);
                 });
 
                 $created += count($chunk);
@@ -187,8 +220,8 @@ class ImportController extends Controller
                 // rows still land and each bad row reports its own reason.
                 foreach ($chunk as $item) {
                     try {
-                        \DB::transaction(function () use ($item, $batchId, $userId, $now): void {
-                            $this->insertChunk([$item], $batchId, $userId, $now);
+                        \DB::transaction(function () use ($item, $batchId, $userId, $now, $historicalOccupancyRegister, &$createdContractIds, &$createdDeceasedRecordIds): void {
+                            $this->insertChunk([$item], $batchId, $userId, $now, $createdContractIds, $createdDeceasedRecordIds, $historicalOccupancyRegister);
                         });
 
                         $created++;
@@ -198,6 +231,53 @@ class ImportController extends Controller
                             $errors[] = ['row' => $item['index'], 'error' => $e->getMessage()];
                         }
                     }
+                }
+            }
+        }
+
+        // ── Phase 3: match the newly-inserted contracts/deceased records
+        // against existing plots, transactionally, through the one
+        // authoritative matching policy (PlotMatchingService) — not a
+        // second matching implementation living in the importer. Scoped to
+        // exactly this batch's new rows, not every pending record
+        // system-wide (that is Phase 6's bulk-reconciliation job).
+        //
+        // $sharedCounts: one running occupancy ledger passed into BOTH
+        // calls, so a contract row and a standalone-deceased row in the same
+        // file that target the same plot cannot both be linked when only one
+        // slot remains — see docs/automatic-plot-matching-implementation.md
+        // Task 2. Contracts are matched first; the deceased batch's own
+        // seeding would see them anyway via a fresh query once committed,
+        // but sharing the counter explicitly makes that not depend on call
+        // order.
+        $matchedContracts = 0;
+        $matchedDeceased = 0;
+        $sharedCounts = [];
+
+        if ($createdContractIds !== []) {
+            $newContracts = Contract::query()->whereIn('id', $createdContractIds)
+                ->whereNull('plot_id')
+                ->where('status', Contract::STATUS_FOR_PLOT_ASSIGNMENT)
+                ->whereNotNull('legacy_plot_location')
+                ->get();
+
+            foreach (\App\Services\PlotMatchingService::matchPendingContractsBatch($newContracts, false, $sharedCounts) as $result) {
+                if ($result['assigned']) {
+                    $matchedContracts++;
+                }
+            }
+        }
+
+        if ($createdDeceasedRecordIds !== []) {
+            $newStandaloneRecords = DeceasedRecord::query()->whereIn('id', $createdDeceasedRecordIds)
+                ->whereNull('plot_id')
+                ->whereNull('contract_id')
+                ->whereNotNull('legacy_plot_location')
+                ->get();
+
+            foreach (\App\Services\PlotMatchingService::matchStandaloneDeceasedRecordsBatch($newStandaloneRecords, false, $sharedCounts) as $result) {
+                if ($result['assigned']) {
+                    $matchedDeceased++;
                 }
             }
         }
@@ -219,7 +299,8 @@ class ImportController extends Controller
         ActivityLog::record(
             'IMPORT_CONTRACTS',
             'Contracts',
-            "Imported legacy contracts from {$batch->source_file}: {$created} created, {$skipped} skipped.",
+            "Imported legacy contracts from {$batch->source_file}: {$created} created, {$skipped} skipped, "
+                ."{$matchedContracts} contract(s) and {$matchedDeceased} standalone deceased record(s) auto-matched to existing plots.",
             $request,
         );
 
@@ -229,21 +310,280 @@ class ImportController extends Controller
             'created' => $created,
             'skipped' => $skipped,
             'errors' => $errors,
+            'warnings' => $warnings,
+            'matched_contracts' => $matchedContracts,
+            'matched_deceased' => $matchedDeceased,
         ]);
+    }
+
+    /**
+     * Reject duplicate rows — both inside this file and against records
+     * already in the database. Without this, re-feeding a ledger that was
+     * imported before silently doubles every contract (the tables carry no
+     * unique constraint, so the DB never objects). Shared by storeContracts()
+     * and previewContracts() so confirmation can never disagree with what
+     * the preview showed.
+     *
+     * Contract and standalone-deceased rows use different fingerprint shapes
+     * (different element counts once JSON-encoded, so the two can never
+     * collide) but share one $seenInFile map for simplicity.
+     *
+     * @param  array<int, array{index: int|string, data: array<string, mixed>}>  $prepared
+     * @param  array<int, array{row: mixed, error: string}>  $errors
+     * @return array<int, array{index: int|string, data: array<string, mixed>}>
+     */
+    private function dedupePreparedRows(array $prepared, array &$errors, int &$skipped): array
+    {
+        $existingFingerprints = $this->loadExistingFingerprints();
+        $existingDeceasedFingerprints = $this->loadExistingStandaloneDeceasedFingerprints();
+        $seenInFile = [];
+        $unique = [];
+
+        foreach ($prepared as $item) {
+            $data = $item['data'];
+            $isStandaloneDeceased = ($data['record_type'] ?? 'contract') === 'deceased_only';
+
+            if ($isStandaloneDeceased) {
+                $fingerprint = self::standaloneDeceasedFingerprint(
+                    $data['deceased_name'],
+                    $data['date_of_birth'],
+                    $data['date_of_death'],
+                    $data['legacy_plot_location'],
+                );
+                $duplicateInDb = isset($existingDeceasedFingerprints[$fingerprint]);
+                $duplicateMessage = 'Duplicate record: an identical standalone deceased record already exists (same name, dates of birth/death and lot reference).';
+            } else {
+                $fingerprint = self::duplicateFingerprint(
+                    $data['client_name'],
+                    $data['deceased_name'],
+                    $data['or_number'],
+                    $data['date_paid'],
+                    $data['total_amount'],
+                );
+                $duplicateInDb = isset($existingFingerprints[$fingerprint]);
+                $duplicateMessage = 'Duplicate record: an identical contract already exists (same client, deceased, OR number, date paid and amount).';
+            }
+
+            if ($duplicateInDb) {
+                $skipped++;
+                if (count($errors) < self::MAX_ERRORS) {
+                    $errors[] = ['row' => $item['index'], 'error' => $duplicateMessage];
+                }
+
+                continue;
+            }
+
+            if (isset($seenInFile[$fingerprint])) {
+                $skipped++;
+                if (count($errors) < self::MAX_ERRORS) {
+                    $errors[] = [
+                        'row' => $item['index'],
+                        'error' => 'Duplicate record: an identical row appears earlier in this file.',
+                    ];
+                }
+
+                continue;
+            }
+
+            $seenInFile[$fingerprint] = true;
+            $unique[] = $item;
+        }
+
+        return $unique;
+    }
+
+    /**
+     * Read-only dry-run preview of what storeContracts() would do: parse,
+     * normalize, dedupe, then classify each surviving row's plot match
+     * through PlotMatchingService's batch matchers in dry-run mode — no
+     * database write of any kind. Confirmation (storeContracts()) revalidates
+     * the actual database state itself rather than trusting this preview's
+     * snapshot, since real time may pass between preview and confirm.
+     */
+    public function previewContracts(Request $request): JsonResponse
+    {
+        $data = $request->validate([
+            'rows' => ['required', 'array', 'min:1', 'max:'.self::MAX_ROWS],
+            'rows.*' => ['array'],
+        ]);
+
+        $rawRows = $data['rows'];
+        $batchSeq = 'PREVIEW';
+        $errors = [];
+        $skipped = 0;
+        $prepared = [];
+        $position = 0;
+
+        foreach ($rawRows as $idx => $row) {
+            try {
+                $prepared[] = [
+                    'index' => $idx,
+                    'data' => $this->normalizeImportRow($row, $idx, $batchSeq, $position),
+                ];
+            } catch (\Throwable $e) {
+                $skipped++;
+                if (count($errors) < self::MAX_ERRORS) {
+                    $errors[] = ['row' => $idx, 'error' => $e->getMessage()];
+                }
+            }
+
+            $position++;
+        }
+
+        $prepared = $this->dedupePreparedRows($prepared, $errors, $skipped);
+
+        // Task 2: tomb/lot-vs-LOC disagreements, keyed by row index, so they
+        // can be attached to the matching result row below.
+        $lotReferenceWarnings = [];
+        foreach ($prepared as $item) {
+            if (($item['data']['lot_reference_warning'] ?? null) !== null) {
+                $lotReferenceWarnings[$item['index']] = $item['data']['lot_reference_warning'];
+            }
+        }
+
+        // Build transient (unsaved) model instances so PlotMatchingService's
+        // batch matchers — which only read a handful of attributes — can
+        // classify each row exactly as confirmation would, without writing
+        // anything. dryRun: true guarantees neither matcher calls ->update().
+        $contractRows = [];
+        $deceasedRows = [];
+
+        foreach ($prepared as $item) {
+            $rowData = $item['data'];
+
+            if (($rowData['record_type'] ?? 'contract') === 'deceased_only') {
+                $deceasedRows[$item['index']] = new DeceasedRecord([
+                    'id' => 'preview-dr-'.$item['index'],
+                    'full_name' => $rowData['deceased_name'],
+                    'legacy_plot_location' => $rowData['legacy_plot_location'],
+                ]);
+            } else {
+                $contractRows[$item['index']] = new Contract([
+                    'id' => 'preview-ctr-'.$item['index'],
+                    'legacy_plot_location' => $rowData['legacy_plot_location'],
+                    'deceased_name_new' => $rowData['deceased_name'],
+                ]);
+            }
+        }
+
+        // One shared ledger across both calls (Task 2) so a contract row and
+        // a standalone-deceased row targeting the same plot in this same
+        // file cannot both preview as eligible when only one slot remains.
+        $sharedCounts = [];
+
+        $contractMatches = $contractRows === []
+            ? []
+            : \App\Services\PlotMatchingService::matchPendingContractsBatch(collect($contractRows), true, $sharedCounts);
+        $deceasedMatches = $deceasedRows === []
+            ? []
+            : \App\Services\PlotMatchingService::matchStandaloneDeceasedRecordsBatch(collect($deceasedRows), true, $sharedCounts);
+
+        // Re-key each result back to its original row index (the transient
+        // ids above are '<prefix>-<index>', not real database ids).
+        $rows = [];
+        $summary = [
+            'total_rows' => count($rawRows),
+            'matched_contracts' => 0,
+            'matched_deceased' => 0,
+            'unmatched' => 0,
+            'ambiguous' => 0,
+            'capacity_conflicts' => 0,
+            'invalid_reference' => 0,
+            'rows_rejected' => $skipped,
+        ];
+
+        foreach ($contractMatches as $result) {
+            $index = (int) str_replace('preview-ctr-', '', $result['contract_id']);
+            $rows[$index] = [
+                'row' => $index,
+                'record_type' => 'contract',
+                'original_lot_reference' => $result['legacy_plot_location'],
+                'deceased_name' => $result['deceased_name'],
+                'matched_plot_number' => $result['plot_number'] ?? null,
+                'capacity' => $result['capacity'] ?? null,
+                'current_capacity_used' => $result['used_capacity_before'] ?? null,
+                'projected_capacity_used' => $result['used_capacity_after'] ?? null,
+                'result' => $result['result'],
+                'reason' => $result['reason'] ?? null,
+                'lot_reference_warning' => $lotReferenceWarnings[$index] ?? null,
+            ];
+            if ($result['result'] === 'MATCHED') {
+                $summary['matched_contracts']++;
+            } else {
+                self::tallyPreviewSummary($summary, $result['result']);
+            }
+        }
+
+        foreach ($deceasedMatches as $result) {
+            $index = (int) str_replace('preview-dr-', '', $result['deceased_record_id']);
+            $rows[$index] = [
+                'row' => $index,
+                'record_type' => 'deceased_only',
+                'original_lot_reference' => $result['legacy_plot_location'],
+                'deceased_name' => $result['deceased_name'],
+                'matched_plot_number' => $result['plot_number'] ?? null,
+                'capacity' => $result['capacity'] ?? null,
+                'current_capacity_used' => $result['used_capacity_before'] ?? null,
+                'projected_capacity_used' => $result['used_capacity_after'] ?? null,
+                'result' => $result['result'],
+                'reason' => $result['reason'] ?? null,
+                'lot_reference_warning' => $lotReferenceWarnings[$index] ?? null,
+            ];
+            if ($result['result'] === 'MATCHED') {
+                $summary['matched_deceased']++;
+            } else {
+                self::tallyPreviewSummary($summary, $result['result']);
+            }
+        }
+
+        ksort($rows);
+
+        return response()->json([
+            'success' => true,
+            'preview' => true,
+            'summary' => $summary,
+            'rows' => array_values($rows),
+            'rejected_rows' => $errors,
+        ]);
+    }
+
+    /** Called only for a non-MATCHED result — MATCHED is tallied by the caller, which knows whether it was a contract or a standalone deceased row. */
+    private static function tallyPreviewSummary(array &$summary, string $result): void
+    {
+        match ($result) {
+            'UNMATCHED' => $summary['unmatched']++,
+            'AMBIGUOUS' => $summary['ambiguous']++,
+            'CAPACITY_EXCEEDED' => $summary['capacity_conflicts']++,
+            'INVALID_REFERENCE' => $summary['invalid_reference']++,
+            default => null,
+        };
     }
 
     /**
      * Turn one raw spreadsheet row into a fully-normalized import payload.
      *
+     * Dispatches on an explicit `record_type` field: 'deceased_only' (opt-in
+     * only — never inferred from a merely-blank client_name, which stays a
+     * rejected row exactly as before, pinned by
+     * test_row_without_client_name_is_skipped_with_an_actionable_reason) for
+     * a standalone historical deceased record with no contract; anything
+     * else (including an absent field) is the existing contract row path,
+     * unchanged.
+     *
      * @param  array<int|string, mixed>  $row
      * @return array<string, mixed>
      *
      * @throws \InvalidArgumentException when the row cannot become a contract
+     *     or standalone deceased record
      */
     private function normalizeImportRow(mixed $row, int|string $idx, string $batchSeq, int $position): array
     {
         if (! is_array($row)) {
             throw new \InvalidArgumentException("Row {$idx}: expected an object, got ".gettype($row).'.');
+        }
+
+        if (self::cleanString($row['record_type'] ?? null) === 'deceased_only') {
+            return $this->normalizeStandaloneDeceasedRow($row, $idx);
         }
 
         $clientName = self::cleanString($row['client_name'] ?? null);
@@ -277,6 +617,8 @@ class ImportController extends Controller
         $commencementDate ??= $contractDate;
         $expirationDate ??= Carbon::parse($commencementDate)->addYears(10)->toDateString();
 
+        [$legacyPlotLocation, $lotReferenceWarning] = self::resolveLotReference($row);
+
         return [
             'client_name' => $clientName,
             'address' => self::cleanString($row['address'] ?? null),
@@ -293,11 +635,8 @@ class ImportController extends Controller
             'ordinance_period' => self::cleanString($row['ordinance_period'] ?? null),
             'lot_type' => self::cleanString($row['lot_type'] ?? null),
             'location' => self::cleanString($row['location'] ?? null),
-            'legacy_plot_location' => self::normalizeLegacyLocation(
-                self::cleanString($row['legacy_plot_location'] ?? null)
-                ?? self::cleanString($row['loc'] ?? null)
-                ?? self::cleanString($row['tomb'] ?? null)
-            ),
+            'legacy_plot_location' => $legacyPlotLocation,
+            'lot_reference_warning' => $lotReferenceWarning,
             'contract_date' => $contractDate,
             'commencement_date' => $commencementDate,
             'expiration_date' => $expirationDate,
@@ -305,6 +644,47 @@ class ImportController extends Controller
             'amount_paid' => $amountPaid,
             'or_number' => self::cleanString($row['or_number'] ?? null),
             'date_paid' => $datePaid,
+            'record_type' => 'contract',
+        ];
+    }
+
+    /**
+     * Normalize a standalone historical deceased row — no client, no
+     * contract. Opt-in only via `record_type: 'deceased_only'`.
+     *
+     * Requires both a deceased name AND a lot/location reference: a record
+     * with no reference could never be matched or reconciled later by
+     * anything other than its name, which Phase 5 explicitly disallows
+     * ("do not match standalone records by deceased name alone") — so
+     * rather than create an orphan nobody can ever find again, the row is
+     * rejected the same way a contract row with no client is.
+     *
+     * @param  array<int|string, mixed>  $row
+     * @return array<string, mixed>
+     *
+     * @throws \InvalidArgumentException when the row has no name or no
+     *     lot reference
+     */
+    private function normalizeStandaloneDeceasedRow(array $row, int|string $idx): array
+    {
+        $deceasedName = self::cleanString($row['deceased_name'] ?? null);
+        if ($deceasedName === null) {
+            throw new \InvalidArgumentException('Missing deceased name — every standalone deceased row needs one.');
+        }
+
+        [$legacyLocation, $lotReferenceWarning] = self::resolveLotReference($row);
+
+        if ($legacyLocation === null) {
+            throw new \InvalidArgumentException('Missing lot/location reference — a standalone deceased row with no reference can never be matched to a grave.');
+        }
+
+        return [
+            'record_type' => 'deceased_only',
+            'deceased_name' => $deceasedName,
+            'date_of_birth' => self::parseDate($row['date_of_birth'] ?? null, 'date_of_birth', $idx),
+            'date_of_death' => self::parseDate($row['date_of_death'] ?? null, 'date_of_death', $idx),
+            'legacy_plot_location' => $legacyLocation,
+            'lot_reference_warning' => $lotReferenceWarning,
         ];
     }
 
@@ -313,12 +693,29 @@ class ImportController extends Controller
      *
      * Imported contracts always start unassigned (plot_id null), so the
      * ContractObserver plot recomputation is a no-op here and skipping model
-     * events for the mass insert changes nothing downstream.
+     * events for the mass insert changes nothing downstream. A
+     * `record_type: 'deceased_only'` row skips the client/contract/payment
+     * writes entirely and becomes a bare, contract-less DeceasedRecord that
+     * preserves its legacy_plot_location for later matching (Phase 5).
+     *
+     * $createdContractIds / $createdDeceasedRecordIds are appended to (by
+     * reference) so the caller can run PlotMatchingService against exactly
+     * the rows this call just created, without a second query to rediscover
+     * them.
      *
      * @param  array<int, array{index: int|string, data: array<string, mixed>}>  $chunk
+     * @param  array<int, string>  $createdContractIds
+     * @param  array<int, string>  $createdDeceasedRecordIds
      */
-    private function insertChunk(array $chunk, string $batchId, string $userId, Carbon $now): void
-    {
+    private function insertChunk(
+        array $chunk,
+        string $batchId,
+        string $userId,
+        Carbon $now,
+        array &$createdContractIds = [],
+        array &$createdDeceasedRecordIds = [],
+        bool $historicalOccupancyRegister = false,
+    ): void {
         $clientRows = [];
         $contractRows = [];
         $paymentRows = [];
@@ -329,8 +726,35 @@ class ImportController extends Controller
         foreach ($chunk as $item) {
             $row = $item['data'];
 
+            if (($row['record_type'] ?? 'contract') === 'deceased_only') {
+                $deceasedId = 'dr-'.Str::uuid();
+                $deceasedRows[] = [
+                    'id' => $deceasedId,
+                    'full_name' => $row['deceased_name'],
+                    'date_of_birth' => $row['date_of_birth'],
+                    'date_of_death' => $row['date_of_death'],
+                    'contract_id' => null,
+                    'plot_id' => null,
+                    'legacy_plot_location' => $row['legacy_plot_location'],
+                    'import_batch_id' => $batchId,
+                    // Task 1 (fourth follow-up session): an imported
+                    // standalone deceased record only counts toward
+                    // occupancy once the import source is explicitly
+                    // declared a verified register — the same flag that
+                    // gates contracts.historical_occupancy_confirmed.
+                    'historical_occupancy_confirmed' => $historicalOccupancyRegister,
+                    'created_at' => $now,
+                    'updated_at' => $now,
+                ];
+                $logRows[] = self::logRow($batchId, $userId, DeceasedRecord::class, $deceasedId, "Created standalone deceased record \"{$row['deceased_name']}\"", $now);
+                $createdDeceasedRecordIds[] = $deceasedId;
+
+                continue;
+            }
+
             $clientId = 'cli-'.Str::uuid();
             $contractId = 'ctr-'.Str::uuid();
+            $createdContractIds[] = $contractId;
 
             $clientRows[] = [
                 'id' => $clientId,
@@ -365,6 +789,7 @@ class ImportController extends Controller
                 'status' => Contract::STATUS_FOR_PLOT_ASSIGNMENT,
                 'deceased_name_new' => $row['deceased_name'],
                 'import_batch_id' => $batchId,
+                'historical_occupancy_confirmed' => $historicalOccupancyRegister,
                 'created_at' => $now,
                 'updated_at' => $now,
             ];
@@ -609,6 +1034,53 @@ class ImportController extends Controller
                 $row->or_number,
                 $row->date_paid,
                 isset($row->total_amount) ? (float) $row->total_amount : 0.0,
+            )] = true;
+        }
+
+        return $fingerprints;
+    }
+
+    /**
+     * Identity for a standalone (contract-less) deceased row: name, both
+     * dates, and the lot reference — there is no client/OR-number/amount to
+     * compare for these. A 4-element JSON array can never collide with
+     * duplicateFingerprint()'s 5-element one, so both share one
+     * $seenInFile map in storeContracts() safely.
+     */
+    private static function standaloneDeceasedFingerprint(
+        ?string $deceasedName,
+        ?string $dateOfBirth,
+        ?string $dateOfDeath,
+        ?string $legacyPlotLocation,
+    ): string {
+        return json_encode([
+            self::fingerprintText($deceasedName),
+            self::fingerprintDate($dateOfBirth),
+            self::fingerprintDate($dateOfDeath),
+            self::fingerprintText($legacyPlotLocation),
+        ]);
+    }
+
+    /**
+     * Mirrors loadExistingFingerprints() for standalone deceased records
+     * already in the database (contract_id IS NULL).
+     *
+     * @return array<string, true>
+     */
+    private function loadExistingStandaloneDeceasedFingerprints(): array
+    {
+        $rows = \DB::table('deceased_records')
+            ->whereNull('contract_id')
+            ->get(['full_name', 'date_of_birth', 'date_of_death', 'legacy_plot_location']);
+
+        $fingerprints = [];
+
+        foreach ($rows as $row) {
+            $fingerprints[self::standaloneDeceasedFingerprint(
+                $row->full_name,
+                $row->date_of_birth,
+                $row->date_of_death,
+                $row->legacy_plot_location,
             )] = true;
         }
 

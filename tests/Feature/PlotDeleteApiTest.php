@@ -107,4 +107,49 @@ class PlotDeleteApiTest extends TestCase
         $response->assertStatus(401);
         $this->assertDatabaseHas('plots', ['id' => $plot->id, 'deleted_at' => null]);
     }
+
+    /**
+     * A double-click on the delete action fires the same DELETE request twice
+     * in quick succession. The first must succeed; the second must land as a
+     * plain 404 ("already gone"), never a 500, never a second fabricated
+     * success, and never a resurrection of the plot.
+     */
+    public function test_double_click_delete_is_a_204_then_a_404_not_two_successes(): void
+    {
+        $plot = $this->makePlot('del-doubleclick');
+        $engineer = $this->engineer();
+
+        $first = $this->actingAs($engineer)->deleteJson('/api/plots/'.$plot->id);
+        $second = $this->actingAs($engineer)->deleteJson('/api/plots/'.$plot->id);
+
+        $first->assertOk()->assertJson(['success' => true]);
+        $second->assertStatus(404)->assertJson(['success' => false]);
+        $this->assertDatabaseMissing('plots', ['id' => $plot->id, 'deleted_at' => null]);
+    }
+
+    /**
+     * Mirrors a fast drag-release-drag-release: two PATCH-style updates to the
+     * same plot's geometry land back to back. The server must persist exactly
+     * the last one written, not an interleaved or stale value, and must not
+     * error on the repeat.
+     */
+    public function test_rapid_duplicate_geometry_updates_converge_on_the_last_value(): void
+    {
+        $plot = $this->makePlot('drag-rapid');
+        $engineer = $this->engineer();
+
+        $this->actingAs($engineer)
+            ->putJson('/api/plots/'.$plot->id, ['lat' => 14.6001, 'lng' => 121.0001])
+            ->assertOk();
+
+        $this->actingAs($engineer)
+            ->putJson('/api/plots/'.$plot->id, ['lat' => 14.6002, 'lng' => 121.0002])
+            ->assertOk();
+
+        $this->assertDatabaseHas('plots', [
+            'id' => $plot->id,
+            'lat' => 14.6002,
+            'lng' => 121.0002,
+        ]);
+    }
 }

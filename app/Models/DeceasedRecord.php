@@ -24,9 +24,11 @@ class DeceasedRecord extends Model
         'date_of_death',
         'contract_id',
         'plot_id',
+        'legacy_plot_location',
         'sort_order',
         'inquiry_id',
         'import_batch_id',
+        'historical_occupancy_confirmed',
         'data_status',
         'is_verified',
         'verified_at',
@@ -40,6 +42,7 @@ class DeceasedRecord extends Model
             'date_of_birth' => 'date',
             'date_of_death' => 'date',
             'is_verified' => 'boolean',
+            'historical_occupancy_confirmed' => 'boolean',
             'verified_at' => 'datetime',
         ];
     }

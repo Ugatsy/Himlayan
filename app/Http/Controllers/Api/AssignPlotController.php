@@ -50,7 +50,12 @@ class AssignPlotController extends Controller
                 return ['success' => false, 'error' => 'This contract already has a plot assigned.', 'code' => 422];
             }
 
-            $plot = Plot::find($data['plot_id']);
+            // Locked, not a plain find(): every assignment path now locks the
+            // plot row before re-checking capacity (Task 3, second follow-up
+            // session) so two concurrent requests — this one and e.g. an
+            // automatic match or a bulk reconciliation run — cannot both
+            // pass the check for the same plot.
+            $plot = Plot::query()->lockForUpdate()->find($data['plot_id']);
 
             if (! $plot) {
                 return ['success' => false, 'error' => 'Plot not found.', 'code' => 404];
@@ -60,12 +65,12 @@ class AssignPlotController extends Controller
                 return ['success' => false, 'error' => 'Cannot assign a deleted plot.', 'code' => 422];
             }
 
-            // Re-check capacity inside the transaction to prevent race conditions
-            // Count all non-cancelled contracts with this plot assigned (including draft)
-            $occupyingCount = Contract::query()
-                ->where('plot_id', $plot->id)
-                ->where('status', '!=', Contract::STATUS_CANCELLED)
-                ->count();
+            // Re-check capacity inside the transaction, under the one shared
+            // rule every assignment path uses (contracts + direct deceased —
+            // PlotMatchingService::seedOccupyingCounts()), to prevent race
+            // conditions and to stop undercounting an existing direct
+            // deceased record's claim on this plot.
+            $occupyingCount = \App\Services\PlotMatchingService::seedOccupyingCounts([$plot->id])[$plot->id] ?? 0;
 
             if ($occupyingCount >= (int) $plot->capacity) {
                 return ['success' => false, 'error' => "Plot #{$plot->plot_number} is already at full capacity.", 'code' => 422];

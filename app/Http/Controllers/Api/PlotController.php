@@ -8,10 +8,12 @@ use App\Models\ActivityLog;
 use App\Models\ApartmentStack;
 use App\Models\Block;
 use App\Models\Burial;
+use App\Models\CemeteryMap;
 use App\Models\DeceasedRecord;
 use App\Models\Plot;
 use App\Services\LegacyPlotMatcher;
 use App\Services\PathfindingService;
+use App\Services\PlotMatchingService;
 use App\Services\RentalComputationService;
 use App\Support\BlockAssignment;
 use Illuminate\Http\JsonResponse;
@@ -23,6 +25,73 @@ class PlotController extends Controller
 {
     /** Maximum number of deceased-name stacks allowed on an apartment lot. */
     private const MAX_STACKS = 8;
+
+    private const DEFAULT_REGULAR_CAPACITY = 10;
+
+    private const MAX_REGULAR_CAPACITY = 20;
+
+    private static function validateRegularCapacity(?int $capacity, string $view): void
+    {
+        if ($view !== 'apartment' && $capacity !== null && $capacity > self::MAX_REGULAR_CAPACITY) {
+            throw \Illuminate\Validation\ValidationException::withMessages([
+                'capacity' => 'Single/Ground plot capacity must be between 1 and 20.',
+            ]);
+        }
+    }
+
+    /**
+     * Counts-only summary of an auto_matched array for the audit log — no
+     * client/contract/financial details, just how many of each record type
+     * were linked or flagged, so an Engineer-triggered automatic match is
+     * traceable the same way IMPORT_CONTRACTS/RECONCILE_PLOT_MATCHES already
+     * are (Task 9, second follow-up session). Returns null when nothing
+     * happened, so callers can skip appending an empty clause.
+     *
+     * @param  array<int, array<string, mixed>>  $autoMatched
+     */
+    private static function summarizeAutoMatch(array $autoMatched): ?string
+    {
+        if ($autoMatched === []) {
+            return null;
+        }
+
+        $linkedContracts = 0;
+        $linkedDeceased = 0;
+        $flagged = 0;
+        $unlinked = 0;
+
+        foreach ($autoMatched as $result) {
+            if ($result['unlinked'] ?? false) {
+                $unlinked++;
+            }
+            $isDeceasedRow = array_key_exists('deceased_record_id', $result);
+
+            if ($result['assigned'] ?? false) {
+                $isDeceasedRow ? $linkedDeceased++ : $linkedContracts++;
+            } elseif (! ($result['unlinked'] ?? false)) {
+                $flagged++;
+            }
+        }
+
+        $parts = [];
+        if ($linkedContracts > 0) {
+            $parts[] = "{$linkedContracts} contract(s)";
+        }
+        if ($linkedDeceased > 0) {
+            $parts[] = "{$linkedDeceased} deceased record(s)";
+        }
+
+        $summary = $parts !== [] ? 'auto-linked '.implode(' and ', $parts) : 'no records auto-linked';
+        if ($unlinked > 0) {
+            $summary .= "; {$unlinked} deceased record(s) detached after lot-reference change";
+        }
+
+        if ($flagged > 0) {
+            $summary .= "; {$flagged} candidate(s) flagged for review (ambiguous or capacity-exceeded)";
+        }
+
+        return $summary;
+    }
 
     /** Whitelist of fields the update endpoint is allowed to change.
      *
@@ -89,29 +158,76 @@ class PlotController extends Controller
             });
         }
 
+        // Opt-in only: an absent cemetery_id must keep returning every plot,
+        // exactly as before. Admin/reporting screens, the contract form's plot
+        // picker, and a workspace's own cross-cemetery export all depend on
+        // that organisation-wide read (see RequiresCemeteryScope's docblock) —
+        // this filter exists for a caller that explicitly names one cemetery.
+        if (($cemeteryId = $request->query('cemetery_id')) !== null && trim((string) $cemeteryId) !== '') {
+            $cemeteryId = trim((string) $cemeteryId);
+
+            if ($cemeteryId === 'null') {
+                // The literal string "null" is the wire form of "the default,
+                // unassigned cemetery" — plots.cemetery_id IS NULL has no
+                // string value of its own to match against.
+                $query->whereNull('cemetery_id');
+            } elseif (! CemeteryMap::where('cemetery_id', $cemeteryId)->exists()) {
+                return response()->json([
+                    'success' => false,
+                    'error' => 'Unknown cemetery_id.',
+                ], 404);
+            } else {
+                $query->where('cemetery_id', $cemeteryId);
+            }
+        }
+
         $page = max(1, (int) $request->query('page', 1));
         $limit = min(max(1, (int) $request->query('limit', 100)), 10000);
 
-        // A fully-occupied, large cemetery's plot payload (each plot carrying
-        // its contract + deceased relations) exceeds the default 128M PHP
-        // memory_limit around a few thousand plots per page — this request
-        // alone gets more headroom rather than raising the ceiling globally.
-        if ($limit > 2000) {
-            ini_set('memory_limit', '512M');
+        $isGuest = $request->user() === null;
+
+        if ($isGuest) {
+            // Phase 10 (docs/automatic-plot-matching-implementation.md): the
+            // public map's lightweight marker projection. A guest's list
+            // response never eager-loads the contract/deceased relations at
+            // all — it only needs enough to pick a marker icon and color,
+            // not who is buried where (that is show()'s job, on demand,
+            // after a search match). Occupancy is still computed correctly
+            // via the same SQL aggregate ReportController::occupancy()
+            // already uses, so status/color is never wrong, just computed
+            // without the per-row relation cost.
+            $countSql = Plot::activeContractCountSql();
+            $directSql = \App\Services\PlotOccupancyService::directDeceasedCountSql();
+            $query->selectRaw("plots.*, ({$countSql}) as active_contract_count, ({$directSql}) as direct_deceased_count");
+        } else {
+            // A fully-occupied, large cemetery's plot payload (each plot
+            // carrying its contract + deceased relations) exceeds the
+            // default 128M PHP memory_limit around a few thousand plots per
+            // page — this request alone gets more headroom rather than
+            // raising the ceiling globally. Guests never hit this path any
+            // more (their response carries no relations at all), so this is
+            // now exclusively the Engineer/RCC cost it was always about.
+            if ($limit > 2000) {
+                ini_set('memory_limit', '512M');
+            }
+
+            $query->with([
+                'occupyingContractsWithDeceased',
+                'nonOccupyingContractsWithDeceased',
+                'directDeceasedRecordsEagerLoad',
+            ]);
         }
 
-        $paginator = $query->with([
-            'occupyingContractsWithDeceased',
-            'nonOccupyingContractsWithDeceased',
-            'directDeceasedRecordsEagerLoad',
-        ])
-            ->orderBy('plot_number')
-            ->paginate($limit, ['*'], 'page', $page);
+        $paginator = $query->orderBy('plot_number')->paginate($limit, ['*'], 'page', $page);
 
         $items = $paginator->items();
 
-        if ($request->user() === null) {
-            $items = array_map(fn (Plot $plot) => $this->presentPublic($plot), $items);
+        if ($isGuest) {
+            $items = array_map(fn (Plot $plot) => $this->presentPublicList($plot), $items);
+        } elseif ($request->user()->role === 'engineer') {
+            foreach ($items as $plot) {
+                $plot->makeHidden('occupyingContractsWithDeceased');
+            }
         }
 
         return response()->json([
@@ -141,26 +257,195 @@ class PlotController extends Controller
             return response()->json(['success' => false, 'error' => 'Plot not found'], 404);
         }
 
-        $payload = $request->user() === null ? $this->presentPublic($plot) : $plot;
+        if ($request->user()?->role === 'engineer') {
+            $plot->makeHidden('occupyingContractsWithDeceased');
+        }
+
+        // occupancy_summary is deliberately opt-in per instance (see
+        // Plot::getOccupancySummaryAttribute()'s docblock) — show() is a
+        // single-plot fetch, so appending it here costs a handful of extra
+        // queries once, not once per row in a list.
+        $payload = $request->user() === null
+            ? $this->presentPublicDetail($plot)
+            : $plot->append('occupancy_summary');
 
         return response()->json(['success' => true, 'data' => $payload]);
     }
 
     /**
-     * Public (guest) plot payload: drops the raw contract relation — buyer
-     * and contract PII — while the appended, sanitized `occupying_contracts`
-     * accessor is still computed from that eager-loaded relation (so the
-     * public map does not fall into per-plot N+1 queries).
+     * Lightweight guest list projection (Phase 10): identity, geometry, type
+     * and status only — no contract/deceased relations at all, and no
+     * per-row query to get them. `computed_status` is still correct (and
+     * still the only occupancy field this shape carries) but is computed
+     * from the two aggregate columns `index()`'s guest branch selects via
+     * `selectRaw`, never from the relation-backed accessor — which is what
+     * made this safe to call across every row in the list without N+1.
      *
      * @return array<string, mixed>
      */
-    private function presentPublic(Plot $plot): array
+    private function presentPublicList(Plot $plot): array
+    {
+        $usedCapacity = (int) ($plot->active_contract_count ?? 0) + (int) ($plot->direct_deceased_count ?? 0);
+        $capacity = (int) $plot->capacity;
+        $computedStatus = match (true) {
+            $usedCapacity === 0 => 'available',
+            $usedCapacity >= $capacity => 'full',
+            default => 'occupied',
+        };
+
+        // Every appended accessor (computed_status, occupant_count,
+        // remaining_capacity, occupying_contracts, held_contracts,
+        // has_direct_deceased, direct_deceased_records) falls back to its
+        // own fresh query the moment its backing relation is not
+        // eager-loaded — which it deliberately never is on this path. That
+        // per-row fallback query is exactly the N+1 this projection exists
+        // to avoid, so every appended attribute is dropped before
+        // serializing, not just filtered out of the array afterward (by
+        // then the damage — the query — would already be done).
+        $plot->setAppends([]);
+        $payload = $plot->toArray();
+        unset($payload['active_contract_count'], $payload['direct_deceased_count']);
+        $payload['computed_status'] = $computedStatus;
+
+        return $payload;
+    }
+
+    /**
+     * Public (guest) single-plot detail payload — the on-demand fetch after
+     * a search match, where a guest *is* meant to see who is associated
+     * with this specific grave. Drops the raw contract relation (buyer and
+     * contract PII) while the appended, sanitized `occupying_contracts`
+     * accessor is still computed from the already eager-loaded relation
+     * (show() loads it regardless of auth, so this is free here — the N+1
+     * concern only ever applied to the list).
+     *
+     * `held_contracts` is additionally stripped for guests (fixed this
+     * session, not present before): it is draft/cancelled/for-plot-assignment
+     * contracts — never a confirmed occupant — and its own accessor still
+     * includes each one's linked deceased name. That is a legitimate
+     * Engineer/RCC "does this plot have any paperwork at all" signal, but a
+     * public visitor has no reason to see an unreleased, unconfirmed name,
+     * and the field was never read by the public frontend in the first
+     * place (confirmed by inspection — zero references in
+     * MemorialMapPage.tsx) — so there is nothing public-facing that depends
+     * on keeping it.
+     *
+     * @return array<string, mixed>
+     */
+    private function presentPublicDetail(Plot $plot): array
     {
         $payload = $plot->toArray();
 
         unset($payload['occupying_contracts_with_deceased']);
+        unset($payload['held_contracts']);
+        // Engineer/RCC-facing breakdown (counts only, no PII, but no reason
+        // to surface internal provenance concepts like
+        // historically_confirmed_draft_count on the public map either).
+        unset($payload['occupancy_summary']);
 
         return $payload;
+    }
+
+    /**
+     * Public "Find a loved one" search (Phase 10, docs/automatic-plot-matching-implementation.md):
+     * server-side replacement for `MemorialMapPage.tsx`'s `findDeceasedMatches()` client-side
+     * scan over the whole `plots` payload. This is the prerequisite the doc names before the
+     * public map's initial marker payload can ever be trimmed — search must stop depending on
+     * every plot's full relationship tree being in memory first.
+     *
+     * Deliberately reproduces `findDeceasedMatches()`'s exact semantics rather than a looser
+     * "any deceased record" search, so adopting this endpoint cannot silently change what a
+     * visitor can find:
+     *  - Contract-linked matches are scoped to `PlotOccupancyService::applyOccupyingContractScope()`
+     *    — the same qualifying/active subset the public `occupying_contracts` accessor exposes,
+     *    never a draft/cancelled/held contract's deceased name.
+     *  - Direct (contract-less) deceased matches are **not** confirmation-filtered — an
+     *    unconfirmed imported standalone record is still a real, legitimately associated person
+     *    even before it counts toward occupancy (see PlotOccupancyService's class docblock), and
+     *    the client-side matcher never filtered on this either.
+     *  - One result per plot, contract match preferred over a direct one — mirrors
+     *    `findDeceasedMatches()`'s `seenPlotIds` short-circuit exactly, so a plot with several
+     *    matching names does not flood the suggestion list with duplicates of itself.
+     *  - A name that exists on two different plots (possibly two different cemeteries) still
+     *    produces two separate, individually selectable rows — never silently collapsed to one.
+     *
+     * Returns only what the frontend needs to resolve a `Plot` from its own already-loaded
+     * `plots` state and re-run `selectPlotInCemetery()` exactly as today — not a replacement for
+     * that state, so adopting this does not require any change to how the detail sidebar, legend
+     * or pathfinding read a selected plot.
+     */
+    public function publicDeceasedSearch(Request $request): JsonResponse
+    {
+        $query = trim((string) $request->query('q', ''));
+
+        if (mb_strlen($query) < 2) {
+            return response()->json(['success' => true, 'data' => []]);
+        }
+
+        $limit = min(max(1, (int) $request->query('limit', 8)), 20);
+        $like = '%'.str_replace(['!', '%', '_'], ['!!', '!%', '!_'], mb_strtolower($query)).'%';
+
+        $contractMatches = DeceasedRecord::query()
+            ->whereNotNull('contract_id')
+            ->whereRaw("LOWER(full_name) LIKE ? ESCAPE '!'", [$like])
+            ->whereHas('contract', function ($q) {
+                $q->whereNotNull('plot_id');
+                \App\Services\PlotOccupancyService::applyOccupyingContractScope($q);
+            })
+            ->with(['contract.plot'])
+            ->orderBy('full_name')
+            ->limit($limit * 2)
+            ->get()
+            ->filter(fn (DeceasedRecord $r) => $r->contract?->plot !== null);
+
+        $directMatches = DeceasedRecord::query()
+            ->whereNull('contract_id')
+            ->whereNotNull('plot_id')
+            ->where(function ($q) use ($like) {
+                $q->whereRaw("LOWER(full_name) LIKE ? ESCAPE '!'", [$like])
+                    ->orWhereRaw("LOWER(first_name) LIKE ? ESCAPE '!'", [$like])
+                    ->orWhereRaw("LOWER(last_name) LIKE ? ESCAPE '!'", [$like]);
+            })
+            ->with('plot')
+            ->orderBy('full_name')
+            ->limit($limit * 2)
+            ->get()
+            ->filter(fn (DeceasedRecord $r) => $r->plot !== null);
+
+        $results = [];
+
+        foreach ($contractMatches as $record) {
+            $plot = $record->contract->plot;
+            $results[$plot->id] ??= [
+                'id' => "contract-{$record->contract_id}",
+                'name' => $record->full_name,
+                'plot_id' => $plot->id,
+                'plot_number' => $plot->plot_number,
+                'section' => $plot->section,
+                'cemetery_id' => $plot->cemetery_id,
+                'type' => 'deceased',
+                'date_of_death' => null,
+            ];
+        }
+
+        foreach ($directMatches as $record) {
+            $plot = $record->plot;
+            $results[$plot->id] ??= [
+                'id' => "direct-{$record->id}",
+                'name' => $record->full_name ?: trim(implode(', ', array_filter([$record->last_name, $record->first_name]))),
+                'plot_id' => $plot->id,
+                'plot_number' => $plot->plot_number,
+                'section' => $plot->section,
+                'cemetery_id' => $plot->cemetery_id,
+                'type' => 'deceased',
+                'date_of_death' => $record->date_of_death,
+            ];
+        }
+
+        return response()->json([
+            'success' => true,
+            'data' => array_slice(array_values($results), 0, $limit),
+        ]);
     }
 
     /**
@@ -225,6 +510,7 @@ class PlotController extends Controller
             $lotType = $data['lot_type'];
             $view = $data['lot_view'] ?? 'single';
             $kind = $data['lot_kind'] ?? 'individual';
+            self::validateRegularCapacity($data['capacity'] ?? null, $view);
 
             // Authoritative burial dimensions default to the ordinance
             // standard (1 m x 2 m) for individual lots.
@@ -259,10 +545,12 @@ class PlotController extends Controller
                         ->filter()
                         ->values();
                     $maxNum = $existingNumbers->isNotEmpty() ? $existingNumbers->max() : 0;
-                    $requestedNum = (int) $bareNumber;
-                    // If requested number already exists, use max + 1
-                    $seq = $existingNumbers->contains($requestedNum) ? $maxNum + 1 : max($requestedNum, $maxNum + 1);
-                    $finalPlotNumber = $blockLabel.'-'.$seq;
+                    // Explicit legacy references must survive block numbering for auto-matching.
+                    if (is_numeric($bareNumber)) {
+                        $requestedNum = (int) $bareNumber;
+                        $seq = $existingNumbers->contains($requestedNum) ? $maxNum + 1 : max($requestedNum, $maxNum + 1);
+                        $finalPlotNumber = $blockLabel.'-'.$seq;
+                    }
                 }
             }
 
@@ -279,7 +567,7 @@ class PlotController extends Controller
                 'actual_area_sqm' => ($actualW !== null && $actualL !== null) ? round($actualW * $actualL, 2) : null,
                 'ordinance_price' => $data['ordinance_price'] ?? null,
                 'ordinance_reference' => $data['ordinance_reference'] ?? null,
-                'capacity' => $data['capacity'] ?? ($kind === 'family' ? 8 : 5),
+                'capacity' => $data['capacity'] ?? ($view === 'apartment' ? 8 : self::DEFAULT_REGULAR_CAPACITY),
                 'stacks_count' => $view === 'apartment' ? ($data['capacity'] ?? 8) : null,
                 'status' => 'available',
                 'price' => $data['price'] ?? 15000,
@@ -307,12 +595,21 @@ class PlotController extends Controller
             // stored reference is re-derived from the polygons actually on disk.
             BlockAssignment::syncPlot($plot);
 
-            // Auto-match imported legacy contracts to this new plot
+            // Auto-match imported legacy contracts, and standalone historical
+            // deceased records (Task 3), to this new plot.
             $autoMatched = LegacyPlotMatcher::matchPendingContracts($plot);
+            $autoMatched = array_merge($autoMatched, PlotMatchingService::matchStandaloneDeceasedForPlot($plot));
 
             event(PlotWorkspaceChanged::forPlot($plot, PlotWorkspaceChanged::CREATED));
 
-            ActivityLog::record('CREATE_PLOT', 'Map', "Created plot {$plot->plot_number} ({$plot->lot_type}) in section {$plot->section}.", $request);
+            $matchSummary = self::summarizeAutoMatch($autoMatched);
+            ActivityLog::record(
+                'CREATE_PLOT',
+                'Map',
+                "Created plot {$plot->plot_number} ({$plot->lot_type}) in section {$plot->section}."
+                    .($matchSummary !== null ? " {$matchSummary}." : ''),
+                $request,
+            );
 
             return response()->json([
                 'success' => true,
@@ -364,12 +661,14 @@ class PlotController extends Controller
             ]);
 
             $created = [];
+            $autoMatchedAll = [];
 
-            DB::transaction(function () use ($data, &$created, $request) {
+            DB::transaction(function () use ($data, &$created, &$autoMatchedAll, $request) {
                 foreach ($data['plots'] as $plotData) {
                     $lotType = $plotData['lot_type'];
                     $view = $plotData['lot_view'] ?? 'single';
                     $kind = $plotData['lot_kind'] ?? 'individual';
+                    self::validateRegularCapacity($plotData['capacity'] ?? null, $view);
                     $actualW = $plotData['actual_width_m'] ?? ($kind === 'individual' ? 1 : null);
                     $actualL = $plotData['actual_length_m'] ?? ($kind === 'individual' ? 2 : null);
                     // Auto-increment plot_number within the same block to avoid duplicates.
@@ -393,9 +692,11 @@ class PlotController extends Controller
                                 ->filter()
                                 ->values();
                             $maxNum = $existingNumbers->isNotEmpty() ? $existingNumbers->max() : 0;
-                            $requestedNum = (int) $bareNumber;
-                            $seq = $existingNumbers->contains($requestedNum) ? $maxNum + 1 : max($requestedNum, $maxNum + 1);
-                            $finalPlotNumber = $blockLabel.'-'.$seq;
+                            if (is_numeric($bareNumber)) {
+                                $requestedNum = (int) $bareNumber;
+                                $seq = $existingNumbers->contains($requestedNum) ? $maxNum + 1 : max($requestedNum, $maxNum + 1);
+                                $finalPlotNumber = $blockLabel.'-'.$seq;
+                            }
                         }
                     }
 
@@ -412,7 +713,7 @@ class PlotController extends Controller
                         'actual_area_sqm' => ($actualW !== null && $actualL !== null) ? round($actualW * $actualL, 2) : null,
                         'ordinance_price' => $plotData['ordinance_price'] ?? null,
                         'ordinance_reference' => $plotData['ordinance_reference'] ?? null,
-                        'capacity' => $plotData['capacity'] ?? ($kind === 'family' ? 8 : 5),
+                        'capacity' => $plotData['capacity'] ?? ($view === 'apartment' ? 8 : self::DEFAULT_REGULAR_CAPACITY),
                         'stacks_count' => $view === 'apartment' ? ($plotData['capacity'] ?? 8) : null,
                         'status' => 'available',
                         'price' => $plotData['price'] ?? 15000,
@@ -440,20 +741,31 @@ class PlotController extends Controller
                     // stored reference is re-derived from the polygons actually on disk.
                     BlockAssignment::syncPlot($plot);
 
-                    // Auto-match imported legacy contracts to this new plot
+                    // Auto-match imported legacy contracts, and standalone
+                    // historical deceased records (Task 3), to this new plot.
                     $autoMatched = LegacyPlotMatcher::matchPendingContracts($plot);
+                    $autoMatched = array_merge($autoMatched, PlotMatchingService::matchStandaloneDeceasedForPlot($plot));
 
                     event(PlotWorkspaceChanged::forPlot($plot, PlotWorkspaceChanged::CREATED));
 
-                    ActivityLog::record('CREATE_PLOT', 'Map', "Created plot {$plot->plot_number} ({$plot->lot_type}) in section {$plot->section}.", $request);
+                    $matchSummary = self::summarizeAutoMatch($autoMatched);
+                    ActivityLog::record(
+                        'CREATE_PLOT',
+                        'Map',
+                        "Created plot {$plot->plot_number} ({$plot->lot_type}) in section {$plot->section}."
+                            .($matchSummary !== null ? " {$matchSummary}." : ''),
+                        $request,
+                    );
 
                     $created[] = $plot;
+                    $autoMatchedAll = array_merge($autoMatchedAll, $autoMatched);
                 }
             });
 
             return response()->json([
                 'success' => true,
                 'data' => $created,
+                'auto_matched' => $autoMatchedAll,
             ]);
         } catch (\Illuminate\Validation\ValidationException $e) {
             return response()->json([
@@ -484,6 +796,16 @@ class PlotController extends Controller
      */
     private function persistPlotUpdate(Plot $plot, array $data, Request $request): array
     {
+        return DB::transaction(function () use ($plot, $data, $request): array {
+            $currentPlot = Plot::query()->lockForUpdate()->findOrFail($plot->id);
+
+            return $this->persistPlotUpdateInTransaction($currentPlot, $data, $request);
+        }, 3);
+    }
+
+    private function persistPlotUpdateInTransaction(Plot $plot, array $data, Request $request): array
+    {
+        self::validateRegularCapacity($data['capacity'] ?? null, $data['lot_view'] ?? $plot->lot_view ?? $plot->lot_type);
         // lot_type and lot_view are independent — changing one must never
         // overwrite the other.  Only handle apartment stacks_count here.
         if (isset($data['lot_view'])) {
@@ -503,6 +825,22 @@ class PlotController extends Controller
         }
 
         $plot->save();
+
+        // Captured immediately after the main save, before BlockAssignment's
+        // own saveQuietly() below can run a second performUpdate() and
+        // overwrite wasChanged()/getPrevious() with that second save's
+        // (unrelated) dirty set. Previously plot_number's flag was read after
+        // that point, which was only ever correct because the common case
+        // (block_id unchanged) never triggers a second save; a request that
+        // renames a lot and moves it across a block boundary in the same PUT
+        // would have silently skipped the auto-match.
+        $plotNumberChanged = $plot->wasChanged('plot_number');
+        $capacityIncreased = $plot->wasChanged('capacity') && (int) $plot->capacity > (int) ($plot->getPrevious()['capacity'] ?? 0);
+        $cemeteryIdChanged = $plot->wasChanged('cemetery_id');
+        // block_id can also change explicitly in the payload (not only via
+        // the geometry-triggered BlockAssignment call below) — capture that
+        // here, OR it in below once BlockAssignment has had its say.
+        $blockIdChanged = $plot->wasChanged('block_id');
 
         // Invalidate the memo before the broadcast so a reader racing the event never sees a stale graph. Scoped id only.
         // A plot's coordinates are vertices in the routing graph — edge
@@ -538,18 +876,48 @@ class PlotController extends Controller
         // above, but only while the lot stays put — once it moves, the
         // geometry is the authority.
         if (array_key_exists('lat', $data) || array_key_exists('lng', $data)) {
+            $blockIdBeforeSync = $plot->block_id;
             BlockAssignment::syncPlot($plot);
+            if ($plot->block_id !== $blockIdBeforeSync) {
+                $blockIdChanged = true;
+            }
         }
 
-        // Auto-match imported legacy contracts when plot_number changed
+        // Auto-match imported legacy contracts: LegacyPlotMatcher (pinned by
+        // 23 existing tests) still owns the plot_number trigger exactly as
+        // before. block_id/cemetery_id changes previously triggered no
+        // matching at all — PlotMatchingService is the new, additive entry
+        // point for those (see docs/automatic-plot-matching-implementation.md
+        // §0.3/§0.4): it refuses to link when the plot's number is not
+        // unique system-wide instead of guessing.
+        $identityChanged = $plotNumberChanged || $blockIdChanged || $cemeteryIdChanged;
+
         $autoMatched = [];
-        if ($plot->wasChanged('plot_number')) {
-            $autoMatched = LegacyPlotMatcher::matchPendingContracts($plot);
+        if ($plotNumberChanged) {
+            $autoMatched = PlotMatchingService::syncStandaloneReferencesForPlot($plot);
+        }
+        if ($plotNumberChanged || $capacityIncreased) {
+            $autoMatched = array_merge($autoMatched, LegacyPlotMatcher::matchPendingContracts($plot));
+        }
+        if ($blockIdChanged || $cemeteryIdChanged) {
+            $autoMatched = array_merge($autoMatched, PlotMatchingService::matchContractsForPlot($plot));
+        }
+        // Standalone historical deceased records (Task 3) match on any lot
+        // identity change, not just block/cemetery — unlike contracts, they
+        // have no separate LegacyPlotMatcher already covering plot_number.
+        if ($identityChanged || $capacityIncreased) {
+            $autoMatched = array_merge($autoMatched, PlotMatchingService::matchStandaloneDeceasedForPlot($plot));
         }
 
         event(PlotWorkspaceChanged::forPlot($plot->refresh(), PlotWorkspaceChanged::UPDATED));
 
-        ActivityLog::record('UPDATE_PLOT', 'Map', "Updated plot {$plot->plot_number}.", $request);
+        $matchSummary = self::summarizeAutoMatch($autoMatched);
+        ActivityLog::record(
+            'UPDATE_PLOT',
+            'Map',
+            "Updated plot {$plot->plot_number}.".($matchSummary !== null ? " {$matchSummary}." : ''),
+            $request,
+        );
 
         return ['plot' => $plot, 'auto_matched' => $autoMatched];
     }
@@ -653,7 +1021,8 @@ class PlotController extends Controller
                 'plots.*.block_id' => ['sometimes', 'nullable', 'string'],
             ]);
 
-            $updated = DB::transaction(function () use ($data, $request) {
+            $autoMatched = [];
+            $updated = DB::transaction(function () use ($data, $request, &$autoMatched) {
                 $plots = [];
 
                 foreach ($data['plots'] as $plotData) {
@@ -662,7 +1031,9 @@ class PlotController extends Controller
                         continue;
                     }
 
-                    $plots[] = $this->persistPlotUpdate($plot, $plotData, $request)['plot'];
+                    $result = $this->persistPlotUpdate($plot, $plotData, $request);
+                    $plots[] = $result['plot'];
+                    $autoMatched = array_merge($autoMatched, $result['auto_matched']);
                 }
 
                 return $plots;
@@ -674,6 +1045,7 @@ class PlotController extends Controller
                     'updated' => count($updated),
                     'plots' => $updated,
                 ],
+                'auto_matched' => $autoMatched,
             ]);
         } catch (\Illuminate\Validation\ValidationException $e) {
             return response()->json([

@@ -588,6 +588,99 @@ export const MemorialMapPage: React.FC = () => {
     const [connections, setConnections] = useState<PlotConnection[]>([]);
     const [referenceImages, setReferenceImages] = useState<ReferenceImage[]>([]);
     const [selectedPlot, setSelectedPlot] = useState<Plot | null>(null);
+    /**
+     * Phase 10 (docs/automatic-plot-matching-implementation.md): a guest's
+     * `selectedPlot` starts life as the lightweight marker shape (no
+     * `occupying_contracts`/`direct_deceased_records` at all — the guest
+     * list endpoint never sends those keys, not even as empty arrays) and
+     * gets enriched in place once `fetchPlotDetail` resolves. True only
+     * while that enrichment fetch for the *currently selected* plot is in
+     * flight.
+     */
+    const [isSelectedPlotDetailLoading, setIsSelectedPlotDetailLoading] = useState(false);
+    /** Set when the detail fetch for the current selection fails (network error or the grave no longer exists) — shown instead of a blank/stuck sidebar. */
+    const [selectedPlotDetailError, setSelectedPlotDetailError] = useState<string | null>(null);
+    /** Cache of full plot detail by id — a search match and a sidebar open for the same grave must not both pay for the fetch. */
+    const plotDetailCacheRef = useRef<Map<string, Plot>>(new Map());
+    /** De-dupes a detail fetch already in flight for the same plot id (e.g. the dropdown resolving a cross-cemetery match while the sidebar is also enriching the same selection). */
+    const plotDetailInFlightRef = useRef<Map<string, Promise<Plot | null>>>(new Map());
+    /** Bumped on every selection — guards the enrichment fetch against a newer selection's response landing after this one's. */
+    const selectedPlotDetailTokenRef = useRef(0);
+
+    /**
+     * Fetch one plot's full public-safe detail by id (`GET /api/plots/{id}`
+     * — `presentPublicDetail()` for a guest, the untouched authenticated
+     * shape for the RCC embed), cached by id and de-duped against an
+     * in-flight request for the same id. Returns `null` on any failure
+     * (network error or a 404 — the grave was deleted/reassigned since
+     * whatever pointed here was built), never throws, so every caller can
+     * treat "no detail" as one plain case instead of a try/catch.
+     */
+    const fetchPlotDetail = useCallback(async (plotId: string): Promise<Plot | null> => {
+        const cached = plotDetailCacheRef.current.get(plotId);
+        if (cached) return cached;
+
+        const inFlight = plotDetailInFlightRef.current.get(plotId);
+        if (inFlight) return inFlight;
+
+        const request = window.axios
+            .get(`/api/plots/${plotId}`)
+            .then((res) => {
+                if (!res.data?.success || !res.data.data) return null;
+                const detail = res.data.data as Plot;
+                plotDetailCacheRef.current.set(plotId, detail);
+                return detail;
+            })
+            .catch(() => null)
+            .finally(() => {
+                plotDetailInFlightRef.current.delete(plotId);
+            });
+
+        plotDetailInFlightRef.current.set(plotId, request);
+        return request;
+    }, []);
+
+    // Enrich a guest's selection with full detail once it lands. Skipped
+    // entirely for the RCC embed — an authenticated list response already
+    // carries occupying_contracts/direct_deceased_records on every row
+    // (untouched by Phase 10), so there is nothing to fetch. The presence
+    // of `occupying_contracts` (even as `[]`) is itself the "already have
+    // full detail" signal — the lightweight list never sends that key at
+    // all, so `undefined` unambiguously means "not fetched yet".
+    useEffect(() => {
+        const token = ++selectedPlotDetailTokenRef.current;
+        if (isEmbedded) return;
+        if (!selectedPlot) {
+            setSelectedPlotDetailError(null);
+            setIsSelectedPlotDetailLoading(false);
+            return;
+        }
+        if (selectedPlot.occupying_contracts !== undefined) {
+            setSelectedPlotDetailError(null);
+            setIsSelectedPlotDetailLoading(false);
+            return;
+        }
+
+        const plotId = selectedPlot.id;
+        setSelectedPlotDetailError(null);
+        setIsSelectedPlotDetailLoading(true);
+
+        fetchPlotDetail(plotId).then((detail) => {
+            if (selectedPlotDetailTokenRef.current !== token) return;
+            setIsSelectedPlotDetailLoading(false);
+            if (!detail) {
+                setSelectedPlotDetailError(
+                    'This grave record could not be loaded. It may have been removed or reassigned since you found it — please search again.',
+                );
+                return;
+            }
+            setSelectedPlot((prev) => (prev && prev.id === plotId ? { ...prev, ...detail } : prev));
+        });
+        return () => {
+            ++selectedPlotDetailTokenRef.current;
+        };
+    }, [selectedPlot, isEmbedded, fetchPlotDetail]);
+
     const [zoomLevel, setZoomLevel] = useState(19);
     const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
 
@@ -616,11 +709,13 @@ export const MemorialMapPage: React.FC = () => {
      * The query the suggestion matcher is allowed to run against.
      *
      * `mapSearchQuery` has to update on every keystroke — it is the input's
-     * controlled value — but `findDeceasedMatches` walks all 10 000 plots and
-     * the contracts nested inside each one, so tying it to the raw value made
-     * one name search cost a full corpus scan per character. Settling first
-     * means fast typing re-renders only the field: the matcher and the marker
-     * list both read this value instead.
+     * controlled value — but the suggestion lookup now fires a server
+     * request (Phase 10's `resolveDeceasedMatches()`, falling back to a full
+     * client-side `findDeceasedMatches()` corpus scan only if that request
+     * fails), so tying either one to the raw value would mean a request (or
+     * a full scan) per character. Settling first means fast typing re-renders
+     * only the field: the matcher and the marker list both read this value
+     * instead.
      *
      * The debounce is cancelled by `setSearchQueryNow`, which every
      * programmatic set (submit, select, deep link, clear) uses so a search the
@@ -631,6 +726,14 @@ export const MemorialMapPage: React.FC = () => {
     const [selectedDeceasedName, setSelectedDeceasedName] = useState<string | null>(null);
     const [searchFeedback, setSearchFeedback] = useState<string | null>(null);
     const [isDropdownOpen, setIsDropdownOpen] = useState(false);
+    /**
+     * Bumped on every dropdown-suggestion lookup (Phase 10,
+     * docs/automatic-plot-matching-implementation.md: server-side search).
+     * A response whose token no longer matches belongs to a keystroke the
+     * visitor has since typed past — applying it would flash a stale
+     * suggestion list over the current query's real results.
+     */
+    const searchSuggestionsTokenRef = useRef(0);
 
     useEffect(() => {
         if (mapSearchQuery === debouncedSearchQuery) return;
@@ -869,73 +972,111 @@ export const MemorialMapPage: React.FC = () => {
     }
 
     /**
-     * Every deceased whose name contains `query`, across all cemeteries.
+     * Server-side "Find a loved one" lookup (Phase 10,
+     * docs/automatic-plot-matching-implementation.md): calls
+     * `GET /api/plots/search-deceased`, then resolves each result's
+     * `plot_id` back to a full `Plot` object the rest of the page needs
+     * (lat/lng, occupying_contracts, direct_deceased_records, etc. for the
+     * detail sidebar, legend and pathfinding) — preferring the
+     * already-loaded `plots` array, and falling back to `fetchPlotDetail()`
+     * (a direct by-id lookup, not a client-side scan) for a match whose
+     * plot is not in this client's snapshot, so a genuinely valid match is
+     * never silently dropped just because the initial load does not carry
+     * it.
      *
-     * Shared by the suggestion dropdown and the search submit so both see the
-     * same candidate set — previously the submit path stopped at the first hit,
-     * which silently picked an arbitrary cemetery when a name exists in two
-     * parks. A name is matched per plot, so two people with the same name in
-     * different cemeteries produce two separate, individually selectable results.
+     * There used to be a client-side scanning fallback here
+     * (`findDeceasedMatches()`) for when this request failed — it read
+     * `occupying_contracts`/`direct_deceased_records` straight off every
+     * plot in `plots`. Once the guest list payload went lightweight (this
+     * same phase), those keys are never present on a guest's `plots` at
+     * all, so that fallback would have silently "succeeded" with zero
+     * matches on every single failure — exactly the "silently return
+     * incomplete results" the brief warns against. It was removed rather
+     * than left in place producing a false negative: a failed request now
+     * surfaces as an honest, retryable error (`ok: false`) instead.
      */
-    const findDeceasedMatches = useCallback((queryText: string, plotList: Plot[]): DeceasedMatch[] => {
-        const query = queryText.trim().toLowerCase();
-        if (!query) return [];
+    const resolveDeceasedMatches = useCallback(
+        async (queryText: string, plotList: Plot[]): Promise<{ ok: true; matches: DeceasedMatch[] } | { ok: false }> => {
+            const query = queryText.trim();
+            if (!query) return { ok: true, matches: [] };
 
-        const results: DeceasedMatch[] = [];
-        const seenPlotIds = new Set<string>();
+            try {
+                const res = await window.axios.get('/api/plots/search-deceased', { params: { q: query } });
+                const rows: Array<{
+                    id: string;
+                    name: string;
+                    plot_id: string;
+                    plot_number: string;
+                    section: string;
+                    date_of_death?: string | null;
+                }> = res.data?.data ?? [];
 
-        plotList.forEach((p) => {
-            if (seenPlotIds.has(p.id)) return;
-
-            for (const contract of p.occupying_contracts ?? []) {
-                const fullName = contract.deceased?.full_name;
-                if (!fullName || !fullName.toLowerCase().includes(query)) continue;
-
-                seenPlotIds.add(p.id);
-                results.push({
-                    id: `plot-deceased-${p.id}-${contract.id}`,
-                    name: fullName,
-                    plotNumber: p.plot_number,
-                    section: p.section,
-                    type: 'deceased',
-                    plot: p,
-                    dateStr: undefined,
-                });
-                return;
+                const plotById = new Map(plotList.map((p) => [p.id, p]));
+                const resolved: DeceasedMatch[] = [];
+                for (const row of rows) {
+                    let plot = plotById.get(row.plot_id);
+                    if (!plot) {
+                        // Not in this client's own snapshot (e.g. the list
+                        // endpoint's cap) — look it up directly rather than
+                        // dropping a match the server just found.
+                        plot = (await fetchPlotDetail(row.plot_id)) ?? undefined;
+                    }
+                    // A detail failure can also be a network error. Do not
+                    // silently turn a server match into an empty result.
+                    if (!plot) return { ok: false };
+                    resolved.push({
+                        id: row.id,
+                        name: row.name,
+                        plotNumber: row.plot_number,
+                        section: row.section,
+                        type: 'deceased',
+                        plot,
+                        dateStr: row.date_of_death ?? undefined,
+                    });
+                }
+                return { ok: true, matches: resolved };
+            } catch {
+                return { ok: false };
             }
-
-            // A burial recorded before any contract is linked directly to the
-            // plot, so it is not inside occupying_contracts. Scan it here or
-            // those names are invisible to the public "Find a loved one" search.
-            for (const record of p.direct_deceased_records ?? []) {
-                const name =
-                    record.full_name ||
-                    [record.last_name, record.first_name].filter(Boolean).join(', ');
-                if (!name || !name.toLowerCase().includes(query)) continue;
-
-                seenPlotIds.add(p.id);
-                results.push({
-                    id: `plot-direct-deceased-${p.id}-${record.id}`,
-                    name,
-                    plotNumber: p.plot_number,
-                    section: p.section,
-                    type: 'deceased',
-                    plot: p,
-                    dateStr: record.date_of_death ?? undefined,
-                });
-                return;
-            }
-        });
-
-        return results;
-    }, []);
-
-    // The suggestion dropdown reads the shared matcher. Keyed on the settled
-    // query so a burst of keystrokes scans the corpus once, not once each.
-    const searchSuggestions = useMemo(
-        () => findDeceasedMatches(debouncedSearchQuery, plots).slice(0, 8),
-        [findDeceasedMatches, debouncedSearchQuery, plots],
+        },
+        [fetchPlotDetail],
     );
+
+    const [searchSuggestions, setSearchSuggestions] = useState<DeceasedMatch[]>([]);
+    /** Set when the dropdown's own lookup fails — shown with a retry action instead of a false "no matching records" state. */
+    const [searchSuggestionsError, setSearchSuggestionsError] = useState(false);
+
+    // The suggestion dropdown's own lookup — settled query only, so a burst
+    // of keystrokes triggers one request, not one per character. Guarded by
+    // searchSuggestionsTokenRef against a stale response landing after a
+    // newer query has already started.
+    const runSearchSuggestionsLookup = useCallback(() => {
+        const token = ++searchSuggestionsTokenRef.current;
+        const query = debouncedSearchQuery.trim();
+        if (!query) {
+            setSearchSuggestions([]);
+            setSearchSuggestionsError(false);
+            return;
+        }
+
+        resolveDeceasedMatches(query, plots).then((result) => {
+            if (searchSuggestionsTokenRef.current !== token) return;
+            if (!result.ok) {
+                setSearchSuggestionsError(true);
+                setSearchSuggestions([]);
+                return;
+            }
+            setSearchSuggestionsError(false);
+            setSearchSuggestions(result.matches.slice(0, 8));
+        });
+    }, [debouncedSearchQuery, plots, resolveDeceasedMatches]);
+
+    useEffect(() => {
+        runSearchSuggestionsLookup();
+        return () => {
+            ++searchSuggestionsTokenRef.current;
+        };
+    }, [runSearchSuggestionsLookup]);
 
 const handleSelectSuggestion = (suggestion: {
         name: string;
@@ -1605,7 +1746,19 @@ const handleSelectSuggestion = (suggestion: {
             await incrementMapUsageCount();
         }
 
-        const matches = findDeceasedMatches(queryText, plotList);
+        const result = await resolveDeceasedMatches(queryText, plotList);
+
+        if (!result.ok) {
+            // Honest failure, never "no results" — an empty match list here
+            // would otherwise be indistinguishable from a genuine zero-match
+            // search, which is exactly the silently-incomplete result the
+            // brief warns against. Resubmitting the same form is the retry.
+            setSearchFeedback('Search is temporarily unavailable. Please check your connection and try again.');
+            setTimeout(() => setSearchFeedback(null), 10000);
+            return;
+        }
+
+        const matches = result.matches;
 
         if (matches.length === 0) {
             setSearchFeedback(
@@ -1845,6 +1998,8 @@ const handleSelectSuggestion = (suggestion: {
                             onSelectSuggestion={handleSelectSuggestion}
                             feedback={searchFeedback}
                             onPointerOutside={() => setIsDropdownOpen(false)}
+                            error={searchSuggestionsError}
+                            onRetry={runSearchSuggestionsLookup}
                         />
                     )}
 
@@ -2337,6 +2492,8 @@ const handleSelectSuggestion = (suggestion: {
                                 showDates={showDates}
                                 onSelectOccupant={setSelectedDeceasedName}
                                 gateSummary={gateSummaryLabel}
+                                isLoadingDetail={isSelectedPlotDetailLoading}
+                                detailError={selectedPlotDetailError}
                             />
                         }
                         onStepFocus={handleStepFocus}

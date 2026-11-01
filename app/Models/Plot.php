@@ -197,16 +197,17 @@ class Plot extends Model
 
     /**
      * Contracts that hold a slot on this plot — excludes draft, cancelled,
-     * and for_plot_assignment (which always has plot_id = null).
+     * and for_plot_assignment (which always has plot_id = null), EXCEPT a
+     * draft imported contract with a confirmed past date of death (a
+     * historical interment the automatic matchers deliberately leave in
+     * draft forever) — see PlotOccupancyService::applyOccupyingContractScope().
      */
     public function occupyingContracts(): HasMany
     {
-        return $this->contracts()
-            ->whereNotIn('status', [
-                Contract::STATUS_DRAFT,
-                Contract::STATUS_CANCELLED,
-                Contract::STATUS_FOR_PLOT_ASSIGNMENT,
-            ]);
+        $relation = $this->contracts();
+        \App\Services\PlotOccupancyService::applyOccupyingContractScope($relation);
+
+        return $relation;
     }
 
     /**
@@ -247,13 +248,13 @@ class Plot extends Model
     // ── Computed occupancy helpers ──────────────────────────────────────
 
     /**
-     * Number of slots occupied by active contracts.
+     * Number of used spaces: qualifying contracts plus direct (contract-less)
+     * deceased records — each direct record is a real physical occupant, not
+     * merely a flag. See PlotOccupancyService::usedCapacity().
      */
     public function getOccupantCountAttribute(): int
     {
-        return $this->relationLoaded('occupyingContractsWithDeceased')
-            ? $this->getRelation('occupyingContractsWithDeceased')->count()
-            : $this->occupyingContracts()->count();
+        return \App\Services\PlotOccupancyService::usedCapacity($this);
     }
 
     /**
@@ -286,7 +287,9 @@ class Plot extends Model
      */
     public function getFreeSlotsAttribute(): int
     {
-        return max(0, (int) $this->capacity - $this->heldContracts()->count());
+        $allocated = \App\Services\PlotMatchingService::seedOccupyingCounts([$this->id])[$this->id] ?? 0;
+
+        return max(0, (int) $this->capacity - $allocated);
     }
 
     /**
@@ -437,46 +440,61 @@ class Plot extends Model
      */
     public function getComputedStatusAttribute(): string
     {
-        $contracts = $this->relationLoaded('occupyingContractsWithDeceased')
-            ? $this->getRelation('occupyingContractsWithDeceased')
-            : $this->occupyingContracts()->select('id')->get();
+        return \App\Services\PlotOccupancyService::computeStatus($this);
+    }
 
-        $count = $contracts->count();
-
-        if ($count === 0 && ! $this->has_direct_deceased) {
-            return 'available';
-        }
-
-        if ($count >= (int) $this->capacity) {
-            return 'full';
-        }
-
-        return 'occupied';
+    /**
+     * Structured occupancy breakdown for the Engineer relationship panel —
+     * deceased_count, qualifying_contract_count, historically_confirmed_draft_count,
+     * direct_deceased_count, occupying_direct_deceased_count, occupied_spaces,
+     * allocated_or_reserved_spaces, used_capacity, remaining_capacity,
+     * capacity, computed_status (see PlotOccupancyService::summary()).
+     *
+     * Deliberately NOT in $appends — summary() runs several queries
+     * (historicallyConfirmedDraftCount, heldContracts, contractLinkedDeceased)
+     * that are not covered by the eager-loaded relations the bulk list
+     * endpoint already carries, so appending it unconditionally would
+     * reintroduce an N+1 on every plot in a list response
+     * (PlotCemeteryFilterTest::test_cemetery_filtered_results_still_eager_load_relations_without_an_n_plus_1
+     * caught exactly this). PlotController::show() opts a single instance
+     * in via ->append('occupancy_summary') instead — on-demand, one plot
+     * at a time, which is the only place this is currently consumed.
+     *
+     * @return array<string, mixed>
+     */
+    public function getOccupancySummaryAttribute(): array
+    {
+        return \App\Services\PlotOccupancyService::summary($this);
     }
 
     // ── Occupancy query scopes ─────────────────────────────────────────
-    // Single source of truth for occupancy filtering.
-    // Uses SQL subqueries counting active contracts vs capacity.
+    // Single source of truth for occupancy filtering lives in
+    // PlotOccupancyService — these delegate to it so every existing caller
+    // (ReportController, API filters, tests) keeps working unchanged while
+    // gaining direct-deceased-record parity with the computed_status accessor.
 
     public static function activeContractCountSql(): string
     {
-        return '(SELECT COUNT(*) FROM contracts WHERE contracts.plot_id = plots.id AND contracts.status NOT IN (\''.Contract::STATUS_DRAFT.'\', \''.Contract::STATUS_CANCELLED.'\', \''.Contract::STATUS_FOR_PLOT_ASSIGNMENT.'\'))';
+        return \App\Services\PlotOccupancyService::activeContractCountSql();
+    }
+
+    /**
+     * SQL fragment: 1 when the plot row has a direct (contract-less)
+     * deceased record, 0 otherwise.
+     */
+    public static function hasDirectDeceasedSql(): string
+    {
+        return \App\Services\PlotOccupancyService::hasDirectDeceasedSql();
     }
 
     /**
      * Filter plots by computed occupancy status (available / occupied / full).
-     * Derived from live contract relationships, not the cached plots.status column.
+     * Derived from live contract relationships plus direct deceased records,
+     * not the cached plots.status column.
      */
     public function scopeWherePlotStatus($query, string $status): void
     {
-        $countSql = self::activeContractCountSql();
-
-        match ($status) {
-            'available' => $query->whereRaw("{$countSql} = 0"),
-            'occupied' => $query->whereRaw("{$countSql} > 0 AND {$countSql} < plots.capacity"),
-            'full' => $query->whereRaw("{$countSql} >= plots.capacity"),
-            default => null,
-        };
+        \App\Services\PlotOccupancyService::wherePlotStatus($query, $status);
     }
 
     /**

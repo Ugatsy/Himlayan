@@ -72,6 +72,8 @@ export default function PlotRecordsPanel({ plot, burials = [], onRefresh }: Plot
     date_of_birth: r.date_of_birth,
     date_of_death: r.date_of_death,
     contract_id: null,
+    plot_id: plot.id,
+    plot: { id: plot.id, plot_number: plot.plot_number, section: plot.section, lot_type: plot.lot_type },
     inquiry_id: null,
     data_status: r.data_status,
     is_verified: r.is_verified,

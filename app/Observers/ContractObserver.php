@@ -4,6 +4,9 @@ namespace App\Observers;
 
 use App\Models\Contract;
 use App\Models\Plot;
+use App\Services\PlotMatchingService;
+use App\Services\PlotOccupancyService;
+use Illuminate\Support\Facades\DB;
 
 class ContractObserver
 {
@@ -36,18 +39,19 @@ class ContractObserver
      */
     private function recomputePlotStatusAfterChange(Contract $contract): void
     {
-        if (! $contract->plot_id) {
-            return;
-        }
-
         // Only recompute if the fields that affect occupancy changed.
-        $wasChanged = $contract->wasChanged(['plot_id', 'status']);
+        $wasChanged = $contract->wasChanged([
+            'plot_id', 'status', 'import_batch_id', 'historical_occupancy_confirmed',
+            'died_on_new', 'died_on_old',
+        ]);
 
         if (! $wasChanged) {
             return;
         }
 
-        $this->recomputePlotStatus($contract->plot_id);
+        if ($contract->plot_id) {
+            $this->recomputePlotStatus($contract->plot_id);
+        }
 
         // If plot_id changed, also recompute the old plot's status.
         if ($contract->wasChanged('plot_id') && $contract->getOriginal('plot_id')) {
@@ -56,8 +60,10 @@ class ContractObserver
     }
 
     /**
-     * Derive and persist the correct status for a plot based on its
-     * active contracts and capacity.
+     * Derive and persist the correct status for a plot based on its active
+     * contracts, direct deceased records, and capacity. Delegates to
+     * PlotOccupancyService, the single source of truth shared with
+     * PlotObserver and DeceasedRecordObserver.
      */
     private function recomputePlotStatus(string $plotId): void
     {
@@ -66,26 +72,7 @@ class ContractObserver
             return;
         }
 
-        $occupyingCount = Contract::query()
-            ->where('plot_id', $plot->id)
-            ->whereNotIn('status', [
-                Contract::STATUS_DRAFT,
-                Contract::STATUS_CANCELLED,
-                Contract::STATUS_FOR_PLOT_ASSIGNMENT,
-            ])
-            ->count();
-
-        if ($occupyingCount === 0) {
-            $status = 'available';
-        } elseif ($occupyingCount >= (int) $plot->capacity) {
-            $status = 'full';
-        } else {
-            $status = 'occupied';
-        }
-
-        if ($plot->status !== $status) {
-            Plot::withoutEvents(fn () => $plot->update(['status' => $status]));
-        }
+        PlotOccupancyService::recomputeCachedStatus($plot);
     }
 
     // ── Existing logic ─────────────────────────────────────────────────
@@ -127,9 +114,41 @@ class ContractObserver
             ->where('plot_number', $plotNumber)
             ->first();
 
-        if ($plot && ! $plot->trashed()) {
-            $contract->update(['plot_id' => $plot->id]);
+        if (! $plot || $plot->trashed()) {
+            return;
         }
+
+        // Refuse to guess when this number is not unique among active plots
+        // system-wide — the same ambiguity policy LegacyPlotMatcher and
+        // PlotMatchingService enforce (see
+        // docs/automatic-plot-matching-implementation.md §1.A). This path
+        // previously had no such check at all.
+        $normalized = PlotMatchingService::normalizePlotNumber($plot->plot_number);
+        if ($normalized !== null && PlotMatchingService::activePlotsSharingNumber($normalized)->count() > 1) {
+            return;
+        }
+
+        // Lock the plot row and re-count under PlotMatchingService's one
+        // shared capacity rule (contracts + direct deceased) before writing
+        // — Task 3, second follow-up session: every assignment path uses
+        // the same rule and the same plot-row lock, so two concurrent
+        // writers targeting this plot cannot both pass the check. This path
+        // previously had no capacity guard or lock at all.
+        DB::transaction(function () use ($contract, $plot): void {
+            $lockedPlot = Plot::query()->lockForUpdate()->find($plot->id);
+
+            if (! $lockedPlot) {
+                return;
+            }
+
+            $occupyingCount = PlotMatchingService::seedOccupyingCounts([$lockedPlot->id])[$lockedPlot->id] ?? 0;
+
+            if ($occupyingCount >= (int) $lockedPlot->capacity) {
+                return;
+            }
+
+            $contract->update(['plot_id' => $plot->id]);
+        });
     }
 
     private function isActiveLease(Contract $contract): bool

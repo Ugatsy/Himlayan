@@ -10,6 +10,8 @@ node_modules
 bootstrap/ssr
 public/build
 public/hot
+# Host storage links/junctions are recreated by the runtime entrypoint.
+public/storage
 storage/*.key
 storage/logs/*
 bootstrap/cache
