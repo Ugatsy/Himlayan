@@ -927,9 +927,10 @@ const PlotEditorOverlay: React.FC<{
     }
   };
 
-  const startDrag = (e: React.MouseEvent, type: 'resize' | 'rotate', corner?: string) => {
+  const startDrag = (e: React.PointerEvent, type: 'resize' | 'rotate', corner?: string) => {
     e.stopPropagation();
     e.preventDefault();
+    (e.target as HTMLElement).setPointerCapture?.(e.pointerId);
 
     isDragActiveRef.current = true;
     if (editorDragRef) {
@@ -957,7 +958,7 @@ const PlotEditorOverlay: React.FC<{
     let finalLat = plot.lat ?? FALLBACK_PLOT_LAT;
     let finalLng = plot.lng ?? FALLBACK_PLOT_LNG;
 
-    const onMove = (me: MouseEvent) => {
+    const onMove = (me: PointerEvent) => {
       me.stopPropagation();
       me.preventDefault();
 
@@ -1016,13 +1017,14 @@ const PlotEditorOverlay: React.FC<{
       }
     };
 
-    const onUp = (ue?: MouseEvent) => {
+    const onUp = (ue?: PointerEvent) => {
       if (ue) {
         ue.stopPropagation();
         ue.preventDefault();
       }
-      window.removeEventListener('mousemove', onMove);
-      window.removeEventListener('mouseup', onUp);
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+      window.removeEventListener('pointercancel', onUp);
 
       isDragActiveRef.current = false;
       if (editorDragRef) {
@@ -1043,8 +1045,9 @@ const PlotEditorOverlay: React.FC<{
       }
     };
 
-    window.addEventListener('mousemove', onMove);
-    window.addEventListener('mouseup', onUp);
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onUp);
+    window.addEventListener('pointercancel', onUp);
   };
 
   return (
@@ -1075,7 +1078,7 @@ const PlotEditorOverlay: React.FC<{
         {!hideControls && !locked && !isNode && ['nw', 'ne', 'sw', 'se'].map(corner => (
           <div
             key={corner}
-            onMouseDown={(e) => startDrag(e, 'resize', corner)}
+            onPointerDown={(e) => startDrag(e, 'resize', corner)}
             onMouseEnter={handleMouseEnter}
             onMouseLeave={handleMouseLeave}
             style={{
@@ -1086,6 +1089,7 @@ const PlotEditorOverlay: React.FC<{
               border: '2px solid #8b5cf6',
               borderRadius: '50%',
               pointerEvents: 'auto',
+              touchAction: 'none',
               cursor: 'pointer',
               boxShadow: '0 2px 6px rgba(139,92,246,0.4)',
               ...(corner === 'nw' ? { top: -8, left: -8 } : {}),
@@ -1098,17 +1102,17 @@ const PlotEditorOverlay: React.FC<{
         {/* Mid-point width/height handles */}
         {!hideControls && !locked && !isNode && (
           <>
-            <div onMouseDown={(e) => startDrag(e, 'resize', 'n')} onMouseEnter={handleMouseEnter} onMouseLeave={handleMouseLeave} style={{ position: 'absolute', top: -8, left: '50%', transform: 'translateX(-50%)', width: 16, height: 8, backgroundColor: 'white', border: '2px solid #8b5cf6', borderRadius: '4px', pointerEvents: 'auto', cursor: 'pointer', boxShadow: '0 2px 6px rgba(139,92,246,0.4)' }} />
-            <div onMouseDown={(e) => startDrag(e, 'resize', 's')} onMouseEnter={handleMouseEnter} onMouseLeave={handleMouseLeave} style={{ position: 'absolute', bottom: -8, left: '50%', transform: 'translateX(-50%)', width: 16, height: 8, backgroundColor: 'white', border: '2px solid #8b5cf6', borderRadius: '4px', pointerEvents: 'auto', cursor: 'pointer', boxShadow: '0 2px 6px rgba(139,92,246,0.4)' }} />
-            <div onMouseDown={(e) => startDrag(e, 'resize', 'w')} onMouseEnter={handleMouseEnter} onMouseLeave={handleMouseLeave} style={{ position: 'absolute', left: -8, top: '50%', transform: 'translateY(-50%)', width: 8, height: 16, backgroundColor: 'white', border: '2px solid #8b5cf6', borderRadius: '4px', pointerEvents: 'auto', cursor: 'pointer', boxShadow: '0 2px 6px rgba(139,92,246,0.4)' }} />
-            <div onMouseDown={(e) => startDrag(e, 'resize', 'e')} onMouseEnter={handleMouseEnter} onMouseLeave={handleMouseLeave} style={{ position: 'absolute', right: -8, top: '50%', transform: 'translateY(-50%)', width: 8, height: 16, backgroundColor: 'white', border: '2px solid #8b5cf6', borderRadius: '4px', pointerEvents: 'auto', cursor: 'pointer', boxShadow: '0 2px 6px rgba(139,92,246,0.4)' }} />
+            <div onPointerDown={(e) => startDrag(e, 'resize', 'n')} onMouseEnter={handleMouseEnter} onMouseLeave={handleMouseLeave} style={{ position: 'absolute', top: -8, left: '50%', transform: 'translateX(-50%)', width: 16, height: 8, backgroundColor: 'white', border: '2px solid #8b5cf6', borderRadius: '4px', pointerEvents: 'auto', touchAction: 'none', cursor: 'pointer', boxShadow: '0 2px 6px rgba(139,92,246,0.4)' }} />
+            <div onPointerDown={(e) => startDrag(e, 'resize', 's')} onMouseEnter={handleMouseEnter} onMouseLeave={handleMouseLeave} style={{ position: 'absolute', bottom: -8, left: '50%', transform: 'translateX(-50%)', width: 16, height: 8, backgroundColor: 'white', border: '2px solid #8b5cf6', borderRadius: '4px', pointerEvents: 'auto', touchAction: 'none', cursor: 'pointer', boxShadow: '0 2px 6px rgba(139,92,246,0.4)' }} />
+            <div onPointerDown={(e) => startDrag(e, 'resize', 'w')} onMouseEnter={handleMouseEnter} onMouseLeave={handleMouseLeave} style={{ position: 'absolute', left: -8, top: '50%', transform: 'translateY(-50%)', width: 8, height: 16, backgroundColor: 'white', border: '2px solid #8b5cf6', borderRadius: '4px', pointerEvents: 'auto', touchAction: 'none', cursor: 'pointer', boxShadow: '0 2px 6px rgba(139,92,246,0.4)' }} />
+            <div onPointerDown={(e) => startDrag(e, 'resize', 'e')} onMouseEnter={handleMouseEnter} onMouseLeave={handleMouseLeave} style={{ position: 'absolute', right: -8, top: '50%', transform: 'translateY(-50%)', width: 8, height: 16, backgroundColor: 'white', border: '2px solid #8b5cf6', borderRadius: '4px', pointerEvents: 'auto', touchAction: 'none', cursor: 'pointer', boxShadow: '0 2px 6px rgba(139,92,246,0.4)' }} />
           </>
         )}
 
         {/* Rotate Handle */}
         {!hideControls && !locked && (
           <div
-            onMouseDown={(e) => startDrag(e, 'rotate')}
+            onPointerDown={(e) => startDrag(e, 'rotate')}
             onMouseEnter={handleMouseEnter}
             onMouseLeave={handleMouseLeave}
             style={{
@@ -1125,6 +1129,7 @@ const PlotEditorOverlay: React.FC<{
               alignItems: 'center',
               justifyContent: 'center',
               pointerEvents: 'auto',
+              touchAction: 'none',
               cursor: 'grab',
               boxShadow: '0 2px 4px rgba(0,0,0,0.1)'
             }}
@@ -1340,9 +1345,10 @@ const MultiSelectOverlay: React.FC<{
     if (map && map.dragging && !isRotatingRef.current) map.dragging.enable();
   };
 
-  const startRotate = (e: React.MouseEvent) => {
+  const startRotate = (e: React.PointerEvent) => {
     e.stopPropagation();
     e.preventDefault();
+    (e.target as HTMLElement).setPointerCapture?.(e.pointerId);
 
     if (map && map.dragging) map.dragging.disable();
 
@@ -1361,7 +1367,7 @@ const MultiSelectOverlay: React.FC<{
     const startR = plots[0].rotation || 0;
     let currentRotation = startR;
 
-    const onMove = (me: MouseEvent) => {
+    const onMove = (me: PointerEvent) => {
       me.stopPropagation();
       me.preventDefault();
       const angle = Math.atan2(me.clientY - centerY, me.clientX - centerX);
@@ -1372,13 +1378,12 @@ const MultiSelectOverlay: React.FC<{
       onUpdate(anchorId, { rotation: currentRotation });
     };
 
-    const onUp = (ue?: MouseEvent) => {
+    const onUp = (ue?: PointerEvent) => {
       if (ue) {
         ue.stopPropagation();
         ue.preventDefault();
       }
-      window.removeEventListener('mousemove', onMove);
-      window.removeEventListener('mouseup', onUp);
+      window.removeEventListener('pointermove', onMove);
       window.removeEventListener('pointerup', onUp);
       window.removeEventListener('pointercancel', onUp);
       if (map && map.dragging) map.dragging.enable();
@@ -1393,8 +1398,7 @@ const MultiSelectOverlay: React.FC<{
       onUpdate(anchorId, { rotation: currentRotation, _isFinal: true });
     };
 
-    window.addEventListener('mousemove', onMove);
-    window.addEventListener('mouseup', onUp);
+    window.addEventListener('pointermove', onMove);
     window.addEventListener('pointerup', onUp);
     window.addEventListener('pointercancel', onUp);
   };
@@ -1419,7 +1423,7 @@ const MultiSelectOverlay: React.FC<{
 
       {!allLocked && (
         <div
-          onMouseDown={startRotate}
+          onPointerDown={startRotate}
           onMouseEnter={handleMouseEnter}
           onMouseLeave={handleMouseLeave}
           style={{
@@ -1436,6 +1440,7 @@ const MultiSelectOverlay: React.FC<{
             alignItems: 'center',
             justifyContent: 'center',
             pointerEvents: 'auto',
+            touchAction: 'none',
             cursor: 'grab',
             boxShadow: '0 2px 6px rgba(0,0,0,0.15)',
           }}
@@ -8271,8 +8276,8 @@ ignoreMapClickRef={ignoreMapClickRef}
                         vertexIcon = L.divIcon({
                           className: 'block-vertex-handle',
                           html: isVertexSelected
-                            ? `<div style="width: 14px; height: 14px; background: #ef4444; border: 3px solid white; border-radius: 50%; cursor: move; box-shadow: 0 0 0 2px #ef4444, 0 2px 6px rgba(0,0,0,0.4);" title="Vertex ${idx + 1} — selected, press Delete to remove"></div>`
-                            : `<div style="width: 12px; height: 12px; background: #3b82f6; border: 2px solid white; border-radius: 50%; cursor: move; box-shadow: 0 1px 4px rgba(0,0,0,0.3);" title="Vertex ${idx + 1} — click to select, right-click to delete"></div>`,
+                            ? `<div style="width: 14px; height: 14px; background: #ef4444; border: 3px solid white; border-radius: 50%; cursor: move; touch-action: none; box-shadow: 0 0 0 2px #ef4444, 0 2px 6px rgba(0,0,0,0.4);" title="Vertex ${idx + 1} — selected, press Delete to remove"></div>`
+                            : `<div style="width: 12px; height: 12px; background: #3b82f6; border: 2px solid white; border-radius: 50%; cursor: move; touch-action: none; box-shadow: 0 1px 4px rgba(0,0,0,0.3);" title="Vertex ${idx + 1} — click to select, right-click to delete"></div>`,
                           iconSize: isVertexSelected ? [14, 14] : [12, 12],
                           iconAnchor: isVertexSelected ? [7, 7] : [6, 6],
                         });
@@ -8824,11 +8829,15 @@ ignoreMapClickRef={ignoreMapClickRef}
             Drag & drop or press [1-7] to equip tools | A=Select W=Pan
           </div>
 
-          {/* Select Mode (always visible) */}
+          {/* Select Mode — hidden below md: tapping a plot/path/polygon already
+              selects it and tapping empty map already deselects, in every
+              mode, so the toggle has nothing left to do for touch beyond
+              what Block/Point already get back via their own tap-to-exit
+              below. */}
           <button
             onClick={() => ws.setSelectMode()}
             title="Select (A)"
-            className={`p-2 rounded-xl transition-all duration-200 flex items-center justify-center relative max-md:p-2.5 max-md:shrink-0 ${
+            className={`max-md:hidden p-2 rounded-xl transition-all duration-200 flex items-center justify-center relative ${
               ws.mode === 'select'
                 ? 'bg-primary text-primary-fg shadow-sm scale-105'
                 : 'text-muted-fg hover:text-foreground hover:bg-muted opacity-80 hover:opacity-100'
@@ -8837,11 +8846,12 @@ ignoreMapClickRef={ignoreMapClickRef}
             <MousePointer2 size={18} className="pointer-events-none" />
           </button>
 
-          {/* Pan Mode (always visible) */}
+          {/* Pan Mode — hidden below md: dragging the map always pans
+              regardless of mode, so this toggle is redundant on touch. */}
           <button
             onClick={() => ws.setPanMode()}
             title="Pan (W)"
-            className={`p-2 rounded-xl transition-all duration-200 flex items-center justify-center relative max-md:p-2.5 max-md:shrink-0 ${
+            className={`max-md:hidden p-2 rounded-xl transition-all duration-200 flex items-center justify-center relative ${
               ws.mode === 'pan'
                 ? 'bg-primary text-primary-fg shadow-sm scale-105'
                 : 'text-muted-fg hover:text-foreground hover:bg-muted opacity-80 hover:opacity-100'
@@ -8851,7 +8861,7 @@ ignoreMapClickRef={ignoreMapClickRef}
           </button>
 
           {/* Vertical Divider */}
-          <div className="w-[1px] h-7 bg-border" />
+          <div className="w-[1px] h-7 bg-border max-md:hidden" />
 
           {/* Tool 1: Standard Plot (Rectangle Outline) */}
           {isToolEnabled('standard') && ws.isToolVisible('standard') && (
@@ -8952,7 +8962,17 @@ ignoreMapClickRef={ignoreMapClickRef}
               traverse. The Block tool is non-draggable for the same reason. */}
           {isToolEnabled('point') && ws.isToolVisible('point') && (
             <button
-              onClick={() => { ws.setActivePlacementTool('point'); ws.setPlaceMode(); }}
+              onClick={() => {
+                // Tapping the active placement tool again exits back to
+                // Select — the only way back on mobile, where the Select
+                // button is hidden (see note above).
+                if (ws.activePlacementTool === 'point' && ws.mode === 'place') {
+                  ws.setSelectMode();
+                } else {
+                  ws.setActivePlacementTool('point');
+                  ws.setPlaceMode();
+                }
+              }}
               title="Path Tool — click the map to add points, Enter to finish (Shortcut: Key [5])"
               className={`p-2 rounded-xl transition-all duration-200 flex items-center justify-center cursor-pointer relative max-md:p-2.5 max-md:shrink-0 ${
                 ws.activePlacementTool === 'point' && ws.mode === 'place'
@@ -8975,7 +8995,17 @@ ignoreMapClickRef={ignoreMapClickRef}
           {/* Tool 6: Block Border Tool (click to activate, then click map to draw polygon vertices) */}
           {isToolEnabled('block') && ws.isToolVisible('block') && (
             <button
-              onClick={() => { ws.setActivePlacementTool('block'); ws.setPlaceMode(); }}
+              onClick={() => {
+                // Same tap-to-exit as Point above — closes the in-progress
+                // polygon via the existing auto-finish effect when 3+
+                // vertices are down, or just drops back to Select.
+                if (ws.activePlacementTool === 'block' && ws.mode === 'place') {
+                  ws.setSelectMode();
+                } else {
+                  ws.setActivePlacementTool('block');
+                  ws.setPlaceMode();
+                }
+              }}
               title="Block Border Tool — click map to place polygon vertices (Shortcut: Key [6])"
               className={`p-2 rounded-xl transition-all duration-200 flex items-center justify-center cursor-pointer relative max-md:p-2.5 max-md:shrink-0 ${
                 ws.activePlacementTool === 'block' && ws.mode === 'place'
