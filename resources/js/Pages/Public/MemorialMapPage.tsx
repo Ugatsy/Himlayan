@@ -1567,6 +1567,7 @@ const handleSelectSuggestion = (suggestion: {
                         didInitialPinRef.current = true;
 
                         const target =
+                            loadedCemeteries.find((c) => (c.cemetery_id || c.id) === searchParams.get('cemeteryId')) ??
                             loadedCemeteries.find((c) => (c.cemetery_id || c.id) === DEFAULT_CEMETERY_ID) ??
                             loadedCemeteries[0];
 

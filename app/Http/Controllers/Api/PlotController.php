@@ -1110,6 +1110,17 @@ class PlotController extends Controller
         }
     }
 
+    private function ensurePlotCanBeDeleted(Plot $plot): void
+    {
+        $plot->loadCount(['contracts', 'deceasedRecords']);
+        if ($plot->contracts_count > 0 || $plot->deceased_records_count > 0) {
+            abort(response()->json([
+                'success' => false,
+                'error' => "Cannot delete plot {$plot->plot_number}: it still has {$plot->contracts_count} contract(s) and {$plot->deceased_records_count} deceased record(s) linked. Unlink or reassign them first.",
+            ], 409));
+        }
+    }
+
     public function destroy(Request $request, string $id): JsonResponse
     {
         $plot = Plot::find($id);
@@ -1122,14 +1133,7 @@ class PlotController extends Controller
         // would silently orphan those rows (their plot_id would point at a
         // soft-deleted plot) — block it instead of letting the optimistic
         // frontend delete hide the problem.
-        $contractCount = $plot->contracts()->count();
-        $deceasedCount = $plot->deceasedRecords()->count();
-        if ($contractCount > 0 || $deceasedCount > 0) {
-            return response()->json([
-                'success' => false,
-                'error' => "Cannot delete plot {$plot->plot_number}: it still has {$contractCount} contract(s) and {$deceasedCount} deceased record(s) linked. Unlink or reassign them first.",
-            ], 409);
-        }
+        $this->ensurePlotCanBeDeleted($plot);
 
         // Captured before the delete: the row is gone afterwards, and the
         // broadcast still has to name the cemetery the plot belonged to.
@@ -1152,7 +1156,7 @@ class PlotController extends Controller
 
     /**
      * Delete many plots in a single transaction, mirroring the per-plot
-     * `destroy()` side effects (workspace event + activity log + soft delete)
+     * `destroy()` side effects (workspace event + activity log + permanent delete)
      * for every id. Accepts `plot_ids` as an array of plot ids.
      */
     public function bulkDestroy(Request $request): JsonResponse
@@ -1174,24 +1178,23 @@ class PlotController extends Controller
         }
 
         $deleted = DB::transaction(function () use ($owned, $request) {
-            $count = 0;
-            foreach ($owned as $id) {
-                $plot = Plot::find($id);
-                if (! $plot) {
-                    continue;
-                }
+            $plots = Plot::whereIn('id', $owned)->orderBy('id')->lockForUpdate()->get();
 
+            // Validate the entire selection before deleting or broadcasting anything.
+            foreach ($plots as $plot) {
+                $this->ensurePlotCanBeDeleted($plot);
+            }
+
+            foreach ($plots as $plot) {
                 event(PlotWorkspaceChanged::forPlot($plot, PlotWorkspaceChanged::DELETED));
 
                 ActivityLog::record('DELETE_PLOT', 'Map', "Deleted plot {$plot->plot_number}.", $request, 'high');
 
                 $plot->stacks()->delete();
                 $plot->forceDelete();
-
-                $count++;
             }
 
-            return $count;
+            return $plots->count();
         });
 
         return response()->json(['success' => true, 'data' => ['deleted' => $deleted]]);

@@ -126,6 +126,47 @@ class PlotDeleteApiTest extends TestCase
         $this->assertDatabaseHas('plots', ['id' => $plot->id, 'deleted_at' => null]);
     }
 
+    public function test_bulk_delete_rejects_the_whole_selection_when_a_plot_has_a_contract(): void
+    {
+        $empty = $this->makePlot('bulk-empty');
+        $linked = $this->makePlot('bulk-contract');
+        $contract = Contract::factory()->create(['plot_id' => $linked->id]);
+        Event::fake([PlotWorkspaceChanged::class]);
+
+        $this->actingAs($this->engineer())
+            ->deleteJson('/api/plots/bulk', ['plot_ids' => [$empty->id, $linked->id]])
+            ->assertStatus(409)
+            ->assertJson(['success' => false])
+            ->assertJsonPath('error', "Cannot delete plot {$linked->plot_number}: it still has 1 contract(s) and 0 deceased record(s) linked. Unlink or reassign them first.");
+
+        $this->assertDatabaseHas('plots', ['id' => $empty->id, 'deleted_at' => null]);
+        $this->assertDatabaseHas('plots', ['id' => $linked->id, 'deleted_at' => null]);
+        $this->assertDatabaseHas('contracts', ['id' => $contract->id, 'plot_id' => $linked->id]);
+        $this->assertDatabaseMissing('activity_logs', ['action' => 'DELETE_PLOT']);
+        Event::assertNotDispatched(PlotWorkspaceChanged::class);
+    }
+
+    public function test_bulk_delete_preserves_direct_deceased_records_and_their_plot_links(): void
+    {
+        $empty = $this->makePlot('bulk-empty-deceased');
+        $linked = $this->makePlot('bulk-deceased');
+        $record = DeceasedRecord::create([
+            'id' => 'dr-bulk-deceased',
+            'full_name' => 'Jane Doe',
+            'plot_id' => $linked->id,
+        ]);
+
+        $this->actingAs($this->engineer())
+            ->deleteJson('/api/plots/bulk', ['plot_ids' => [$empty->id, $linked->id]])
+            ->assertStatus(409)
+            ->assertJson(['success' => false])
+            ->assertJsonPath('error', "Cannot delete plot {$linked->plot_number}: it still has 0 contract(s) and 1 deceased record(s) linked. Unlink or reassign them first.");
+
+        $this->assertDatabaseHas('plots', ['id' => $empty->id, 'deleted_at' => null]);
+        $this->assertDatabaseHas('plots', ['id' => $linked->id, 'deleted_at' => null]);
+        $this->assertDatabaseHas('deceased_records', ['id' => $record->id, 'plot_id' => $linked->id]);
+    }
+
     public function test_delete_requires_authentication(): void
     {
         $plot = $this->makePlot('del-unauth');

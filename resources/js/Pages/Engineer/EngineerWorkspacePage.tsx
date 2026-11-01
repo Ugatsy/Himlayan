@@ -4186,6 +4186,19 @@ export default function EngineerWorkspacePage() {
     // for the same id only adds load to an already-slow request queue.
     const plotsToRemove = plotsToRemoveRequested.filter((p) => !deletingPlotIdsRef.current.has(p.id));
     if (plotsToRemove.length === 0) return;
+    const linkedPlot = plotsToRemove.find((plot) =>
+      (plot.occupying_contracts?.length ?? 0) > 0
+      || (plot.held_contracts?.length ?? 0) > 0
+      || (plot.direct_deceased_records?.length ?? 0) > 0
+    );
+    if (linkedPlot) {
+      setPlotContextMenu(null);
+      setDeleteStatus({
+        tone: 'error',
+        message: `Nothing deleted. Plot ${linkedPlot.plot_number} has linked contracts or deceased records. Unlink or reassign them first. To correct its position, move the existing plot.`,
+      });
+      return;
+    }
     plotsToRemove.forEach((p) => deletingPlotIdsRef.current.add(p.id));
 
     setDeleteStatus({
@@ -7234,8 +7247,8 @@ export default function EngineerWorkspacePage() {
             place a rejected delete becomes visible to the engineer. */}
         {deleteStatus && (
           <div
-            role="status"
-            aria-live="polite"
+            role={deleteStatus.tone === 'error' ? 'alert' : 'status'}
+            aria-live={deleteStatus.tone === 'error' ? 'assertive' : 'polite'}
             onMouseDown={(e) => e.stopPropagation()}
             onMouseUp={(e) => e.stopPropagation()}
             onClick={(e) => e.stopPropagation()}
@@ -7246,7 +7259,7 @@ export default function EngineerWorkspacePage() {
             }`}
           >
             {deleteStatus.tone === 'info' && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
-            <span>{deleteStatus.message}</span>
+            <span className="min-w-0 break-words">{deleteStatus.message}</span>
             {deleteStatus.tone === 'error' && (
               <button
                 onClick={() => setDeleteStatus(null)}
@@ -7595,7 +7608,7 @@ export default function EngineerWorkspacePage() {
           maxBoundsViscosity={0.8}
           scrollWheelZoom={true}
           dragging={true}
-          touchZoom={false}
+          touchZoom={true}
           doubleClickZoom={false}
           keyboard={false}
           boxZoom={false}
@@ -9494,21 +9507,6 @@ ignoreMapClickRef={ignoreMapClickRef}
                       </button>
                       <button
                         onClick={() => {
-                          // Pre-empt the round trip the server-side guard
-                          // (PlotController::destroy) would otherwise reject
-                          // with a 409 — same linked-record check, surfaced
-                          // immediately instead of after an optimistic delete
-                          // is rolled back.
-                          const hasLinkedRecords = (activePlot.occupying_contracts?.length ?? 0) > 0
-                            || (activePlot.held_contracts?.length ?? 0) > 0
-                            || (activePlot.direct_deceased_records?.length ?? 0) > 0;
-                          if (hasLinkedRecords) {
-                            setDeleteStatus({
-                              tone: 'error',
-                              message: `Cannot delete ${activePlot.plot_number}: it still has linked contracts or deceased records. Unlink or reassign them first.`,
-                            });
-                            return;
-                          }
                           removePlot(activePlot);
                           setPlotContextMenu(null);
                         }}

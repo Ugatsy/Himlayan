@@ -436,8 +436,9 @@ export const Navbar: React.FC<NavbarProps> = ({
                     <RotateCw className="w-4 h-4" />
                   </button>
 
-                  {/* Notification Bell Button */}
-                  <div className="relative">
+                  {/* Notification Bell Button — hidden below sm, not useful on
+                      a mobile editing session and the screen space matters more. */}
+                  <div className="relative max-sm:hidden">
                     <button
                       onClick={() => setShowNotifications(!showNotifications)}
 className={`relative p-2 rounded-full border border-transparent transition-all cursor-pointer focus:outline-none ${iconBtnIdle}`}
@@ -537,8 +538,8 @@ className={`relative p-2 rounded-full border border-transparent transition-all c
                   </div>
                 </div>
 
-                {/* Download Cemetery Status Button */}
-                <div className="relative" ref={downloadMenuRef}>
+                {/* Download Cemetery Status Button — hidden below sm, see note above. */}
+                <div className="relative max-sm:hidden" ref={downloadMenuRef}>
                   <button
                     onClick={() => setShowDownloadMenu(!showDownloadMenu)}
                     className={`relative p-2 rounded-full border border-transparent transition-all cursor-pointer focus:outline-none ${iconBtnIdle}`}
@@ -609,15 +610,18 @@ className={`relative p-2 rounded-full border border-transparent transition-all c
                   href="/guide"
                   title="Help & Guide"
                   aria-label="Help & Guide"
-                  className={`p-2 rounded-full border border-transparent transition-all cursor-pointer ${iconBtnIdle}`}
+                  className={`max-sm:hidden p-2 rounded-full border border-transparent transition-all cursor-pointer ${iconBtnIdle}`}
                 >
                   <BookOpen className="w-4 h-4" />
                 </Link>
 
                 {/* AI Help Bot — asks the same guide the link above opens.
                     Header-mounted rather than a floating bottom-right button:
-                    on the workspace that corner is the map control stack. */}
-                <HelpBotHeaderButton iconClassName={iconBtnIdle} />
+                    on the workspace that corner is the map control stack.
+                    Hidden below sm along with the guide link, see note above. */}
+                <div className="max-sm:hidden">
+                  <HelpBotHeaderButton iconClassName={iconBtnIdle} />
+                </div>
 
                 {/* Avatar stack + account trigger + collaborator panel.
                     One ref wraps all three so outside-clicks are judged
@@ -895,23 +899,25 @@ className={`relative p-2 rounded-full border border-transparent transition-all c
                   )}
                 </AnimatePresence>
 
-                <button
-                  onClick={() => {
-                    if (onLogout) {
-                      onLogout();
-                    } else {
-                      router.post('/logout');
-                    }
-                  }}
-                  className={`rounded-full px-4 py-2 text-xs font-bold font-body flex items-center gap-1.5 shadow-sm transition-all cursor-pointer border ${
-                    isEngineerHeader
-                      ? 'bg-primary-fg/10 hover:bg-primary-fg/20 text-primary-fg border-primary-fg/20'
-                      : 'bg-primary hover:bg-primary-dark text-primary-fg border-transparent'
-                  }`}
-                >
-                  <LogOut className="w-3.5 h-3.5 text-primary-fg" />
-                  <span>Logout</span>
-                </button>
+                {!isWorkspace && (
+                  <button
+                    onClick={() => {
+                      if (onLogout) {
+                        onLogout();
+                      } else {
+                        router.post('/logout');
+                      }
+                    }}
+                    className={`rounded-full px-4 py-2 text-xs font-bold font-body flex items-center gap-1.5 shadow-sm transition-all cursor-pointer border ${
+                      isEngineerHeader
+                        ? 'bg-primary-fg/10 hover:bg-primary-fg/20 text-primary-fg border-primary-fg/20'
+                        : 'bg-primary hover:bg-primary-dark text-primary-fg border-transparent'
+                    }`}
+                  >
+                    <LogOut className="w-3.5 h-3.5 text-primary-fg" />
+                    <span>Logout</span>
+                  </button>
+                )}
               </div>
             ) : (
               <Link

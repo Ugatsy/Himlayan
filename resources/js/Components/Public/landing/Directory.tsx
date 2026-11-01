@@ -79,7 +79,7 @@ export const Directory: React.FC<DirectoryProps> = ({ cemeteries, mapEnabled }) 
                                 {mapEnabled && (
                                     <button
                                         type="button"
-                                        onClick={() => router.visit('/map')}
+                                        onClick={() => router.visit(`/map?cemeteryId=${encodeURIComponent(cemetery.id)}`)}
                                         className="mx-auto mt-5 inline-flex cursor-pointer items-center justify-center gap-1.5 text-xs font-bold text-gold-deep transition-colors hover:text-navy"
                                     >
                                         <span>Open on the map</span>
