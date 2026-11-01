@@ -9,6 +9,7 @@ use App\Models\ApartmentStack;
 use App\Models\Block;
 use App\Models\Burial;
 use App\Models\CemeteryMap;
+use App\Models\Contract;
 use App\Models\DeceasedRecord;
 use App\Models\Plot;
 use App\Services\LegacyPlotMatcher;
@@ -1110,48 +1111,55 @@ class PlotController extends Controller
         }
     }
 
-    private function ensurePlotCanBeDeleted(Plot $plot): void
+    private function deletePlotPreservingRecords(Plot $plot, Request $request): void
     {
-        $plot->loadCount(['contracts', 'deceasedRecords']);
-        if ($plot->contracts_count > 0 || $plot->deceased_records_count > 0) {
-            abort(response()->json([
-                'success' => false,
-                'error' => "Cannot delete plot {$plot->plot_number}: it still has {$plot->contracts_count} contract(s) and {$plot->deceased_records_count} deceased record(s) linked. Unlink or reassign them first.",
-            ], 409));
+        $contracts = $plot->contracts()->lockForUpdate()->get();
+        foreach ($contracts as $contract) {
+            // Quiet writes prevent the contract observer from immediately relinking
+            // to the plot that is still present until the end of this transaction.
+            $contract->updateQuietly([
+                'plot_id' => null,
+                'legacy_plot_location' => trim((string) $contract->legacy_plot_location) !== ''
+                    ? $contract->legacy_plot_location
+                    : (PlotMatchingService::matchesReference($plot, $contract->space_number) ? $contract->space_number : $plot->plot_number),
+                'assignment_status' => Contract::ASSIGNMENT_UNASSIGNED,
+                'assigned_at' => null,
+                'assigned_by' => null,
+                'verified_at' => null,
+                'verified_by' => null,
+            ]);
         }
+
+        $records = $plot->deceasedRecords()->lockForUpdate()->get();
+        foreach ($records as $record) {
+            $record->updateQuietly([
+                'plot_id' => null,
+                'legacy_plot_location' => trim((string) $record->legacy_plot_location) !== ''
+                    ? $record->legacy_plot_location
+                    : ($contracts->find($record->contract_id)?->legacy_plot_location ?? $plot->plot_number),
+            ]);
+        }
+
+        $change = PlotWorkspaceChanged::forPlot($plot, PlotWorkspaceChanged::DELETED);
+        $plot->stacks()->delete();
+        $plot->forceDelete();
+
+        ActivityLog::record('DELETE_PLOT', 'Map', "Deleted plot {$plot->plot_number}; detached {$contracts->count()} contract(s) and {$records->count()} deceased record(s), preserving their lot references.", $request, 'high');
+        event($change);
     }
 
     public function destroy(Request $request, string $id): JsonResponse
     {
-        $plot = Plot::find($id);
+        return DB::transaction(function () use ($request, $id): JsonResponse {
+            $plot = Plot::query()->lockForUpdate()->find($id);
+            if (! $plot) {
+                return response()->json(['success' => false, 'error' => 'Plot not found'], 404);
+            }
 
-        if (! $plot) {
-            return response()->json(['success' => false, 'error' => 'Plot not found'], 404);
-        }
+            $this->deletePlotPreservingRecords($plot, $request);
 
-        // Deleting a plot that still has contract or deceased-record history
-        // would silently orphan those rows (their plot_id would point at a
-        // soft-deleted plot) — block it instead of letting the optimistic
-        // frontend delete hide the problem.
-        $this->ensurePlotCanBeDeleted($plot);
-
-        // Captured before the delete: the row is gone afterwards, and the
-        // broadcast still has to name the cemetery the plot belonged to.
-        event(PlotWorkspaceChanged::forPlot($plot, PlotWorkspaceChanged::DELETED));
-
-        ActivityLog::record('DELETE_PLOT', 'Map', "Deleted plot {$plot->plot_number}.", $request, 'high');
-
-        // Stacks have no soft-delete trait and their space_number is globally
-        // unique, so leaving them behind on a soft-deleted plot permanently
-        // blocks any future apartment from reusing those numbers.
-        $plot->stacks()->delete();
-        // Soft-delete would leave the row (and its block/section slot) behind
-        // forever since nothing ever restores a plot deleted this way — the
-        // contract/deceased-record check above already guarantees it is safe
-        // to remove outright, so the Engineer can redraw the same lot.
-        $plot->forceDelete();
-
-        return response()->json(['success' => true, 'data' => $plot]);
+            return response()->json(['success' => true, 'data' => $plot]);
+        });
     }
 
     /**
@@ -1180,18 +1188,8 @@ class PlotController extends Controller
         $deleted = DB::transaction(function () use ($owned, $request) {
             $plots = Plot::whereIn('id', $owned)->orderBy('id')->lockForUpdate()->get();
 
-            // Validate the entire selection before deleting or broadcasting anything.
             foreach ($plots as $plot) {
-                $this->ensurePlotCanBeDeleted($plot);
-            }
-
-            foreach ($plots as $plot) {
-                event(PlotWorkspaceChanged::forPlot($plot, PlotWorkspaceChanged::DELETED));
-
-                ActivityLog::record('DELETE_PLOT', 'Map', "Deleted plot {$plot->plot_number}.", $request, 'high');
-
-                $plot->stacks()->delete();
-                $plot->forceDelete();
+                $this->deletePlotPreservingRecords($plot, $request);
             }
 
             return $plots->count();

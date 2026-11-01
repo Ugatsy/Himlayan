@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\Contract;
+use App\Models\Burial;
 use App\Models\DeceasedRecord;
 use App\Models\Plot;
 use App\Events\PlotWorkspaceChanged;
@@ -225,8 +226,7 @@ class PlotMatchingService
         }
 
         $candidates = Contract::query()
-            ->whereNull('plot_id')
-            ->where('status', Contract::STATUS_FOR_PLOT_ASSIGNMENT)
+            ->awaitingPlotMatch()
             ->whereNotNull('legacy_plot_location')
             ->get()
             ->filter(fn (Contract $c) => self::matchesReference($plot, $c->legacy_plot_location));
@@ -396,9 +396,8 @@ class PlotMatchingService
                 return false;
             }
 
-            $freshContract = Contract::query()->lockForUpdate()->find($contract->id);
-            if (! $freshContract || $freshContract->plot_id !== null
-                || $freshContract->status !== Contract::STATUS_FOR_PLOT_ASSIGNMENT
+            $freshContract = Contract::query()->awaitingPlotMatch()->lockForUpdate()->find($contract->id);
+            if (! $freshContract
                 || ! self::matchesReference($lockedPlot, $freshContract->legacy_plot_location)) {
                 $failureReason = 'record_no_longer_pending';
                 return false;
@@ -432,6 +431,8 @@ class PlotMatchingService
                 ->where('contract_id', $contract->id)
                 ->whereNull('plot_id')
                 ->update(['plot_id' => $plot->id]);
+            Burial::query()->where('contract_id', $contract->id)
+                ->whereNull('plot_id')->update(['plot_id' => $plot->id]);
 
             return true;
         });
@@ -610,8 +611,7 @@ class PlotMatchingService
         array &$sharedCounts = [],
     ): array {
         $contracts ??= Contract::query()
-            ->whereNull('plot_id')
-            ->where('status', Contract::STATUS_FOR_PLOT_ASSIGNMENT)
+            ->awaitingPlotMatch()
             ->whereNotNull('legacy_plot_location')
             ->get();
 

@@ -3,17 +3,18 @@
 namespace App\Services;
 
 use App\Models\Contract;
+use App\Models\Burial;
 use App\Models\DeceasedRecord;
 use App\Models\Plot;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 
 /**
- * Automatically matches imported legacy contracts to current cemetery plots
+ * Automatically matches imported or plot-detached contracts to current cemetery plots
  * based on the legacy_plot_location field.
  *
  * Safety rules:
- *   1. Contract must be imported (for_plot_assignment status)
+ *   1. Contract awaits its first plot, or was detached by plot deletion
  *   2. plot_id must be NULL
  *   3. legacy_plot_location must be valid/non-empty
  *   4. Current plot_number must exactly match the normalized legacy reference
@@ -57,8 +58,7 @@ class LegacyPlotMatcher
         // only when the Engineer draws the plot after the import.
         $normalized = PlotMatchingService::normalizePlotNumber($plotNumber);
         $pending = Contract::query()
-            ->whereNull('plot_id')
-            ->where('status', Contract::STATUS_FOR_PLOT_ASSIGNMENT)
+            ->awaitingPlotMatch()
             ->whereNotNull('legacy_plot_location')
             ->get()
             ->filter(fn (Contract $c) => PlotMatchingService::matchesReference($plot, $c->legacy_plot_location));
@@ -124,9 +124,8 @@ class LegacyPlotMatcher
                 return false;
             }
 
-            $freshContract = Contract::query()->lockForUpdate()->find($contract->id);
-            if (! $freshContract || $freshContract->plot_id !== null
-                || $freshContract->status !== Contract::STATUS_FOR_PLOT_ASSIGNMENT
+            $freshContract = Contract::query()->awaitingPlotMatch()->lockForUpdate()->find($contract->id);
+            if (! $freshContract
                 || ! PlotMatchingService::matchesReference($lockedPlot, $freshContract->legacy_plot_location)) {
                 return false;
             }
@@ -154,6 +153,8 @@ class LegacyPlotMatcher
             }
 
             DeceasedRecord::query()->where('contract_id', $contract->id)
+                ->whereNull('plot_id')->update(['plot_id' => $plot->id]);
+            Burial::query()->where('contract_id', $contract->id)
                 ->whereNull('plot_id')->update(['plot_id' => $plot->id]);
 
             return true;

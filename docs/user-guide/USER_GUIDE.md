@@ -1029,6 +1029,8 @@ All three dock bodies (**Cemeteries**, **Layers**, **Images**) stay mounted and 
 
 **Right-click a plot** for the context menu (fixed on screen, works over overlays).
 
+**Delete and redraw a lot:** deleting a plot removes its map geometry and clears its links to contracts and deceased records. Those records, payments, and contract statuses are kept. Their saved lot references are preserved (or filled from the deleted plot when missing). Draw the replacement and set its **plot number** to that reference to match the records again. The replacement has a new internal ID; you do not need to reuse the deleted ID. Matching waits when the number is ambiguous or the replacement has insufficient capacity. Apartment records retain their individual stack references.
+
 ---
 
 ### Workflow 8 — Manage layers and locks

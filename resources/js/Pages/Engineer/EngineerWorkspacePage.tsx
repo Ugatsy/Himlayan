@@ -4186,19 +4186,6 @@ export default function EngineerWorkspacePage() {
     // for the same id only adds load to an already-slow request queue.
     const plotsToRemove = plotsToRemoveRequested.filter((p) => !deletingPlotIdsRef.current.has(p.id));
     if (plotsToRemove.length === 0) return;
-    const linkedPlot = plotsToRemove.find((plot) =>
-      (plot.occupying_contracts?.length ?? 0) > 0
-      || (plot.held_contracts?.length ?? 0) > 0
-      || (plot.direct_deceased_records?.length ?? 0) > 0
-    );
-    if (linkedPlot) {
-      setPlotContextMenu(null);
-      setDeleteStatus({
-        tone: 'error',
-        message: `Nothing deleted. Plot ${linkedPlot.plot_number} has linked contracts or deceased records. Unlink or reassign them first. To correct its position, move the existing plot.`,
-      });
-      return;
-    }
     plotsToRemove.forEach((p) => deletingPlotIdsRef.current.add(p.id));
 
     setDeleteStatus({
@@ -9549,6 +9536,10 @@ ignoreMapClickRef={ignoreMapClickRef}
 
               <p className="text-sm text-foreground font-semibold">
                 {deleteConfirmState.message}
+              </p>
+
+              <p className="text-xs text-muted-fg">
+                Linked contracts and deceased records are kept and unlinked. Redraw a plot with the same plot number to match them again.
               </p>
 
               {/* Lot Number Badges Preview */}

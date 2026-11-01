@@ -5,6 +5,7 @@ namespace App\Models;
 use App\Models\Burial;
 use App\Models\ContractAdditionalFee;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
@@ -32,6 +33,15 @@ class Contract extends Model
     public const ASSIGNMENT_ASSIGNED = 'assigned';
     public const ASSIGNMENT_UNASSIGNED = 'unassigned';
     public const ASSIGNMENT_VERIFIED = 'verified';
+
+    /** First assignments and records detached while redrawing a plot. */
+    public function scopeAwaitingPlotMatch(Builder $query): void
+    {
+        $query->whereNull('plot_id')->where(function (Builder $pending): void {
+            $pending->where('status', self::STATUS_FOR_PLOT_ASSIGNMENT)
+                ->orWhere('assignment_status', self::ASSIGNMENT_UNASSIGNED);
+        });
+    }
 
     protected $keyType = 'string';
 
