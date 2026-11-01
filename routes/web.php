@@ -34,11 +34,25 @@ use App\Http\Controllers\Auth\GoogleAuthController;
 use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\SeoController;
 use App\Http\Controllers\StorageFileController;
+use App\Models\User;
 use Illuminate\Support\Facades\Route;
 use Inertia\Inertia;
 
 Route::get('/', function () {
-    return Inertia::render('Public/LandingPage');
+    $devTeamAvatars = User::query()
+        ->whereIn('email', [
+            'jamesongaluteravalera@gmail.com',
+            'uyjosevictor13@gmail.com',
+            'marcelinocarlo21@gmail.com',
+        ])
+        ->select(['id', 'email'])
+        ->with('socialAccounts')
+        ->get()
+        ->mapWithKeys(fn (User $user): array => [$user->email => $user->google_avatar_url]);
+
+    return Inertia::render('Public/LandingPage', [
+        'devTeamAvatars' => (object) $devTeamAvatars->all(),
+    ]);
 })->name('home');
 
 Route::get('/map', function () {

@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { router, usePage } from '@inertiajs/react';
+import type { PageProps } from '@inertiajs/core';
 import { Navbar } from '@/Components/Public/Navbar';
 import { Footer } from '@/Components/Public/Footer';
 import { SectionHeading } from '@/Components/Public/landing/SectionHeading';
@@ -32,7 +33,7 @@ import type { LovedOneSuggestion } from '@/Components/Public/landing/HeroSearch'
  * run JavaScript. See App\Support\Seo\PageMeta.
  */
 export const LandingPage: React.FC = () => {
-    const { props } = usePage();
+    const { props } = usePage<PageProps & { devTeamAvatars: Record<string, string | null> }>();
     const features = props.features;
 
     const mapEnabled = features?.tools?.map?.enabled ?? true;
@@ -213,7 +214,7 @@ export const LandingPage: React.FC = () => {
                 />
             </main>
 
-            <Footer showDevTeam />
+            <Footer showDevTeam devTeamAvatars={props.devTeamAvatars} />
         </div>
     );
 };

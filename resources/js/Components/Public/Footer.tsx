@@ -36,7 +36,10 @@ interface OfficeDetails {
     visitingHours: string;
 }
 
-export const Footer: React.FC<{ showDevTeam?: boolean }> = ({ showDevTeam = false }) => {
+export const Footer: React.FC<{
+    showDevTeam?: boolean;
+    devTeamAvatars?: Record<string, string | null>;
+}> = ({ showDevTeam = false, devTeamAvatars = {} }) => {
     const { props } = usePage();
     const features = props.features;
 
@@ -226,7 +229,7 @@ export const Footer: React.FC<{ showDevTeam?: boolean }> = ({ showDevTeam = fals
                 )}
 
                 {showDevTeam && (
-                    <div className="mt-10 flex items-center justify-center gap-4">
+                    <div className="mt-10 flex flex-col items-start gap-3">
                         <h2 className="text-xs font-bold uppercase tracking-[0.2em] text-gold">
                             Dev team
                         </h2>
@@ -241,9 +244,19 @@ export const Footer: React.FC<{ showDevTeam?: boolean }> = ({ showDevTeam = fals
                                     href={`mailto:${email}`}
                                     aria-label={`Email ${email}`}
                                     title={email}
-                                    className="flex h-10 w-10 items-center justify-center rounded-full border border-gold/40 bg-white/5 text-xs font-semibold text-navy-fg transition-colors hover:border-gold hover:bg-gold/15 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-gold"
+                                    className="relative flex h-10 w-10 items-center justify-center overflow-hidden rounded-full border border-gold/40 bg-white/5 text-xs font-semibold text-navy-fg transition-colors hover:border-gold hover:bg-gold/15 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-gold"
                                 >
                                     {initials}
+                                    {devTeamAvatars[email] && (
+                                        <img
+                                            src={devTeamAvatars[email] ?? undefined}
+                                            alt=""
+                                            loading="lazy"
+                                            referrerPolicy="no-referrer"
+                                            className="absolute inset-0 h-full w-full object-cover"
+                                            onError={(event) => { event.currentTarget.style.display = 'none'; }}
+                                        />
+                                    )}
                                 </a>
                             ))}
                         </div>

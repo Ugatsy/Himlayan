@@ -193,9 +193,10 @@ const RotatedImageOverlay: React.FC<RotatedImageOverlayProps> = ({
     if (map?.dragging && !isDragActive.current) map.dragging.enable();
   };
 
-  const startMove = (e: React.MouseEvent) => {
+  const startMove = (e: React.PointerEvent) => {
     e.stopPropagation();
     e.preventDefault();
+    (e.target as HTMLElement).setPointerCapture?.(e.pointerId);
     onSelectRef.current(image.id);
     isDragActive.current = true;
     onDragStartRef.current?.();
@@ -207,7 +208,7 @@ const RotatedImageOverlay: React.FC<RotatedImageOverlayProps> = ({
     const startCLat = img.center_lat;
     const startCLng = img.center_lng;
 
-    const onMove = (ev: MouseEvent) => {
+    const onMove = (ev: PointerEvent) => {
       ev.preventDefault();
       const cur = map!.containerPointToLatLng([ev.clientX - cRect.left, ev.clientY - cRect.top]);
       onUpdateRef.current(img.id, {
@@ -220,16 +221,19 @@ const RotatedImageOverlay: React.FC<RotatedImageOverlayProps> = ({
       isDragActive.current = false;
       onDragEndRef.current?.();
       restoreMapInteraction();
-      window.removeEventListener('mousemove', onMove);
-      window.removeEventListener('mouseup', onUp);
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+      window.removeEventListener('pointercancel', onUp);
     };
-    window.addEventListener('mousemove', onMove);
-    window.addEventListener('mouseup', onUp);
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onUp);
+    window.addEventListener('pointercancel', onUp);
   };
 
-  const startResize = (e: React.MouseEvent) => {
+  const startResize = (e: React.PointerEvent) => {
     e.stopPropagation();
     e.preventDefault();
+    (e.target as HTMLElement).setPointerCapture?.(e.pointerId);
     isDragActive.current = true;
     onDragStartRef.current?.();
     disableMapInteraction();
@@ -248,7 +252,7 @@ const RotatedImageOverlay: React.FC<RotatedImageOverlayProps> = ({
     const cosR = Math.cos(startAngle);
     const sinR = Math.sin(startAngle);
 
-    const onMove = (ev: MouseEvent) => {
+    const onMove = (ev: PointerEvent) => {
       ev.preventDefault();
       const dx = ev.clientX - startX;
       const dy = ev.clientY - startY;
@@ -278,16 +282,19 @@ const RotatedImageOverlay: React.FC<RotatedImageOverlayProps> = ({
       isDragActive.current = false;
       onDragEndRef.current?.();
       restoreMapInteraction();
-      window.removeEventListener('mousemove', onMove);
-      window.removeEventListener('mouseup', onUp);
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+      window.removeEventListener('pointercancel', onUp);
     };
-    window.addEventListener('mousemove', onMove);
-    window.addEventListener('mouseup', onUp);
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onUp);
+    window.addEventListener('pointercancel', onUp);
   };
 
-  const startRotate = (e: React.MouseEvent) => {
+  const startRotate = (e: React.PointerEvent) => {
     e.stopPropagation();
     e.preventDefault();
+    (e.target as HTMLElement).setPointerCapture?.(e.pointerId);
     isDragActive.current = true;
     onDragStartRef.current?.();
     disableMapInteraction();
@@ -299,7 +306,7 @@ const RotatedImageOverlay: React.FC<RotatedImageOverlayProps> = ({
     const startAngle = Math.atan2(e.clientY - centerY, e.clientX - centerX);
     const startR = imageRef.current.rotation || 0;
 
-    const onMove = (ev: MouseEvent) => {
+    const onMove = (ev: PointerEvent) => {
       ev.preventDefault();
       const curAngle = Math.atan2(ev.clientY - centerY, ev.clientX - centerX);
       const delta = (curAngle - startAngle) * 180 / Math.PI;
@@ -310,11 +317,13 @@ const RotatedImageOverlay: React.FC<RotatedImageOverlayProps> = ({
       isDragActive.current = false;
       onDragEndRef.current?.();
       restoreMapInteraction();
-      window.removeEventListener('mousemove', onMove);
-      window.removeEventListener('mouseup', onUp);
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+      window.removeEventListener('pointercancel', onUp);
     };
-    window.addEventListener('mousemove', onMove);
-    window.addEventListener('mouseup', onUp);
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onUp);
+    window.addEventListener('pointercancel', onUp);
   };
 
   if (!map || !projectedCorners || !projectedCenter) return null;
@@ -348,8 +357,8 @@ const RotatedImageOverlay: React.FC<RotatedImageOverlayProps> = ({
               stroke="#8b5cf6"
               strokeWidth="2"
               strokeDasharray="6 3"
-              style={{ pointerEvents: 'auto', cursor: 'move' }}
-              onMouseDown={startMove}
+              style={{ pointerEvents: 'auto', touchAction: 'none', cursor: 'move' }}
+              onPointerDown={startMove}
               onMouseEnter={handleMouseEnter}
               onMouseLeave={handleMouseLeave}
             />
@@ -358,7 +367,7 @@ const RotatedImageOverlay: React.FC<RotatedImageOverlayProps> = ({
           {cornerPositions.map(({ pt, cursor }, i) => (
             <div
               key={i}
-              onMouseDown={startResize}
+              onPointerDown={startResize}
               onMouseEnter={handleMouseEnter}
               onMouseLeave={handleMouseLeave}
               style={{
@@ -371,6 +380,7 @@ const RotatedImageOverlay: React.FC<RotatedImageOverlayProps> = ({
                 border: '2px solid #8b5cf6',
                 borderRadius: '50%',
                 pointerEvents: 'auto',
+                touchAction: 'none',
                 cursor,
                 boxShadow: '0 2px 6px rgba(139,92,246,0.4)',
                 zIndex: 10000,
@@ -391,7 +401,7 @@ const RotatedImageOverlay: React.FC<RotatedImageOverlayProps> = ({
           }} />
 
           <div
-            onMouseDown={startRotate}
+            onPointerDown={startRotate}
             onMouseEnter={handleMouseEnter}
             onMouseLeave={handleMouseLeave}
             style={{
@@ -407,6 +417,7 @@ const RotatedImageOverlay: React.FC<RotatedImageOverlayProps> = ({
               alignItems: 'center',
               justifyContent: 'center',
               pointerEvents: 'auto',
+              touchAction: 'none',
               cursor: 'grab',
               boxShadow: '0 2px 4px rgba(0,0,0,0.1)',
               zIndex: 10001,
@@ -421,7 +432,7 @@ const RotatedImageOverlay: React.FC<RotatedImageOverlayProps> = ({
           {onDelete && (
             <div
               onClick={(e) => { e.stopPropagation(); onDelete(image.id); }}
-              onMouseDown={(e) => { e.stopPropagation(); }}
+              onPointerDown={(e) => { e.stopPropagation(); }}
               onMouseEnter={handleMouseEnter}
               onMouseLeave={handleMouseLeave}
               style={{
