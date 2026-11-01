@@ -31,7 +31,7 @@ class CemeteryMapController extends Controller
         $data = $request->validate([
             'name' => ['nullable', 'string'],
             'description' => ['nullable', 'string'],
-            'image' => ['nullable', 'string'],
+            'image' => ['nullable', 'string', 'max:2097152'],
             'boundary_data' => ['nullable', 'array'],
             'cemetery_id' => ['nullable', 'string'],
             'lat' => ['nullable', 'numeric'],
@@ -40,6 +40,20 @@ class CemeteryMapController extends Controller
             'zoom' => ['nullable', 'integer', 'min:0', 'max:24'],
         ]);
 
+        try {
+            return $this->persist($request, $data);
+        } catch (\Throwable $e) {
+            report($e);
+
+            return response()->json([
+                'success' => false,
+                'error' => 'Failed to save cemetery map: '.$e->getMessage(),
+            ], 500);
+        }
+    }
+
+    private function persist(Request $request, array $data): JsonResponse
+    {
         $cemeteryId = $data['cemetery_id'] ?? null;
 
         $previous = CemeteryMap::orderByDesc('created_at')->first();

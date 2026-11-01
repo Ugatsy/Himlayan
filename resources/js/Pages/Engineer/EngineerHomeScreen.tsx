@@ -28,6 +28,7 @@ import CadLayoutImportButton, { type CadImportResult } from '@/Components/Engine
 import { defaultProjectContext, projectCadLayout, type CadBox } from '@/lib/parseCadLayout';
 
 import cemeteryLawnImg from '@/assets/images/cemetery_lawn_gardens_1784913858158.jpg';
+import { compressImageToDataUrl } from '@/lib/compressImage';
 
 // Fix Leaflet marker icons
 delete (L.Icon.Default.prototype as any)._getIconUrl;
@@ -141,6 +142,7 @@ const EngineerHomeScreenInner: React.FC = () => {
   const [newCemeteryName, setNewCemeteryName] = useState('');
   const [newLocationInput, setNewLocationInput] = useState('');
   const [newCemeteryImage, setNewCemeteryImage] = useState<string>(cemeteryLawnImg);
+  const [newCemeteryImageError, setNewCemeteryImageError] = useState('');
   const [isLocationLocked, setIsLocationLocked] = useState<boolean>(false);
   const [locationSuggestions, setLocationSuggestions] = useState<any[]>([]);
   const [isSearchingLocation, setIsSearchingLocation] = useState(false);
@@ -285,28 +287,24 @@ const EngineerHomeScreenInner: React.FC = () => {
     return () => clearTimeout(timer);
   }, [newLocationInput]);
 
-  const handleImageUpload = (e: React.ChangeEvent<HTMLInputElement>, isEdit = false) => {
+  const handleImageUpload = async (e: React.ChangeEvent<HTMLInputElement>, isEdit = false) => {
     const file = e.target.files?.[0];
     if (!file) return;
     if (isEdit) setEditError('');
-    if (!file.type.startsWith('image/')) {
-      if (isEdit) setEditError('Please select an image file.');
-      return;
-    }
-    const reader = new FileReader();
-    reader.onerror = () => {
-      if (isEdit) setEditError('Could not read the image. Please try again.');
-    };
-    reader.onload = () => {
-      if (typeof reader.result === 'string') {
-        if (isEdit) {
-          setEditImageInput(reader.result);
-        } else {
-          setNewCemeteryImage(reader.result);
-        }
+    else setNewCemeteryImageError('');
+
+    try {
+      const dataUrl = await compressImageToDataUrl(file);
+      if (isEdit) {
+        setEditImageInput(dataUrl);
+      } else {
+        setNewCemeteryImage(dataUrl);
       }
-    };
-    reader.readAsDataURL(file);
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'Could not read the image. Please try again.';
+      if (isEdit) setEditError(message);
+      else setNewCemeteryImageError(message);
+    }
   };
 
   const handleCreateCemetery = async () => {
@@ -560,6 +558,7 @@ const EngineerHomeScreenInner: React.FC = () => {
               setNewCemeteryName('');
               setNewLocationInput('');
               setNewCemeteryImage(cemeteryLawnImg);
+              setNewCemeteryImageError('');
               setIsLocationLocked(false);
               setSelectedCoords(DEFAULT_CENTER);
               setMiniMapZoom(16);
@@ -829,6 +828,11 @@ const EngineerHomeScreenInner: React.FC = () => {
                         </div>
                       )}
                     </div>
+                    {newCemeteryImageError && (
+                      <p role="alert" className="mt-1.5 text-[10px] text-red-600">
+                        {newCemeteryImageError}
+                      </p>
+                    )}
                   </div>
                 </div>
 

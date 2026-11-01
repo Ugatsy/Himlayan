@@ -73,10 +73,12 @@ export const LandingPage: React.FC = () => {
                             id?: string | number;
                             name: string;
                             location?: string | null;
+                            image?: string | null;
                         }) => ({
                             id: String(item.cemetery_id ?? item.id),
                             name: item.name,
                             location: item.location ?? null,
+                            image: item.image ?? null,
                         }),
                     ),
                 );

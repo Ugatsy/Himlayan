@@ -9,6 +9,7 @@ export interface DirectoryCemetery {
     id: string;
     name: string;
     location: string | null;
+    image: string | null;
 }
 
 interface DirectoryProps {
@@ -58,7 +59,7 @@ export const Directory: React.FC<DirectoryProps> = ({ cemeteries, mapEnabled }) 
                         >
                             <div className="relative h-40 overflow-hidden">
                                 <img
-                                    src={cemeteryMemorialBgImg}
+                                    src={cemetery.image || cemeteryMemorialBgImg}
                                     alt={tidy(cemetery.name)}
                                     loading="lazy"
                                     className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"

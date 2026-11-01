@@ -8,9 +8,6 @@ import {
     ShieldCheck,
 } from 'lucide-react';
 
-import cemeteryLawnImg from '@/assets/images/cemetery_lawn_gardens_1784913858158.jpg';
-import mausoleumImg from '@/assets/images/mausoleum_architecture_1784913872418.jpg';
-import pathwayImg from '@/assets/images/memorial_pathway_1784913885130.jpg';
 import faqSource from '@content/landing-faq.json';
 
 /**
@@ -75,7 +72,7 @@ export interface StepCard {
     step: string;
     title: string;
     description: string;
-    image: string;
+    icon: LucideIcon;
 }
 
 export const STEP_CARDS: StepCard[] = [
@@ -84,21 +81,21 @@ export const STEP_CARDS: StepCard[] = [
         title: 'See What Is Available',
         description:
             'Open the interactive map to browse individual, family and multi-levelled tomb lots across the published cemeteries. Each lot shows its live availability — nothing is reserved from this page.',
-        image: cemeteryLawnImg,
+        icon: MapPin,
     },
     {
         step: '02',
         title: 'Submit the Inquirer Form',
         description:
             'Tell the office how many lots you need and which cemetery you prefer. The form computes the ordinance fee live. Submit it, then bring the Death Certificate and payment to the office, where the RCC Memorial Clerk reviews your request and assigns an available lot.',
-        image: mausoleumImg,
+        icon: FileText,
     },
     {
         step: '03',
         title: 'Locate & Walk to the Grave',
         description:
             'Search the person by name on the memorial map to zoom to their grave box and calculate the shortest walking route from the nearest pathway node.',
-        image: pathwayImg,
+        icon: RouteIcon,
     },
 ];
 

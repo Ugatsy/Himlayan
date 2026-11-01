@@ -20,6 +20,7 @@ import type { WorkspaceMode, PlacementTool, EditableLayer } from '@/types/worksp
 import { defaultProjectContext, projectCadLayout, type CadBox } from '@/lib/parseCadLayout';
 import { formatPeso, formatPesoRate } from '@/lib/money';
 import { gateIconHtml } from '@/lib/gateIcon';
+import { compressImageToDataUrl } from '@/lib/compressImage';
 import {
   apiErrorMessage,
   connectPathNodes,
@@ -5511,6 +5512,7 @@ export default function EngineerWorkspacePage() {
   const suppressLocationSearchRef = useRef(false);
   const [selectedLocationCoords, setSelectedLocationCoords] = useState<[number, number] | null>(null);
   const [newCemeteryImage, setNewCemeteryImage] = useState<string | null>(null);
+  const [newCemeteryImageError, setNewCemeteryImageError] = useState('');
   const [isLocationLocked, setIsLocationLocked] = useState(false);
   const [miniMapZoom, setMiniMapZoom] = useState(DEFAULT_MAP_ZOOM);
   const [addCemeteryCadImport, setAddCemeteryCadImport] = useState<CadImportResult | null>(null);
@@ -6543,16 +6545,15 @@ export default function EngineerWorkspacePage() {
     };
   }, [connections, activeCemeteryId]);
 
-  const handleAddCemeteryImageUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleAddCemeteryImageUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
-    const reader = new FileReader();
-    reader.onload = () => {
-      if (typeof reader.result === 'string') {
-        setNewCemeteryImage(reader.result);
-      }
-    };
-    reader.readAsDataURL(file);
+    setNewCemeteryImageError('');
+    try {
+      setNewCemeteryImage(await compressImageToDataUrl(file));
+    } catch (err) {
+      setNewCemeteryImageError(err instanceof Error ? err.message : 'Could not read the image. Please try again.');
+    }
   };
 
   const handleAddNewCemetery = async () => {
@@ -7483,6 +7484,7 @@ export default function EngineerWorkspacePage() {
                 setSelectedLocationCoords(null);
                 setLocationSuggestions([]);
                 setMiniMapZoom(DEFAULT_MAP_ZOOM);
+                setNewCemeteryImageError('');
                 setShowAddModal(true);
               }}
               className="w-full text-primary-fg rounded-full px-4 py-2.5 text-xs font-bold font-body flex items-center justify-between shadow-sm border transition-all cursor-pointer border border-primary-fg/20 bg-primary-fg/5 hover:bg-primary-fg/10"
@@ -9679,6 +9681,11 @@ ignoreMapClickRef={ignoreMapClickRef}
                         </div>
                       )}
                     </div>
+                    {newCemeteryImageError && (
+                      <p role="alert" className="mt-1.5 text-[10px] text-red-600">
+                        {newCemeteryImageError}
+                      </p>
+                    )}
                   </div>
                 </div>
 
@@ -10003,20 +10010,17 @@ ignoreMapClickRef={ignoreMapClickRef}
                     type="file"
                     accept="image/*"
                     className="mt-1 block w-full text-xs"
-                    onChange={(e) => {
+                    onChange={async (e) => {
                       const file = e.target.files?.[0];
                       if (!file) return;
                       setEditCemeteryImageError('');
-                      if (!file.type.startsWith('image/')) {
-                        setEditCemeteryImageError('Please select an image file.');
-                        return;
+                      try {
+                        setEditCemeteryImageInput(await compressImageToDataUrl(file));
+                      } catch (err) {
+                        setEditCemeteryImageError(
+                          err instanceof Error ? err.message : 'Could not read the image. Please try again.'
+                        );
                       }
-                      const reader = new FileReader();
-                      reader.onload = () => {
-                        if (typeof reader.result === 'string') setEditCemeteryImageInput(reader.result);
-                      };
-                      reader.onerror = () => setEditCemeteryImageError('Could not read the image. Please try again.');
-                      reader.readAsDataURL(file);
                     }}
                   />
                 </label>
