@@ -2011,6 +2011,7 @@ export default function EngineerWorkspacePage() {
     geojsonText: string;
     center: [number, number];
     zoom?: number;
+    imageUrl?: string;
   }>>([
     {
       id: DEFAULT_CEMETERY_ID,
@@ -5581,9 +5582,12 @@ export default function EngineerWorkspacePage() {
     setConnectingNodeId(null);
   };
 
-  // Edit Cemetery Name Modal State
+  // Edit Cemetery Details Modal State
   const [showEditCemeteryModal, setShowEditCemeteryModal] = useState(false);
   const [editCemeteryNameInput, setEditCemeteryNameInput] = useState('');
+  const [editCemeteryLocationInput, setEditCemeteryLocationInput] = useState('');
+  const [editCemeteryImageInput, setEditCemeteryImageInput] = useState('');
+  const [editCemeteryImageError, setEditCemeteryImageError] = useState('');
 
   // Delete a vertex from a block polygon by index (shared by right-click and Delete key).
   const deleteBlockVertexByIdx = useCallback((blockId: string, vertexIdx: number) => {
@@ -5784,6 +5788,7 @@ export default function EngineerWorkspacePage() {
       geojsonText: string;
       center: [number, number];
       zoom?: number;
+      imageUrl?: string;
     } => {
       const props = m.boundary_data?.features?.[0]?.properties || {};
       const geometry = m.boundary_data?.features?.[0]?.geometry;
@@ -5804,6 +5809,7 @@ export default function EngineerWorkspacePage() {
         geojsonText: JSON.stringify(m.boundary_data || { type: 'FeatureCollection', features: [] }, null, 2),
         center: !isNaN(mapLat) && !isNaN(mapLng) ? ([mapLat, mapLng] as [number, number]) : first,
         zoom: m.zoom != null ? Number(m.zoom) : undefined,
+        imageUrl: m.image || undefined,
       };
     };
 
@@ -5835,7 +5841,7 @@ export default function EngineerWorkspacePage() {
 
         if (mapRes.data?.success && Array.isArray(mapRes.data.data) && mapRes.data.data.length > 0) {
           const maps = mapRes.data.data;
-          const byId = new Map<string, { id: string; name: string; location: string; polygonCoords: [number, number][]; geojsonText: string; center: [number, number]; zoom?: number }>();
+          const byId = new Map<string, { id: string; name: string; location: string; polygonCoords: [number, number][]; geojsonText: string; center: [number, number]; zoom?: number; imageUrl?: string }>();
           maps.forEach((m: any) => {
             const item = buildCemeteryItemFromMap(m);
             byId.set(item.id, item);
@@ -6342,6 +6348,7 @@ export default function EngineerWorkspacePage() {
     name?: string;
     location?: string;
     geojsonText?: string;
+    image?: string;
   }) => {
     // The sentinel is the client-side "Unassigned plots" bucket, not a cemetery,
     // so there is no boundary row to write. Posting here created a real
@@ -6383,6 +6390,7 @@ export default function EngineerWorkspacePage() {
       const currentCemetery = cemeteries.find((c) => c.id === activeCemeteryId);
       const res = await window.axios.post('/api/cemetery-map', {
         name: nameToSave,
+        image: overrides?.image,
         description,
         boundary_data: parsedJson,
         cemetery_id: activeCemeteryId,
@@ -6395,6 +6403,7 @@ export default function EngineerWorkspacePage() {
       if (res.data?.success) {
         setSavedSuccess(true);
         setTimeout(() => setSavedSuccess(false), 4000);
+        return true;
       }
     } catch (err: any) {
       console.error('Failed to save cemetery boundary:', err?.response?.data || err);
@@ -6402,6 +6411,7 @@ export default function EngineerWorkspacePage() {
     } finally {
       setSaving(false);
     }
+    return false;
   };
 
   // Auto-save the boundary whenever polygonCoords change (e.g. border-node drags,
@@ -6591,6 +6601,7 @@ export default function EngineerWorkspacePage() {
       geojsonText: newGeoStr,
       center: [lat, lon] as [number, number],
       zoom: miniMapZoom,
+      imageUrl: newCemeteryImage || undefined,
     };
 
     setCemeteries((prev) => [...prev, newCemeteryItem]);
@@ -6670,15 +6681,14 @@ export default function EngineerWorkspacePage() {
     setShowEditCemeteryConfirm(true);
   };
 
-  const confirmUpdateCemeteryName = () => {
+  const confirmUpdateCemeteryName = async () => {
+    if (saving) return;
     if (editCemeteryConfirmWord.trim().toUpperCase() !== 'UPDATE') {
       setEditCemeteryConfirmError('Please type "UPDATE" to confirm your changes.');
       return;
     }
     const updatedName = editCemeteryNameInput.trim();
-    const updatedLoc = location;
-    setCemeteryName(updatedName);
-    setLocation(updatedLoc);
+    const updatedLoc = editCemeteryLocationInput.trim() || location;
 
     let updatedGeoStr = geojsonText;
     try {
@@ -6690,25 +6700,31 @@ export default function EngineerWorkspacePage() {
           location: updatedLoc,
         };
         updatedGeoStr = JSON.stringify(parsed, null, 2);
-        setGeojsonText(updatedGeoStr);
       }
     } catch {
       // ignore
     }
 
+    const saved = await handleSaveBoundary({
+      name: updatedName,
+      location: updatedLoc,
+      image: editCemeteryImageInput,
+      geojsonText: updatedGeoStr,
+    });
+    if (!saved && apiCemeteryId(activeCemeteryId) !== null) {
+      setEditCemeteryConfirmError('Could not save cemetery details. Please try again.');
+      return;
+    }
+    setCemeteryName(updatedName);
+    setLocation(updatedLoc);
+    setGeojsonText(updatedGeoStr);
     setCemeteries((prev) =>
       prev.map((c) =>
         c.id === activeCemeteryId
-          ? { ...c, name: updatedName, location: updatedLoc, geojsonText: updatedGeoStr }
+          ? { ...c, name: updatedName, location: updatedLoc, imageUrl: editCemeteryImageInput, geojsonText: updatedGeoStr }
           : c
       )
     );
-
-    // Persist it. Without this the rename lived only in React state and reverted
-    // on reload; the same cemetery-map POST also rewrites the boundary's
-    // `properties.name`/`location`, so the two stay in step. Skipped by
-    // `handleSaveBoundary` itself for the sentinel (local-only by design).
-    handleSaveBoundary({ name: updatedName, location: updatedLoc, geojsonText: updatedGeoStr });
 
     setShowEditCemeteryConfirm(false);
     setEditCemeteryConfirmWord('');
@@ -7429,10 +7445,13 @@ export default function EngineerWorkspacePage() {
                           setPolygonCoords(cem.polygonCoords);
                           setGeojsonText(cem.geojsonText);
                           setEditCemeteryNameInput(cem.name);
+                          setEditCemeteryLocationInput(cem.location);
+                          setEditCemeteryImageInput(cem.imageUrl || '');
+                          setEditCemeteryImageError('');
                           setShowEditCemeteryModal(true);
                         }}
                         className="p-1 text-muted-fg hover:text-primary hover:bg-primary/10 rounded-full transition-colors cursor-pointer"
-                        title="Edit Cemetery Name"
+                        title="Edit Cemetery Details"
                       >
                         <Pencil className="w-3.5 h-3.5" />
                       </button>
@@ -9929,10 +9948,10 @@ ignoreMapClickRef={ignoreMapClickRef}
           </div>
         )}
 
-        {/* Edit Cemetery Name Modal */}
+        {/* Edit Cemetery Details Modal */}
         {showEditCemeteryModal && (
           <div className="fixed inset-0 z-50 bg-foreground/40 backdrop-blur-sm flex items-center justify-center p-4">
-            <div className="bg-card rounded-lg max-w-md w-full p-6 shadow-xl border border-border relative">
+            <div className="bg-card rounded-lg max-w-md w-full max-h-[90dvh] overflow-y-auto p-6 shadow-xl border border-border relative">
               <button
                 onClick={() => setShowEditCemeteryModal(false)}
                 className="absolute top-4 right-4 p-2 text-muted-fg hover:text-foreground rounded-full hover:bg-muted transition-colors cursor-pointer"
@@ -9946,10 +9965,10 @@ ignoreMapClickRef={ignoreMapClickRef}
                 </div>
                 <div>
                   <h3 className="font-display font-bold text-lg text-foreground">
-                    Edit Cemetery Name
+                    Edit Cemetery Details
                   </h3>
                   <p className="text-xs text-muted-fg">
-                    Update the official name of this cemetery map.
+                    Update the cemetery name, location and cover image.
                   </p>
                 </div>
               </div>
@@ -9966,6 +9985,42 @@ ignoreMapClickRef={ignoreMapClickRef}
                     className="w-full bg-muted border border-border rounded-xl px-3.5 py-2.5 text-foreground focus:outline-none focus:border-primary focus:ring-2 focus:ring-ring/30 focus:bg-card transition-all text-xs"
                   />
                 </div>
+                <label className="block font-semibold text-foreground">
+                  Location
+                  <input
+                    type="text"
+                    value={editCemeteryLocationInput}
+                    onChange={(e) => setEditCemeteryLocationInput(e.target.value)}
+                    className="mt-1 w-full bg-muted border border-border rounded-xl px-3.5 py-2.5 text-foreground"
+                  />
+                </label>
+                <label className="block font-semibold text-foreground">
+                  Cemetery Image
+                  {editCemeteryImageInput && (
+                    <img src={editCemeteryImageInput} alt="Cemetery cover preview" className="my-2 h-28 w-full rounded-xl object-cover" />
+                  )}
+                  <input
+                    type="file"
+                    accept="image/*"
+                    className="mt-1 block w-full text-xs"
+                    onChange={(e) => {
+                      const file = e.target.files?.[0];
+                      if (!file) return;
+                      setEditCemeteryImageError('');
+                      if (!file.type.startsWith('image/')) {
+                        setEditCemeteryImageError('Please select an image file.');
+                        return;
+                      }
+                      const reader = new FileReader();
+                      reader.onload = () => {
+                        if (typeof reader.result === 'string') setEditCemeteryImageInput(reader.result);
+                      };
+                      reader.onerror = () => setEditCemeteryImageError('Could not read the image. Please try again.');
+                      reader.readAsDataURL(file);
+                    }}
+                  />
+                </label>
+                {editCemeteryImageError && <p role="alert" className="text-red-600">{editCemeteryImageError}</p>}
               </div>
 
               <div className="flex items-center justify-end gap-2 pt-3 border-t border-border">
@@ -9977,7 +10032,7 @@ ignoreMapClickRef={ignoreMapClickRef}
                 </button>
                 <button
                   onClick={handleUpdateCemeteryName}
-                  disabled={!editCemeteryNameInput.trim()}
+                  disabled={!editCemeteryNameInput.trim() || Boolean(editCemeteryImageError)}
                   className="px-5 py-2.5 rounded-full text-xs font-bold text-primary-fg bg-primary hover:bg-primary-dark shadow-sm transition-all cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed flex items-center gap-1.5"
                 >
                   <CheckCircle2 className="w-4 h-4" />
@@ -10048,6 +10103,7 @@ ignoreMapClickRef={ignoreMapClickRef}
                 </button>
                 <button
                   onClick={confirmUpdateCemeteryName}
+                  disabled={saving}
                   className="px-5 py-2.5 rounded-full text-xs font-bold text-primary-fg bg-primary hover:bg-primary-dark shadow-sm transition-all cursor-pointer flex items-center gap-1.5"
                 >
                   <CheckCircle2 className="w-4 h-4" />

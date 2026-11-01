@@ -32,6 +32,7 @@ import {
     FALLBACK_PLOT_LNG,
     DEFAULT_MAP_ZOOM,
     FOCUS_ZOOM_LEVEL,
+    SEARCH_FOCUS_ZOOM_LEVEL,
     MAP_TOP_OVERLAY_PX,
     NAV_BOTTOM_BAR_PX,
     WALKWAY_COLOR,
@@ -1101,7 +1102,7 @@ const handleSelectSuggestion = (suggestion: {
         const pLng = suggestion.plot.lng || FALLBACK_PLOT_LNG;
         setFlyToBounds(null);
         setFlyToCenter([pLat, pLng]);
-        setFlyToZoom(24);
+        setFlyToZoom(SEARCH_FOCUS_ZOOM_LEVEL);
 
         setSearchFeedback(
             `📍 Selected ${suggestion.name} at Lot #${suggestion.plot.plot_number} (Section ${suggestion.plot.section})! Map zoomed to grave box & walking path calculated.`,
@@ -1736,7 +1737,7 @@ const handleSelectSuggestion = (suggestion: {
             setIsSidebarCollapsed(false);
             setFlyToBounds(null);
             setFlyToCenter([match.plot.lat || FALLBACK_PLOT_LAT, match.plot.lng || FALLBACK_PLOT_LNG]);
-            setFlyToZoom(25);
+            setFlyToZoom(SEARCH_FOCUS_ZOOM_LEVEL);
         },
         [selectPlotInCemetery],
     );
@@ -1918,7 +1919,7 @@ const handleSelectSuggestion = (suggestion: {
         // set on the public map.
         setFlyToBounds(null);
         setFlyToCenter([nearest.lat as number, nearest.lng as number]);
-        setFlyToZoom(FOCUS_ZOOM_LEVEL);
+        setFlyToZoom(SEARCH_FOCUS_ZOOM_LEVEL);
     }, [deepLinkLat, deepLinkLng, plots, searchParams, selectPlotInCemetery]);
 
     const defaultCenter: [number, number] = DEFAULT_MAP_CENTER;

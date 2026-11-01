@@ -691,50 +691,56 @@ const PathfindingNavigator: React.FC<PathfindingNavigatorProps> = ({
                         />
                     </button>
 
-                    <div className="flex items-center gap-2 pt-10">
+                    <div className="flex items-start gap-2 pt-9">
                         {!isPeek && (
-                            <span className="text-[9px] font-bold uppercase tracking-widest text-blue-800 bg-blue-100/80 px-1.5 py-0.5 rounded border border-blue-300 shrink-0">
+                            <span className="text-[9px] font-bold uppercase tracking-widest text-blue-800 bg-blue-100/80 px-1.5 py-0.5 rounded border border-blue-300 shrink-0 mt-0.5">
                                 {status.toUpperCase()}
                             </span>
                         )}
-                        <span className="min-w-0 flex-1 text-base leading-6 font-heading italic font-bold text-slate-900 truncate">
+                        {/* `line-clamp-2` rather than `truncate`: a long name reads
+                            as two lines instead of being cut to a fragment, and a
+                            short one looks identical to a single truncated line. */}
+                        <span className="min-w-0 flex-1 text-base leading-5 font-heading italic font-bold text-slate-900 line-clamp-2">
                             {peekLabel ?? title}
                         </span>
-                        <span className="shrink-0 text-xs font-semibold text-slate-600">
-                            {distanceSummary}
-                        </span>
-                        <button
-                            type="button"
-                            onClick={onClose}
-                            aria-label="Close navigator"
-                            className="shrink-0 p-1.5 -mr-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition-colors cursor-pointer"
-                            title="Close panel"
-                        >
-                            <X className="w-4 h-4" aria-hidden="true" />
-                        </button>
+                        <div className="shrink-0 flex items-center gap-1">
+                            <span className="text-xs font-semibold text-slate-600">
+                                {distanceSummary}
+                            </span>
+                            <button
+                                type="button"
+                                onClick={onClose}
+                                aria-label="Close navigator"
+                                className="p-1.5 -mr-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition-colors cursor-pointer"
+                                title="Close panel"
+                            >
+                                <X className="w-4 h-4" aria-hidden="true" />
+                            </button>
+                        </div>
                     </div>
 
-                    {!isPeek && (
-                        <p className="text-xs text-slate-500 truncate mt-0.5">{subtitle}</p>
-                    )}
-                </div>
+                    {/* Cemetery / section / lot — shown at every snap, peek
+                        included, so the compact state identifies the grave
+                        without the visitor opening anything. */}
+                    <p className="text-xs text-slate-500 truncate mt-0.5">{subtitle}</p>
 
-                {/* Start is hidden at the peek point: the peek line is the whole
-                    of what that snap shows, and the handle above it is how the
-                    sheet opens. */}
-                {!isPeek && (
-                    <div className="shrink-0 px-3 pt-1 pb-3">
+                    {/* The compact action for the peek state. Expanded, the same
+                        job belongs to the Directions tab below — a second,
+                        full-width "Start walking" button above the tabs used to
+                        float there on every tab (Details and Offline included),
+                        repeating this exact action. */}
+                    {isPeek && (
                         <button
                             type="button"
                             onClick={handleStart}
                             disabled={displaySteps.length === 0}
-                            className="w-full min-h-[44px] px-4 rounded-xl bg-blue-700 hover:bg-blue-800 disabled:bg-slate-300 disabled:hover:bg-slate-300 text-white font-bold text-xs flex items-center justify-center gap-2 shadow-md cursor-pointer disabled:cursor-not-allowed transition-colors"
+                            className="mt-2 w-full min-h-[36px] px-3 rounded-lg bg-blue-700 hover:bg-blue-800 disabled:bg-slate-300 disabled:hover:bg-slate-300 text-white font-bold text-xs flex items-center justify-center gap-1.5 shadow-sm cursor-pointer disabled:cursor-not-allowed transition-colors"
                         >
-                            <Play className="w-4 h-4 fill-current" aria-hidden="true" />
-                            <span>Start walking</span>
+                            <Play className="w-3.5 h-3.5 fill-current" aria-hidden="true" />
+                            <span>Directions</span>
                         </button>
-                    </div>
-                )}
+                    )}
+                </div>
 
                 {/* The tabs are unmounted at peek rather than hidden with a class.
                     `inert` would take them out of the tab order and the a11y tree,

@@ -197,11 +197,14 @@ function LovedOneSearch<T extends LovedOneSuggestion>({
                 </div>
             )}
 
-            {feedback && (
-                <div className="text-xs font-medium text-blue-900 bg-white/95 backdrop-blur-md px-4 py-2 rounded-xl border border-blue-200 shadow-lg mt-2 text-center animate-fadeIn">
-                    {feedback}
-                </div>
-            )}
+            {/* Announced to screen readers only. A visible "Selected X at Lot
+                Y… map zoomed" card used to sit here on every selection — the
+                highlighted grave and the compact sheet now carry that
+                confirmation visually, so a sighted visitor does not also get
+                a floating banner repeating it. */}
+            <div role="status" aria-live="polite" className="sr-only">
+                {feedback}
+            </div>
         </div>
     );
 };

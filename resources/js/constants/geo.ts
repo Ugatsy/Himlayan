@@ -39,6 +39,21 @@ export const FALLBACK_PLOT_LNG = 121.18897;
 /** Zoom level used by map.flyTo() when focusing a cemetery or plot. */
 export const FOCUS_ZOOM_LEVEL = 17;
 
+/**
+ * Zoom level for flying to a single grave from the public "Find a loved one"
+ * search (and the matching `?toLat=&toLng=` deep link) — not shared with
+ * the Engineer workspace's own editing zoom.
+ *
+ * These call sites used to fly to 24-25. Plot icons are scaled by real
+ * meters-per-pixel (see `pixelsPerMeter()`), so at 24 a ~2.5m grave renders
+ * roughly 280px wide — one box fills the screen and every neighbouring lot
+ * and walkway is panned off it. 20 is one step past the public map's native
+ * tile zoom (`maxNativeZoom={19}`), so tiles stay sharp, and the grave still
+ * renders comfortably above the `PLOT_MIN_PX` floor while leaving enough of
+ * the surrounding block and paths on screen to orient by.
+ */
+export const SEARCH_FOCUS_ZOOM_LEVEL = 20;
+
 /** Default zoom level when the map first loads. */
 export const DEFAULT_MAP_ZOOM = 16;
 
@@ -159,12 +174,16 @@ export const DESKTOP_BREAKPOINT_PX = 1024;
 
 /**
  * Height in pixels of the navigator sheet at its peek snap point: the grab
- * handle plus a single summary line, so the map is still readable behind it.
+ * handle, the name/location line and a compact Directions action, so the map
+ * is still readable behind it.
  *
  * Deliberately shallow — the peek point is what a visitor sees before they
- * touch anything, so it holds one line and nothing else.
+ * touch anything. 136px (vs. the previous 96) is what the two-line name plus
+ * the location line plus the compact Directions button actually measure;
+ * going taller would eat into the map for information the visitor has not
+ * asked to expand yet.
  */
-export const NAV_SHEET_PEEK_PX = 96;
+export const NAV_SHEET_PEEK_PX = 136;
 
 /** Snap point height at half screen, as a viewport-height percentage. */
 export const NAV_SHEET_HALF_VH = 45;

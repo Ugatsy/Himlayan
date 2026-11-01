@@ -160,6 +160,8 @@ const EngineerHomeScreenInner: React.FC = () => {
   const [editNameInput, setEditNameInput] = useState('');
   const [editLocationInput, setEditLocationInput] = useState('');
   const [editImageInput, setEditImageInput] = useState('');
+  const [editSaving, setEditSaving] = useState(false);
+  const [editError, setEditError] = useState('');
   const [cardViewModes, setCardViewModes] = useState<Record<string, 'photo' | 'map'>>({});
   const editFileInputRef = useRef<HTMLInputElement | null>(null);
 
@@ -286,7 +288,15 @@ const EngineerHomeScreenInner: React.FC = () => {
   const handleImageUpload = (e: React.ChangeEvent<HTMLInputElement>, isEdit = false) => {
     const file = e.target.files?.[0];
     if (!file) return;
+    if (isEdit) setEditError('');
+    if (!file.type.startsWith('image/')) {
+      if (isEdit) setEditError('Please select an image file.');
+      return;
+    }
     const reader = new FileReader();
+    reader.onerror = () => {
+      if (isEdit) setEditError('Could not read the image. Please try again.');
+    };
     reader.onload = () => {
       if (typeof reader.result === 'string') {
         if (isEdit) {
@@ -414,20 +424,30 @@ const EngineerHomeScreenInner: React.FC = () => {
   };
 
   const handleSaveEdit = async () => {
-    if (!editingCemetery || !editNameInput.trim()) return;
+    if (!editingCemetery || !editNameInput.trim() || editSaving) return;
     const updatedName = editNameInput.trim();
     const updatedLoc = editLocationInput.trim() || editingCemetery.location;
 
+    setEditSaving(true);
+    setEditError('');
     try {
+      const boundary = JSON.parse(editingCemetery.geojsonText);
+      for (const feature of boundary.features ?? []) {
+        feature.properties = { ...feature.properties, name: updatedName, location: updatedLoc };
+      }
       await window.axios.post('/api/cemetery-map', {
         name: updatedName,
-        description: '',
+        location: updatedLoc,
         image: editImageInput || editingCemetery.imageUrl || null,
-        boundary_data: { type: 'FeatureCollection', features: [] },
+        boundary_data: boundary,
         cemetery_id: editingCemetery.id,
       });
     } catch (err) {
       console.error('Error updating cemetery:', err);
+      setEditError('Could not save cemetery details. Please try again.');
+      return;
+    } finally {
+      setEditSaving(false);
     }
 
     const updatedList = cemeteries.map((c) =>
@@ -656,6 +676,7 @@ const EngineerHomeScreenInner: React.FC = () => {
                         setEditNameInput(cem.name);
                         setEditLocationInput(cem.location);
                         setEditImageInput(cem.imageUrl || '');
+                        setEditError('');
                         setShowEditModal(true);
                       }}
                       className="p-1.5 bg-card/90 hover:bg-card text-slate-700 hover:text-emerald-700 rounded-full shadow-md backdrop-blur-md transition-all cursor-pointer"
@@ -1012,7 +1033,7 @@ const EngineerHomeScreenInner: React.FC = () => {
               initial={{ opacity: 0, scale: 0.95 }}
               animate={{ opacity: 1, scale: 1 }}
               exit={{ opacity: 0, scale: 0.95 }}
-              className="bg-card rounded-lg max-w-md w-full p-6 shadow-xl border border-slate-100 font-body"
+              className="bg-card rounded-lg max-w-md w-full max-h-[90dvh] overflow-y-auto p-6 shadow-xl border border-slate-100 font-body"
             >
               <div className="flex items-center justify-between pb-3 mb-4 border-b border-slate-100">
                 <h3 className="text-lg font-display font-bold text-slate-900 flex items-center gap-2">
@@ -1072,6 +1093,7 @@ const EngineerHomeScreenInner: React.FC = () => {
                 </div>
               </div>
 
+              {editError && <p role="alert" className="mt-3 text-xs text-red-600">{editError}</p>}
               <div className="flex items-center justify-end gap-2 mt-6 pt-3 border-t border-slate-100">
                 <button
                   onClick={() => setShowEditModal(false)}
@@ -1081,10 +1103,10 @@ const EngineerHomeScreenInner: React.FC = () => {
                 </button>
                 <button
                   onClick={handleSaveEdit}
-                  disabled={!editNameInput.trim()}
+                  disabled={!editNameInput.trim() || editSaving}
                   className="px-5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold shadow-sm disabled:opacity-50"
                 >
-                  Save Changes
+                  {editSaving ? 'Saving…' : 'Save Changes'}
                 </button>
               </div>
             </motion.div>
