@@ -848,6 +848,9 @@ class PlotController extends Controller
         if (isset($data['lot_view'])) {
             if ($data['lot_view'] !== 'apartment') {
                 $plot->stacks_count = null;
+                // Otherwise these space_numbers stay reserved forever and
+                // block any future apartment from reusing them.
+                $plot->stacks()->delete();
             } elseif ($plot->stacks_count === null) {
                 $plot->stacks_count = (int) $plot->stacks()->count();
             }
@@ -1134,7 +1137,15 @@ class PlotController extends Controller
 
         ActivityLog::record('DELETE_PLOT', 'Map', "Deleted plot {$plot->plot_number}.", $request, 'high');
 
-        $plot->delete();
+        // Stacks have no soft-delete trait and their space_number is globally
+        // unique, so leaving them behind on a soft-deleted plot permanently
+        // blocks any future apartment from reusing those numbers.
+        $plot->stacks()->delete();
+        // Soft-delete would leave the row (and its block/section slot) behind
+        // forever since nothing ever restores a plot deleted this way — the
+        // contract/deceased-record check above already guarantees it is safe
+        // to remove outright, so the Engineer can redraw the same lot.
+        $plot->forceDelete();
 
         return response()->json(['success' => true, 'data' => $plot]);
     }
@@ -1174,7 +1185,8 @@ class PlotController extends Controller
 
                 ActivityLog::record('DELETE_PLOT', 'Map', "Deleted plot {$plot->plot_number}.", $request, 'high');
 
-                $plot->delete();
+                $plot->stacks()->delete();
+                $plot->forceDelete();
 
                 $count++;
             }
