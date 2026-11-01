@@ -1092,6 +1092,7 @@ const handleSelectSuggestion = (suggestion: {
         // what scopes the walkway network and the boundary highlight.
         selectPlotInCemetery(suggestion.plot);
         if (suggestion.type === 'deceased') {
+            if (!isEmbedded) void incrementMapUsageCount();
             setSelectedDeceasedName(suggestion.name);
         } else {
             setSelectedDeceasedName(null);
@@ -1742,10 +1743,6 @@ const handleSelectSuggestion = (suggestion: {
 
     const executeDeceasedSearch = async (queryText: string, plotList: Plot[] = plots) => {
         if (!queryText || !queryText.trim()) return;
-        if (!isEmbedded) {
-            await incrementMapUsageCount();
-        }
-
         const result = await resolveDeceasedMatches(queryText, plotList);
 
         if (!result.ok) {
@@ -1758,6 +1755,7 @@ const handleSelectSuggestion = (suggestion: {
             return;
         }
 
+        if (!isEmbedded) void incrementMapUsageCount();
         const matches = result.matches;
 
         if (matches.length === 0) {

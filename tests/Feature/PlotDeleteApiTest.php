@@ -3,6 +3,8 @@
 namespace Tests\Feature;
 
 use App\Events\PlotWorkspaceChanged;
+use App\Models\Contract;
+use App\Models\DeceasedRecord;
 use App\Models\Plot;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -96,6 +98,32 @@ class PlotDeleteApiTest extends TestCase
 
         $response->assertOk()->assertJson(['success' => true, 'data' => ['deleted' => 1]]);
         $this->assertDatabaseMissing('plots', ['id' => $a->id, 'deleted_at' => null]);
+    }
+
+    public function test_delete_is_blocked_when_the_plot_has_a_contract(): void
+    {
+        $plot = $this->makePlot('del-has-contract');
+        Contract::factory()->create(['plot_id' => $plot->id]);
+
+        $response = $this->actingAs($this->engineer())->deleteJson('/api/plots/'.$plot->id);
+
+        $response->assertStatus(409)->assertJson(['success' => false]);
+        $this->assertDatabaseHas('plots', ['id' => $plot->id, 'deleted_at' => null]);
+    }
+
+    public function test_delete_is_blocked_when_the_plot_has_a_direct_deceased_record(): void
+    {
+        $plot = $this->makePlot('del-has-deceased');
+        DeceasedRecord::create([
+            'id' => 'dr-del-has-deceased',
+            'full_name' => 'Jane Doe',
+            'plot_id' => $plot->id,
+        ]);
+
+        $response = $this->actingAs($this->engineer())->deleteJson('/api/plots/'.$plot->id);
+
+        $response->assertStatus(409)->assertJson(['success' => false]);
+        $this->assertDatabaseHas('plots', ['id' => $plot->id, 'deleted_at' => null]);
     }
 
     public function test_delete_requires_authentication(): void

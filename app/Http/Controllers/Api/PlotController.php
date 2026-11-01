@@ -1070,6 +1070,19 @@ class PlotController extends Controller
             return response()->json(['success' => false, 'error' => 'Plot not found'], 404);
         }
 
+        // Deleting a plot that still has contract or deceased-record history
+        // would silently orphan those rows (their plot_id would point at a
+        // soft-deleted plot) — block it instead of letting the optimistic
+        // frontend delete hide the problem.
+        $contractCount = $plot->contracts()->count();
+        $deceasedCount = $plot->deceasedRecords()->count();
+        if ($contractCount > 0 || $deceasedCount > 0) {
+            return response()->json([
+                'success' => false,
+                'error' => "Cannot delete plot {$plot->plot_number}: it still has {$contractCount} contract(s) and {$deceasedCount} deceased record(s) linked. Unlink or reassign them first.",
+            ], 409);
+        }
+
         // Captured before the delete: the row is gone afterwards, and the
         // broadcast still has to name the cemetery the plot belonged to.
         event(PlotWorkspaceChanged::forPlot($plot, PlotWorkspaceChanged::DELETED));

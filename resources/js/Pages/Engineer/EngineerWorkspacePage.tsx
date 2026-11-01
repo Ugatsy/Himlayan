@@ -9299,293 +9299,191 @@ ignoreMapClickRef={ignoreMapClickRef}
                 left: `${leftPos}px`,
               }}
             >
-              <div className="flex items-center justify-between border-b border-border pb-2.5">
-                <div className="flex items-center gap-2">
-                  <div className={`w-2.5 h-2.5 rounded-full ${activePlot.computed_status === 'available' ? 'bg-emerald-500 animate-pulse' : activePlot.computed_status === 'full' ? 'bg-red-500' : 'bg-rose-500'}`} />
-                  <h3 className="font-display font-bold text-sm text-foreground">
-                    Selected Lot #{activePlot.plot_number}
-                  </h3>
-                </div>
-                <button
-                  onClick={() => setPlotContextMenu(null)}
-                  className="p-1 rounded-lg hover:bg-muted text-muted-fg hover:text-foreground cursor-pointer transition-colors"
-                >
-                  <X className="w-4 h-4" />
-                </button>
-              </div>
-
-              {/* Occupants Info — enhanced with contract status from occupying_contracts */}
-              {activePlot.occupants && activePlot.occupants.length > 0 && (() => {
-                const contractMap = new Map((activePlot.occupying_contracts ?? []).map(c => [c.id, c]));
-                const contractStatusColor = (s?: string) => {
-                  if (s === 'approved' || s === 'released') return 'text-emerald-700';
-                  if (s === 'pending_approval') return 'text-amber-600';
-                  return 'text-primary';
-                };
-                return (
-                  <div className="bg-muted border border-border rounded-xl p-3 space-y-2 text-xs">
-                    <div className="flex items-center justify-between font-bold text-foreground border-b border-border pb-1.5">
-                      <span className="flex items-center gap-1.5">
-                        <User className="w-4 h-4 text-emerald-600 shrink-0" />
-                        <span>Occupants</span>
-                      </span>
-                    </div>
-                    <div className="space-y-1">
-                      {activePlot.occupants.map((o, i) => {
-                        const contract = o.contract_id ? contractMap.get(o.contract_id) : undefined;
-                        return (
-                          <div key={i} className="flex items-center gap-1 text-[11px]">
-                            <span className="text-muted-fg">{i + 1}.</span>
-                            <span className={o.label === 'Available' ? 'text-muted-fg italic' : 'font-bold text-emerald-800'}>
-                              {o.label}
-                            </span>
-                            {contract && (
-                              <span className={`text-[10px] ${contractStatusColor(contract.status)}`}>
-                                ({(contract.status ?? '').replace(/_/g, ' ')})
-                              </span>
-                            )}
-                            {o.contract_number && !contract && (
-                              <span className="text-muted-fg">(Contract #{o.contract_number})</span>
-                            )}
-                          </div>
-                        );
-                      })}
-                    </div>
-                  </div>
-                );
-              })()}
-
-              {/* Contracts & Deceased Records — read-only (sourced from contracts → deceased_records) */}
               {(() => {
                 const cs = activePlot.computed_status;
-                if (cs === 'available') return null;
-                const linkedContracts = activePlot.occupying_contracts ?? [];
-                const contractStatusColor = (s?: string) => {
-                  if (s === 'approved' || s === 'released') return 'bg-emerald-100 text-emerald-800';
-                  if (s === 'pending_approval') return 'bg-amber-100 text-amber-800';
-                  if (s === 'cancelled') return 'bg-muted text-muted-fg';
-                  return 'bg-primary/10 text-primary';
-                };
+                const statusBadgeClass = cs === 'available'
+                  ? 'bg-emerald-100 text-emerald-800'
+                  : cs === 'full'
+                    ? 'bg-red-100 text-red-800'
+                    : 'bg-amber-100 text-amber-800';
+                const statusLabel = cs === 'available' ? 'Available' : cs === 'full' ? 'Full' : 'Partially Occupied';
+
+                // Prefers the on-demand occupancy_summary (PlotOccupancyService::summary(),
+                // richer and authoritative) once it has loaded for this exact plot;
+                // falls back to the bulk-loaded occupant_count/remaining_capacity
+                // (also backend-computed, just less granular) while that request
+                // is in flight.
+                const liveSummary = inspectorOccupancySummary?.plotId === activePlot.id ? inspectorOccupancySummary.summary : null;
+                const capacity = activePlot.capacity;
+                const used = liveSummary?.used_capacity ?? activePlot.occupant_count ?? 0;
+                const remaining = liveSummary?.remaining_capacity ?? activePlot.remaining_capacity ?? Math.max(0, capacity - used);
+                const pct = capacity > 0 ? Math.min(100, Math.round((used / capacity) * 100)) : 0;
+
+                // Unified deceased list: deceased linked through an occupying
+                // contract (occupying_contracts[].deceased) plus direct,
+                // contract-less records (direct_deceased_records) — the two
+                // are already disjoint server-side (Plot::directDeceasedRecords()
+                // excludes anything with a contract_id), deduped here by stable
+                // record id as a defensive measure only.
+                const seenDeceasedIds = new Set<string>();
+                const unifiedDeceased: Array<{ key: string; full_name: string | null; date_of_death: string | null }> = [];
+                (activePlot.occupying_contracts ?? []).forEach((c) => {
+                  const d = c.deceased;
+                  if (!d) return;
+                  const key = d.id ?? `contract-${c.id}`;
+                  if (seenDeceasedIds.has(key)) return;
+                  seenDeceasedIds.add(key);
+                  unifiedDeceased.push({ key, full_name: d.full_name ?? null, date_of_death: d.date_of_death ?? null });
+                });
+                (activePlot.direct_deceased_records ?? []).forEach((d) => {
+                  if (seenDeceasedIds.has(d.id)) return;
+                  seenDeceasedIds.add(d.id);
+                  unifiedDeceased.push({ key: d.id, full_name: d.full_name, date_of_death: d.date_of_death });
+                });
+
+                const lotViewLabel = activePlot.lot_view
+                  ? activePlot.lot_view.charAt(0).toUpperCase() + activePlot.lot_view.slice(1)
+                  : (activePlot.lot_type === 'family' ? 'Ground' : 'Single');
+                const lotKindLabel = activePlot.lot_kind === 'family' ? 'Family' : 'Individual';
+
                 return (
-                  <div className="bg-muted border border-border rounded-xl p-2.5 space-y-2 text-xs">
-                    <div className="flex items-center justify-between">
+                  <>
+                    <div className="flex items-center justify-between border-b border-border pb-2.5">
+                      <h3 className="font-display font-bold text-base text-foreground truncate">
+                        {activePlot.plot_number}
+                      </h3>
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${statusBadgeClass}`}>
+                          {statusLabel}
+                        </span>
+                        <button
+                          onClick={() => setPlotContextMenu(null)}
+                          className="p-1 rounded-lg hover:bg-muted text-muted-fg hover:text-foreground cursor-pointer transition-colors"
+                        >
+                          <X className="w-4 h-4" />
+                        </button>
+                      </div>
+                    </div>
+
+                    {/* Occupancy */}
+                    <div className="bg-muted border border-border rounded-xl p-3 space-y-2 text-xs">
+                      <div className="flex items-center justify-between">
+                        <span className="font-bold text-foreground text-[11px] uppercase tracking-wider">Occupancy</span>
+                        <span className="font-bold text-foreground">{used} / {capacity}</span>
+                      </div>
+                      <div className="w-full h-2 rounded-full bg-border overflow-hidden">
+                        <div
+                          className={`h-full rounded-full transition-all ${
+                            cs === 'full' ? 'bg-red-500' : cs === 'available' ? 'bg-emerald-500' : 'bg-amber-500'
+                          }`}
+                          style={{ width: `${pct}%` }}
+                        />
+                      </div>
+                      <p className="text-[11px] text-muted-fg">
+                        {used} occupied space{used === 1 ? '' : 's'} · {remaining > 0 ? `${remaining} remaining` : 'No remaining capacity'}
+                      </p>
+                    </div>
+
+                    {/* Unified Deceased Records — merges contract-linked and
+                        direct (contract-less) records into one display list.
+                        See PlotOccupancyService's docblock for why these two
+                        sources never double-count the same person. */}
+                    <div className="bg-muted border border-border rounded-xl p-2.5 space-y-2 text-xs">
                       <span className="font-bold text-foreground text-[11px] uppercase tracking-wider flex items-center gap-1">
                         <User className="w-3.5 h-3.5 text-emerald-600" />
-                        <span>Contracts &amp; Deceased</span>
-                        <span className="text-[9px] font-normal text-muted-fg ml-1">({linkedContracts.length})</span>
+                        <span>Deceased Records</span>
+                        <span className="text-[9px] font-normal text-muted-fg ml-1">({unifiedDeceased.length})</span>
                       </span>
+                      <div className="space-y-1.5 max-h-48 overflow-y-auto pr-1">
+                        {unifiedDeceased.length === 0 ? (
+                          <p className="text-[11px] text-muted-fg italic">No deceased records linked.</p>
+                        ) : unifiedDeceased.map((d) => (
+                          <div key={d.key} className="bg-card border border-border rounded-lg p-2">
+                            <p className="font-semibold text-foreground text-[11px]">{d.full_name || 'Unknown'}</p>
+                            <p className="text-[10px] text-muted-fg">
+                              {formatDate(d.date_of_death) ? `Died: ${formatDate(d.date_of_death)}` : 'Date of death unknown'}
+                            </p>
+                          </div>
+                        ))}
+                      </div>
                     </div>
 
-                    <div className="space-y-2 max-h-52 overflow-y-auto pr-1">
-                      {linkedContracts.length === 0 ? (
-                        <p className="text-[11px] text-muted-fg italic">No deceased records linked.</p>
-                      ) : linkedContracts.map((c) => (
-                        <div key={c.id} className="bg-card border border-border rounded-lg p-2 space-y-1">
-                          <div className="flex items-center justify-between gap-2">
-                            <span className="flex items-center gap-1 font-bold text-[11px] text-foreground">
-                              <FileText className="w-3 h-3 text-muted-fg" />
-                              {c.contract_number ?? c.id.slice(0, 8)}
-                            </span>
-                            <span className={`text-[9px] font-bold px-1.5 py-0.5 rounded-full ${contractStatusColor(c.status)}`}>
-                              {(c.status ?? 'unknown').replace(/_/g, ' ')}
-                            </span>
-                          </div>
-                          {c.deceased ? (
-                            <div className="pl-4 space-y-0.5">
-                              <p className="font-semibold text-emerald-800 text-[11px]">{c.deceased.full_name || 'Unknown'}</p>
-                              {formatDate(c.deceased.date_of_birth) && (
-                                <p className="text-[10px] text-muted-fg">Born: {formatDate(c.deceased.date_of_birth)}</p>
-                              )}
-                              {formatDate(c.deceased.date_of_death) && (
-                                <p className="text-[10px] text-muted-fg">Died: {formatDate(c.deceased.date_of_death)}</p>
-                              )}
-                            </div>
-                          ) : (
-                            <p className="pl-4 text-[10px] text-muted-fg italic">No deceased record</p>
-                          )}
-                        </div>
-                      ))}
+                    {/* Plot Information */}
+                    <div className="space-y-2 text-xs">
+                      <div className="flex justify-between items-center">
+                        <span className="text-muted-fg font-medium">Cemetery:</span>
+                        <span className="font-semibold text-foreground bg-muted px-2.5 py-0.5 rounded-full">
+                          {cemeteries.find((c) => c.id === (activePlot.cemetery_id || DEFAULT_CEMETERY_ID))?.name ?? 'Unassigned'}
+                        </span>
+                      </div>
+                      <div className="flex justify-between items-center">
+                        <span className="text-muted-fg font-medium">Block / Section:</span>
+                        <span className="font-semibold text-foreground bg-muted px-2.5 py-0.5 rounded-full">{activePlot.section}</span>
+                      </div>
+                      <div className="flex justify-between items-center">
+                        <span className="text-muted-fg font-medium">Visual Plot Type:</span>
+                        <span className="font-semibold text-foreground">{lotViewLabel}</span>
+                      </div>
+                      <div className="flex justify-between items-center">
+                        <span className="text-muted-fg font-medium">Lot Classification:</span>
+                        <span className="font-semibold text-foreground">{lotKindLabel}</span>
+                      </div>
+                      <div className="flex justify-between items-center">
+                        <span className="text-muted-fg font-medium">Rental Price:</span>
+                        <span className="font-semibold text-foreground">{formatPeso(activePlot.price || 0)}</span>
+                      </div>
                     </div>
-                  </div>
+
+                    <div className="pt-2 flex flex-wrap gap-1.5 border-t border-border">
+                      <button
+                        onClick={() => {
+                          duplicatePlot(activePlot);
+                          setPlotContextMenu(null);
+                        }}
+                        className="flex-1 bg-muted hover:bg-border text-foreground font-bold py-2 rounded-xl text-xs text-center transition-all cursor-pointer flex items-center justify-center gap-1"
+                      >
+                        <Copy className="w-3.5 h-3.5" />
+                        <span>Duplicate</span>
+                      </button>
+                      <button
+                        onClick={() => {
+                          setEditingPlotDetails(activePlot);
+                          setPlotContextMenu(null);
+                        }}
+                        className="flex-1 bg-muted hover:bg-border text-foreground font-bold py-2 rounded-xl text-xs text-center transition-all cursor-pointer"
+                      >
+                        Edit Details
+                      </button>
+                      <button
+                        onClick={() => {
+                          // Pre-empt the round trip the server-side guard
+                          // (PlotController::destroy) would otherwise reject
+                          // with a 409 — same linked-record check, surfaced
+                          // immediately instead of after an optimistic delete
+                          // is rolled back.
+                          const hasLinkedRecords = (activePlot.occupying_contracts?.length ?? 0) > 0
+                            || (activePlot.held_contracts?.length ?? 0) > 0
+                            || (activePlot.direct_deceased_records?.length ?? 0) > 0;
+                          if (hasLinkedRecords) {
+                            setDeleteStatus({
+                              tone: 'error',
+                              message: `Cannot delete ${activePlot.plot_number}: it still has linked contracts or deceased records. Unlink or reassign them first.`,
+                            });
+                            return;
+                          }
+                          removePlot(activePlot);
+                          setPlotContextMenu(null);
+                        }}
+                        className="bg-rose-600 hover:bg-rose-700 text-white font-bold px-3 py-2 rounded-xl text-xs text-center transition-all cursor-pointer shadow-xs flex items-center gap-1.5"
+                        title="Delete Lot"
+                      >
+                        <Trash2 className="w-3.5 h-3.5 text-rose-100" />
+                        <span>Delete</span>
+                      </button>
+                    </div>
+                  </>
                 );
               })()}
-
-              {/* Direct Historical Deceased — contract-less, linked straight
-                  to this plot. Shown regardless of computed_status, since an
-                  unconfirmed imported one is still a real, legitimate
-                  association even before it counts toward occupancy. */}
-              {(activePlot.direct_deceased_records ?? []).length > 0 && (
-                <div className="bg-muted border border-border rounded-xl p-2.5 space-y-2 text-xs">
-                  <span className="font-bold text-foreground text-[11px] uppercase tracking-wider flex items-center gap-1">
-                    <User className="w-3.5 h-3.5 text-amber-600" />
-                    <span>Direct Historical Deceased</span>
-                    <span className="text-[9px] font-normal text-muted-fg ml-1">({activePlot.direct_deceased_records!.length})</span>
-                  </span>
-                  <div className="space-y-1.5 max-h-32 overflow-y-auto pr-1">
-                    {activePlot.direct_deceased_records!.map((d) => (
-                      <div key={d.id} className="bg-card border border-border rounded-lg p-2">
-                        <p className="font-semibold text-amber-800 text-[11px]">{d.full_name || 'Unknown'}</p>
-                        {formatDate(d.date_of_death) && (
-                          <p className="text-[10px] text-muted-fg">Died: {formatDate(d.date_of_death)}</p>
-                        )}
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              )}
-
-              <div className="space-y-2 text-xs">
-                <div className="flex justify-between items-center">
-                  <span className="text-muted-fg font-medium">Cemetery:</span>
-                  <span className="font-semibold text-foreground bg-muted px-2.5 py-0.5 rounded-full">
-                    {cemeteries.find((c) => c.id === (activePlot.cemetery_id || DEFAULT_CEMETERY_ID))?.name ?? 'Unassigned'}
-                  </span>
-                </div>
-                <div className="flex justify-between items-center">
-                  <span className="text-muted-fg font-medium">Block / Section:</span>
-                  <span className="font-semibold text-foreground bg-muted px-2.5 py-0.5 rounded-full">{activePlot.section}</span>
-                </div>
-                <div className="flex justify-between items-center">
-                  <span className="text-muted-fg font-medium">Lot Type:</span>
-                  <span className="font-semibold text-foreground capitalize">{activePlot.lot_type}</span>
-                </div>
-                {/* Used/remaining breakdown — real backend numbers only.
-                    Prefers the on-demand occupancy_summary (richer: also
-                    distinguishes historically-confirmed draft contracts and
-                    direct-vs-contract deceased counts) once it has loaded
-                    for this exact plot; falls back to the bulk-loaded
-                    occupant_count/remaining_capacity (also backend-computed,
-                    just less granular) while that request is in flight. */}
-                {(() => {
-                  const liveSummary = inspectorOccupancySummary?.plotId === activePlot.id ? inspectorOccupancySummary.summary : null;
-                  const used = liveSummary?.used_capacity ?? activePlot.occupant_count ?? 0;
-                  const remaining = liveSummary?.remaining_capacity ?? activePlot.remaining_capacity ?? Math.max(0, activePlot.capacity - used);
-                  return (
-                    <>
-                      <div className="flex justify-between items-center">
-                        <span className="text-muted-fg font-medium">Capacity:</span>
-                        <span className="font-semibold text-foreground">{activePlot.capacity} pax</span>
-                      </div>
-                      <div className="flex justify-between items-center">
-                        <span className="text-muted-fg font-medium">Used / Allocated:</span>
-                        <span className="font-semibold text-foreground">{used} pax</span>
-                      </div>
-                      <div className="flex justify-between items-center">
-                        <span className="text-muted-fg font-medium">Remaining:</span>
-                        <span className="font-semibold text-foreground">{remaining} pax</span>
-                      </div>
-                      {liveSummary && liveSummary.historically_confirmed_draft_count > 0 && (
-                        <div className="flex justify-between items-center">
-                          <span className="text-muted-fg font-medium text-[10px]">Historical (confirmed, unreleased):</span>
-                          <span className="font-semibold text-amber-700 text-[10px]">{liveSummary.historically_confirmed_draft_count}</span>
-                        </div>
-                      )}
-                      {liveSummary && liveSummary.deceased_count > used && (
-                        <div className="flex justify-between items-center">
-                          <span className="text-muted-fg font-medium text-[10px]">Total deceased on record:</span>
-                          <span className="font-semibold text-foreground text-[10px]">{liveSummary.deceased_count}</span>
-                        </div>
-                      )}
-                    </>
-                  );
-                })()}
-                <div className="flex justify-between items-center">
-                  <span className="text-muted-fg font-medium">Price:</span>
-                  <span className="font-semibold text-foreground">{formatPeso(activePlot.price || 0)}</span>
-                </div>
-              </div>
-
-              {/* Status (read-only — transitions are driven by RCC contracts/burials) */}
-              <div className="pt-1 border-t border-border">
-                <div className="flex justify-between items-center">
-                  <span className="text-[10px] font-bold text-muted-fg uppercase tracking-wider">Status</span>
-                  {(() => {
-                    const cs = activePlot.computed_status;
-                    return (
-                      <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
-                        cs === 'available'
-                          ? 'bg-emerald-100 text-emerald-800'
-                          : cs === 'full'
-                            ? 'bg-red-100 text-red-800'
-                            : 'bg-amber-100 text-amber-800'
-                      }`}>
-                        {cs === 'available' ? 'Available' : cs === 'full' ? 'Full' : 'Occupied'}
-                      </span>
-                    );
-                  })()}
-                </div>
-              </div>
-
-              {/* Quick Lot Type Control */}
-              <div className="pt-1 border-t border-border">
-                <div className="text-[10px] font-bold text-muted-fg uppercase tracking-wider mb-1">
-                  Type
-                </div>
-                <div className="grid grid-cols-2 gap-1.5">
-                  <button
-                    onClick={() => {
-                      saveToUndoStack();
-                      updatePlotField(activePlot.id, { lot_type: 'single' });
-                    }}
-                    className={`py-1 rounded-lg border text-[10px] font-semibold flex items-center justify-center gap-1 transition-all cursor-pointer ${
-                      activePlot.lot_type === 'single'
-                        ? 'border-primary bg-primary/10 text-primary font-bold'
-                        : 'border-border hover:bg-muted text-muted-fg'
-                    }`}
-                  >
-                    <span className="w-2 h-2 rounded-sm bg-[#00c853]" />
-                    <span>Single</span>
-                  </button>
-
-                  <button
-                    onClick={() => {
-                      saveToUndoStack();
-                      updatePlotField(activePlot.id, { lot_type: 'family' });
-                    }}
-                    className={`py-1 rounded-lg border text-[10px] font-semibold flex items-center justify-center gap-1 transition-all cursor-pointer ${
-                      activePlot.lot_type === 'family'
-                        ? 'border-primary bg-primary/10 text-primary font-bold'
-                        : 'border-border hover:bg-muted text-muted-fg'
-                    }`}
-                  >
-                    <span className="w-2 h-2 rounded-sm bg-[#00c853]" />
-                    <span>Family</span>
-                  </button>
-                </div>
-              </div>
-
-              <div className="pt-2 flex flex-wrap gap-1.5 border-t border-border">
-                <button
-                  onClick={() => {
-                    duplicatePlot(activePlot);
-                    setPlotContextMenu(null);
-                  }}
-                  className="flex-1 bg-muted hover:bg-border text-foreground font-bold py-2 rounded-xl text-xs text-center transition-all cursor-pointer flex items-center justify-center gap-1"
-                >
-                  <Copy className="w-3.5 h-3.5" />
-                  <span>Duplicate</span>
-                </button>
-                <button
-                  onClick={() => {
-                    setEditingPlotDetails(activePlot);
-                    setPlotContextMenu(null);
-                  }}
-                  className="flex-1 bg-muted hover:bg-border text-foreground font-bold py-2 rounded-xl text-xs text-center transition-all cursor-pointer"
-                >
-                  Edit Details
-                </button>
-                <button
-                  onClick={() => {
-                    removePlot(activePlot);
-                    setPlotContextMenu(null);
-                  }}
-                  className="bg-rose-600 hover:bg-rose-700 text-white font-bold px-3 py-2 rounded-xl text-xs text-center transition-all cursor-pointer shadow-xs flex items-center gap-1.5"
-                  title="Delete Lot"
-                >
-                  <Trash2 className="w-3.5 h-3.5 text-rose-100" />
-                  <span>Delete</span>
-                </button>
-              </div>
             </div>
           );
         })()}

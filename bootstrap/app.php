@@ -41,6 +41,7 @@ $app = Application::configure(basePath: dirname(__DIR__))
             \App\Http\Middleware\EnsureUserIsActive::class,
             \Illuminate\Http\Middleware\AddLinkHeadersForPreloadedAssets::class,
             \App\Http\Middleware\UpdateLastSeen::class,
+            \App\Http\Middleware\CountWebsiteVisits::class,
         ]);
 
         if (env('APP_ENV') === 'testing') {

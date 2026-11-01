@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { router, usePage } from '@inertiajs/react';
 import { Navbar } from '@/Components/Public/Navbar';
 import { Footer } from '@/Components/Public/Footer';
-import { getMapUsageCount } from '@/utils/mapUsageTracker';
+import { SectionHeading } from '@/Components/Public/landing/SectionHeading';
 
 import { Hero } from '@/Components/Public/landing/Hero';
 import { Stats } from '@/Components/Public/landing/Stats';
@@ -20,7 +20,7 @@ import type { LovedOneSuggestion } from '@/Components/Public/landing/HeroSearch'
  * itself lives under `Components/Public/landing/` so the copy can be edited
  * without touching the data plumbing.
  *
- * Nothing here is a hard-coded figure. The map visit counter, the available-lot
+ * Nothing here is a hard-coded figure. The search counter, the website page views, the available-lot
  * count, the cemetery list and the name suggestions are all read from the same
  * endpoints the rest of the app uses, and each section hides itself when its
  * feature flag is off rather than linking to a page that would 404.
@@ -41,35 +41,26 @@ export const LandingPage: React.FC = () => {
 
     const [searchQuery, setSearchQuery] = useState('');
     const [isSuggestionOpen, setIsSuggestionOpen] = useState(false);
-    const [mapUsageCount, setMapUsageCount] = useState(0);
-    const [availablePlotsCount, setAvailablePlotsCount] = useState(0);
+    const [mapUsageCount, setMapUsageCount] = useState<number | null>(null);
+    const [availablePlotsCount, setAvailablePlotsCount] = useState<number | null>(null);
     const [cemeteries, setCemeteries] = useState<DirectoryCemetery[]>([]);
-    const [allPlots, setAllPlots] = useState<PlotStatusSummary[]>([]);
+    const [websiteVisitsCount, setWebsiteVisitsCount] = useState<number | null>(null);
 
     useEffect(() => {
         let cancelled = false;
 
-        const loadUsage = async () => {
-            const count = await getMapUsageCount();
-            if (!cancelled) setMapUsageCount(count);
-        };
-        loadUsage();
-
-        const fetchPlots = async () => {
+        const fetchStats = async () => {
             try {
-                const response = await window.axios.get('/api/plots', { params: { limit: 1000 } });
-                if (cancelled || !response.data?.success) return;
-                const plots: PlotStatusSummary[] = response.data.data;
-                setAllPlots(plots);
-                setAvailablePlotsCount(
-                    plots.filter((plot) => plot.computed_status === 'available').length,
-                );
+                const { data } = await window.axios.get('/api/stats/map-usage');
+                if (cancelled || !data?.success) return;
+                setMapUsageCount(typeof data.count === 'number' ? data.count : null);
+                setWebsiteVisitsCount(typeof data.website_visits === 'number' ? data.website_visits : null);
+                setAvailablePlotsCount(typeof data.available_plots === 'number' ? data.available_plots : null);
             } catch {
-                // The public plots endpoint is ungated, so a failure here means
-                // the counter simply stays at zero rather than inventing a number.
+                // An unavailable count is shown as a dash, never an invented zero.
             }
         };
-        fetchPlots();
+        void fetchStats();
 
         const fetchCemeteries = async () => {
             try {
@@ -102,14 +93,14 @@ export const LandingPage: React.FC = () => {
         };
 
         window.addEventListener('himlayan_map_usage_updated', handleUsageUpdate);
-        window.addEventListener('himlayan_plots_updated', fetchPlots);
-        window.addEventListener('storage', fetchPlots);
+        window.addEventListener('himlayan_plots_updated', fetchStats);
+        window.addEventListener('storage', fetchStats);
 
         return () => {
             cancelled = true;
             window.removeEventListener('himlayan_map_usage_updated', handleUsageUpdate);
-            window.removeEventListener('himlayan_plots_updated', fetchPlots);
-            window.removeEventListener('storage', fetchPlots);
+            window.removeEventListener('himlayan_plots_updated', fetchStats);
+            window.removeEventListener('storage', fetchStats);
         };
     }, [mapEnabled]);
 
@@ -193,9 +184,17 @@ export const LandingPage: React.FC = () => {
                     onSubmit={handleSearchSubmit}
                     isSuggestionOpen={isSuggestionOpen}
                     onSuggestionOpenChange={setIsSuggestionOpen}
-                />
+                >
+                    <Stats mapUsageCount={mapUsageCount} websiteVisitsCount={websiteVisitsCount} availablePlotsCount={availablePlotsCount} />
+                </Hero>
 
-                <Stats mapUsageCount={mapUsageCount} availablePlotsCount={availablePlotsCount} />
+                <section className="border-y border-parchment-line bg-parchment-card px-5 pt-16">
+                    <SectionHeading
+                        eyebrow="Our Mission"
+                        title="Modernizing Memorial Services with Clarity"
+                        blurb="Himlayan combines sacred tradition with modern digital mapping, contract workflows, and public transparency."
+                    />
+                </section>
 
                 <Features />
 
@@ -216,13 +215,5 @@ export const LandingPage: React.FC = () => {
         </div>
     );
 };
-
-/** The slice of the `/api/plots` payload the available-lots counter needs. */
-interface PlotStatusSummary {
-    id: string | number;
-    plot_number: string;
-    section: string;
-    computed_status: string;
-}
 
 export default LandingPage;

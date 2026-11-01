@@ -7,6 +7,7 @@ import { HeroSearch, type LovedOneSuggestion } from './HeroSearch';
 import municipalHallImg from '@/assets/images/Solano_Municipal_Hall.jpg';
 
 interface HeroProps {
+    children?: React.ReactNode;
     query: string;
     onQueryChange: (value: string) => void;
     suggestions: LovedOneSuggestion[];
@@ -38,6 +39,7 @@ interface HeroProps {
  * still reach the map and the inquirer form.
  */
 export const Hero: React.FC<HeroProps> = ({
+    children,
     query,
     onQueryChange,
     suggestions,
@@ -46,7 +48,7 @@ export const Hero: React.FC<HeroProps> = ({
     isSuggestionOpen,
     onSuggestionOpenChange,
 }) => (
-    <section className="relative flex min-h-[100svh] w-full items-center justify-center overflow-hidden bg-navy pt-24">
+    <section className="relative flex min-h-[100svh] w-full items-center justify-center overflow-hidden bg-navy pb-10 pt-24">
         <img
             src={municipalHallImg}
             alt="Solano Municipal Hall"
@@ -65,7 +67,7 @@ export const Hero: React.FC<HeroProps> = ({
             }}
         />
 
-        <div className="relative z-10 mx-auto flex w-full max-w-3xl flex-col items-center px-5 text-center">
+        <div className="relative z-10 mx-auto flex w-full max-w-6xl flex-col items-center px-5 text-center">
             <motion.div
                 initial={{ filter: 'blur(10px)', opacity: 0, y: 20 }}
                 animate={{ filter: 'blur(0px)', opacity: 1, y: 0 }}
@@ -130,6 +132,7 @@ export const Hero: React.FC<HeroProps> = ({
                     Serving Families with Integrity &amp; Dignity
                 </span>
             </motion.div>
+            {children}
         </div>
     </section>
 );

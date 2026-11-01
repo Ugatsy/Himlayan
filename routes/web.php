@@ -228,7 +228,7 @@ Route::prefix('api')->middleware(['web', 'throttle:api'])->group(function () {
     // strict subset of the admin settings and never exposes
     // `default_department`. The admin reader stays role:super_admin below.
     Route::get('settings/public', [SettingsController::class, 'publicInfo']);
-    Route::get('stats/map-usage', [MapUsageController::class, 'show'])->middleware('feature:map');
+    Route::get('stats/map-usage', [MapUsageController::class, 'show']);
     Route::post('stats/map-usage/increment', [MapUsageController::class, 'increment'])->middleware('feature:map');
     Route::post('inquiries', [InquiryController::class, 'store'])->middleware('feature:inquiry');
     Route::post('inquirer-inquiries', [InquiryController::class, 'storeInquirer'])->middleware('feature:inquirer_form');
