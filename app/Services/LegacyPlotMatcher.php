@@ -61,7 +61,7 @@ class LegacyPlotMatcher
             ->where('status', Contract::STATUS_FOR_PLOT_ASSIGNMENT)
             ->whereNotNull('legacy_plot_location')
             ->get()
-            ->filter(fn (Contract $c) => PlotMatchingService::normalizePlotNumber($c->legacy_plot_location) === $normalized);
+            ->filter(fn (Contract $c) => PlotMatchingService::matchesReference($plot, $c->legacy_plot_location));
 
         if ($pending->isEmpty()) {
             return [];
@@ -71,7 +71,7 @@ class LegacyPlotMatcher
         // system-wide (Case F — neither contracts nor deceased_records carry
         // a cemetery/block identifier of their own to disambiguate with).
         $normalized = PlotMatchingService::normalizePlotNumber($plot->plot_number);
-        if ($normalized !== null && PlotMatchingService::activePlotsSharingNumber($normalized)->count() > 1) {
+        if (($plot->lot_view ?? $plot->lot_type) !== 'apartment' && $normalized !== null && PlotMatchingService::activePlotsSharingNumber($normalized)->count() > 1) {
             return $pending
                 ->map(fn (Contract $c) => [
                     'contract_id' => $c->id,
@@ -85,6 +85,11 @@ class LegacyPlotMatcher
         $matched = [];
 
         foreach ($pending as $contract) {
+            $reference = PlotMatchingService::normalizePlotNumber($contract->legacy_plot_location);
+            if (PlotMatchingService::activePlotsSharingNumber($reference)->count() > 1) {
+                $matched[] = ['contract_id' => $contract->id, 'assigned' => false, 'reason' => 'ambiguous_plot_number'];
+                continue;
+            }
             $result = self::tryAssign($contract, $plot);
             $matched[] = $result;
         }
@@ -122,15 +127,14 @@ class LegacyPlotMatcher
             $freshContract = Contract::query()->lockForUpdate()->find($contract->id);
             if (! $freshContract || $freshContract->plot_id !== null
                 || $freshContract->status !== Contract::STATUS_FOR_PLOT_ASSIGNMENT
-                || PlotMatchingService::normalizePlotNumber($freshContract->legacy_plot_location)
-                    !== PlotMatchingService::normalizePlotNumber($lockedPlot->plot_number)) {
+                || ! PlotMatchingService::matchesReference($lockedPlot, $freshContract->legacy_plot_location)) {
                 return false;
             }
             $contract = $freshContract;
 
             $occupyingCount = PlotMatchingService::seedOccupyingCounts([$lockedPlot->id])[$lockedPlot->id] ?? 0;
 
-            if ($occupyingCount >= (int) $lockedPlot->capacity) {
+            if ($occupyingCount >= (int) $lockedPlot->capacity || ! PlotMatchingService::hasStackCapacity($lockedPlot, $contract->legacy_plot_location)) {
                 return false;
             }
 

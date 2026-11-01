@@ -70,6 +70,53 @@ class PlotMatchingService
         return in_array(mb_strtolower($normalized), self::INVALID_PLOT_NUMBERS, true);
     }
 
+    /** Exact apartment stack references share their structure's plot_id. */
+    public static function referenceNumbers(Plot $plot): array
+    {
+        $numbers = [$plot->plot_number];
+        if (($plot->lot_view ?? $plot->lot_type) === 'apartment') {
+            foreach ($plot->stacks as $stack) {
+                $numbers[] = $stack->space_number;
+            }
+        }
+
+        return array_values(array_unique(array_filter(
+            array_map(self::normalizePlotNumber(...), $numbers), fn (?string $number): bool => $number !== null,
+        )));
+    }
+
+    public static function matchesReference(Plot $plot, ?string $reference): bool
+    {
+        return in_array(self::normalizePlotNumber($reference), self::referenceNumbers($plot), true);
+    }
+
+    public static function stackForReference(Plot $plot, ?string $reference): ?\App\Models\ApartmentStack
+    {
+        if (($plot->lot_view ?? $plot->lot_type) !== 'apartment') {
+            return null;
+        }
+
+        return $plot->stacks->first(fn ($stack) => self::normalizePlotNumber($stack->space_number) === self::normalizePlotNumber($reference));
+    }
+
+    public static function stackUsedCapacity(Plot $plot, \App\Models\ApartmentStack $stack): int
+    {
+        $reference = self::normalizePlotNumber($stack->space_number);
+        $contracts = $plot->contracts()->where('status', '!=', Contract::STATUS_CANCELLED)->get()
+            ->filter(fn (Contract $contract) => self::normalizePlotNumber($contract->legacy_plot_location ?? $contract->space_number) === $reference)->count();
+        $direct = $plot->directDeceasedRecords()->get()
+            ->filter(fn (DeceasedRecord $record) => self::normalizePlotNumber($record->legacy_plot_location) === $reference)->count();
+
+        return max($stack->occupiedCount(), $contracts + $direct);
+    }
+
+    public static function hasStackCapacity(Plot $plot, ?string $reference): bool
+    {
+        $stack = self::stackForReference($plot, $reference);
+
+        return $stack === null || self::stackUsedCapacity($plot, $stack) < $stack->capacity;
+    }
+
     /**
      * Active (non-soft-deleted) plots whose normalized plot_number matches.
      * Done in PHP after a narrow fetch rather than in SQL, since normalization
@@ -79,9 +126,10 @@ class PlotMatchingService
     public static function activePlotsSharingNumber(string $normalizedNumber): Collection
     {
         return Plot::query()
-            ->select(['id', 'plot_number'])
+            ->with('stacks')
+            ->select(['id', 'plot_number', 'lot_view', 'lot_type'])
             ->get()
-            ->filter(fn (Plot $p) => self::normalizePlotNumber($p->plot_number) === $normalizedNumber)
+            ->filter(fn (Plot $p) => self::matchesReference($p, $normalizedNumber))
             ->values();
     }
 
@@ -96,15 +144,17 @@ class PlotMatchingService
     {
         $grouped = [];
 
-        foreach (Plot::query()->select(['id', 'plot_number', 'capacity'])->get() as $plot) {
+        foreach (Plot::query()->with('stacks')->select(['id', 'plot_number', 'capacity', 'lot_view', 'lot_type'])->get() as $plot) {
             $normalized = self::normalizePlotNumber($plot->plot_number);
 
             if ($normalized === null || self::isInvalidPlaceholder($normalized)) {
                 continue;
             }
 
-            $grouped[$normalized] ??= collect();
-            $grouped[$normalized]->push($plot);
+            foreach (self::referenceNumbers($plot) as $reference) {
+                $grouped[$reference] ??= collect();
+                $grouped[$reference]->push($plot);
+            }
         }
 
         return $grouped;
@@ -122,7 +172,7 @@ class PlotMatchingService
             $oldPlotId = $record->plot_id;
             $plot = $oldPlotId === null ? null : Plot::find($oldPlotId);
             $reference = self::normalizePlotNumber($record->legacy_plot_location);
-            if ($plot && $reference !== null && self::normalizePlotNumber($plot->plot_number) === $reference) {
+            if ($plot && $reference !== null && self::matchesReference($plot, $reference)) {
                 return [];
             }
 
@@ -179,13 +229,13 @@ class PlotMatchingService
             ->where('status', Contract::STATUS_FOR_PLOT_ASSIGNMENT)
             ->whereNotNull('legacy_plot_location')
             ->get()
-            ->filter(fn (Contract $c) => self::normalizePlotNumber($c->legacy_plot_location) === $normalized);
+            ->filter(fn (Contract $c) => self::matchesReference($plot, $c->legacy_plot_location));
 
         if ($candidates->isEmpty()) {
             return [];
         }
 
-        if (self::activePlotsSharingNumber($normalized)->count() > 1) {
+        if (($plot->lot_view ?? $plot->lot_type) !== 'apartment' && self::activePlotsSharingNumber($normalized)->count() > 1) {
             return $candidates
                 ->map(fn (Contract $c) => [
                     'contract_id' => $c->id,
@@ -207,6 +257,9 @@ class PlotMatchingService
      */
     private static function tryLinkContract(Contract $contract, Plot $plot): array
     {
+        if (self::activePlotsSharingNumber(self::normalizePlotNumber($contract->legacy_plot_location))->count() > 1) {
+            return ['contract_id' => $contract->id, 'assigned' => false, 'reason' => 'ambiguous_plot_number'];
+        }
         // Uses the same combined (contracts + direct deceased) capacity gate
         // as the batch matchers — see seedOccupyingCounts()'s docblock
         // (Task 2: one entry point must not bypass another's capacity rule).
@@ -258,13 +311,13 @@ class PlotMatchingService
             ->whereNull('contract_id')
             ->whereNotNull('legacy_plot_location')
             ->get()
-            ->filter(fn (DeceasedRecord $r) => self::normalizePlotNumber($r->legacy_plot_location) === $normalized);
+            ->filter(fn (DeceasedRecord $r) => self::matchesReference($plot, $r->legacy_plot_location));
 
         if ($candidates->isEmpty()) {
             return [];
         }
 
-        if (self::activePlotsSharingNumber($normalized)->count() > 1) {
+        if (($plot->lot_view ?? $plot->lot_type) !== 'apartment' && self::activePlotsSharingNumber($normalized)->count() > 1) {
             return $candidates
                 ->map(fn (DeceasedRecord $r) => [
                     'deceased_record_id' => $r->id,
@@ -286,6 +339,9 @@ class PlotMatchingService
      */
     private static function tryLinkStandaloneDeceased(DeceasedRecord $record, Plot $plot): array
     {
+        if (self::activePlotsSharingNumber(self::normalizePlotNumber($record->legacy_plot_location))->count() > 1) {
+            return ['deceased_record_id' => $record->id, 'assigned' => false, 'reason' => 'ambiguous_plot_number'];
+        }
         $occupyingCount = self::seedOccupyingCounts([$plot->id])[$plot->id] ?? 0;
 
         if ($occupyingCount >= (int) $plot->capacity) {
@@ -343,7 +399,7 @@ class PlotMatchingService
             $freshContract = Contract::query()->lockForUpdate()->find($contract->id);
             if (! $freshContract || $freshContract->plot_id !== null
                 || $freshContract->status !== Contract::STATUS_FOR_PLOT_ASSIGNMENT
-                || self::normalizePlotNumber($freshContract->legacy_plot_location) !== self::normalizePlotNumber($lockedPlot->plot_number)) {
+                || ! self::matchesReference($lockedPlot, $freshContract->legacy_plot_location)) {
                 $failureReason = 'record_no_longer_pending';
                 return false;
             }
@@ -351,7 +407,7 @@ class PlotMatchingService
 
             $occupyingCount = self::seedOccupyingCounts([$lockedPlot->id])[$lockedPlot->id] ?? 0;
 
-            if ($occupyingCount >= (int) $lockedPlot->capacity) {
+            if ($occupyingCount >= (int) $lockedPlot->capacity || ! self::hasStackCapacity($lockedPlot, $contract->legacy_plot_location)) {
                 return false;
             }
 
@@ -399,7 +455,7 @@ class PlotMatchingService
 
             $freshRecord = DeceasedRecord::query()->lockForUpdate()->find($record->id);
             if (! $freshRecord || $freshRecord->plot_id !== null || $freshRecord->contract_id !== null
-                || self::normalizePlotNumber($freshRecord->legacy_plot_location) !== self::normalizePlotNumber($lockedPlot->plot_number)) {
+                || ! self::matchesReference($lockedPlot, $freshRecord->legacy_plot_location)) {
                 $failureReason = 'record_no_longer_pending';
                 return false;
             }
@@ -407,7 +463,7 @@ class PlotMatchingService
 
             $occupyingCount = self::seedOccupyingCounts([$lockedPlot->id])[$lockedPlot->id] ?? 0;
 
-            if ($occupyingCount >= (int) $lockedPlot->capacity) {
+            if ($occupyingCount >= (int) $lockedPlot->capacity || ! self::hasStackCapacity($lockedPlot, $record->legacy_plot_location)) {
                 return false;
             }
 
@@ -612,8 +668,14 @@ class PlotMatchingService
         $plot = $candidates->first();
         $capacity = (int) $plot->capacity;
         $before = $occupyingCounts[$plot->id] ?? 0;
+        $stack = self::stackForReference($plot, $normalized);
+        $stackKey = $stack ? 'stack:'.$stack->id : null;
+        if ($stackKey !== null && ! array_key_exists($stackKey, $occupyingCounts)) {
+            $occupyingCounts[$stackKey] = self::stackUsedCapacity($plot, $stack);
+        }
+        $stackFull = $stack !== null && $occupyingCounts[$stackKey] >= $stack->capacity;
 
-        if ($before >= $capacity) {
+        if ($before >= $capacity || $stackFull) {
             return $row + [
                 'result' => 'CAPACITY_EXCEEDED',
                 'assigned' => false,
@@ -643,6 +705,9 @@ class PlotMatchingService
         }
 
         $occupyingCounts[$plot->id] = $before + 1;
+        if ($stackKey !== null) {
+            $occupyingCounts[$stackKey]++;
+        }
 
         return $row + [
             'result' => 'MATCHED',
@@ -746,8 +811,14 @@ class PlotMatchingService
         $plot = $candidates->first();
         $capacity = (int) $plot->capacity;
         $before = $occupyingCounts[$plot->id] ?? 0;
+        $stack = self::stackForReference($plot, $normalized);
+        $stackKey = $stack ? 'stack:'.$stack->id : null;
+        if ($stackKey !== null && ! array_key_exists($stackKey, $occupyingCounts)) {
+            $occupyingCounts[$stackKey] = self::stackUsedCapacity($plot, $stack);
+        }
+        $stackFull = $stack !== null && $occupyingCounts[$stackKey] >= $stack->capacity;
 
-        if ($before >= $capacity) {
+        if ($before >= $capacity || $stackFull) {
             return $row + [
                 'result' => 'CAPACITY_EXCEEDED',
                 'assigned' => false,
@@ -777,6 +848,9 @@ class PlotMatchingService
         }
 
         $occupyingCounts[$plot->id] = $before + 1;
+        if ($stackKey !== null) {
+            $occupyingCounts[$stackKey]++;
+        }
 
         return $row + [
             'result' => 'MATCHED',

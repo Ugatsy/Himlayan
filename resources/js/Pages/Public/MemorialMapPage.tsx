@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useState, useMemo, useRef } from 'react'
 import { usePage } from '@inertiajs/react';
 import { MapContainer, TileLayer, Marker, Popup, Polyline, Polygon, useMap } from 'react-leaflet';
 import L from 'leaflet';
+import RefImageOverlay from '@/Components/Map/ReferenceImageOverlay';
 import { Navbar } from '@/Components/Public/Navbar';
 import EmbedMapToolbar, { type MapBlockRow } from '@/Components/Map/EmbedMapToolbar';
 import CemeteriesNavigator from '@/Components/Map/CemeteriesNavigator';
@@ -98,33 +99,6 @@ const MapFlyToController = ({
             });
         }
     }, [center, zoom, bounds, map]);
-    return null;
-};
-
-/** Read-only reference image overlay for the public map. */
-const RefImageOverlay = ({ image }: { image: ReferenceImage }) => {
-    const map = useMap();
-    useEffect(() => {
-        if (!image.visible) return;
-        const lat = image.center_lat;
-        const lng = image.center_lng;
-        const halfW = (image.width_m || 100) / 2;
-        const halfH = (image.height_m || 100) / 2;
-        const metersPerDegLat = 111320;
-        const metersPerDegLng = 111320 * Math.cos((lat * Math.PI) / 180);
-        const dLat = halfH / metersPerDegLat;
-        const dLng = halfW / metersPerDegLng;
-        const bounds = L.latLngBounds([lat - dLat, lng - dLng], [lat + dLat, lng + dLng]);
-        const url = image.image_path.startsWith('http')
-            ? image.image_path
-            : `/storage/${image.image_path}`;
-        const overlay = L.imageOverlay(url, bounds, {
-            opacity: (image.opacity ?? 50) / 100,
-            interactive: false,
-        });
-        overlay.addTo(map);
-        return () => { overlay.remove(); };
-    }, [map, image]);
     return null;
 };
 
@@ -387,8 +361,6 @@ const orderPlotsByConnectionChain = (plots: Plot[], connections: PlotConnection[
 
     return ordered;
 };
-
-
 
 const calculateHaversineDistance = (lat1: number, lon1: number, lat2: number, lon2: number): number => {
     const R = 6371000; // Earth radius in meters

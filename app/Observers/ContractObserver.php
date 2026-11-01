@@ -110,9 +110,12 @@ class ContractObserver
             return;
         }
 
-        $plot = Plot::withTrashed()
-            ->where('plot_number', $plotNumber)
-            ->first();
+        $candidates = PlotMatchingService::activePlotsSharingNumber(PlotMatchingService::normalizePlotNumber($contract->space_number));
+        if ($candidates->count() > 1) {
+            return;
+        }
+        $plot = $candidates->first() ?? Plot::withTrashed()
+            ->where('plot_number', $plotNumber)->first();
 
         if (! $plot || $plot->trashed()) {
             return;
@@ -143,7 +146,7 @@ class ContractObserver
 
             $occupyingCount = PlotMatchingService::seedOccupyingCounts([$lockedPlot->id])[$lockedPlot->id] ?? 0;
 
-            if ($occupyingCount >= (int) $lockedPlot->capacity) {
+            if ($occupyingCount >= (int) $lockedPlot->capacity || ! PlotMatchingService::hasStackCapacity($lockedPlot, $contract->space_number)) {
                 return;
             }
 

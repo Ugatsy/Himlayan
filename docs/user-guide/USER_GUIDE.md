@@ -349,6 +349,10 @@ You do **not** log in. To reach the system:
 
 **If nothing matches:** the name may be spelled differently, the lot may be out of view, or **Deceased Names** visibility may be switched off for this site. Try a surname only, or contact the RCC office through **Inquiry**.
 
+Apartment sections are the vertical stacks, separate from the containing block. New apartments start with four sections from bottom to top: **A, B, C, D**. Open **Enter Lot Details** to adjust the stack count, each section name, and each stack's capacity. Existing occupants prevent removing or overfilling their stack.
+
+For example, apartment 1 in block `NMC-NICHES` contains `NMC-NICHES-1A`, `NMC-NICHES-1B`, `NMC-NICHES-1C`, and `NMC-NICHES-1D`. Duplicating creates apartment 2 with `2A`, `2B`, `2C`, and `2D`, preserving stack labels and capacities. Imported lot references match each full stack number automatically.
+
 ### Workflow 3 — Get walking directions to a lot
 
 1. Open the **Interactive Map**.

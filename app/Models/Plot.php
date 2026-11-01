@@ -131,10 +131,15 @@ class Plot extends Model
         return $this->hasMany(ApartmentStack::class, 'plot_id')->orderBy('stack_number');
     }
 
-    /** Canonical space number for a stack position (e.g. APT-A-03). */
+    /** Canonical stack reference, with its section last (e.g. NMC-NICHES-1A). */
     public function spaceNumberFor(int $stackNumber): string
     {
-        return sprintf('%s-%02d', $this->plot_number, $stackNumber);
+        return $this->apartmentBaseNumber().chr(64 + $stackNumber);
+    }
+
+    public function apartmentBaseNumber(): string
+    {
+        return preg_replace('/(?<=\d)'.preg_quote($this->section, '/').'$/iu', '', $this->plot_number);
     }
 
     /**
@@ -149,7 +154,7 @@ class Plot extends Model
         for ($n = 1; $n <= $count; $n++) {
             ApartmentStack::firstOrCreate(
                 ['plot_id' => $this->id, 'stack_number' => $n],
-                ['space_number' => $this->spaceNumberFor($n), 'capacity' => max(1, min(8, $defaultCapacity))]
+                ['section' => chr(64 + $n), 'space_number' => $this->spaceNumberFor($n), 'capacity' => max(1, min(8, $defaultCapacity))]
             );
         }
     }

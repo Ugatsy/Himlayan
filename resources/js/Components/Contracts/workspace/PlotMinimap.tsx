@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { MapContainer, TileLayer, Polygon, Marker, Popup, useMap } from 'react-leaflet';
 import L from 'leaflet';
+import RefImageOverlay from '@/Components/Map/ReferenceImageOverlay';
 import type { Plot, ReferenceImage } from '@/types';
 import { FALLBACK_PLOT_LAT, FALLBACK_PLOT_LNG } from '@/constants/geo';
 
@@ -48,40 +49,6 @@ const createPlotIcon = (plot: Plot, color: string): L.DivIcon => {
   }
   return L.divIcon({ className: 'plot-minimap-marker', html: inner, iconSize: size, iconAnchor: [w / 2, h / 2] });
 };
-
-/** Read-only reference image overlay. */
-function RefImageOverlay({ image }: { image: ReferenceImage }) {
-  const map = useMap();
-  useEffect(() => {
-    if (!image.visible) return;
-    const lat = image.center_lat;
-    const lng = image.center_lng;
-    const halfW = (image.width_m || 100) / 2;
-    const halfH = (image.height_m || 100) / 2;
-    const metersPerDegLat = 111320;
-    const metersPerDegLng = 111320 * Math.cos((lat * Math.PI) / 180);
-    const dLat = halfH / metersPerDegLat;
-    const dLng = halfW / metersPerDegLng;
-    const rotation = image.rotation || 0;
-    const corners: [number, number][] = [
-      [-dLng, -dLat], [dLng, -dLat], [dLng, dLat], [-dLng, dLat],
-    ];
-    const rad = (rotation * Math.PI) / 180;
-    const rotated = corners.map(([dx, dy]) => [
-      lat + dx * Math.sin(rad) + dy * Math.cos(rad),
-      lng + dx * Math.cos(rad) - dy * Math.sin(rad),
-    ] as [number, number]);
-    const bounds = L.latLngBounds(rotated);
-    const url = image.image_path.startsWith('http') ? image.image_path : `/storage/${image.image_path}`;
-    const overlay = L.imageOverlay(url, bounds, {
-      opacity: (image.opacity ?? 50) / 100,
-      interactive: false,
-    });
-    overlay.addTo(map);
-    return () => { overlay.remove(); };
-  }, [map, image]);
-  return null;
-}
 
 interface FitBoundsProps {
   plots: Plot[];

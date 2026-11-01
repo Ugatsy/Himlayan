@@ -7,13 +7,14 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 /**
  * One stack position inside an apartment structure. Each stack is an
  * independently assignable individual burial space with its own number
- * (e.g. APT-A-03), occupancy status, and deceased record.
+ * (e.g. NMC-NICHES-1A), occupancy status, and deceased record.
  */
 class ApartmentStack extends Model
 {
     protected $fillable = [
         'plot_id',
         'stack_number',
+        'section',
         'space_number',
         'capacity',
         'status',

@@ -494,7 +494,7 @@ class PlotController extends Controller
                 'ordinance_price' => ['nullable', 'numeric', 'min:0'],
                 'ordinance_reference' => ['nullable', 'string'],
                 'capacity' => ['nullable', 'integer', 'min:1'],
-                'stacks_count' => ['sometimes', 'nullable', 'integer', 'min:0', 'max:8'],
+                'stacks_count' => ['sometimes', 'nullable', 'integer', 'min:1', 'max:8'],
                 'price' => ['nullable', 'numeric', 'min:0'],
                 'lat' => ['nullable', 'numeric'],
                 'lng' => ['nullable', 'numeric'],
@@ -505,10 +505,10 @@ class PlotController extends Controller
                 'color' => ['nullable', 'string'],
                 'cemetery_id' => ['nullable', 'string'],
                 'block_id' => ['nullable', 'string'],
-            ]);
+            ] + \App\Support\ApartmentLayout::rules(''));
 
             $lotType = $data['lot_type'];
-            $view = $data['lot_view'] ?? 'single';
+            $view = $data['lot_view'] ?? ($lotType === 'apartment' ? 'apartment' : 'single');
             $kind = $data['lot_kind'] ?? 'individual';
             self::validateRegularCapacity($data['capacity'] ?? null, $view);
 
@@ -538,14 +538,20 @@ class PlotController extends Controller
                     $existingNumbers = Plot::where('block_id', $blockId)
                         ->where('lot_type', '!=', 'block')
                         ->pluck('plot_number')
-                        ->map(function ($num) use ($blockLabel) {
+                        ->map(function ($num) use ($blockLabel, $view) {
                             $stripped = preg_replace('/^'.preg_quote($blockLabel, '/').'-/', '', $num);
+                            if ($view === 'apartment') {
+                                $stripped = preg_replace('/(?<=\d)[A-Za-z][A-Za-z0-9]*$/', '', $stripped);
+                            }
                             return is_numeric($stripped) ? (int) $stripped : 0;
                         })
                         ->filter()
                         ->values();
                     $maxNum = $existingNumbers->isNotEmpty() ? $existingNumbers->max() : 0;
                     // Explicit legacy references must survive block numbering for auto-matching.
+                    if ($view === 'apartment') {
+                        $bareNumber = preg_replace('/'.preg_quote($data['section'], '/').'$/i', '', $bareNumber);
+                    }
                     if (is_numeric($bareNumber)) {
                         $requestedNum = (int) $bareNumber;
                         $seq = $existingNumbers->contains($requestedNum) ? $maxNum + 1 : max($requestedNum, $maxNum + 1);
@@ -554,62 +560,74 @@ class PlotController extends Controller
                 }
             }
 
-            $plot = Plot::create([
-                'id' => $request->input('id') ?? 'plot-'.Str::uuid(),
-                'plot_number' => $finalPlotNumber,
-                'name' => $data['name'] ?? null,
-                'section' => $data['section'],
-                'lot_type' => $lotType,
-                'lot_kind' => $kind,
-                'lot_view' => $view,
-                'actual_width_m' => $actualW,
-                'actual_length_m' => $actualL,
-                'actual_area_sqm' => ($actualW !== null && $actualL !== null) ? round($actualW * $actualL, 2) : null,
-                'ordinance_price' => $data['ordinance_price'] ?? null,
-                'ordinance_reference' => $data['ordinance_reference'] ?? null,
-                'capacity' => $data['capacity'] ?? ($view === 'apartment' ? 8 : self::DEFAULT_REGULAR_CAPACITY),
-                'stacks_count' => $view === 'apartment' ? ($data['capacity'] ?? 8) : null,
-                'status' => 'available',
-                'price' => $data['price'] ?? 15000,
-                'lat' => $data['lat'] ?? 16.52559,
-                'lng' => $data['lng'] ?? 121.18897,
-                'width' => $data['width'] ?? null,
-                'height' => $data['height'] ?? null,
-                'rotation' => $data['rotation'] ?? null,
-                'color' => $data['color'] ?? null,
-                'cemetery_id' => $data['cemetery_id'] ?? null,
-                'block_id' => $blockId,
-                'nearest_path_node_id' => null,
-                'notes' => $data['notes'] ?? null,
-            ]);
-
-            // An apartment structure immediately gets its numbered stacks
-            // (each an independently assignable individual burial space).
             if ($view === 'apartment') {
-                $plot->syncStacks($data['capacity'] ?? 8);
-                $plot->refresh();
+                $data['section'] = mb_strtoupper(trim($data['section']));
+                $finalPlotNumber = \App\Support\ApartmentPlotNumber::withSection($finalPlotNumber, $data['section']);
             }
 
-            // The client sends the block it detected, but the editor may still be
-            // saving that block (its optimistic row has a temporary id), so the
-            // stored reference is re-derived from the polygons actually on disk.
-            BlockAssignment::syncPlot($plot);
+            $result = DB::transaction(function () use ($request, $data, $finalPlotNumber, $lotType, $kind, $view, $actualW, $actualL, $blockId): array {
+                $plot = Plot::create([
+                    'id' => $request->input('id') ?? 'plot-'.Str::uuid(),
+                    'plot_number' => $finalPlotNumber,
+                    'name' => $data['name'] ?? null,
+                    'section' => $data['section'],
+                    'lot_type' => $lotType,
+                    'lot_kind' => $kind,
+                    'lot_view' => $view,
+                    'actual_width_m' => $actualW,
+                    'actual_length_m' => $actualL,
+                    'actual_area_sqm' => ($actualW !== null && $actualL !== null) ? round($actualW * $actualL, 2) : null,
+                    'ordinance_price' => $data['ordinance_price'] ?? null,
+                    'ordinance_reference' => $data['ordinance_reference'] ?? null,
+                    'capacity' => $data['capacity'] ?? ($view === 'apartment' ? 8 : self::DEFAULT_REGULAR_CAPACITY),
+                    'stacks_count' => $view === 'apartment' ? ($data['stacks_count'] ?? 4) : null,
+                    'status' => 'available',
+                    'price' => $data['price'] ?? 15000,
+                    'lat' => $data['lat'] ?? 16.52559,
+                    'lng' => $data['lng'] ?? 121.18897,
+                    'width' => $data['width'] ?? null,
+                    'height' => $data['height'] ?? null,
+                    'rotation' => $data['rotation'] ?? null,
+                    'color' => $data['color'] ?? null,
+                    'cemetery_id' => $data['cemetery_id'] ?? null,
+                    'block_id' => $blockId,
+                    'nearest_path_node_id' => null,
+                    'notes' => $data['notes'] ?? null,
+                ]);
 
-            // Auto-match imported legacy contracts, and standalone historical
-            // deceased records (Task 3), to this new plot.
-            $autoMatched = LegacyPlotMatcher::matchPendingContracts($plot);
-            $autoMatched = array_merge($autoMatched, PlotMatchingService::matchStandaloneDeceasedForPlot($plot));
+                // An apartment structure immediately gets its numbered stacks
+                // (each an independently assignable individual burial space).
+                if ($view === 'apartment') {
+                    \App\Support\ApartmentLayout::apply($plot, $data['stack_configuration'] ?? \App\Support\ApartmentLayout::defaults($data['stacks_count'] ?? 4));
+                    $plot->save();
+                    $plot->refresh();
+                }
 
-            event(PlotWorkspaceChanged::forPlot($plot, PlotWorkspaceChanged::CREATED));
+                // The client sends the block it detected, but the editor may still be
+                // saving that block (its optimistic row has a temporary id), so the
+                // stored reference is re-derived from the polygons actually on disk.
+                BlockAssignment::syncPlot($plot);
 
-            $matchSummary = self::summarizeAutoMatch($autoMatched);
-            ActivityLog::record(
-                'CREATE_PLOT',
-                'Map',
-                "Created plot {$plot->plot_number} ({$plot->lot_type}) in section {$plot->section}."
-                    .($matchSummary !== null ? " {$matchSummary}." : ''),
-                $request,
-            );
+                // Auto-match imported legacy contracts, and standalone historical
+                // deceased records (Task 3), to this new plot.
+                $autoMatched = LegacyPlotMatcher::matchPendingContracts($plot);
+                $autoMatched = array_merge($autoMatched, PlotMatchingService::matchStandaloneDeceasedForPlot($plot));
+
+                event(PlotWorkspaceChanged::forPlot($plot, PlotWorkspaceChanged::CREATED));
+
+                $matchSummary = self::summarizeAutoMatch($autoMatched);
+                ActivityLog::record(
+                    'CREATE_PLOT',
+                    'Map',
+                    "Created plot {$plot->plot_number} ({$plot->lot_type}) in section {$plot->section}."
+                        .($matchSummary !== null ? " {$matchSummary}." : ''),
+                    $request,
+                );
+
+                return ['plot' => $plot, 'autoMatched' => $autoMatched];
+            });
+            $plot = $result['plot'];
+            $autoMatched = $result['autoMatched'];
 
             return response()->json([
                 'success' => true,
@@ -647,7 +665,7 @@ class PlotController extends Controller
                 'plots.*.ordinance_price' => ['nullable', 'numeric', 'min:0'],
                 'plots.*.ordinance_reference' => ['nullable', 'string'],
                 'plots.*.capacity' => ['nullable', 'integer', 'min:1'],
-                'plots.*.stacks_count' => ['sometimes', 'nullable', 'integer', 'min:0', 'max:8'],
+                'plots.*.stacks_count' => ['sometimes', 'nullable', 'integer', 'min:1', 'max:8'],
                 'plots.*.price' => ['nullable', 'numeric', 'min:0'],
                 'plots.*.lat' => ['nullable', 'numeric'],
                 'plots.*.lng' => ['nullable', 'numeric'],
@@ -658,7 +676,7 @@ class PlotController extends Controller
                 'plots.*.color' => ['nullable', 'string'],
                 'plots.*.cemetery_id' => ['nullable', 'string'],
                 'plots.*.block_id' => ['nullable', 'string'],
-            ]);
+            ] + \App\Support\ApartmentLayout::rules('plots.*.'));
 
             $created = [];
             $autoMatchedAll = [];
@@ -666,7 +684,7 @@ class PlotController extends Controller
             DB::transaction(function () use ($data, &$created, &$autoMatchedAll, $request) {
                 foreach ($data['plots'] as $plotData) {
                     $lotType = $plotData['lot_type'];
-                    $view = $plotData['lot_view'] ?? 'single';
+                    $view = $plotData['lot_view'] ?? ($lotType === 'apartment' ? 'apartment' : 'single');
                     $kind = $plotData['lot_kind'] ?? 'individual';
                     self::validateRegularCapacity($plotData['capacity'] ?? null, $view);
                     $actualW = $plotData['actual_width_m'] ?? ($kind === 'individual' ? 1 : null);
@@ -685,19 +703,30 @@ class PlotController extends Controller
                             $existingNumbers = Plot::where('block_id', $blockId)
                                 ->where('lot_type', '!=', 'block')
                                 ->pluck('plot_number')
-                                ->map(function ($num) use ($blockLabel) {
+                                ->map(function ($num) use ($blockLabel, $view) {
                                     $stripped = preg_replace('/^'.preg_quote($blockLabel, '/').'-/', '', $num);
+                                    if ($view === 'apartment') {
+                                        $stripped = preg_replace('/(?<=\d)[A-Za-z][A-Za-z0-9]*$/', '', $stripped);
+                                    }
                                     return is_numeric($stripped) ? (int) $stripped : 0;
                                 })
                                 ->filter()
                                 ->values();
                             $maxNum = $existingNumbers->isNotEmpty() ? $existingNumbers->max() : 0;
+                            if ($view === 'apartment') {
+                                $bareNumber = preg_replace('/'.preg_quote($plotData['section'], '/').'$/i', '', $bareNumber);
+                            }
                             if (is_numeric($bareNumber)) {
                                 $requestedNum = (int) $bareNumber;
                                 $seq = $existingNumbers->contains($requestedNum) ? $maxNum + 1 : max($requestedNum, $maxNum + 1);
                                 $finalPlotNumber = $blockLabel.'-'.$seq;
                             }
                         }
+                    }
+
+                    if ($view === 'apartment') {
+                        $plotData['section'] = mb_strtoupper(trim($plotData['section']));
+                        $finalPlotNumber = \App\Support\ApartmentPlotNumber::withSection($finalPlotNumber, $plotData['section']);
                     }
 
                     $plot = Plot::create([
@@ -714,7 +743,7 @@ class PlotController extends Controller
                         'ordinance_price' => $plotData['ordinance_price'] ?? null,
                         'ordinance_reference' => $plotData['ordinance_reference'] ?? null,
                         'capacity' => $plotData['capacity'] ?? ($view === 'apartment' ? 8 : self::DEFAULT_REGULAR_CAPACITY),
-                        'stacks_count' => $view === 'apartment' ? ($plotData['capacity'] ?? 8) : null,
+                        'stacks_count' => $view === 'apartment' ? ($plotData['stacks_count'] ?? 4) : null,
                         'status' => 'available',
                         'price' => $plotData['price'] ?? 15000,
                         'lat' => $plotData['lat'] ?? 16.52559,
@@ -732,7 +761,8 @@ class PlotController extends Controller
                     // An apartment structure immediately gets its numbered stacks
                     // (each an independently assignable individual burial space).
                     if ($view === 'apartment') {
-                        $plot->syncStacks($plotData['capacity'] ?? 8);
+                        \App\Support\ApartmentLayout::apply($plot, $plotData['stack_configuration'] ?? \App\Support\ApartmentLayout::defaults($plotData['stacks_count'] ?? 4));
+                        $plot->save();
                         $plot->refresh();
                     }
 
@@ -805,6 +835,13 @@ class PlotController extends Controller
 
     private function persistPlotUpdateInTransaction(Plot $plot, array $data, Request $request): array
     {
+        if (($data['lot_view'] ?? $plot->lot_view ?? $plot->lot_type) === 'apartment'
+            && (isset($data['section']) || isset($data['plot_number']))) {
+            $data['section'] = mb_strtoupper(trim($data['section'] ?? $plot->section));
+            $data['plot_number'] = \App\Support\ApartmentPlotNumber::withSection(
+                $data['plot_number'] ?? $plot->plot_number, $data['section'], $plot->section,
+            );
+        }
         self::validateRegularCapacity($data['capacity'] ?? null, $data['lot_view'] ?? $plot->lot_view ?? $plot->lot_type);
         // lot_type and lot_view are independent — changing one must never
         // overwrite the other.  Only handle apartment stacks_count here.
@@ -817,6 +854,14 @@ class PlotController extends Controller
         }
 
         $plot->fill(array_intersect_key($data, array_flip(self::UPDATABLE_FIELDS)));
+        if (isset($data['stack_configuration'])) {
+            \App\Support\ApartmentLayout::apply($plot, $data['stack_configuration']);
+        } elseif (($plot->lot_view ?? $plot->lot_type) === 'apartment' && $plot->isDirty(['plot_number', 'section'])) {
+            $rows = $plot->stacks()->get();
+            if ($rows->isNotEmpty()) {
+                \App\Support\ApartmentLayout::apply($plot, ['count' => $rows->count(), 'stacks' => $rows->values()->map(fn ($stack, $index) => ['section' => $stack->section ?? chr(65 + $index), 'capacity' => $stack->capacity])->all()]);
+            }
+        }
 
         // Area is authoritative and always recomputed from actual
         // dimensions — never from the visual map footprint.
@@ -890,13 +935,13 @@ class PlotController extends Controller
         // point for those (see docs/automatic-plot-matching-implementation.md
         // §0.3/§0.4): it refuses to link when the plot's number is not
         // unique system-wide instead of guessing.
-        $identityChanged = $plotNumberChanged || $blockIdChanged || $cemeteryIdChanged;
+        $identityChanged = $plotNumberChanged || $blockIdChanged || $cemeteryIdChanged || isset($data['stack_configuration']);
 
         $autoMatched = [];
         if ($plotNumberChanged) {
             $autoMatched = PlotMatchingService::syncStandaloneReferencesForPlot($plot);
         }
-        if ($plotNumberChanged || $capacityIncreased) {
+        if ($plotNumberChanged || $capacityIncreased || isset($data['stack_configuration'])) {
             $autoMatched = array_merge($autoMatched, LegacyPlotMatcher::matchPendingContracts($plot));
         }
         if ($blockIdChanged || $cemeteryIdChanged) {
@@ -946,7 +991,7 @@ class PlotController extends Controller
                 'ordinance_reference' => ['sometimes', 'nullable', 'string'],
                 'ordinance_id' => ['sometimes', 'nullable', 'integer', 'exists:ordinances,id'],
                 'capacity' => ['sometimes', 'integer', 'min:1'],
-                'stacks_count' => ['sometimes', 'nullable', 'integer', 'min:0', 'max:8'],
+                'stacks_count' => ['sometimes', 'nullable', 'integer', 'min:1', 'max:8'],
                 'price' => ['sometimes', 'numeric', 'min:0'],
                 'nearest_path_node_id' => ['sometimes', 'nullable', 'string'],
                 'notes' => ['sometimes', 'string'],
@@ -956,7 +1001,7 @@ class PlotController extends Controller
                 'color' => ['sometimes', 'nullable', 'string'],
                 'cemetery_id' => ['sometimes', 'string'],
                 'block_id' => ['sometimes', 'nullable', 'string'],
-            ]);
+            ] + \App\Support\ApartmentLayout::rules(''));
 
             $result = $this->persistPlotUpdate($plot, $data, $request);
 
@@ -1009,7 +1054,7 @@ class PlotController extends Controller
                 'plots.*.ordinance_reference' => ['sometimes', 'nullable', 'string'],
                 'plots.*.ordinance_id' => ['sometimes', 'nullable', 'integer', 'exists:ordinances,id'],
                 'plots.*.capacity' => ['sometimes', 'integer', 'min:1'],
-                'plots.*.stacks_count' => ['sometimes', 'nullable', 'integer', 'min:0', 'max:8'],
+                'plots.*.stacks_count' => ['sometimes', 'nullable', 'integer', 'min:1', 'max:8'],
                 'plots.*.price' => ['sometimes', 'numeric', 'min:0'],
                 'plots.*.nearest_path_node_id' => ['sometimes', 'nullable', 'string'],
                 'plots.*.notes' => ['sometimes', 'string'],
@@ -1019,7 +1064,7 @@ class PlotController extends Controller
                 'plots.*.color' => ['sometimes', 'nullable', 'string'],
                 'plots.*.cemetery_id' => ['sometimes', 'string'],
                 'plots.*.block_id' => ['sometimes', 'nullable', 'string'],
-            ]);
+            ] + \App\Support\ApartmentLayout::rules('plots.*.'));
 
             $autoMatched = [];
             $updated = DB::transaction(function () use ($data, $request, &$autoMatched) {
@@ -1206,7 +1251,17 @@ class PlotController extends Controller
             return response()->json(['success' => false, 'error' => 'Plot not found'], 404);
         }
 
-        return response()->json(['success' => true, 'data' => $plot->stacks()->get()]);
+        $stacks = $plot->stacks()->get();
+        $records = $plot->deceasedRecords()->with('contract')->get();
+        foreach ($stacks as $stack) {
+            $reference = PlotMatchingService::normalizePlotNumber($stack->space_number);
+            $names = $records->filter(fn ($record) => PlotMatchingService::normalizePlotNumber(
+                $record->legacy_plot_location ?? $record->contract?->legacy_plot_location ?? $record->contract?->space_number
+            ) === $reference)->pluck('full_name')->filter()->all();
+            $stack->deceased_names = array_values(array_unique(array_merge($stack->deceased_names ?? [], $names)));
+        }
+
+        return response()->json(['success' => true, 'data' => $stacks]);
     }
 
     /**

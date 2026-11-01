@@ -1,3 +1,5 @@
+import { nextDuplicatePlotNumber } from '@/lib/plotNumbering';
+import ApartmentStackEditor, { type ApartmentStackDraft } from '@/Components/Engineer/ApartmentStackEditor';
 import MapTransferControls from '@/Components/Engineer/MapTransferControls';
 import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import { router, usePage } from '@inertiajs/react';
@@ -673,7 +675,7 @@ const SECTIONLESS_LOT_TYPES = new Set<Plot['lot_type']>(['block', 'border', 'pat
 // The section a lot falls back to when it is inside no block. Same letters
 // `addPlotAtLocation` assigns when placing one by hand.
 const defaultSectionForLotType = (lotType: Plot['lot_type']): string => {
-  if (lotType === 'apartment') return 'C';
+  if (lotType === 'apartment') return 'A';
   if (lotType === 'family') return 'B';
   return 'A';
 };
@@ -718,7 +720,7 @@ const syncBlockMembership = (plots: Plot[], cemeteryId: string): { plots: Plot[]
     // Outside every block the lot falls back to its lot-type default — but only
     // when the section it currently carries is a *block's* name. A section the
     // engineer typed by hand is theirs, and moving the lot must not overwrite it.
-    const newSection = containingBlock
+    const newSection = (p.lot_view ?? p.lot_type) === 'apartment' ? p.section : containingBlock
       ? containingBlock.plot_number
       : blockSections.has(p.section) ? defaultSectionForLotType(p.lot_type) : p.section;
 
@@ -3884,13 +3886,7 @@ export default function EngineerWorkspacePage() {
   const [isApplyingOrdinance, setIsApplyingOrdinance] = useState(false);
   /** Editor model for an apartment's stack positions (1..8 numbered spaces,
    * each holding up to `caps[i]` deceased). */
-  const [apartmentStacks, setApartmentStacks] = useState<{
-    plotId: string;
-    count: number;
-    names: string[][];
-    caps: number[];
-    spaceNumbers: string[];
-  } | null>(null);
+  const [apartmentStacks, setApartmentStacks] = useState<ApartmentStackDraft | null>(null);
 
   // Load (or lazily synthesize) the stack viewer whenever an apartment is opened.
   useEffect(() => {
@@ -3898,33 +3894,37 @@ export default function EngineerWorkspacePage() {
     if (!pd || (pd.lot_view ?? pd.lot_type) !== 'apartment') {
       return;
     }
+    setApartmentStacks(null);
     const synthesize = () => {
-      const count = Math.max(1, Math.min(MAX_STACKS, pd.capacity && pd.capacity <= MAX_STACKS ? pd.capacity : 8));
+      const count = Math.max(1, Math.min(MAX_STACKS, pd.stacks_count ?? 4));
       setApartmentStacks({
         plotId: pd.id,
         count,
         names: Array.from({ length: count }, () => []),
         caps: Array.from({ length: count }, () => MAX_STACKS),
-        spaceNumbers: Array.from({ length: count }, (_, i) => `${pd.plot_number}-${String(i + 1).padStart(2, '0')}`),
+        spaceNumbers: Array.from({ length: count }, (_, i) => String.fromCharCode(65 + i)),
       });
     };
     let cancelled = false;
-    window.axios.get(`/api/plots/${pd.id}/stacks`).then((res) => {
+    window.axios.get(`/api/plots/${pd.id}/stack-layout`).then((res) => {
       if (cancelled) return;
-      const rows: Array<{ stack_number: number; space_number: string; capacity?: number; deceased_name: string | null; deceased_names?: string[] | null }> = res.data?.data ?? [];
+      const rows: Array<{ stack_number: number; space_number: string; section?: string | null; capacity?: number; deceased_name: string | null; deceased_names?: string[] | null }> = res.data?.data ?? [];
       if (rows.length > 0) {
         setApartmentStacks({
           plotId: pd.id,
           count: Math.max(1, Math.min(MAX_STACKS, rows.length)),
           names: rows.map((r) => (Array.isArray(r.deceased_names) && r.deceased_names.length > 0 ? r.deceased_names : [r.deceased_name ?? ''])),
           caps: rows.map((r) => Math.max(1, Math.min(MAX_STACKS, r.capacity ?? 8))),
-          spaceNumbers: rows.map((r) => r.space_number),
+          spaceNumbers: rows.map((r, index) => r.section ?? String.fromCharCode(65 + index)),
         });
         return;
       }
       synthesize();
     }).catch(() => {
-      if (!cancelled) synthesize();
+      if (!cancelled) {
+        setApartmentStacks(null);
+        alert('Could not load apartment stacks. Close the details and try again before saving.');
+      }
     });
     return () => {
       cancelled = true;
@@ -4003,20 +4003,25 @@ export default function EngineerWorkspacePage() {
     };
   }, []);
 
+  const duplicateApartmentConfiguration = async (plot: Plot) => {
+    if ((plot.lot_view ?? plot.lot_type) !== 'apartment') return undefined;
+    const response = await window.axios.get(`/api/plots/${plot.id}/stack-layout`);
+    const rows: { section?: string | null; capacity?: number }[] = response.data.data;
+    const count = rows.length || plot.stacks_count || 4;
+    return {
+      count,
+      stacks: Array.from({ length: count }, (_, index) => ({
+        section: rows[index]?.section ?? String.fromCharCode(65 + index),
+        capacity: rows[index]?.capacity ?? 8,
+      })),
+    };
+  };
+
   /** Screen-space gap between an original and its duplicate (CAD-style nudge). */
   const DUPLICATE_GAP_PX = 16;
 
   /** Increment a plot number (e.g. "A-1" ΓåÆ "A-2"), skipping any that already exist. */
-  const nextDuplicatePlotNumber = (sourcePlotNumber: string, existingNumbers: Set<string>): string => {
-    const match = sourcePlotNumber.match(/^(.*?)(\d+)$/);
-    if (!match) return `${sourcePlotNumber}-copy`;
-    const prefix = match[1];
-    let num = parseInt(match[2], 10) + 1;
-    while (existingNumbers.has(`${prefix}${num}`)) {
-      num++;
-    }
-    return `${prefix}${num}`;
-  };
+
 
   /**
    * Duplicate the given plots (1..n) with full property fidelity ΓÇö width,
@@ -4087,6 +4092,9 @@ export default function EngineerWorkspacePage() {
             name: plot.name,
             section: plot.section,
             lot_type: targetLotType,
+            lot_view: plot.lot_view,
+            lot_kind: plot.lot_kind,
+            stack_configuration: await duplicateApartmentConfiguration(plot),
             capacity: plot.capacity,
             price: plot.price,
             status: plot.status,
@@ -4428,6 +4436,9 @@ export default function EngineerWorkspacePage() {
         plot_number: string;
         section: string;
         lot_type: string;
+        lot_view?: Plot['lot_view'];
+        lot_kind?: Plot['lot_kind'];
+        stack_configuration?: { count: number; stacks: { section: string; capacity: number }[] };
         capacity: number | null | undefined;
         price: number | null | undefined;
         status: string;
@@ -4475,6 +4486,9 @@ export default function EngineerWorkspacePage() {
           plot_number: nextPlotNumber,
           section: plot.section,
           lot_type: plot.lot_type,
+          lot_view: plot.lot_view,
+          lot_kind: plot.lot_kind,
+          stack_configuration: await duplicateApartmentConfiguration(plot),
           capacity: plot.capacity,
           price: plot.price,
           status: plot.status,
@@ -4588,7 +4602,7 @@ export default function EngineerWorkspacePage() {
    * poll landing mid-flight cannot overwrite the edit with the server's older
    * copy, then cleaned once the server has confirmed it.
    */
-  const updatePlotField = async (plotId: string, fields: Partial<Plot>, rollbackFields?: Partial<Plot>) => {
+  const updatePlotField = async (plotId: string, fields: Partial<Plot>, rollbackFields?: Partial<Plot>, throwOnError = false) => {
     const resolvedId = tempIdSwapRef.current.get(plotId) || plotId;
     // The dirty flag is owned entirely by this function: it is set before the
     // first await and cleared in `finally`, so it cannot be left up when the
@@ -4648,6 +4662,7 @@ export default function EngineerWorkspacePage() {
         setSelectedPlots((prev) => prev.map(revertIfUnchanged));
       }
       setSaveStatus({ message: apiErrorMessage(err, rollbackFields ? 'Could not save that change — it has been reverted. Try again.' : 'Could not save that change. Try again.') });
+      if (throwOnError) throw err;
     } finally {
       markClean(plotId);
     }
@@ -4681,7 +4696,7 @@ export default function EngineerWorkspacePage() {
         if (p.id === blockId) {
           return { ...p, plot_number: newName, section: newName };
         }
-        if (p.lot_type !== 'block' && (p.section === oldName || isPointInBlockBox(p.lat || 0, p.lng || 0, targetBlock, map, zoomLevel))) {
+        if ((p.lot_view ?? p.lot_type) !== 'apartment' && p.lot_type !== 'block' && (p.section === oldName || isPointInBlockBox(p.lat || 0, p.lng || 0, targetBlock, map, zoomLevel))) {
           const numSuffix = p.plot_number.includes('-') ? p.plot_number.split('-').pop() : p.plot_number;
           return { ...p, section: newName, plot_number: `${newName}-${numSuffix}` };
         }
@@ -4818,9 +4833,9 @@ export default function EngineerWorkspacePage() {
     if (tool === 'apartment') {
       // The structure is a visual container; each stack inside it is an
       // individual burial space (priced per stack by the ordinance).
-      sec = 'C';
+      sec = 'A';
       lotType = 'apartment';
-      capacity = 8;
+      capacity = 32;
       price = 0;
       lotKind = 'individual';
       lotView = 'apartment';
@@ -4869,7 +4884,7 @@ export default function EngineerWorkspacePage() {
       const existingBlocks = plots.filter((p) => p.lot_type === 'block' && (p.cemetery_id || DEFAULT_CEMETERY_ID) === activeCemeteryId);
       const containingBlock = existingBlocks.find((b) => isPointInBlockBox(latlng.lat, latlng.lng, b, map, zoomLevel));
       if (containingBlock) {
-        finalSec = containingBlock.plot_number;
+        finalSec = tool === 'apartment' ? 'A' : containingBlock.plot_number;
         assignedBlockId = containingBlock.id;
         // Send the next bare sequence number ΓÇö the backend prefixes with the
         // block's plot_number and auto-increments if the number is taken.
@@ -10162,6 +10177,7 @@ ignoreMapClickRef={ignoreMapClickRef}
                   />
                 </div>
 
+                {(editingPlotDetails.lot_view ?? editingPlotDetails.lot_type) !== 'apartment' && (
                 <div>
                   <label className="block font-bold text-foreground mb-1">
                     Section
@@ -10178,6 +10194,15 @@ ignoreMapClickRef={ignoreMapClickRef}
                     className="w-full bg-muted border border-border rounded-xl px-3 py-2 text-foreground focus:outline-none focus:border-primary focus:ring-2 focus:ring-ring/30 focus:bg-card transition-all"
                   />
                 </div>
+                )}
+
+                {(editingPlotDetails.lot_view ?? editingPlotDetails.lot_type) === 'apartment' && (
+                  <div>
+                    <span className="block font-bold text-foreground mb-1">Block</span>
+                    <p className="rounded-xl border border-border bg-muted px-3 py-2">{plots.find((plot) => plot.id === editingPlotDetails.block_id)?.plot_number ?? 'Outside a block'}</p>
+                    <p className="mt-1 text-muted-fg">Determined by the apartment's position on the map.</p>
+                  </div>
+                )}
 
                 {editingPlotDetails.lot_type === 'entrance' && (
                   <div>
@@ -10270,7 +10295,7 @@ ignoreMapClickRef={ignoreMapClickRef}
                   if (view === 'apartment') {
                     // Capacity is owned by the Stack Manager (per-stack x spaces).
                     const st = apartmentStacks && apartmentStacks.plotId === editingPlotDetails.id ? apartmentStacks : null;
-                    const total = st ? st.count * (st.caps[0] ?? 8) : null;
+                    const total = st ? Array.from({ length: st.count }, (_, index) => st.caps[index] ?? 8).reduce((sum, cap) => sum + cap, 0) : null;
                     return (
                       <div className="md:col-span-2 grid grid-cols-3 gap-3">
                         <div className="bg-muted border border-border rounded-xl px-3 py-2 text-center">
@@ -10279,7 +10304,7 @@ ignoreMapClickRef={ignoreMapClickRef}
                         </div>
                         <div className="bg-muted border border-border rounded-xl px-3 py-2 text-center">
                           <p className="text-[9px] uppercase tracking-wider text-muted-fg font-bold">Cap / Stack</p>
-                          <p className="text-sm font-bold text-foreground">{st?.caps[0] ?? 8}</p>
+                          <p className="text-sm font-bold text-foreground">{st && new Set(st.caps.slice(0, st.count)).size > 1 ? 'Varies' : st?.caps[0] ?? 8}</p>
                         </div>
                         <div className="bg-emerald-50 border border-emerald-200 rounded-xl px-3 py-2 text-center">
                           <p className="text-[9px] uppercase tracking-wider text-emerald-600 font-bold">Total Cap.</p>
@@ -10357,97 +10382,9 @@ ignoreMapClickRef={ignoreMapClickRef}
                     const st = apartmentStacks && apartmentStacks.plotId === editingPlotDetails.id
                       ? apartmentStacks
                       : null;
-                    if (!st) return null;
+                    if (!st) return <p className="md:col-span-2 text-muted-fg">Loading apartment stacks...</p>;
 
-                    const cap0 = st.caps[0] ?? 8;
-
-                    return (
-                      <div className="md:col-span-2 bg-emerald-50/60 border border-emerald-200 rounded-xl p-3.5 space-y-3 text-xs">
-                        <div className="flex items-center justify-between flex-wrap gap-2">
-                          <span className="font-bold text-[11px] uppercase tracking-wider text-emerald-800 flex items-center gap-1">
-                            <User className="w-3.5 h-3.5 text-emerald-600" />
-                            Apartment Stack Positions
-                            <span className="text-[9px] font-normal text-muted-fg ml-1">(read-only)</span>
-                          </span>
-                          <div className="flex items-center gap-4">
-                            <span className="flex items-center gap-1.5 text-[10px] font-bold text-muted-fg uppercase">
-                              Spaces / Stacks:
-                              <span className="font-mono text-emerald-800 bg-emerald-100 px-1.5 py-0.5 rounded">{st.count}</span>
-                            </span>
-                            <span className="flex items-center gap-1.5 text-[10px] font-bold text-muted-fg uppercase">
-                              Capacity per Stack:
-                              <span className="font-mono text-emerald-800 bg-emerald-100 px-1.5 py-0.5 rounded">{cap0}</span>
-                              <span className="normal-case font-medium text-muted-fg">deceased</span>
-                            </span>
-                          </div>
-                        </div>
-
-                        <p className="text-[10px] text-emerald-700/80 leading-snug">
-                          Each stack is its own numbered, assignable space — priced as an individual lot by the ordinance.
-                          Deceased names are sourced from contracts and shown read-only. Existing space numbers are never regenerated.
-                        </p>
-
-                        <div className="bg-card border border-emerald-200/80 rounded-xl divide-y divide-border max-h-56 overflow-y-auto">
-                          {Array.from({ length: st.count }, (_, idx) => {
-                            const spaceNo = st.spaceNumbers[idx]
-                              ?? `${editingPlotDetails.plot_number}-${String(idx + 1).padStart(2, '0')}`;
-                            const namesArr = st.names[idx] ?? [];
-                            const occ = namesArr.filter((n) => (n ?? '').trim() !== '').length;
-                            const cap = st.caps[idx] ?? 8;
-                            const isOcc = occ > 0;
-                            return (
-                              <div key={spaceNo} className="px-3 py-2 space-y-1.5">
-                                <div className="flex items-center gap-2 flex-wrap">
-                                  <span className="shrink-0 font-mono font-bold text-[11px] text-emerald-900 w-24" title={`Stack ${idx + 1}`}>
-                                    {spaceNo}
-                                  </span>
-                                  <div className="min-w-0 flex-1 flex flex-wrap items-center gap-1.5">
-                                    {namesArr.filter((n) => (n ?? '').trim() !== '').length > 0 ? (
-                                      namesArr.filter((n) => (n ?? '').trim() !== '').map((val, si) => (
-                                        <span key={si} className="inline-flex items-center h-8 max-w-full bg-emerald-100 border border-emerald-300 rounded-lg px-2 text-xs text-emerald-900">
-                                          <span className="truncate" title={val ?? ''}>{val}</span>
-                                        </span>
-                                      ))
-                                    ) : (
-                                      <span className="text-[10px] text-muted-fg italic">No deceased assigned</span>
-                                    )}
-                                    {occ >= cap && (
-                                      <span className="text-[9px] text-muted-fg italic">stack full</span>
-                                    )}
-                                  </div>
-                                  <span className={`shrink-0 text-[10px] font-bold tabular-nums ${occ >= cap ? 'text-rose-600' : 'text-muted-fg'}`}>
-                                    {occ} / {cap}
-                                  </span>
-                                  {isOcc ? (
-                                    <span className="shrink-0 text-[9px] font-bold text-white bg-rose-500 px-2 py-0.5 rounded-full">OCCUPIED</span>
-                                  ) : (
-                                    <span className="shrink-0 text-[9px] font-bold text-emerald-700 bg-emerald-100 px-2 py-0.5 rounded-full">OPEN</span>
-                                  )}
-                                </div>
-                                {namesArr.some((n) => (n ?? '').trim() !== '') && (
-                                  <p className="pl-[6.5rem] text-[9px] text-muted-fg truncate" title={namesArr.filter((n) => n.trim() !== '').join(', ')}>
-                                    {namesArr.filter((n) => n.trim() !== '').join(', ')}
-                                  </p>
-                                )}
-                              </div>
-                            );
-                          })}
-                        </div>
-
-                        <div className="flex flex-wrap justify-between gap-x-6 gap-y-1 text-[10px] text-muted-fg pt-0.5">
-                          {(() => {
-                            const totalOccupied = st.names.reduce(
-                              (sum, arr) => sum + (arr ?? []).filter((n) => n.trim() !== '').length, 0);
-                            return (
-                              <>
-                                <span>Total capacity: <b className="text-foreground">{st.count * cap0}</b> deceased ({st.count} spaces × {cap0})</span>
-                                <span>Total occupied: <b className={totalOccupied > 0 ? 'text-rose-600' : 'text-foreground'}>{totalOccupied}</b></span>
-                              </>
-                            );
-                          })()}
-                        </div>
-                      </div>
-                    );
+                    return <ApartmentStackEditor plotNumber={editingPlotDetails.plot_number} startingSection={editingPlotDetails.section} value={st} onChange={setApartmentStacks} />;
                   }
 
                   // Non-apartment views: show contracts with their deceased records.
@@ -10644,14 +10581,24 @@ ignoreMapClickRef={ignoreMapClickRef}
                       Object.entries(rawPayload).forEach(([k, v]) => {
                         if (v !== null && v !== undefined) payload[k] = v;
                       });
+                      if ((editingPlotDetails.lot_view ?? editingPlotDetails.lot_type) === 'apartment') {
+                        if (!apartmentStacks || apartmentStacks.plotId !== editingPlotDetails.id) return;
+                        payload.stack_configuration = {
+                          count: apartmentStacks.count,
+                          stacks: Array.from({ length: apartmentStacks.count }, (_, index) => ({
+                            section: apartmentStacks.spaceNumbers[index] ?? String.fromCharCode(65 + index),
+                            capacity: apartmentStacks.caps[index] ?? 8,
+                          })),
+                        };
+                      }
                       // This button is the commit point for every field in the
                       // modal, so the whole edit is one undo step.
                       saveToUndoStack();
-                      await updatePlotField(editingPlotDetails.id, payload as unknown as Plot);
+                      await updatePlotField(editingPlotDetails.id, payload as Partial<Plot>, undefined, true);
                       setEditingPlotDetails(null);
                     } catch (err: any) {
                       console.error('Failed to save lot details:', err?.response?.data || err);
-                      alert(err?.response?.data?.error || 'Failed to save lot details.');
+                      alert(apiErrorMessage(err, 'Failed to save lot details.'));
                     }
                   }}
                   className="bg-primary hover:bg-primary-dark text-primary-fg font-bold px-4 py-2 rounded-xl text-xs shadow-sm transition-colors cursor-pointer"

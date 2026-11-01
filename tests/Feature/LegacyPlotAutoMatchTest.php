@@ -562,9 +562,12 @@ class LegacyPlotAutoMatchTest extends TestCase
 
         $this->actingAs($this->rccUser);
 
-        // Update capacity but not plot_number
+        // A capacity *increase* is its own matching trigger (see
+        // PlotCapacityEditingTest::test_increasing_capacity_from_five_to_ten_links_the_two_blocked_records),
+        // so this uses `notes` to exercise a field that is genuinely inert
+        // for auto-matching.
         $res = $this->putJson("/api/plots/{$plot->id}", [
-            'capacity' => 10,
+            'notes' => 'routine inspection note',
         ]);
 
         $res->assertOk();

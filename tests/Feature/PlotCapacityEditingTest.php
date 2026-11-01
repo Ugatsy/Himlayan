@@ -17,7 +17,9 @@ class PlotCapacityEditingTest extends TestCase
     {
         parent::setUp();
         $this->assertTrue(app()->environment('testing'));
-        $this->assertSame('sqlite', config('database.default'));
+        if (config('database.default') !== 'sqlite') {
+            $this->markTestSkipped("Guards a real sqlite :memory: connection before any fixture write; CI's dedicated MySQL job is covered elsewhere.");
+        }
         $this->assertSame(':memory:', config('database.connections.sqlite.database'));
         $this->assertEmpty(config('database.connections.sqlite.url'));
         $this->assertSame('', DB::selectOne('PRAGMA database_list')->file);

@@ -637,8 +637,8 @@ class GisMarkerSplitTest extends TestCase
         // Creating an apartment auto-generates its numbered stack positions.
         $res = $this->actingAs($admin)
             ->postJson('/api/plots', [
-                'plot_number' => 'APT-A',
-                'section' => 'C',
+                'plot_number' => 'APT-1',
+                'section' => 'A',
                 'lot_type' => 'apartment',
                 'lot_kind' => 'individual',
                 'lot_view' => 'apartment',
@@ -649,9 +649,9 @@ class GisMarkerSplitTest extends TestCase
         $plotId = $res->json('data.id');
 
         $stacks = ApartmentStack::where('plot_id', $plotId)->orderBy('stack_number')->get();
-        $this->assertCount(8, $stacks);
-        $this->assertSame('APT-A-01', $stacks[0]->space_number);
-        $this->assertSame('APT-A-08', $stacks[7]->space_number);
+        $this->assertCount(4, $stacks);
+        $this->assertSame('APT-1A', $stacks[0]->space_number);
+        $this->assertSame('APT-1D', $stacks[3]->space_number);
         $this->assertSame('available', $stacks[0]->status);
 
         // Assigning a deceased to stack 3 marks it occupied.
@@ -891,8 +891,8 @@ class GisMarkerSplitTest extends TestCase
         // Each stack has its own unique space number and its own occupancy.
         $stacks = $plot->stacks()->get();
         $this->assertSame(5, $stacks->count());
-        $this->assertSame('C-131-01', $stacks[0]->space_number);
-        $this->assertSame('C-131-05', $stacks[4]->space_number);
+        $this->assertSame('C-131A', $stacks[0]->space_number);
+        $this->assertSame('C-131E', $stacks[4]->space_number);
 
         // Occupancy belongs to individual stacks: 2 in stack 1, stack 2 open.
         $this->actingAs($admin)
@@ -910,7 +910,7 @@ class GisMarkerSplitTest extends TestCase
         $this->assertSame(0, $stacks[1]->occupiedCount());
         $this->assertSame('available', $stacks[1]->status);
 
-        // Growing 5 -> 6 preserves existing space numbers; only -06 is new.
+        // Growing 5 -> 6 preserves existing space numbers; only section F is new.
         $before = ApartmentStack::where('plot_id', $plotId)->orderBy('stack_number')->pluck('space_number')->all();
         $this->actingAs($admin)
             ->postJson('/api/plots/'.$plotId.'/stacks/sync', ['count' => 6])
@@ -921,7 +921,7 @@ class GisMarkerSplitTest extends TestCase
         foreach ($before as $idx => $spaceNo) {
             $this->assertSame($spaceNo, $after[$idx]->space_number, "Space number changed at position {$idx}");
         }
-        $this->assertSame('C-131-06', $after[5]->space_number);
+        $this->assertSame('C-131F', $after[5]->space_number);
     }
 
 }

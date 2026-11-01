@@ -20,7 +20,9 @@ class StandaloneLotReferenceSyncTest extends TestCase
     {
         parent::setUp();
         $this->assertTrue(app()->environment('testing'));
-        $this->assertSame('sqlite', config('database.default'));
+        if (config('database.default') !== 'sqlite') {
+            $this->markTestSkipped("Guards a real sqlite :memory: connection before any fixture write; CI's dedicated MySQL job is covered elsewhere.");
+        }
         $this->assertSame(':memory:', config('database.connections.sqlite.database'));
         $this->artisan('migrate', ['--force' => true])->assertExitCode(0);
         $this->rcc = User::factory()->create(['role' => 'rcc', 'name' => 'TEST RCC']);

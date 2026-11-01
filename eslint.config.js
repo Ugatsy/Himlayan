@@ -41,7 +41,10 @@ export default tseslint.config(
   {
     files: [
       'resources/js/Pages/Engineer/EngineerWorkspacePage.tsx',
+      'resources/js/Components/Engineer/ApartmentStackEditor.tsx',
+      'resources/js/lib/plotNumbering.ts',
       'resources/js/Pages/Public/MemorialMapPage.tsx',
+      'resources/js/Components/Map/ReferenceImageOverlay.tsx',
     ],
     rules: {
       // Focus this pass on the geometry-constant guard only.
