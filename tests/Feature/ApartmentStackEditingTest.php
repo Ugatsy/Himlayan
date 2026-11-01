@@ -61,6 +61,22 @@ class ApartmentStackEditingTest extends TestCase
         $this->assertSame(0, $copy->stacks()->where('status', 'occupied')->count());
     }
 
+    public function test_duplicate_number_must_skip_structures_with_a_different_first_section(): void
+    {
+        $configuration = $this->configuration(['A', 'B']);
+        $this->postJson('/api/plots', $this->payload() + ['stack_configuration' => $configuration])->assertOk();
+        $this->postJson('/api/plots', array_replace($this->payload('NMC-NICHES-2B'), [
+            'section' => 'B', 'stack_configuration' => $this->configuration(['B', 'A']),
+        ]))->assertOk()->assertJsonPath('data.plot_number', 'NMC-NICHES-2B');
+
+        $this->postJson('/api/plots', $this->payload('NMC-NICHES-2A') + ['stack_configuration' => $configuration])
+            ->assertUnprocessable()->assertJsonValidationErrors('stack_configuration');
+        $this->assertSame(2, Plot::count());
+
+        $this->postJson('/api/plots', $this->payload('NMC-NICHES-3A') + ['stack_configuration' => $configuration])
+            ->assertOk()->assertJsonPath('data.plot_number', 'NMC-NICHES-3A');
+    }
+
     public function test_imported_contracts_and_deceased_match_every_stack_before_and_after_creation(): void
     {
         $contract = Contract::factory()->create(['plot_id' => null, 'status' => Contract::STATUS_FOR_PLOT_ASSIGNMENT, 'legacy_plot_location' => 'NMC-NICHES-1B']);

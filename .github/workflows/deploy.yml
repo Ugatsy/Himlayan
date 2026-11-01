@@ -156,6 +156,10 @@ jobs:
             # it creates the link, repairs a broken one, or replaces a stale one.
             ln -sfn ../laravel-app/public/build ../public_html/build
 
+            # public_html is separate from Laravel's public directory.
+            ln -sfn ../laravel-app/public/favicon.ico ../public_html/favicon.ico
+            ln -sfn ../laravel-app/public/favicon.png ../public_html/favicon.png
+
             rm -f storage/framework/down
             trap - EXIT
 

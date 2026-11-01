@@ -4123,8 +4123,9 @@ export default function EngineerWorkspacePage() {
       setPlots((prev) => appendUniquePlots(prev, created));
       setSelectedPlots(created);
       setSelectedPlot(created[0]);
-    } catch (err: any) {
-      console.error('Failed to duplicate selection:', err?.response?.data || err);
+    } catch (err: unknown) {
+      console.error('Failed to duplicate selection:', err);
+      alert(apiErrorMessage(err, 'Could not duplicate the selection.'));
     }
   };
 
@@ -4582,8 +4583,9 @@ export default function EngineerWorkspacePage() {
       if (newConnections.length > 0) {
         setConnections((prev) => [...prev, ...newConnections]);
       }
-    } catch (err: any) {
-      console.error('Failed to duplicate multiple plots:', err?.response?.data || err);
+    } catch (err: unknown) {
+      console.error('Failed to duplicate multiple plots:', err);
+      alert(apiErrorMessage(err, 'Could not duplicate the selected plots.'));
     } finally {
       setIsDuplicating(false);
     }
