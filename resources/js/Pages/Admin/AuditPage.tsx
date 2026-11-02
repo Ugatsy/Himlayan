@@ -301,7 +301,7 @@ export default function AuditPage() {
                                                 <ActionBadge action={log.action} />
                                             </td>
                                             <td className="p-3 whitespace-nowrap">
-                                                <UserBadge email={log.user_email} />
+                                                <UserBadge email={log.user_email} action={log.action} />
                                             </td>
                                             <td className="p-3 text-foreground">
                                                 <span className="block max-w-[340px]">{log.description}</span>

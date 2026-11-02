@@ -22,6 +22,7 @@ export const CATEGORY_PARAMS: Record<string, string> = {
     FAILED: 'failed',
     RISK: 'risk',
     SYSTEM: 'system',
+    SEARCH: 'search',
 };
 
 export const ACCOUNT_OPTIONS = [
@@ -35,6 +36,7 @@ export const ACTION_OPTIONS = [
     { value: 'FAILED', label: 'Failed logins' },
     { value: 'RISK', label: 'Blocked access' },
     { value: 'SYSTEM', label: 'System & operations' },
+    { value: 'SEARCH', label: 'Public searches' },
 ];
 
 /** Module codes recorded by the backend, labelled for administrators. */
@@ -106,9 +108,9 @@ export function ActionBadge({ action }: { action: string }) {
     return <AdminBadge tone="muted">{action.replace(/_/g, ' ')}</AdminBadge>;
 }
 
-export function UserBadge({ email }: { email?: string }) {
+export function UserBadge({ email, action }: { email?: string; action?: string }) {
     if (!email) {
-        return <span className="text-[11px] text-muted-fg">System</span>;
+        return <span className="text-[11px] text-muted-fg">{action === 'PUBLIC_SEARCH' ? 'Public visitor' : 'System'}</span>;
     }
     if (email.includes('admin@')) {
         return (

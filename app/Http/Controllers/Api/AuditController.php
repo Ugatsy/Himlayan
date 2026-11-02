@@ -51,6 +51,7 @@ class AuditController extends Controller
             'login' => $query->whereIn('action', self::LOGIN_ACTIONS),
             'failed' => $query->whereIn('action', self::FAILED_ACTIONS),
             'risk' => $query->where('action', self::RISK_ACTION),
+            'search' => $query->where('action', 'PUBLIC_SEARCH'),
             'system' => $query->whereNotIn(
                 'action',
                 array_merge(self::LOGIN_ACTIONS, self::FAILED_ACTIONS, [self::RISK_ACTION])

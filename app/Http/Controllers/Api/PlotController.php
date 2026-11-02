@@ -377,6 +377,7 @@ class PlotController extends Controller
      */
     public function publicDeceasedSearch(Request $request): JsonResponse
     {
+        $request->validate(['q' => ['nullable', 'string', 'max:200']]);
         $query = trim((string) $request->query('q', ''));
 
         if (mb_strlen($query) < 2) {
@@ -443,9 +444,12 @@ class PlotController extends Controller
             ];
         }
 
+        $matches = array_slice(array_values($results), 0, $limit);
+        ActivityLog::record('PUBLIC_SEARCH', 'Map', 'Searched deceased name: "'.$query.'"; returned '.count($matches).' result(s).', $request);
+
         return response()->json([
             'success' => true,
-            'data' => array_slice(array_values($results), 0, $limit),
+            'data' => $matches,
         ]);
     }
 
