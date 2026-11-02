@@ -194,6 +194,8 @@ export interface Plot {
         id: string;
         contract_number?: string;
         status?: string;
+        /** Apartment stack (niche) section, e.g. "A" — null off an apartment lot. */
+        section?: string | null;
         deceased?: {
             id?: string;
             full_name?: string | null;
@@ -221,6 +223,8 @@ export interface Plot {
         date_of_death: string | null;
         data_status: string | null;
         is_verified: boolean;
+        /** See occupying_contracts' matching field. */
+        section?: string | null;
     }>;
     /**
      * PlotOccupancyService::summary() — only present on a single-plot fetch

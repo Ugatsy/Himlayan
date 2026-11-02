@@ -164,4 +164,39 @@ class ApartmentStackEditingTest extends TestCase
         $this->assertSame('ambiguous_plot_number', $result[0]['reason']);
         $this->assertNull($record->fresh()->plot_id);
     }
+
+    /**
+     * The public map's "other names in this lot" list must be narrowable to
+     * one apartment stack: an occupant's `section` on `occupying_contracts`
+     * and `direct_deceased_records` has to name the stack it actually
+     * belongs to, not the whole structure, so the frontend can show a
+     * searched name's niche-mates without pulling in every other niche.
+     */
+    public function test_public_detail_tags_each_occupant_with_its_own_stack_section(): void
+    {
+        $id = $this->postJson('/api/plots', $this->payload())->assertOk()->json('data.id');
+        $contract = Contract::factory()->create(['plot_id' => null, 'status' => Contract::STATUS_APPROVED, 'space_number' => 'NMC-NICHES-1A']);
+        DeceasedRecord::create(['id' => 'apt-section-contract', 'full_name' => 'Niche A Contract Person', 'contract_id' => $contract->id]);
+        DeceasedRecord::create(['id' => 'apt-section-direct', 'full_name' => 'Niche B Direct Person', 'plot_id' => $id, 'legacy_plot_location' => 'NMC-NICHES-1B']);
+
+        $response = $this->getJson('/api/plots/'.$id)->assertOk();
+
+        $occupying = collect($response->json('data.occupying_contracts'))->firstWhere('deceased.full_name', 'Niche A Contract Person');
+        $this->assertSame('A', $occupying['section']);
+
+        $direct = collect($response->json('data.direct_deceased_records'))->firstWhere('full_name', 'Niche B Direct Person');
+        $this->assertSame('B', $direct['section']);
+    }
+
+    public function test_section_is_null_for_a_non_apartment_lot(): void
+    {
+        $plot = Plot::factory()->create(['plot_number' => 'NMC-ORDINARY-1', 'lot_type' => 'single', 'lot_view' => 'single']);
+        $contract = Contract::factory()->create(['plot_id' => $plot->id, 'status' => Contract::STATUS_APPROVED]);
+        DeceasedRecord::create(['id' => 'ordinary-occupant', 'full_name' => 'Ordinary Occupant', 'contract_id' => $contract->id]);
+
+        $response = $this->getJson('/api/plots/'.$plot->id)->assertOk();
+
+        $occupying = collect($response->json('data.occupying_contracts'))->firstWhere('deceased.full_name', 'Ordinary Occupant');
+        $this->assertNull($occupying['section']);
+    }
 }

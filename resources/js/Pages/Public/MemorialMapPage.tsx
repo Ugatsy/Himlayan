@@ -1380,16 +1380,16 @@ const handleSelectSuggestion = (suggestion: {
      * peek point carries name, lot and distance on the one line it shows.
      * Null without a selection, which falls back to the lot title.
      */
+    /** The card's minimized name line — null when the search did not resolve a person. */
     const navigatorPeekLabel = useMemo(() => {
-        if (!selectedPlot) return null;
-        const lot = `Lot #${selectedPlot.plot_number || 'A-01'}`;
-        if (!showDeceasedNames) return lot;
-        const name =
+        if (!selectedPlot || !showDeceasedNames) return null;
+        return (
             selectedDeceasedName ||
             contractDeceasedName ||
             selectedBurial?.deceased_name ||
-            selectedPlot.occupants?.find((o) => o.label !== 'Available')?.label;
-        return name ? `${name} • ${lot}` : lot;
+            selectedPlot.occupants?.find((o) => o.label !== 'Available')?.label ||
+            null
+        );
     }, [
         selectedPlot,
         showDeceasedNames,
@@ -1397,6 +1397,12 @@ const handleSelectSuggestion = (suggestion: {
         contractDeceasedName,
         selectedBurial,
     ]);
+
+    /** The card's minimized lot line — always shown, with or without a resolved name. */
+    const navigatorLotLabel = useMemo(() => {
+        if (!selectedPlot) return '';
+        return `Lot ${selectedPlot.plot_number || 'A-01'}`;
+    }, [selectedPlot]);
 
     /** The gate the walk starts from, for the Details tab and the overlay badge. */
     const gateSummaryLabel = useMemo(() => {
@@ -1798,20 +1804,6 @@ const handleSelectSuggestion = (suggestion: {
             label: routeGateLabel || entrance?.name || null,
         };
     }, [polylinePositions, cemeteryPlots, routeGateLabel]);
-
-    /**
-     * Where the route ends. Null unless a route exists, which is what keeps the
-     * overlay's lot pin from competing with the pulsing selected-plot highlight
-     * when there is no walk to describe.
-     */
-    const routeLotEndpoint = useMemo(() => {
-        if (polylinePositions.length < 2 || !selectedPlot) return null;
-        return {
-            lat: selectedPlot.lat ?? FALLBACK_PLOT_LAT,
-            lng: selectedPlot.lng ?? FALLBACK_PLOT_LNG,
-            number: selectedPlot.plot_number,
-        };
-    }, [polylinePositions, selectedPlot]);
 
     /**
      * Deep link from a lot's "Get Directions" button: /map?toLat=&toLng=
@@ -2337,15 +2329,14 @@ const handleSelectSuggestion = (suggestion: {
                                 );
                             })()}
 
-                        {/* The calculated route: its line plus its two ends. Lives in named
-                            panes so the line sits above ordinary overlays but
-                            below the route's own markers. The lot pin is only
-                            drawn when there is a route, otherwise the pulsing
-                            selected-plot highlight above stands on its own. */}
+                        {/* The calculated route: its line plus its starting gate. Lives in
+                            named panes so the line sits above ordinary overlays but
+                            below the gate marker. The destination end is the
+                            pulsing selected-plot highlight above, not a second
+                            marker here — one grave gets one pin. */}
                         <MapRouteOverlay
                             positions={polylinePositions}
                             gate={routeGateEndpoint}
-                            lot={routeLotEndpoint}
                         />
                     </MapContainer>
 
@@ -2445,8 +2436,8 @@ const handleSelectSuggestion = (suggestion: {
                     <PathfindingNavigator
                         resetKey={selectedPlot.id}
                         title={`Grave Lot #${selectedPlot.plot_number}`}
-                        subtitle={`Himlayan Park • Section ${selectedPlot.section || 'A'} • Lot #${selectedPlot.plot_number}`}
                         peekLabel={navigatorPeekLabel}
+                        lotLabel={navigatorLotLabel}
                         status={navigatorStatus}
                         totalDistance={extendedTotalDistance}
                         displaySteps={displaySteps}

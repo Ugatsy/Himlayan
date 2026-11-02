@@ -216,6 +216,11 @@ class PlotController extends Controller
                 'occupyingContractsWithDeceased',
                 'nonOccupyingContractsWithDeceased',
                 'directDeceasedRecordsEagerLoad',
+                // Lets getOccupyingContractsAttribute()/getDirectDeceasedRecordsAttribute()
+                // resolve each occupant's apartment stack section from the
+                // already-loaded collection instead of lazy-loading it once
+                // per apartment plot in the page.
+                'stacks',
             ]);
         }
 
@@ -249,6 +254,7 @@ class PlotController extends Controller
             'occupyingContractsWithDeceased',
             'nonOccupyingContractsWithDeceased',
             'directDeceasedRecordsEagerLoad',
+            'stacks',
         ])
             ->where('id', $idOrPlotNumber)
             ->orWhere('plot_number', $idOrPlotNumber)

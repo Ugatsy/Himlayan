@@ -173,23 +173,17 @@ export const PLOT_MIN_PX = 10;
 export const DESKTOP_BREAKPOINT_PX = 1024;
 
 /**
- * Height in pixels of the navigator sheet at its peek snap point: the grab
- * handle, the name/location line and a compact Directions action, so the map
- * is still readable behind it.
+ * Height in pixels of the navigator card in its minimized state: the chevron
+ * row, the name/location line, so the map is still readable behind it.
  *
- * Deliberately shallow — the peek point is what a visitor sees before they
- * touch anything. 136px (vs. the previous 96) is what the two-line name plus
- * the location line plus the compact Directions button actually measure;
- * going taller would eat into the map for information the visitor has not
- * asked to expand yet.
+ * Deliberately shallow — this is what a visitor sees before they touch
+ * anything. It is just the searched name and where it is, nothing else;
+ * every other detail (occupants, dates, directions) is behind the chevron.
  */
-export const NAV_SHEET_PEEK_PX = 136;
+export const NAV_CARD_MINIMIZED_PX = 84;
 
-/** Snap point height at half screen, as a viewport-height percentage. */
-export const NAV_SHEET_HALF_VH = 45;
-
-/** Snap point height at full screen, as a viewport-height percentage. */
-export const NAV_SHEET_FULL_VH = 80;
+/** Card height when maximized, as a viewport-height percentage. */
+export const NAV_CARD_MAXIMIZED_VH = 60;
 
 /**
  * Width in pixels of the docked side panel at and above DESKTOP_BREAKPOINT_PX.
@@ -199,8 +193,8 @@ export const NAV_SIDE_PANEL_PX = 384;
 
 /**
  * Height in pixels the public bottom tab bar occupies, inset included. The
- * sheet's peek point has to clear it so the two never overlap; the bar itself
- * is `bottom-3` with roughly 68px of content above it.
+ * card has to clear it so the two never overlap; the bar itself is `bottom-3`
+ * with roughly 68px of content above it.
  */
 export const NAV_BOTTOM_BAR_PX = 84;
 
@@ -293,21 +287,11 @@ export const MD_BREAKPOINT_PX = 768;
 export const MAP_TOP_OVERLAY_PX = 120;
 
 /**
- * Duration in seconds of the navigator sheet's snap animation.
+ * Duration in seconds of the navigator card's minimize/maximize transition.
  *
- * Short by design: a sheet is a direct response to a tap or a flick, and a
- * slower transition reads as lag. Also the duration of the CSS transition on the
- * map's attribution offset, which has to match so the two surfaces move
- * together.
+ * Short by design: it is a direct response to a tap, and a slower transition
+ * reads as lag. Also the duration of the CSS transition on the map's
+ * attribution offset (`app.css`'s `.map-with-sheet .leaflet-bottom`), which
+ * has to match so the two surfaces move together.
  */
-export const SHEET_SNAP_DURATION_S = 0.3;
-
-/**
- * Flick speed in pixels per second that commits a sheet drag to the next or
- * previous snap point, regardless of how far it was actually dragged.
- *
- * A slow drag releases on proximity to the nearest snap; a fast one is treated
- * as a deliberate flick. Without this threshold, a short fast flick toward the
- * top snaps back down, which is what makes a sheet feel unresponsive.
- */
-export const SHEET_DRAG_VELOCITY_PX_S = 500;
+export const CARD_TRANSITION_DURATION_S = 0.3;

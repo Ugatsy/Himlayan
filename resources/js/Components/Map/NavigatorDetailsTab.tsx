@@ -61,6 +61,41 @@ const STATUS_BADGE: Record<NavigatorLotStatus, string> = {
 };
 
 /**
+ * Names of the other deceased sharing this lot, for the "other occupants"
+ * list below the headline name.
+ *
+ * An ordinary lot is one grave or one family plot — every non-"Available"
+ * occupant belongs together, so the whole `occupants` list applies. An
+ * apartment lot is a columbarium structure with several independent niches
+ * ("stacks"), each holding its own small group of names; showing every niche
+ * in the whole structure next to one searched name would bury their actual
+ * niche-mates under names from unrelated families. For an apartment lot this
+ * narrows the list to the same stack/section as `displayedName` only.
+ */
+export function lotOccupantNames(plot: Plot, displayedName: string | null | undefined): string[] {
+    if ((plot.lot_view ?? plot.lot_type) !== 'apartment') {
+        return (plot.occupants ?? [])
+            .filter((o) => o.label !== 'Available')
+            .map((o) => o.label)
+            .filter((n) => n && n.trim().length > 0);
+    }
+
+    const entries = [
+        ...(plot.occupying_contracts ?? [])
+            .filter((c) => c.deceased?.full_name)
+            .map((c) => ({ name: c.deceased!.full_name as string, section: c.section ?? null })),
+        ...(plot.direct_deceased_records ?? [])
+            .filter((r) => r.full_name)
+            .map((r) => ({ name: r.full_name as string, section: r.section ?? null })),
+    ];
+
+    const targetSection = entries.find((e) => e.name === displayedName)?.section ?? null;
+    if (targetSection === null) return [];
+
+    return entries.filter((e) => e.section === targetSection).map((e) => e.name);
+}
+
+/**
  * The Details page of the pathfinding navigator.
  *
  * Holds the record card the public panel has always shown: who is buried here,
@@ -91,10 +126,16 @@ const NavigatorDetailsTab: React.FC<NavigatorDetailsTabProps> = ({
     const dob = formatDate(contractDob) || formatDate(selectedBurial?.date_of_birth);
     const dod = formatDate(contractDod) || formatDate(selectedBurial?.date_of_death);
 
-    const occupantNames = (plot.occupants ?? [])
-        .filter((o) => o.label !== 'Available')
-        .map((o) => o.label)
-        .filter((n) => n && n.trim().length > 0);
+    const isApartment = (plot.lot_view ?? plot.lot_type) === 'apartment';
+
+    const displayedName =
+        selectedDeceasedName ||
+        contractDeceasedName ||
+        selectedBurial?.deceased_name ||
+        plot.occupants?.find((o) => o.label !== 'Available')?.label ||
+        null;
+
+    const occupantNames = lotOccupantNames(plot, displayedName);
 
     return (
         <div className="space-y-2 lg:space-y-3">
@@ -114,11 +155,7 @@ const NavigatorDetailsTab: React.FC<NavigatorDetailsTabProps> = ({
                 <div>
                     <h3 className="text-lg font-semibold line-clamp-2 lg:text-lg lg:font-bold lg:line-clamp-none lg:truncate font-heading text-white">
                         {showDeceasedNames
-                            ? selectedDeceasedName ||
-                              contractDeceasedName ||
-                              selectedBurial?.deceased_name ||
-                              plot.occupants?.find((o) => o.label !== 'Available')?.label ||
-                              `Grave Lot #${plot.plot_number}`
+                            ? displayedName || `Grave Lot #${plot.plot_number}`
                             : `Grave Lot #${plot.plot_number}`}
                     </h3>
                     {showDates && (dob || dod) && (
@@ -139,12 +176,13 @@ const NavigatorDetailsTab: React.FC<NavigatorDetailsTabProps> = ({
                     )}
                 </div>
 
-                {/* A stacked lot buries several people. Picking one narrows the
-                    card to that person without changing the route. */}
+                {/* A stacked lot (or an apartment niche) buries several
+                    people. Picking one narrows the card to that person
+                    without changing the route. */}
                 {showDeceasedNames && occupantNames.length > 1 && (
                     <div className="mt-2 pt-2 border-t border-blue-800/50">
                         <span className="text-[10px] uppercase tracking-wider text-blue-400 font-bold block mb-1">
-                            Stacked Lot Occupants ({occupantNames.length}):
+                            {isApartment ? 'Other Names in This Niche' : 'Stacked Lot Occupants'} ({occupantNames.length}):
                         </span>
                         <div className="space-y-1">
                             {occupantNames.map((name, idx) => (

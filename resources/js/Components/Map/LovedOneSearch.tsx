@@ -1,4 +1,4 @@
-import { ArrowRight, MapPin, Search } from 'lucide-react';
+import { ArrowRight, Search } from 'lucide-react';
 import { useEffect, useRef } from 'react';
 
 /**
@@ -152,35 +152,25 @@ function LovedOneSearch<T extends LovedOneSuggestion>({
                                 key={item.id}
                                 type="button"
                                 onClick={() => onSelectSuggestion(item)}
-                                className="w-full px-4 py-3 hover:bg-blue-50/70 flex items-center justify-between transition-colors group cursor-pointer text-left"
+                                className="w-full px-4 py-3 hover:bg-blue-50/70 flex items-center justify-between gap-2 transition-colors group cursor-pointer text-left"
                             >
-                                <div className="min-w-0">
-                                    <div className="text-xs font-bold text-slate-900 group-hover:text-blue-800 flex items-center gap-2">
-                                        <span className="truncate">{item.name}</span>
-                                        {item.type === 'deceased' && (
-                                            <span className="text-[9px] bg-blue-100 text-blue-800 border border-blue-300 px-1.5 py-0.2 rounded font-semibold uppercase shrink-0">
-                                                Deceased
-                                            </span>
-                                        )}
-                                    </div>
-                                    <div className="text-[11px] text-slate-500 mt-0.5 font-medium flex items-center gap-1">
-                                        <MapPin
-                                            className="w-3 h-3 text-blue-600 inline shrink-0"
-                                            aria-hidden="true"
-                                        />
-                                        {/* Labelled from the plot's own record. This used to prefix every
-                                            suggestion with a hardcoded "Himlayan Memorial
-                                            Park", which named a cemetery that may not
-                                            exist in the account at all. */}
-                                        <span>
-                                            Lot {item.plotNumber}
-                                            {item.section ? ` • Section ${item.section}` : ''}
-                                        </span>
-                                        {item.dateStr && ` (${item.dateStr})`}
-                                    </div>
+                                {/* One line: name, a dash, then the lot/section that
+                                    locates it. Labelled from the plot's own record —
+                                    this used to prefix every suggestion with a
+                                    hardcoded "Himlayan Memorial Park", which named a
+                                    cemetery that may not exist in the account at all. */}
+                                <div className="min-w-0 flex items-baseline gap-1 text-xs">
+                                    <span className="font-bold text-slate-900 group-hover:text-blue-800 truncate">
+                                        {item.name}
+                                    </span>
+                                    <span className="text-slate-400 shrink-0">–</span>
+                                    <span className="text-slate-500 truncate">
+                                        Lot {item.plotNumber}
+                                        {item.section ? `, Section ${item.section}` : ''}
+                                    </span>
                                 </div>
                                 <div className="flex items-center gap-1 text-xs font-semibold text-blue-700 group-hover:text-blue-800 shrink-0">
-                                    <span>Locate on Map</span>
+                                    <span>Locate</span>
                                     <ArrowRight
                                         className="w-3.5 h-3.5 transition-transform group-hover:translate-x-1"
                                         aria-hidden="true"

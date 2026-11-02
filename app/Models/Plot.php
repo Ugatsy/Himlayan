@@ -342,7 +342,7 @@ class Plot extends Model
      * Provides the structured data the frontend needs to display
      * contract details alongside deceased information.
      *
-     * @return array<int, array{id: string, contract_number?: string, status: string, deceased?: array{full_name?: string|null, date_of_birth?: string|null, date_of_death?: string|null}|null}>
+     * @return array<int, array{id: string, contract_number?: string, status: string, section?: string|null, deceased?: array{full_name?: string|null, date_of_birth?: string|null, date_of_death?: string|null}|null}>
      */
     public function getOccupyingContractsAttribute(): array
     {
@@ -350,12 +350,21 @@ class Plot extends Model
             ? $this->getRelation('occupyingContractsWithDeceased')
             : $this->occupyingContracts()->with('deceasedRecord')->get();
 
-        return $contracts->map(function ($contract) {
+        $isApartment = ($this->lot_view ?? $this->lot_type) === 'apartment';
+
+        return $contracts->map(function ($contract) use ($isApartment) {
             $deceased = $contract->deceasedRecord;
             return [
                 'id' => $contract->id,
                 'contract_number' => $contract->contract_number,
                 'status' => $contract->status,
+                // Which apartment stack (niche) this contract occupies, so a
+                // searched name's "other occupants" can be narrowed to its own
+                // stack instead of every stack in the whole structure. Null for
+                // a non-apartment lot, where there is only one "section".
+                'section' => $isApartment
+                    ? \App\Services\PlotMatchingService::stackForReference($this, $contract->legacy_plot_location ?? $contract->space_number)?->section
+                    : null,
                 'deceased' => $deceased ? [
                     'id' => $deceased->id,
                     'full_name' => $deceased->full_name,
@@ -415,13 +424,15 @@ class Plot extends Model
      * Directly linked deceased records for the RCC sidebar. Contract-linked
      * records are exposed through occupying_contracts instead.
      *
-     * @return array<int, array{id: string, full_name: string|null, first_name: string|null, last_name: string|null, date_of_birth: string|null, date_of_death: string|null, data_status: string|null, is_verified: bool}>
+     * @return array<int, array{id: string, full_name: string|null, first_name: string|null, last_name: string|null, date_of_birth: string|null, date_of_death: string|null, data_status: string|null, is_verified: bool, section?: string|null}>
      */
     public function getDirectDeceasedRecordsAttribute(): array
     {
         $records = $this->relationLoaded('directDeceasedRecordsEagerLoad')
             ? $this->getRelation('directDeceasedRecordsEagerLoad')
             : $this->directDeceasedRecords()->get();
+
+        $isApartment = ($this->lot_view ?? $this->lot_type) === 'apartment';
 
         return $records
             ->map(fn ($r) => [
@@ -433,6 +444,10 @@ class Plot extends Model
                 'date_of_death' => $r->date_of_death,
                 'data_status' => $r->data_status,
                 'is_verified' => $r->is_verified,
+                // See getOccupyingContractsAttribute()'s matching field.
+                'section' => $isApartment
+                    ? \App\Services\PlotMatchingService::stackForReference($this, $r->legacy_plot_location)?->section
+                    : null,
             ])
             ->toArray();
     }
