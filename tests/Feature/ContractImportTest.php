@@ -448,6 +448,50 @@ class ContractImportTest extends TestCase
     }
 
     /**
+     * Same deceased, same lot, a different OR number: a renewal recorded as
+     * a fresh row. Must stay two contracts (not auto-merged — see
+     * detectRenewalCollisions()'s docblock) but must be flagged so staff
+     * know one of them will lose the plot-match race to the other.
+     */
+    public function test_same_deceased_and_lot_with_a_different_or_number_is_flagged_not_merged(): void
+    {
+        $user = $this->rccUser();
+
+        $response = $this->actingAs($user)->postJson('/api/import/contracts', [
+            'rows' => [
+                $this->row(['deceased_name' => 'Remedios Vega', 'or_number' => 'OR-2013', 'loc' => 'Right Wing 867']),
+                $this->row(['deceased_name' => 'Remedios Vega', 'or_number' => 'OR-2023', 'loc' => 'Right Wing 867']),
+            ],
+            'source_file' => 'legacy-ledger.xlsx',
+        ]);
+
+        $response->assertOk()->assertJsonPath('created', 2);
+        $this->assertSame(2, Contract::count());
+
+        $warnings = $response->json('warnings');
+        $this->assertCount(2, $warnings);
+        $this->assertStringContainsString('Possible renewal', $warnings[0]['warning']);
+        $this->assertStringContainsString('Possible renewal', $warnings[1]['warning']);
+    }
+
+    public function test_same_deceased_and_lot_with_the_same_or_number_is_not_flagged_as_a_collision(): void
+    {
+        $user = $this->rccUser();
+
+        $response = $this->actingAs($user)->postJson('/api/import/contracts', [
+            'rows' => [
+                $this->row(['deceased_name' => 'Jaime Manzano', 'or_number' => 'OR-SAME', 'loc' => 'Right Wing 3']),
+                $this->row(['deceased_name' => 'Jaime Manzano', 'or_number' => 'OR-SAME', 'loc' => 'Right Wing 3', 'total_amount' => 20000, 'amount_paid' => 20000]),
+            ],
+            'source_file' => 'legacy-ledger.xlsx',
+        ]);
+
+        // Same OR is the family-lot merge case, not a renewal collision.
+        $response->assertOk();
+        $this->assertSame([], $response->json('warnings'));
+    }
+
+    /**
      * Regression: a ledger-scale import used to blow the 512MB memory limit
      * (one transaction + ~5 INSERTs per row) and the 120s execution limit
      * (per-field validation of every row before any write). 3000 rows spans

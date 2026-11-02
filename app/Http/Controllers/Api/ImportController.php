@@ -193,6 +193,11 @@ class ImportController extends Controller
         // confirmation would actually do.
         $prepared = $this->dedupePreparedRows($prepared, $errors, $skipped);
 
+        // Same deceased on the same lot, but a different OR number: likely a
+        // renewal recorded as a fresh row rather than a new person. Flagged,
+        // never auto-merged — see detectRenewalCollisions()'s docblock.
+        $renewalCollisionWarnings = $this->detectRenewalCollisions($prepared);
+
         // ── Phase 1.6: merge rows that are one real-world receipt split
         // across several deceased (a family lot) — see
         // groupSharedReceiptRows()'s docblock.
@@ -202,6 +207,9 @@ class ImportController extends Controller
         // the row is still imported (tomb/lot wins as authoritative), but
         // the discrepancy must be reported rather than silently resolved.
         $warnings = [];
+        foreach ($renewalCollisionWarnings as $rowIndex => $warning) {
+            $warnings[] = ['row' => $rowIndex, 'warning' => $warning];
+        }
         foreach ($prepared as $item) {
             if (($item['data']['lot_reference_warning'] ?? null) !== null) {
                 $warnings[] = ['row' => $item['index'], 'warning' => $item['data']['lot_reference_warning']];
@@ -398,6 +406,67 @@ class ImportController extends Controller
     }
 
     /**
+     * Flag (never merge) rows that name the SAME deceased person on the SAME
+     * lot but under a DIFFERENT OR number — almost always a renewal paid
+     * years later and recorded as a fresh ledger row rather than against the
+     * existing lease. groupSharedReceiptRows() only merges rows that share
+     * one OR number (one receipt), so these stay separate contracts, both
+     * targeting the same plot: whichever one Phase 3 matches first claims
+     * it, and the other is stranded unassigned — which can mean the
+     * original (possibly expired) row wins the plot over a later, currently
+     * valid renewal. That ordering risk is exactly why this is a warning for
+     * staff to reconcile by hand (merge the payment history, pick which
+     * term is current), not an automatic merge: unlike a shared OR number, a
+     * mere name+lot match is not strong enough evidence to safely decide
+     * that on its own — a reused lot number after an actual exhumation
+     * would look identical.
+     *
+     * @param  array<int, array{index: int|string, data: array<string, mixed>}>  $prepared
+     * @return array<int|string, string> warning message keyed by row index
+     */
+    private function detectRenewalCollisions(array $prepared): array
+    {
+        $byKey = [];
+
+        foreach ($prepared as $item) {
+            $data = $item['data'];
+
+            if (($data['record_type'] ?? 'contract') !== 'contract'
+                || empty($data['legacy_plot_location'])
+                || $data['deceased_name'] === null) {
+                continue;
+            }
+
+            $key = mb_strtolower(trim($data['legacy_plot_location'])).'|'.mb_strtolower(trim($data['deceased_name']));
+            $byKey[$key][] = $item;
+        }
+
+        $warnings = [];
+
+        foreach ($byKey as $items) {
+            if (count($items) < 2) {
+                continue;
+            }
+
+            $orNumbers = array_unique(array_map(fn (array $i): string => (string) ($i['data']['or_number'] ?? ''), $items));
+            if (count($orNumbers) < 2) {
+                // Same OR too — that is the family-lot case groupSharedReceiptRows() merges, not a collision.
+                continue;
+            }
+
+            $rowRefs = implode(', ', array_map(fn (array $i): string => '#'.$i['index'], $items));
+
+            foreach ($items as $i) {
+                $warnings[$i['index']] = "Possible renewal, not merged: \"{$i['data']['deceased_name']}\" on lot "
+                    ."\"{$i['data']['legacy_plot_location']}\" appears on multiple rows ({$rowRefs}) with different "
+                    .'OR numbers. Only one can hold the plot — reconcile which term is current after import.';
+            }
+        }
+
+        return $warnings;
+    }
+
+    /**
      * Merge contract rows that share one OR number, lot/tomb reference, and
      * informant into a single contract carrying every deceased named
      * against that receipt. A legacy ledger records a family interment as
@@ -507,11 +576,15 @@ class ImportController extends Controller
         $prepared = $this->dedupePreparedRows($prepared, $errors, $skipped);
 
         // Task 2: tomb/lot-vs-LOC disagreements, keyed by row index, so they
-        // can be attached to the matching result row below.
-        $lotReferenceWarnings = [];
+        // can be attached to the matching result row below. Merged with any
+        // renewal-collision warning (same deceased+lot, different OR) so
+        // the preview never disagrees with what confirmation would report.
+        $lotReferenceWarnings = $this->detectRenewalCollisions($prepared);
         foreach ($prepared as $item) {
             if (($item['data']['lot_reference_warning'] ?? null) !== null) {
-                $lotReferenceWarnings[$item['index']] = $item['data']['lot_reference_warning'];
+                $lotReferenceWarnings[$item['index']] = isset($lotReferenceWarnings[$item['index']])
+                    ? $lotReferenceWarnings[$item['index']].' '.$item['data']['lot_reference_warning']
+                    : $item['data']['lot_reference_warning'];
             }
         }
 
