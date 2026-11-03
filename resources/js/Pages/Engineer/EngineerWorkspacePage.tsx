@@ -7002,6 +7002,12 @@ export default function EngineerWorkspacePage() {
     }
   }, []);
 
+  const inspectorPlots = selectedPlots.length > 0 ? selectedPlots : selectedPlot ? [selectedPlot] : [];
+  const handleClearSelection = () => {
+    setSelectedPlots([]);
+    setSelectedPlot(null);
+  };
+
   return (
     // One provider, two contexts: presence re-renders only the header panels,
     // and the ~9,000 line subtree below is left alone. `cemeteryResolved`
@@ -7517,7 +7523,7 @@ export default function EngineerWorkspacePage() {
           isUploading={isUploadingRefImage}
         />)}
         imageCount={referenceImages.length}
-        inspector={selectedPlots.length > 0 && (
+        inspector={inspectorPlots.length > 0 && (
           <div
             onMouseDown={(e) => e.stopPropagation()}
             onMouseUp={(e) => e.stopPropagation()}
@@ -7529,11 +7535,12 @@ export default function EngineerWorkspacePage() {
               <div className="flex items-center gap-2">
                 <div className="w-2.5 h-2.5 rounded-full bg-amber-500 animate-pulse" />
                 <h3 className="font-display font-bold text-sm text-foreground">
-                  Selection ({selectedPlots.length} items)
+                  Selection ({inspectorPlots.length} items)
                 </h3>
               </div>
               <button
-                onClick={() => setSelectedPlots([])}
+                onClick={handleClearSelection}
+                aria-label="Clear selection"
                 className="p-1 rounded-lg hover:bg-muted text-muted-fg hover:text-foreground cursor-pointer transition-colors"
               >
                 <X className="w-4 h-4" />
@@ -7543,7 +7550,7 @@ export default function EngineerWorkspacePage() {
             <div className="text-xs text-muted-fg max-h-32 overflow-y-auto space-y-1.5 pr-1">
               <p className="font-semibold text-foreground">Selected Lots:</p>
               <div className="flex flex-wrap gap-1.5">
-                {selectedPlots.map((p) => (
+                {inspectorPlots.map((p) => (
                   <span key={p.id} className="bg-muted text-foreground px-2 py-0.5 rounded text-[10px] font-mono font-bold border border-border">
                     #{p.plot_number}
                   </span>
@@ -7554,7 +7561,7 @@ export default function EngineerWorkspacePage() {
             <div className="pt-2.5 flex flex-col gap-2">
               <div className="flex gap-2">
                 <button
-                  onClick={() => removeMultiplePlots(selectedPlots)}
+                  onClick={() => removeMultiplePlots(inspectorPlots)}
                   className="flex-1 bg-rose-600 hover:bg-rose-700 text-white font-bold py-2.5 rounded-xl text-xs text-center transition-all cursor-pointer shadow-sm hover:shadow-md flex items-center justify-center gap-1.5"
                 >
                   <Trash2 className="w-3.5 h-3.5 text-rose-200" />
@@ -7562,7 +7569,7 @@ export default function EngineerWorkspacePage() {
                 </button>
               </div>
               <button
-                onClick={() => setSelectedPlots([])}
+                onClick={handleClearSelection}
                 className="w-full bg-muted hover:bg-border text-foreground font-semibold py-2 rounded-xl text-xs transition-colors cursor-pointer"
               >
                 Clear Selection
