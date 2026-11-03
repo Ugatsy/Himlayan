@@ -8526,9 +8526,10 @@ ignoreMapClickRef={ignoreMapClickRef}
                         });
                       }
                       // Revert React state back to pre-drag positions
+                      const initialPositions = dragStartPlotsPositionsRef.current;
                       setPlots((prev) =>
                         prev.map((p) => {
-                          const initial = dragStartPlotsPositionsRef.current[p.id];
+                          const initial = initialPositions[p.id];
                           if (initial) return { ...p, lat: initial.lat, lng: initial.lng };
                           return p;
                         })
@@ -8536,13 +8537,13 @@ ignoreMapClickRef={ignoreMapClickRef}
                       if (isPlotSelected) {
                         setSelectedPlots((prev) =>
                           prev.map((p) => {
-                            const initial = dragStartPlotsPositionsRef.current[p.id];
+                            const initial = initialPositions[p.id];
                             if (initial) return { ...p, lat: initial.lat, lng: initial.lng };
                             return p;
                           })
                         );
                       } else {
-                        const initial = dragStartPlotsPositionsRef.current[plot.id];
+                        const initial = initialPositions[plot.id];
                         if (initial) {
                           setSelectedPlot((p) => p && p.id === plot.id ? { ...p, lat: initial.lat, lng: initial.lng } : p);
                         }
@@ -8552,7 +8553,7 @@ ignoreMapClickRef={ignoreMapClickRef}
                       dragStartPlotsPositionsRef.current = {};
                       dragOtherMarkersRef.current = [];
                       dragLastGoodPosRef.current = null;
-                      setTimeout(() => { isDraggingRef.current = false; }, 150);
+                      isDraggingRef.current = false;
                       return;
                     }
                   }
@@ -8577,11 +8578,12 @@ ignoreMapClickRef={ignoreMapClickRef}
                   // section; dropped out of every block it falls back to the
                   // lot-type default. Same rule a block drawn *around* existing
                   // lots follows, which is why both go through this one helper.
-                  const moved = plots.map((p) => {
+                  const moved = plotsRef.current.map((p) => {
                     const coords = finalPositionsMap.get(p.id);
                     return coords ? { ...p, lat: coords.lat, lng: coords.lng } : p;
                   });
                   const synced = syncBlockMembership(moved, activeCemeteryId);
+                  plotsRef.current = synced.plots;
                   setPlots(synced.plots);
                   const sectionById = new Map(synced.sectionChanges.map((c) => [c.plotId, c.section]));
 
@@ -8607,6 +8609,13 @@ ignoreMapClickRef={ignoreMapClickRef}
                   // the responses would otherwise merge the server's older
                   // coordinates straight back over the drop.
                   activeSelection.forEach((p) => markDirty(p.id));
+
+                  // End this gesture before awaiting its save; a response must never clear the next drag.
+                  dragStartLatLngRef.current = null;
+                  dragStartPlotsPositionsRef.current = {};
+                  dragOtherMarkersRef.current = [];
+                  dragLastGoodPosRef.current = null;
+                  isDraggingRef.current = false;
 
                   try {
                     // One bulk write for the whole gesture. A PUT per selected
@@ -8693,15 +8702,6 @@ ignoreMapClickRef={ignoreMapClickRef}
                     // invisible to every later collaboration poll.
                     activeSelection.forEach((p) => markClean(p.id));
                   }
-
-                  dragStartLatLngRef.current = null;
-                  dragStartPlotsPositionsRef.current = {};
-                  dragOtherMarkersRef.current = [];
-                  dragLastGoodPosRef.current = null;
-
-                  setTimeout(() => {
-                    isDraggingRef.current = false;
-                  }, 150);
                 },
                 click: (e) => {
                   const isWalkwayNode = plot.lot_type === 'path' || plot.lot_type === 'entrance';
