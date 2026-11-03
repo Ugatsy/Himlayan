@@ -1065,7 +1065,7 @@ const handleSelectSuggestion = (suggestion: {
         // what scopes the walkway network and the boundary highlight.
         selectPlotInCemetery(suggestion.plot);
         if (suggestion.type === 'deceased') {
-            if (!isEmbedded) void incrementMapUsageCount();
+            if (!isEmbedded) void incrementMapUsageCount(suggestion.name);
             setSelectedDeceasedName(suggestion.name);
         } else {
             setSelectedDeceasedName(null);
@@ -1735,8 +1735,12 @@ const handleSelectSuggestion = (suggestion: {
             return;
         }
 
-        if (!isEmbedded) void incrementMapUsageCount();
         const matches = result.matches;
+        // One counter write per submit, same as before this only-logs-on-
+        // locate audit fix — just with the name attached when this submit
+        // is itself the locate (an auto-resolved single match), so the
+        // audit write and the usage count stay a single round trip.
+        if (!isEmbedded) void incrementMapUsageCount(matches.length === 1 ? matches[0].name : undefined);
 
         if (matches.length === 0) {
             setSearchFeedback(

@@ -22,35 +22,24 @@ class PublicDeceasedSearchTest extends TestCase
 {
     use RefreshDatabase;
 
-    public function test_search_logs_the_name_and_returned_count_for_admin(): void
+    public function test_search_itself_never_logs_an_audit_entry(): void
     {
+        // Every keystroke in the "Find a loved one" box re-runs this lookup
+        // (debounced client-side), so logging here would flood the audit
+        // trail with partial, never-located queries. The audit entry is
+        // written only when the visitor actually locates someone on the
+        // map — see PublicStatisticsTest for that endpoint.
         $plot = $this->createPlot();
         DeceasedRecord::create(['id' => 'dr-logged', 'full_name' => 'Maria Santos', 'plot_id' => $plot->id]);
 
         $this->getJson('/api/plots/search-deceased?q=Maria%20Santos')->assertOk();
-
-        $this->assertDatabaseHas('activity_logs', [
-            'action' => 'PUBLIC_SEARCH',
-            'module' => 'Map',
-            'user_id' => null,
-            'description' => 'Searched deceased name: "Maria Santos"; returned 1 result(s).',
-        ]);
-    }
-
-    public function test_search_without_matches_is_logged_but_empty_or_invalid_queries_are_not(): void
-    {
         $this->getJson('/api/plots/search-deceased?q=Unknown')->assertOk()->assertJsonPath('data', []);
-        $this->assertDatabaseHas('activity_logs', [
-            'action' => 'PUBLIC_SEARCH',
-            'description' => 'Searched deceased name: "Unknown"; returned 0 result(s).',
-        ]);
-
         $this->getJson('/api/plots/search-deceased?q=')->assertOk();
         $this->getJson('/api/plots/search-deceased?q=A')->assertOk();
         $this->getJson('/api/plots/search-deceased?q='.str_repeat('a', 201))->assertUnprocessable();
         $this->getJson('/api/plots/search-deceased?q[]=Maria')->assertUnprocessable();
 
-        $this->assertSame(1, ActivityLog::where('action', 'PUBLIC_SEARCH')->count());
+        $this->assertSame(0, ActivityLog::where('action', 'PUBLIC_SEARCH')->count());
     }
 
     public function test_audit_search_category_only_returns_public_searches(): void

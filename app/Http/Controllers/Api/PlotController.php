@@ -451,7 +451,6 @@ class PlotController extends Controller
         }
 
         $matches = array_slice(array_values($results), 0, $limit);
-        ActivityLog::record('PUBLIC_SEARCH', 'Map', 'Searched deceased name: "'.$query.'"; returned '.count($matches).' result(s).', $request);
 
         return response()->json([
             'success' => true,

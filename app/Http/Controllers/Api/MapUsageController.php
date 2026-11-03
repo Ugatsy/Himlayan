@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
+use App\Models\ActivityLog;
 use App\Models\Setting;
 use App\Models\Plot;
 use Illuminate\Http\JsonResponse;
@@ -23,6 +24,14 @@ class MapUsageController extends Controller
     public function increment(Request $request): JsonResponse
     {
         $count = Setting::incrementCounter('map_usage_count');
+
+        // Fired only when the visitor actually lands on a grave (see
+        // mapUsageTracker.ts) — never from autocomplete-as-typed searches —
+        // so this is where the "located a loved one" audit trail belongs.
+        $name = trim((string) $request->input('name', ''));
+        if ($name !== '') {
+            ActivityLog::record('PUBLIC_SEARCH', 'Map', 'Located deceased name: "'.$name.'".', $request);
+        }
 
         return response()->json(['success' => true, 'count' => $count]);
     }
