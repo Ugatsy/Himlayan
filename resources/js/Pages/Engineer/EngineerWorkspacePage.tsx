@@ -1,3 +1,4 @@
+import { blockEdgeHit } from '@/lib/blockEdgeHit';
 import { nextDuplicatePlotNumber } from '@/lib/plotNumbering';
 import ApartmentStackEditor, { type ApartmentStackDraft } from '@/Components/Engineer/ApartmentStackEditor';
 import MapTransferControls from '@/Components/Engineer/MapTransferControls';
@@ -99,7 +100,7 @@ import {
   MIN_BORDER_PLOTS,
   MIN_POLYGON_POINTS,
   DEFAULT_MAP_ZOOM,
-  FOCUS_ZOOM_LEVEL,
+  SEARCH_FOCUS_ZOOM_LEVEL,
   COLLAB_POLL_INTERVAL_MS,
   PATH_NODE_SNAP_METERS,
   PATH_SEGMENT_SNAP_METERS,
@@ -619,35 +620,6 @@ const isPointInBlockBox = (lat: number, lng: number, blockPlot: Plot, _mapInstan
     return isPointInPolygon([lat, lng], blockPlot.polygon_vertices);
   }
   return false;
-};
-
-// Helper: perpendicular distance from point to line segment (in lat/lng degrees)
-const distanceToSegment = (point: [number, number], a: [number, number], b: [number, number]): number => {
-  const [px, py] = point;
-  const [ax, ay] = a;
-  const [bx, by] = b;
-  const dx = bx - ax;
-  const dy = by - ay;
-  const lenSq = dx * dx + dy * dy;
-  if (lenSq === 0) return Math.sqrt((px - ax) ** 2 + (py - ay) ** 2);
-  let t = ((px - ax) * dx + (py - ay) * dy) / lenSq;
-  t = Math.max(0, Math.min(1, t));
-  const projX = ax + t * dx;
-  const projY = ay + t * dy;
-  return Math.sqrt((px - projX) ** 2 + (py - projY) ** 2);
-};
-
-// Pixel-space perpendicular distance from a container point to a segment (in screen px).
-const pixelDistanceToSegment = (
-  clickPt: L.Point, a: L.Point, b: L.Point,
-): number => {
-  const dx = b.x - a.x;
-  const dy = b.y - a.y;
-  const lenSq = dx * dx + dy * dy;
-  if (lenSq === 0) return clickPt.distanceTo(a);
-  let t = ((clickPt.x - a.x) * dx + (clickPt.y - a.y) * dy) / lenSq;
-  t = Math.max(0, Math.min(1, t));
-  return clickPt.distanceTo(L.point(a.x + t * dx, a.y + t * dy));
 };
 
 // Helper: find which border polygon contains a given point (returns border plot or null)
@@ -2358,42 +2330,6 @@ export default function EngineerWorkspacePage() {
       selectVertex(null);
     }
   }, [selectedPlot]);
-
-  // Attach DOM mousedown listeners to vertex handle elements for selection.
-  // Raw DOM mousedown fires on the icon div before React-Leaflet's own
-  // `eventHandlers.mousedown` prop runs, so selection is read here instead.
-  //
-  // This used to also call `e.stopPropagation()`, which silently broke
-  // Leaflet's own L.Draggable for every vertex handle: L.Draggable attaches
-  // its mousedown listener to this exact same icon element, and a
-  // same-element capture-phase listener still fires during the event's
-  // "at target" dispatch, in registration order — stopPropagation() there
-  // only blocks the following bubble phase, but Leaflet's drag-start never
-  // got a chance to begin because nothing was actually consuming the event
-  // before it; dragging simply never started. There is no other listener
-  // here to guard against (the marquee-select handler on the map container
-  // already bails out on `leaflet-marker-icon`/`leaflet-interactive`
-  // targets), so the call was dead weight with an unintended side effect.
-  useEffect(() => {
-    const handles = document.querySelectorAll('.block-vertex-handle');
-    const cleanups: Array<() => void> = [];
-    handles.forEach((el) => {
-      const handler = () => {
-        // Find which vertex this handle belongs to by reading the title attr
-        const title = (el as HTMLElement).querySelector('div')?.getAttribute('title') || '';
-        const idxMatch = title.match(/Vertex (\d+)/);
-        if (!idxMatch) return;
-        const vertexIdx = parseInt(idxMatch[1], 10) - 1;
-        // Walk up to find the block plot id from the marker's key or the selectedPlot
-        if (selectedPlot && selectedPlot.lot_type === 'block') {
-          selectVertex({ blockId: selectedPlot.id, vertexIdx });
-        }
-      };
-      el.addEventListener('mousedown', handler, true);
-      cleanups.push(() => el.removeEventListener('mousedown', handler, true));
-    });
-    return () => { cleanups.forEach((fn) => fn()); };
-  }, [selectedPlot, plots]);
 
   // Keep the right-click inspector anchored to its plot while the map pans/zooms.
   const plotContextMenuPlotId = plotContextMenu?.plotId;
@@ -7514,7 +7450,13 @@ export default function EngineerWorkspacePage() {
                           type="button"
                           onClick={() => {
                             if (map && typeof block.lat === 'number' && typeof block.lng === 'number') {
-                              map.flyTo([block.lat, block.lng], FOCUS_ZOOM_LEVEL, { duration: FLY_DURATION_SECONDS });
+                              map.flyTo([block.lat, block.lng], SEARCH_FOCUS_ZOOM_LEVEL, { duration: FLY_DURATION_SECONDS });
+                            }
+                            // Mirrors the polygon's own click handler (handleSelectBlock):
+                            // a locked block stays unselected, so it can't be dragged/edited.
+                            if (!ws.isLayerLocked.polygon) {
+                              setSelectedPlot(block);
+                              setSelectedPlots([]);
                             }
                           }}
                           className="w-full text-left rounded-lg px-3 py-1.5 text-[11px] font-semibold text-primary-fg/80 hover:bg-primary-fg/10 hover:text-primary-fg transition-colors cursor-pointer truncate"
@@ -8108,6 +8050,14 @@ ignoreMapClickRef={ignoreMapClickRef}
                 const isPolygonLocked = ws.isLayerLocked.polygon;
                 const isSelected = selectedPlots.some((p) => p.id === plot.id) || selectedPlot?.id === plot.id;
                 const vertices = plot.polygon_vertices;
+                const handleSelectBlock = (e: L.LeafletMouseEvent) => {
+                  if (isPolygonLocked) return;
+                  L.DomEvent.stop(e.originalEvent);
+                  ignoreMapClickRef.current = true;
+                  selectVertex(null);
+                  setSelectedPlot(plot);
+                  setSelectedPlots([]);
+                };
                 return (
                   <React.Fragment key={plot.id}>
                     <Polygon
@@ -8122,21 +8072,16 @@ ignoreMapClickRef={ignoreMapClickRef}
                       interactive={!isPolygonLocked}
                       eventHandlers={{
                         mousedown: (e) => {
-                          if (isPolygonLocked || !map) return;
+                          if (isPolygonLocked || !map || e.originalEvent.button !== 0) return;
                           // Don't start whole-block drag if clicking near an edge (vertex insertion)
-                          const clickLatLng: [number, number] = [e.latlng.lat, e.latlng.lng];
-                          let nearEdge = false;
-                          for (let i = 0; i < vertices.length; i++) {
-                            const a = vertices[i];
-                            const b = vertices[(i + 1) % vertices.length];
-                            if (distanceToSegment(clickLatLng, a, b) < 0.00005) {
-                              nearEdge = true;
-                              break;
-                            }
-                          }
-                          if (nearEdge) return;
+                          const clickPoint = map.latLngToContainerPoint(e.latlng);
+                          const screenVertices = vertices.map((v) => map.latLngToContainerPoint(v));
+                          if (blockEdgeHit(clickPoint, screenVertices)) return;
                           // Only start drag when block is selected
                           if (!isSelected) return;
+                          L.DomEvent.stop(e.originalEvent);
+                          const wasDraggingEnabled = map.dragging.enabled();
+                          map.dragging.disable();
                           blockDragRef.current = {
                             blockId: plot.id,
                             startLatLng: e.latlng,
@@ -8172,7 +8117,8 @@ ignoreMapClickRef={ignoreMapClickRef}
                           };
                           const onUp = () => {
                             map.off('mousemove', onMove);
-                            map.off('mouseup', onUp);
+                            document.removeEventListener('mouseup', onUp);
+                            if (wasDraggingEnabled) map.dragging.enable();
                             const flushed = flushScheduledSetPlots();
                             if (!blockDragRef.current || blockDragRef.current.blockId !== plot.id) return;
                             if (blockDragDidDragRef.current) {
@@ -8211,10 +8157,14 @@ ignoreMapClickRef={ignoreMapClickRef}
                             blockDragRef.current = null;
                           };
                           map.on('mousemove', onMove);
-                          map.on('mouseup', onUp);
+                          document.addEventListener('mouseup', onUp);
                         },
                         click: (e) => {
                           if (isPolygonLocked) return;
+                          if (!isSelected) {
+                            handleSelectBlock(e);
+                            return;
+                          }
                           // Suppress click if a whole-block drag just finished
                           if (blockDragDidDragRef.current) {
                             blockDragDidDragRef.current = false;
@@ -8230,6 +8180,9 @@ ignoreMapClickRef={ignoreMapClickRef}
                           //    selection must be handled here in the polygon click handler.)
                           for (let i = 0; i < vertexPts.length; i++) {
                             if (clickPt.distanceTo(vertexPts[i]) < 12) {
+                              ignoreMapClickRef.current = true;
+                              setSelectedPlot(plot);
+                              setSelectedPlots([]);
                               selectVertex({ blockId: plot.id, vertexIdx: i });
                               return;
                             }
@@ -8239,22 +8192,12 @@ ignoreMapClickRef={ignoreMapClickRef}
                             selectVertex(null);
                           }
                           // 2. If click is within 10 px of an edge, insert a vertex there.
-                          let closestEdgeIdx = -1;
-                          let closestPixelDist = Infinity;
-                          for (let i = 0; i < vertexPts.length; i++) {
-                            const a = vertexPts[i];
-                            const b = vertexPts[(i + 1) % vertexPts.length];
-                            const dist = pixelDistanceToSegment(clickPt, a, b);
-                            if (dist < closestPixelDist) {
-                              closestPixelDist = dist;
-                              closestEdgeIdx = i;
-                            }
-                          }
-                          if (closestEdgeIdx >= 0 && closestPixelDist > 0 && closestPixelDist < 10) {
+                          const edgeHit = blockEdgeHit(clickPt, vertexPts);
+                          if (edgeHit) {
                             ignoreMapClickRef.current = true;
-                            const clickLatLng: [number, number] = [e.latlng.lat, e.latlng.lng];
+                            const snapped = map.containerPointToLatLng(L.point(edgeHit.point.x, edgeHit.point.y));
                             const newVertices = [...vertices];
-                            newVertices.splice(closestEdgeIdx + 1, 0, clickLatLng);
+                            newVertices.splice(edgeHit.index + 1, 0, [snapped.lat, snapped.lng]);
                             const insertErr = validateBlockMutation(newVertices, plots, activeCemeteryId, polygonCoords, plot.id);
                             if (insertErr) {
                               alert(insertErr);
@@ -8262,6 +8205,9 @@ ignoreMapClickRef={ignoreMapClickRef}
                             }
                             const newCentroid = computeCentroid(newVertices);
                             saveToUndoStack();
+                            setSelectedPlot(plot);
+                            setSelectedPlots([]);
+                            selectVertex({ blockId: plot.id, vertexIdx: edgeHit.index + 1 });
                             setPlots((prev) => prev.map((p) => p.id === plot.id ? { ...p, polygon_vertices: newVertices, lat: newCentroid[0], lng: newCentroid[1] } : p));
                             updatePlotField(plot.id, { polygon_vertices: newVertices, lat: newCentroid[0], lng: newCentroid[1] });
                             return;
@@ -8283,7 +8229,14 @@ ignoreMapClickRef={ignoreMapClickRef}
                         },
                       }}
                     />
-                    {/* Block label at centroid */}
+                    {!isSelected && !isPolygonLocked && (
+                      <Polyline
+                        positions={[...vertices, vertices[0]]}
+                        pathOptions={{ weight: 20, opacity: 0 }}
+                        eventHandlers={{ click: handleSelectBlock }}
+                      />
+                    )}
+                    {/* The name is a selection target even when plots fill the block. */}
                     <Marker
                       position={vertices.reduce(
                         (acc, v) => [acc[0] + v[0] / vertices.length, acc[1] + v[1] / vertices.length],
@@ -8291,11 +8244,14 @@ ignoreMapClickRef={ignoreMapClickRef}
                       )}
                       icon={L.divIcon({
                         className: 'custom-block-label',
-                        html: `<div style="font-weight: 900; font-size: 13px; color: #9ca3af; text-transform: uppercase; letter-spacing: 0.08em; text-align: center; pointer-events: none; white-space: nowrap; text-shadow: 0 1px 3px rgba(0,0,0,0.3);">${escapeHtml(plot.plot_number || 'Block')}</div>`,
-                        iconSize: [80, 20],
-                        iconAnchor: [40, 10],
+                        html: `<div style="font-weight: 900; font-size: 13px; color: #9ca3af; text-transform: uppercase; letter-spacing: 0.08em; text-align: center; cursor: pointer; white-space: nowrap; text-shadow: 0 1px 3px rgba(0,0,0,0.3);">${escapeHtml(plot.plot_number || 'Block')}</div>`,
+                        iconSize: [80, 28],
+                        iconAnchor: [40, 14],
                       })}
-                      interactive={false}
+                      title={`Select block ${plot.plot_number || 'Block'}`}
+                      zIndexOffset={1000}
+                      interactive={!isPolygonLocked}
+                      eventHandlers={{ click: handleSelectBlock }}
                     />
                     {/* Vertex handles when selected — click to select, right-click or Delete to remove */}
                     {isSelected && !isPolygonLocked && vertices.map((v, idx) => {
@@ -8320,6 +8276,11 @@ ignoreMapClickRef={ignoreMapClickRef}
                         draggable={true}
                         icon={vertexIcon}
                         eventHandlers={{
+                          // Select after pointer release so setIcon cannot interrupt a drag.
+                          click: (e) => {
+                            L.DomEvent.stop(e.originalEvent);
+                            selectVertex({ blockId: plot.id, vertexIdx: idx });
+                          },
                           drag: (e) => {
                             // Save original vertices on first drag event for potential revert
                             if (!blockPreDragVerticesRef.current.has(plot.id)) {
@@ -8369,6 +8330,7 @@ ignoreMapClickRef={ignoreMapClickRef}
                               persistSectionChanges(synced.sectionChanges);
                             }
                             blockPreDragVerticesRef.current.delete(plot.id);
+                            selectVertex({ blockId: plot.id, vertexIdx: idx });
                           },
                           contextmenu: (e) => {
                             L.DomEvent.stop(e.originalEvent);

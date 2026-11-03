@@ -212,7 +212,10 @@ if (plot.lot_type === 'block' && plot.polygon_vertices && plot.polygon_vertices.
 | Label font | 13px, letter-spacing 0.08em, text-shadow |
 
 **When selected:**
-- 4 draggable blue circle markers appear at each vertex
+- A draggable circle marker appears at each vertex
+- Click the block name, interior or border to select it; the border has a wider invisible click target
+- Once selected, click a block edge to insert and select a vertex, then drag its handle to reshape the border
+- Drag the selected block's interior to move the whole outline without panning the map
 - Dragging a vertex updates the polygon shape in real-time
 - On dragend, the server is updated with new vertices and centroid
 
