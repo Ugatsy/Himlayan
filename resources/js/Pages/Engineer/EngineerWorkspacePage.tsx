@@ -99,6 +99,7 @@ import {
   MIN_BORDER_PLOTS,
   MIN_POLYGON_POINTS,
   DEFAULT_MAP_ZOOM,
+  FOCUS_ZOOM_LEVEL,
   COLLAB_POLL_INTERVAL_MS,
   PATH_NODE_SNAP_METERS,
   PATH_SEGMENT_SNAP_METERS,
@@ -7436,9 +7437,12 @@ export default function EngineerWorkspacePage() {
             <div className="no-scrollbar space-y-1.5 max-h-60 overflow-x-hidden overflow-y-auto pr-0.5">
               {cemeteries.map((cem) => {
                 const isActive = cem.id === activeCemeteryId;
+                const cemeteryBlocks = isActive
+                  ? plots.filter((p) => p.lot_type === 'block' && (p.cemetery_id || DEFAULT_CEMETERY_ID) === cem.id)
+                  : [];
                 return (
+                  <div key={cem.id}>
                   <div
-                    key={cem.id}
                     onClick={() => {
                       const switchingCemetery = cem.id !== activeCemeteryId;
                       setActiveCemeteryId(cem.id);
@@ -7501,6 +7505,26 @@ export default function EngineerWorkspacePage() {
                         </button>
                       )}
                     </div>
+                  </div>
+                  {isActive && cemeteryBlocks.length > 0 && (
+                    <div className="mt-1 ml-3 pl-2 border-l border-primary-fg/20 space-y-1">
+                      {cemeteryBlocks.map((block) => (
+                        <button
+                          key={block.id}
+                          type="button"
+                          onClick={() => {
+                            if (map && typeof block.lat === 'number' && typeof block.lng === 'number') {
+                              map.flyTo([block.lat, block.lng], FOCUS_ZOOM_LEVEL, { duration: FLY_DURATION_SECONDS });
+                            }
+                          }}
+                          className="w-full text-left rounded-lg px-3 py-1.5 text-[11px] font-semibold text-primary-fg/80 hover:bg-primary-fg/10 hover:text-primary-fg transition-colors cursor-pointer truncate"
+                          title={`Fly to block ${block.name || block.plot_number}`}
+                        >
+                          {block.name || block.plot_number}
+                        </button>
+                      ))}
+                    </div>
+                  )}
                   </div>
                 );
               })}
