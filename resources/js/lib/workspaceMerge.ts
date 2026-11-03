@@ -150,9 +150,10 @@ export function mergeServerPlots(
     pendingIds?: ReadonlySet<string>;
     dirtyIds?: ReadonlySet<string>;
     deletingIds?: ReadonlySet<string>;
+    localAtRequest?: ReadonlyMap<string, Plot>;
   },
 ): Plot[] {
-  const { cemeteryId, pendingIds, dirtyIds, deletingIds } = options;
+  const { cemeteryId, pendingIds, dirtyIds, deletingIds, localAtRequest } = options;
 
   const prevActive = prev.filter((p) => plotScopeOf(p) === cemeteryId);
   const prevOthers = prev.filter((p) => plotScopeOf(p) !== cemeteryId);
@@ -169,6 +170,7 @@ export function mergeServerPlots(
 
       if (pendingIds?.has(incoming.id)) return local;
       if (dirtyIds?.has(incoming.id)) return local;
+      if (localAtRequest && localAtRequest.get(local.id) !== local) return local;
 
       return incoming;
     });
@@ -183,6 +185,16 @@ export function mergeServerPlots(
 
   const next = [...prevOthers, ...merged, ...pendingLocals];
   return plotsEquivalent(prev, next) ? prev : next;
+}
+
+/** Accept server-normalized fields only where no newer local edit changed them. */
+export function mergeSavedPlot(local: Plot, saved: Plot, attempted: Plot): Plot {
+  const newerFields = Object.fromEntries(
+    (Object.keys(local) as (keyof Plot)[])
+      .filter((key) => !Object.is(local[key], attempted[key]))
+      .map((key) => [key, local[key]]),
+  );
+  return { ...saved, ...newerFields };
 }
 
 /**

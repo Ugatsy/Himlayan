@@ -5,6 +5,7 @@ namespace App\Events;
 use App\Models\Plot;
 use App\Services\WorkspacePresence;
 use Illuminate\Broadcasting\PresenceChannel;
+use Illuminate\Broadcasting\InteractsWithSockets;
 use Illuminate\Contracts\Broadcasting\ShouldBroadcastNow;
 use Illuminate\Foundation\Events\Dispatchable;
 use Illuminate\Queue\SerializesModels;
@@ -27,7 +28,7 @@ use Illuminate\Queue\SerializesModels;
  */
 class PlotWorkspaceChanged implements ShouldBroadcastNow
 {
-    use Dispatchable, SerializesModels;
+    use Dispatchable, InteractsWithSockets, SerializesModels;
 
     public const CREATED = 'created';
     public const UPDATED = 'updated';
@@ -38,7 +39,10 @@ class PlotWorkspaceChanged implements ShouldBroadcastNow
         public string $cemeteryId,
         /** One of the CREATED / UPDATED / DELETED constants. */
         public string $action,
-    ) {}
+    ) {
+        // The saving tab already has the response and optimistic geometry.
+        $this->dontBroadcastToCurrentUser();
+    }
 
     /**
      * A plot with a null cemetery_id belongs to the built-in default

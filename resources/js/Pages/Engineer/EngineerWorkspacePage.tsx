@@ -48,6 +48,7 @@ import {
 import {
   mergeServerConnections,
   mergeServerPlots,
+  mergeSavedPlot,
   mergeCemeteryGisMarkers,
   revertUnconfirmedPositions,
   appendUniquePlots,
@@ -4566,7 +4567,8 @@ export default function EngineerWorkspacePage() {
       markClean(plotId);
       return;
     }
-    const current = plots.find((p) => p.id === plotId || p.id === resolvedId);
+    const current = plotsRef.current.find((p) => p.id === plotId || p.id === resolvedId);
+    const attempted = current;
     try {
       // GIS markers persist in border_nodes / path_nodes, not plots.
       if (current && isGisMarker(current.lot_type)) {
@@ -4575,14 +4577,13 @@ export default function EngineerWorkspacePage() {
       }
       const res = await window.axios.put('/api/plots/' + resolvedId, fields);
       if (res.data?.success && res.data.data) {
-        const updated = res.data.data;
-        setPlots((prev) => prev.map((p) => (p.id === plotId || p.id === resolvedId) ? updated : p));
-        if (selectedPlot?.id === plotId || selectedPlot?.id === resolvedId) {
-          setSelectedPlot(updated);
-        }
-        if (editingPlotDetails?.id === plotId || editingPlotDetails?.id === resolvedId) {
-          setEditingPlotDetails(updated);
-        }
+        const updated = res.data.data as Plot;
+        const merge = (p: Plot): Plot => (p.id === plotId || p.id === resolvedId) && attempted
+          ? mergeSavedPlot(p, updated, attempted) : p;
+        setPlots((prev) => prev.map(merge));
+        setSelectedPlot((p) => p ? merge(p) : p);
+        setSelectedPlots((prev) => prev.map(merge));
+        setEditingPlotDetails((p) => p ? merge(p) : p);
         // Real backend auto_matched feedback — only non-null when this
         // update actually changed a lot-identity field (plot_number/
         // block_id/cemetery_id) AND found at least one candidate to report;
@@ -6045,9 +6046,11 @@ export default function EngineerWorkspacePage() {
 
     const runSync = async () => {
       const cemeteryAtSync = activeCemeteryId;
+      const localAtRequest = new Map(plotsRef.current.map((p) => [p.id, p]));
+      const dirtyAtRequest = new Set(dirtyPlotIdsRef.current);
       try {
         const [plotsRes, connRes, bordersRes, blocksRes, pathNodesRes, pathConnsRes] = await Promise.all([
-          window.axios.get('/api/plots', { params: { limit: 10000 } }),
+          window.axios.get('/api/plots', { params: { cemetery_id: cemeteryAtSync, limit: 10000 } }),
           window.axios.get('/api/plot-connections', { params: { cemetery_id: cemeteryAtSync } }).catch(() => ({ data: { success: false, data: [] } })),
           window.axios.get('/api/border-nodes', { params: { cemetery_id: cemeteryAtSync } }).catch(() => ({ data: { success: false, data: [] } })),
           window.axios.get('/api/blocks', { params: { cemetery_id: cemeteryAtSync } }).catch(() => ({ data: { success: false, data: [] } })),
@@ -6070,8 +6073,9 @@ export default function EngineerWorkspacePage() {
               mergeServerPlots(prev, incomingForCemetery, {
                 cemeteryId: cemeteryAtSync,
                 pendingIds: pendingTempIdsRef.current,
-                dirtyIds: dirtyPlotIdsRef.current,
+                dirtyIds: new Set([...dirtyAtRequest, ...dirtyPlotIdsRef.current]),
                 deletingIds: deletingPlotIdsRef.current,
+                localAtRequest,
               })
             );
           } finally {
@@ -8630,6 +8634,18 @@ ignoreMapClickRef={ignoreMapClickRef}
 
                     if (movedPlots.length > 0) {
                       const bulkRes = await window.axios.put('/api/plots/bulk', { plots: movedPlots });
+                      const savedPlots = new Map<string, Plot>(
+                        ((bulkRes.data?.data?.plots ?? []) as Plot[]).map((p) => [p.id, p]),
+                      );
+                      const attemptedPlots = new Map(synced.plots.map((p) => [p.id, p]));
+                      const merge = (p: Plot): Plot => {
+                        const saved = savedPlots.get(tempIdSwapRef.current.get(p.id) || p.id);
+                        const attempted = attemptedPlots.get(p.id);
+                        return saved && attempted ? mergeSavedPlot(p, saved, attempted) : p;
+                      };
+                      setPlots((prev) => prev.map(merge));
+                      setSelectedPlots((prev) => prev.map(merge));
+                      setSelectedPlot((p) => p ? merge(p) : p);
                       // A multi-select drag can shift lots across a block boundary,
                       // which re-derives block_id server-side (BlockAssignment) —
                       // report real matching feedback the same as a single-plot move.

@@ -6,6 +6,8 @@ use App\Models\ActivityLog;
 use App\Models\Block;
 use App\Models\Plot;
 use App\Models\User;
+use App\Events\PlotWorkspaceChanged;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
@@ -71,6 +73,24 @@ class PlotBulkUpdateTest extends TestCase
         $this->assertSame(16.6, (float) Plot::findOrFail('plot-a')->lat);
         $this->assertSame(16.61, (float) Plot::findOrFail('plot-b')->lat);
         $this->assertSame(16.62, (float) Plot::findOrFail('plot-c')->lat);
+    }
+
+    public function test_bulk_save_excludes_only_the_saving_socket_from_change_broadcasts(): void
+    {
+        Event::fake([PlotWorkspaceChanged::class]);
+        $this->makePlot('plot-a', 16.5, 121.1);
+
+        $this->actingAs($this->engineer())
+            ->withHeader('X-Socket-ID', '123.456')
+            ->putJson('/api/plots/bulk', [
+                'plots' => [['id' => 'plot-a', 'lat' => 16.6, 'lng' => 121.2]],
+            ])->assertOk();
+
+        Event::assertDispatched(PlotWorkspaceChanged::class, function (PlotWorkspaceChanged $event): bool {
+            return $event->plotId === 'plot-a'
+                && $event->socket === '123.456'
+                && $event->broadcastOn()[0]->name === 'presence-engineer.cemetery.'.self::CEMETERY;
+        });
     }
 
     public function test_the_bulk_write_is_audited_per_plot(): void

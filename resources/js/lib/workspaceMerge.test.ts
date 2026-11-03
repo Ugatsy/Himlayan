@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { mergeServerPlots, mergeCemeteryGisMarkers, revertUnconfirmedPositions } from './workspaceMerge';
+import { mergeServerPlots, mergeSavedPlot, mergeCemeteryGisMarkers, revertUnconfirmedPositions } from './workspaceMerge';
 import type { Plot } from '@/types';
 
 /** Minimal valid Plot, overridable per test. */
@@ -19,6 +19,16 @@ const CEMETERY = 'cem-a';
 const OTHER_CEMETERY = 'cem-b';
 
 describe('mergeServerPlots', () => {
+  it('keeps an edit made after a poll started even when its save already finished', () => {
+    const before = makePlot({ id: 'plot-1', cemetery_id: CEMETERY, lat: 16 });
+    const edited = { ...before, lat: 17 };
+    const result = mergeServerPlots([edited], [before], {
+      cemeteryId: CEMETERY,
+      localAtRequest: new Map([[before.id, before]]),
+    });
+    expect(result[0]).toBe(edited);
+  });
+
   it('does not let a stale server response restore a plot that is being deleted', () => {
     // The optimistic delete has already removed it from local state; the
     // server poll that lands mid-flight still has the row, because its
@@ -126,6 +136,23 @@ describe('mergeServerPlots', () => {
 
     expect(result).not.toBe(prev);
     expect(result).toHaveLength(0);
+  });
+});
+
+describe('mergeSavedPlot', () => {
+  it('accepts server-normalized fields while preserving newer geometry and notes', () => {
+    const attempted = makePlot({ id: 'plot-1', lat: 16, notes: 'old' });
+    const local = { ...attempted, lat: 17, notes: 'new' };
+    const saved = { ...attempted, block_id: 'block-b', updated_at: '2026-11-03' };
+    expect(mergeSavedPlot(local, saved, attempted)).toEqual({
+      ...saved, lat: 17, notes: 'new',
+    });
+  });
+
+  it('accepts all saved fields when the plot has not been edited again', () => {
+    const attempted = makePlot({ id: 'plot-1', lat: 16 });
+    const saved = { ...attempted, lat: 16.001, block_id: 'block-b' };
+    expect(mergeSavedPlot(attempted, saved, attempted)).toEqual(saved);
   });
 });
 
