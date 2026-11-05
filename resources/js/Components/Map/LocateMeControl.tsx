@@ -59,21 +59,26 @@ const LocateMeControl: React.FC<LocateMeControlProps> = ({ snapshot, follow, onS
             onMouseDown={(e) => e.stopPropagation()}
             onClick={(e) => e.stopPropagation()}
         >
-            <div className="bg-white/95 backdrop-blur rounded-xl shadow-xl border border-slate-200 p-2.5 space-y-2" role="status" aria-live="polite">
-                {origin && (
-                    <p
-                        className={`inline-flex items-center rounded-full px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider ${
-                            origin === 'user' ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-900'
-                        }`}
-                    >
-                        {origin === 'user' ? (approximate ? 'From your location (approximate)' : 'From your location') : 'From entrance'}
-                    </p>
-                )}
+            <div className="bg-white/95 backdrop-blur rounded-xl shadow-xl border border-slate-200 p-2 md:p-2.5 space-y-1.5 md:space-y-2" role="status" aria-live="polite">
                 <div className="flex items-start gap-2">
                     <span className={`mt-1 w-2 h-2 rounded-full shrink-0 ${TONE[status]}`} aria-hidden="true" />
                     <div className="min-w-0">
-                        <p className="text-[11px] font-bold text-blue-950 uppercase tracking-wider">{approximate ? 'Navigating — low accuracy' : TITLE[status]}</p>
-                        <p className="text-[11px] text-slate-600 leading-snug">{message}</p>
+                        {/* Phones: the chip replaces the title row — the message already names the state. */}
+                        <p className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
+                            <span className="hidden md:inline text-[11px] font-bold text-blue-950 uppercase tracking-wider">
+                                {approximate ? 'Navigating — low accuracy' : TITLE[status]}
+                            </span>
+                            {origin && (
+                                <span
+                                    className={`inline-flex items-center rounded-full px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider ${
+                                        origin === 'user' ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-900'
+                                    }`}
+                                >
+                                    {origin === 'user' ? (approximate ? 'From your location (approximate)' : 'From your location') : 'From entrance'}
+                                </span>
+                            )}
+                        </p>
+                        <p className="text-[11px] text-slate-600 leading-snug line-clamp-2 md:line-clamp-none">{message}</p>
                         {!watching && !denied && (
                             <p className="text-[10px] text-slate-400 leading-snug mt-0.5">
                                 Accuracy depends on your device, usually within 5–15 m — not exact to the grave. Your location stays on this device.
@@ -110,10 +115,12 @@ const LocateMeControl: React.FC<LocateMeControlProps> = ({ snapshot, follow, onS
                             <button
                                 type="button"
                                 onClick={onStop}
+                                aria-label="Stop navigation"
                                 className="flex-1 min-h-[40px] inline-flex items-center justify-center gap-1.5 rounded-lg bg-slate-800 hover:bg-slate-900 text-white text-xs font-bold px-3"
                             >
                                 <X className="w-4 h-4" aria-hidden="true" />
-                                Stop navigation
+                                <span className="md:hidden">Stop</span>
+                                <span className="hidden md:inline">Stop navigation</span>
                             </button>
                         </>
                     )}

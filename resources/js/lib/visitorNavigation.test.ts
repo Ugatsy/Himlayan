@@ -271,7 +271,7 @@ describe('VisitorNavigator', () => {
         await flush();
         let s = nav.getSnapshot();
         expect(s.status).toBe('navigating');
-        expect(s.accuracy).toBe(64); // the layer draws the ±64 m circle from this
+        expect(s.accuracy).toBe(64);
         expect(s.message).toMatch(/^Approximate start — .*±64 m/);
         // The displayed route starts at the user: origin = the reported fix, first step =
         // the virtual node on A—B next to it (connector ≤ maxConnectM, never widened).

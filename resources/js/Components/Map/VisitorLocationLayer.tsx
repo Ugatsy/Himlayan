@@ -1,7 +1,18 @@
 import { useEffect } from 'react';
-import { Circle, CircleMarker, Polyline, useMap } from 'react-leaflet';
+import L from 'leaflet';
+import { CircleMarker, Marker, Polyline, useMap } from 'react-leaflet';
 import type { NavSnapshot } from '@/lib/visitorNavigator';
 import { VISITOR_FOLLOW_INNER_PAD, VISITOR_FOLLOW_ZOOM, VISITOR_GPS_COLOR, VISITOR_SNAP_COLOR } from '@/constants/geo';
+
+/** Map pin for the visitor; the tip (bottom centre) sits on the GPS fix. */
+const VISITOR_PIN = L.divIcon({
+    className: '',
+    iconSize: [30, 40],
+    iconAnchor: [15, 39],
+    html: `<svg width="30" height="40" viewBox="0 0 30 40" xmlns="http://www.w3.org/2000/svg" style="filter:drop-shadow(0 2px 3px rgba(0,0,0,.35))">
+<path d="M15 1C7.3 1 1 7.2 1 14.9 1 25.3 15 39 15 39s14-13.7 14-24.1C29 7.2 22.7 1 15 1z" fill="${VISITOR_GPS_COLOR}" stroke="#fff" stroke-width="2"/>
+<circle cx="15" cy="15" r="5.5" fill="#fff"/></svg>`,
+});
 
 interface VisitorLocationLayerProps {
     snapshot: NavSnapshot;
@@ -12,7 +23,7 @@ interface VisitorLocationLayerProps {
 }
 
 /**
- * The visitor's GPS dot + accuracy circle, and — while a live route exists —
+ * The visitor's location pin, and — while a live route exists —
  * the hollow snapped point on the walkway with a dashed connector to it.
  *
  * Camera: follow mode pans only when the dot leaves the inner part of the view,
@@ -20,7 +31,7 @@ interface VisitorLocationLayerProps {
  */
 const VisitorLocationLayer: React.FC<VisitorLocationLayerProps> = ({ snapshot, follow, recenterNonce, onFollowChange }) => {
     const map = useMap();
-    const { position, accuracy, route, routeOrigin } = snapshot;
+    const { position, route, routeOrigin } = snapshot;
 
     useEffect(() => {
         const off = () => onFollowChange(false);
@@ -46,14 +57,6 @@ const VisitorLocationLayer: React.FC<VisitorLocationLayerProps> = ({ snapshot, f
 
     return (
         <>
-            {accuracy !== null && (
-                <Circle
-                    center={position}
-                    radius={accuracy}
-                    interactive={false}
-                    pathOptions={{ color: VISITOR_GPS_COLOR, weight: 1, fillColor: VISITOR_GPS_COLOR, fillOpacity: 0.12 }}
-                />
-            )}
             {route && routeOrigin && !route.attachment.onWalkway && (
                 <Polyline
                     positions={[routeOrigin, route.attachment.snap]}
@@ -69,12 +72,7 @@ const VisitorLocationLayer: React.FC<VisitorLocationLayerProps> = ({ snapshot, f
                     pathOptions={{ color: VISITOR_SNAP_COLOR, weight: 3, fillOpacity: 0 }}
                 />
             )}
-            <CircleMarker
-                center={position}
-                radius={7}
-                interactive={false}
-                pathOptions={{ color: '#ffffff', weight: 3, fillColor: VISITOR_GPS_COLOR, fillOpacity: 1 }}
-            />
+            <Marker position={position} icon={VISITOR_PIN} interactive={false} keyboard={false} zIndexOffset={1000} />
         </>
     );
 };
