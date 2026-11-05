@@ -20,6 +20,7 @@ import PlotMarker from '@/Components/Map/PlotMarker';
 import VisitorLocationLayer from '@/Components/Map/VisitorLocationLayer';
 import LocateMeControl from '@/Components/Map/LocateMeControl';
 import { useVisitorNavigation } from '@/hooks/useVisitorNavigation';
+import { requestCompassPermission } from '@/lib/deviceHeading';
 import { Plot, PathStep, PathNode, Burial, PlotConnection, ReferenceImage, CemeteryMap } from '@/types';
 import { incrementMapUsageCount } from '@/utils/mapUsageTracker';
 import { buildWalkwayRuns, type LatLng } from '@/lib/pathNetwork';
@@ -951,6 +952,7 @@ export const MemorialMapPage: React.FC = () => {
     const [recenterNonce, setRecenterNonce] = useState(0);
     const handleStartVisitorNav = useCallback(() => {
         setFollowVisitor(true);
+        requestCompassPermission(); // iOS: must run inside the tap, before any await
         visitorNav.start();
     }, [visitorNav]);
     const handleRecenterVisitor = useCallback(() => {
@@ -963,7 +965,7 @@ export const MemorialMapPage: React.FC = () => {
         return buildCemeteryPathSteps(
             selectedPlot,
             { steps: liveRoute.steps, totalDistance: liveRoute.totalDistance, reachable: true, reason: null },
-            'your position on the walkway',
+            'the walkway point nearest you',
         );
     }, [selectedPlot, liveRoute, gatePath]);
 

@@ -18,19 +18,21 @@ const PARK: BoundaryPolygon = [[[16.524, 121.188], [16.524, 121.19], [16.526, 12
 const BOUNDARY = [PARK];
 const DEST: LatLng = [16.5256, 121.1896];
 
-// Walkway A—B (north-south) and B—C (east). D—E is a short stub NOT connected to anything.
+// Walkway A—M—B (north-south, M halfway) and B—C (east). D—E is a short stub NOT connected to anything.
 const NODES: WalkwayNode[] = [
     { id: 'A', lat: 16.5245, lng: 121.1885, isAccessible: true },
+    { id: 'M', lat: 16.525, lng: 121.1885, isAccessible: true },
     { id: 'B', lat: 16.5255, lng: 121.1885, isAccessible: true },
     { id: 'C', lat: 16.5255, lng: 121.1895, isAccessible: true },
     { id: 'D', lat: 16.5249, lng: 121.18865, isAccessible: true },
     { id: 'E', lat: 16.5251, lng: 121.18865, isAccessible: true },
 ];
 const EDGES: WalkwayEdge[] = [
-    { fromId: 'A', toId: 'B' },
+    { fromId: 'A', toId: 'M' },
+    { fromId: 'M', toId: 'B' },
     { fromId: 'B', toId: 'C' },
 ];
-const MIDWAY_AB: LatLng = [16.525, 121.18855]; // ~5 m east of A—B, halfway along it
+const MIDWAY_AB: LatLng = [16.525, 121.18855]; // ~5 m east of node M
 
 const route = (id: string, total: number): NodeRoute => {
     const n = NODES.find((x) => x.id === id);
@@ -75,13 +77,12 @@ describe('boundary geometry', () => {
 });
 
 describe('walkway attachment', () => {
-    it('joins midway along a segment rather than at the nearest node', () => {
+    it('joins the nearest walkway node', () => {
         const res = attachToWalkway(MIDWAY_AB, NODES, EDGES, BOUNDARY, []);
         expect(res.kind).toBe('ok');
         if (res.kind !== 'ok') return;
-        // D—E is not in EDGES, so the A—B segment is first.
         const best = res.candidates[0];
-        expect([best.fromId, best.toId]).toEqual(['A', 'B']);
+        expect(best.nodeId).toBe('M');
         expect(best.snap[0]).toBeCloseTo(16.525, 6);
         expect(best.snap[1]).toBeCloseTo(121.1885, 6);
         expect(best.connectorM).toBeGreaterThan(4);
@@ -89,8 +90,8 @@ describe('walkway attachment', () => {
     });
 
     it('skips inaccessible nodes, reports no walkway, and too far', () => {
-        const blocked = NODES.map((n) => (n.id === 'A' ? { ...n, isAccessible: false } : n));
-        // A—B is the only walkway near the visitor; with A closed it is not walkable.
+        const blocked = NODES.map((n) => (n.id === 'M' ? { ...n, isAccessible: false } : n));
+        // M is the only node near the visitor; closed, it is not a start.
         expect(attachToWalkway(MIDWAY_AB, blocked, EDGES, BOUNDARY, []).kind).toBe('too_far');
         expect(attachToWalkway(MIDWAY_AB, NODES, [], BOUNDARY, []).kind).toBe('no_walkway');
         expect(attachToWalkway([16.5242, 121.1898], NODES, EDGES, BOUNDARY, []).kind).toBe('too_far');
@@ -104,15 +105,15 @@ describe('walkway attachment', () => {
         expect(attachToWalkway(visitor, NODES, EDGES, BOUNDARY, []).kind).toBe('ok');
     });
 
-    it('a virtual start node takes the cheaper end of its segment', () => {
+    it('the live route is the server route from the joined node', () => {
         const res = attachToWalkway(MIDWAY_AB, NODES, EDGES, BOUNDARY, []);
         if (res.kind !== 'ok') throw new Error('expected attachment');
         const att = res.candidates[0];
-        const live = composeLiveRoute(att, route('A', 300), route('B', 100));
-        expect(live?.steps[0].nodeId).toBe('visitor-start');
-        expect(live?.steps[1].nodeId).toBe('B');
-        expect(live?.steps[1].distanceFromPrevious).toBeGreaterThan(50); // snap → B ≈ 55 m
-        expect(composeLiveRoute(att, UNREACHABLE, UNREACHABLE)).toBeNull();
+        const live = composeLiveRoute(att, route('M', 150));
+        expect(live?.steps[0].nodeId).toBe('M');
+        expect(live?.totalDistance).toBe(150);
+        expect(composeLiveRoute(att, UNREACHABLE)).toBeNull();
+        expect(composeLiveRoute(att, null)).toBeNull();
     });
 });
 
@@ -145,7 +146,7 @@ const flush = () => new Promise((r) => setTimeout(r, 0));
 function setup(fetchImpl?: (id: string, dest: LatLng) => Promise<NodeRoute>, ctx: Partial<NavContext> = {}) {
     const geo = new FakeGeo();
     const fetchRoute = vi.fn((_cem: string, id: string, dest: LatLng) =>
-        fetchImpl ? fetchImpl(id, dest) : Promise.resolve(id === 'A' ? route('A', 300) : id === 'B' ? route('B', 100) : UNREACHABLE),
+        fetchImpl ? fetchImpl(id, dest) : Promise.resolve(id === 'M' ? route('M', 150) : id === 'A' ? route('A', 300) : id === 'B' ? route('B', 100) : UNREACHABLE),
     );
     const nav = new VisitorNavigator({ geolocation: geo as unknown as Geolocation, isSecureContext: true, fetchRoute });
     const context: NavContext = { cemeteryId: 'cem', destination: DEST, boundary: BOUNDARY, nodes: NODES, edges: EDGES, obstacles: [], ...ctx };
@@ -170,10 +171,10 @@ describe('VisitorNavigator', () => {
         await flush();
         const s = nav.getSnapshot();
         expect(s.status).toBe('navigating');
-        expect(s.route?.steps[1].nodeId).toBe('B');
+        expect(s.route?.steps[0].nodeId).toBe('M');
         for (const [cem, id, dest] of fetchRoute.mock.calls) {
             expect(cem).toBe('cem');
-            expect(['A', 'B']).toContain(id);
+            expect(id).toBe('M');
             expect(dest).toEqual(DEST); // the lot, never the visitor
         }
     });
@@ -273,15 +274,14 @@ describe('VisitorNavigator', () => {
         expect(s.status).toBe('navigating');
         expect(s.accuracy).toBe(64);
         expect(s.message).toMatch(/^Approximate start — .*±64 m/);
-        // The displayed route starts at the user: origin = the reported fix, first step =
-        // the virtual node on A—B next to it (connector ≤ maxConnectM, never widened).
+        // The displayed route starts at the user: origin = the reported fix, joined by the
+        // dashed connector to the nearest node M (≤ maxConnectM, never widened).
         expect(s.routeOrigin).toEqual(MIDWAY_AB);
         const start = s.route?.steps[0];
-        expect(start?.nodeId).toBe('visitor-start');
-        expect(start?.lat).toBeCloseTo(MIDWAY_AB[0], 6);
-        expect(start?.lng).toBeCloseTo(121.1885, 6);
+        expect(start?.nodeId).toBe('M');
+        expect(s.route?.attachment.snap).toEqual([start?.lat, start?.lng]);
         expect(s.route?.attachment.connectorM).toBeLessThan(7);
-        expect(s.route?.steps[1].nodeId).toBe('B'); // then along the walkway, not straight to the lot
+        expect(s.route?.steps[1].nodeId).toBe('C'); // then along the walkway, not straight to the lot
         // Accuracy improves on the spot: same route, the approximate note goes away.
         geo.emit(MIDWAY_AB, 6, t + 1);
         s = nav.getSnapshot();
@@ -348,16 +348,16 @@ describe('VisitorNavigator', () => {
         expect(fetchRoute).not.toHaveBeenCalled();
     });
 
-    it('nearby but disconnected path: falls through to the next connected segment', async () => {
-        // D—E is nearest and connected only to itself; the server says unreachable.
+    it('nearest node on a disconnected path: falls through to the next nearest node', async () => {
+        // D (on the D—E stub) is nearest; the server says unreachable, so M is used.
         const edges = [...EDGES, { fromId: 'D', toId: 'E' }];
         const { geo, nav } = setup(undefined, { edges });
         nav.start();
-        geo.emit([16.525, 121.1886]);
+        geo.emit([16.52495, 121.1886]);
         await flush();
         const s = nav.getSnapshot();
         expect(s.status).toBe('navigating');
-        expect([s.route?.attachment.fromId, s.route?.attachment.toId]).toEqual(['A', 'B']);
+        expect(s.route?.attachment.nodeId).toBe('M');
     });
 
     it('no connected route at all: honest message, no straight line', async () => {
@@ -389,7 +389,7 @@ describe('VisitorNavigator', () => {
         geo.emit([16.52502, 121.18855], 5, t + 1); // ~2 m
         geo.emit([16.5251, 121.18855], 5, t + 2); // ~11 m: re-evaluated locally
         await flush();
-        expect(fetchRoute).toHaveBeenCalledTimes(2);
+        expect(fetchRoute).toHaveBeenCalledTimes(1);
         expect(nav.getSnapshot().status).toBe('navigating');
     });
 

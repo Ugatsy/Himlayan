@@ -137,15 +137,12 @@ export interface WalkwayEdge {
     toId: string;
 }
 
-/** A place the visitor can join the walkway: a temporary virtual node on edge A–B. */
+/** Where the visitor joins the walkway: the nearest saved walkway node. */
 export interface WalkwayAttachment {
-    fromId: string;
-    toId: string;
-    from: LatLng;
-    to: LatLng;
-    /** The virtual start node, on the segment. */
+    nodeId: string;
+    /** The node's position. */
     snap: LatLng;
-    /** Visitor → snap, meters. */
+    /** Visitor → node, meters. */
     connectorM: number;
     onWalkway: boolean;
 }
@@ -178,9 +175,9 @@ export function connectorIsSafe(
 }
 
 /**
- * Candidate walkway segments to join, nearest first, each with its virtual
- * start node. Only edges whose both endpoints are accessible are considered —
- * the same rule PathfindingService::graph() applies. Nothing is written back.
+ * Candidate walkway nodes to join, nearest first. Only nodes on an edge whose
+ * both endpoints are accessible count — the same rule PathfindingService::graph()
+ * applies — so an isolated or closed node is never a start. Nothing is written back.
  */
 export function attachToWalkway(
     point: LatLng,
@@ -191,21 +188,22 @@ export function attachToWalkway(
     t: Thresholds = LOCATION_THRESHOLDS,
 ): AttachmentResult {
     const byId = new Map(nodes.filter((n) => n.isAccessible).map((n) => [n.id, n]));
-    const near: WalkwayAttachment[] = [];
-    let anyEdge = false;
+    const onNetwork = new Map<string, WalkwayNode>();
     for (const e of edges) {
         const a = byId.get(e.fromId);
         const b = byId.get(e.toId);
         if (!a || !b || a.id === b.id) continue;
-        anyEdge = true;
-        const from: LatLng = [a.lat, a.lng];
-        const to: LatLng = [b.lat, b.lng];
-        const snap = projectOntoSegment(point, from, to);
+        onNetwork.set(a.id, a);
+        onNetwork.set(b.id, b);
+    }
+    if (onNetwork.size === 0) return { kind: 'no_walkway' };
+    const near: WalkwayAttachment[] = [];
+    for (const n of onNetwork.values()) {
+        const snap: LatLng = [n.lat, n.lng];
         const connectorM = haversineMeters(point, snap);
         if (connectorM > t.maxConnectM) continue;
-        near.push({ fromId: a.id, toId: b.id, from, to, snap, connectorM, onWalkway: connectorM <= t.onWalkwayM });
+        near.push({ nodeId: n.id, snap, connectorM, onWalkway: connectorM <= t.onWalkwayM });
     }
-    if (!anyEdge) return { kind: 'no_walkway' };
     if (near.length === 0) return { kind: 'too_far' };
     near.sort((x, y) => x.connectorM - y.connectorM);
     const safe = near.filter((c) => c.onWalkway || connectorIsSafe(point, c.snap, boundary, obstacles));
@@ -225,27 +223,8 @@ export interface LiveRoute {
     totalDistance: number;
 }
 
-/**
- * A* with a virtual start node on edge A–B is exactly min(|snap→A| + route(A),
- * |snap→B| + route(B)), so the server's A* is reused from both real endpoints and
- * the virtual node only ever exists in this calculation.
- */
-export function composeLiveRoute(
-    attachment: WalkwayAttachment,
-    fromA: NodeRoute | null,
-    fromB: NodeRoute | null,
-): LiveRoute | null {
-    const options = [
-        { route: fromA, leg: haversineMeters(attachment.snap, attachment.from) },
-        { route: fromB, leg: haversineMeters(attachment.snap, attachment.to) },
-    ].filter((o): o is { route: NodeRoute; leg: number } => !!o.route && o.route.reachable && o.route.steps.length > 0);
-    if (options.length === 0) return null;
-    const best = options.reduce((x, y) => (y.leg + y.route.totalDistance < x.leg + x.route.totalDistance ? y : x));
-    const [first, ...rest] = best.route.steps;
-    const steps: PathStep[] = [
-        { nodeId: 'visitor-start', lat: attachment.snap[0], lng: attachment.snap[1], label: null, distanceFromPrevious: 0 },
-        { ...first, distanceFromPrevious: Math.round(best.leg) },
-        ...rest,
-    ];
-    return { attachment, steps, totalDistance: Math.round(best.leg + best.route.totalDistance) };
+/** The server's A* route from the joined node, or null when it cannot reach the lot. */
+export function composeLiveRoute(attachment: WalkwayAttachment, route: NodeRoute | null): LiveRoute | null {
+    if (!route || !route.reachable || route.steps.length === 0) return null;
+    return { attachment, steps: route.steps, totalDistance: route.totalDistance };
 }

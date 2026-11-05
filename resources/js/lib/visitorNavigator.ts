@@ -310,16 +310,12 @@ export class VisitorNavigator {
         let transportFailures = 0;
         try {
             for (const cand of att.candidates) {
-                const [a, b] = await Promise.all(
-                    [cand.fromId, cand.toId].map((id) =>
-                        this.nodeRoute(ctx, id).catch(() => {
-                            transportFailures++;
-                            return null;
-                        }),
-                    ),
-                );
+                const r = await this.nodeRoute(ctx, cand.nodeId).catch(() => {
+                    transportFailures++;
+                    return null;
+                });
                 if (mySeq !== this.seq) return; // stopped, destination changed, or superseded
-                live = composeLiveRoute(cand, a, b);
+                live = composeLiveRoute(cand, r);
                 if (live) break;
             }
             this.routedAt = point;
