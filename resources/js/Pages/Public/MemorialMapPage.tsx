@@ -17,6 +17,9 @@ import type { NavigatorLotStatus } from '@/Components/Map/NavigatorDetailsTab';
 import LegendChip from '@/Components/Map/LegendChip';
 import LovedOneSearch from '@/Components/Map/LovedOneSearch';
 import PlotMarker from '@/Components/Map/PlotMarker';
+import VisitorLocationLayer from '@/Components/Map/VisitorLocationLayer';
+import LocateMeControl from '@/Components/Map/LocateMeControl';
+import { useVisitorNavigation } from '@/hooks/useVisitorNavigation';
 import { Plot, PathStep, PathNode, Burial, PlotConnection, ReferenceImage, CemeteryMap } from '@/types';
 import { incrementMapUsageCount } from '@/utils/mapUsageTracker';
 import { buildWalkwayRuns, type LatLng } from '@/lib/pathNetwork';
@@ -59,6 +62,9 @@ import {
  * the input. Programmatic sets bypass it entirely — see `setSearchQueryNow`.
  */
 const SEARCH_DEBOUNCE_MS = 180;
+
+/** Stable empty route for the route fit while live navigation owns the camera. */
+const NO_POSITIONS: LatLng[] = [];
 
 // Custom Map FlyTo Controller
 const MapFlyToController = ({
@@ -186,6 +192,50 @@ const nearestWalkwayNode = (
 };
 
 /**
+ * Server A* from one saved walkway node to a lot. Throws on transport failure.
+ * Also used by "navigate from my location", which asks from the two ends of the
+ * walkway segment the visitor joins — only node ids and the lot's coordinates
+ * are sent, never the visitor's position.
+ */
+const fetchRouteFromNode = async (
+    cemeteryId: string,
+    fromNodeId: string,
+    destination: [number, number],
+): Promise<WalkwayRoute> => {
+    const res = await window.axios.get('/api/pathfinding/find-path', {
+        params: {
+            cemetery_id: cemeteryId,
+            from: fromNodeId,
+            // The lot is a plot row, not a graph vertex: the server snaps
+            // this coordinate onto the nearest walkway node.
+            to: `:${destination[0]},${destination[1]}`,
+        },
+    });
+
+    const data = res.data?.data as
+        | { path: PathStep[]; totalDistance: number; reachable: boolean; reason: string | null }
+        | undefined;
+
+    if (!data) {
+        return { ...EMPTY_ROUTE, reason: 'The routing service did not respond.' };
+    }
+
+    if (!data.reachable || !Array.isArray(data.path) || data.path.length === 0) {
+        return {
+            ...EMPTY_ROUTE,
+            reason: data.reason ?? 'No walkway route reaches this lot.',
+        };
+    }
+
+    return {
+        steps: data.path,
+        totalDistance: data.totalDistance,
+        reachable: true,
+        reason: null,
+    };
+};
+
+/**
  * Ask the server for a walkway route. Endpoints are given as coordinates so the
  * server snaps them onto the network itself — the visitor's lot is a plot row,
  * not a graph vertex.
@@ -209,37 +259,7 @@ const fetchWalkwayRoute = async (
     }
 
     try {
-        const res = await window.axios.get('/api/pathfinding/find-path', {
-            params: {
-                cemetery_id: cemeteryId,
-                from: start.id,
-                // The lot is a plot row, not a graph vertex: the server snaps
-                // this coordinate onto the nearest walkway node.
-                to: `:${destination[0]},${destination[1]}`,
-            },
-        });
-
-        const data = res.data?.data as
-            | { path: PathStep[]; totalDistance: number; reachable: boolean; reason: string | null }
-            | undefined;
-
-        if (!data) {
-            return { ...EMPTY_ROUTE, reason: 'The routing service did not respond.' };
-        }
-
-        if (!data.reachable || !Array.isArray(data.path) || data.path.length === 0) {
-            return {
-                ...EMPTY_ROUTE,
-                reason: data.reason ?? 'No walkway route reaches this lot.',
-            };
-        }
-
-        return {
-            steps: data.path,
-            totalDistance: data.totalDistance,
-            reachable: true,
-            reason: null,
-        };
+        return await fetchRouteFromNode(cemeteryId, start.id, destination);
     } catch (err) {
         const status = (err as { response?: { status?: number } })?.response?.status;
         return {
@@ -888,10 +908,64 @@ export const MemorialMapPage: React.FC = () => {
         };
     }, [routeCemeteryId, targetLat, targetLng, scopedPathNodes]);
 
-    const cemeteryPath = useMemo(() => {
+    const gatePath = useMemo(() => {
         if (!selectedPlot) return { steps: [], totalDistance: 0 };
         return buildCemeteryPathSteps(selectedPlot, walkwayRoute, routeGateLabel);
     }, [selectedPlot, walkwayRoute, routeGateLabel]);
+
+    // "Navigate from my location": public map only, started by a tap. While a
+    // live route exists it replaces the gate route on screen; stopping (or
+    // leaving the cemetery) brings the gate route straight back.
+    const visitorNavNodes = useMemo(
+        () => scopedPathNodes.map((n) => ({ id: n.id, lat: n.lat, lng: n.lng, isAccessible: n.is_accessible ?? true })),
+        [scopedPathNodes],
+    );
+    const visitorNavEdges = useMemo(
+        () => scopedPathConnections.map((e) => ({ fromId: e.from_node_id, toId: e.to_node_id })),
+        [scopedPathConnections],
+    );
+    const visitorNavObstacles = useMemo(
+        () =>
+            blocks
+                .filter((b) => b.cemetery_id === activeCemeteryId && (b.polygon_vertices?.length ?? 0) >= 3)
+                .map((b) => b.polygon_vertices as LatLng[]),
+        [blocks, activeCemeteryId],
+    );
+    const visitorNavDestination = useMemo<LatLng | null>(
+        () => (!isEmbedded && targetLat != null && targetLng != null ? [targetLat, targetLng] : null),
+        [isEmbedded, targetLat, targetLng],
+    );
+    const visitorNav = useVisitorNavigation({
+        cemeteryId: routeCemeteryId,
+        destination: visitorNavDestination,
+        nodes: visitorNavNodes,
+        edges: visitorNavEdges,
+        obstacles: visitorNavObstacles,
+        fetchRoute: fetchRouteFromNode,
+    });
+    const liveRoute = visitorNav.snapshot.status === 'navigating' ? visitorNav.snapshot.route : null;
+    const isLiveNavigating = liveRoute !== null;
+    const isLiveNavigatingRef = useRef(false);
+    isLiveNavigatingRef.current = isLiveNavigating;
+    const [followVisitor, setFollowVisitor] = useState(true);
+    const [recenterNonce, setRecenterNonce] = useState(0);
+    const handleStartVisitorNav = useCallback(() => {
+        setFollowVisitor(true);
+        visitorNav.start();
+    }, [visitorNav]);
+    const handleRecenterVisitor = useCallback(() => {
+        setFollowVisitor(true);
+        setRecenterNonce((n) => n + 1);
+    }, []);
+
+    const cemeteryPath = useMemo(() => {
+        if (!selectedPlot || !liveRoute) return gatePath;
+        return buildCemeteryPathSteps(
+            selectedPlot,
+            { steps: liveRoute.steps, totalDistance: liveRoute.totalDistance, reachable: true, reason: null },
+            'your position on the walkway',
+        );
+    }, [selectedPlot, liveRoute, gatePath]);
 
     const pathSteps = cemeteryPath.steps;
     const totalDistance = cemeteryPath.totalDistance;
@@ -1359,6 +1433,9 @@ const handleSelectSuggestion = (suggestion: {
     );
 
     const handleStepFocus = useCallback((step: PathStep | null) => {
+        // Live navigation owns the camera (follow / recenter); a reroute resets
+        // the pager, and panning to its first step would fight that.
+        if (isLiveNavigatingRef.current) return;
         setFocusPoint(step ? [step.lat, step.lng] : null);
     }, []);
 
@@ -1474,7 +1551,8 @@ const handleSelectSuggestion = (suggestion: {
         const entrance = findEntrancePlot(cemeteryPlots);
 
         // Walking path to the deceased box (from the computed route)
-        const routeCoords: LatLng[] = extendedPathSteps.map((s) => [s.lat, s.lng]);
+        // Always the gate route: a GPS start from one moment is useless offline.
+        const routeCoords: LatLng[] = gatePath.steps.map((s) => [s.lat, s.lng]);
 
         const targetCoords: LatLng = [
             selectedPlot.lat || FALLBACK_PLOT_LAT,
@@ -1505,7 +1583,7 @@ const handleSelectSuggestion = (suggestion: {
             targetColor,
             defaultCenter: DEFAULT_MAP_CENTER,
             defaultZoom: DEFAULT_MAP_ZOOM,
-            routeSteps: extendedPathSteps,
+            routeSteps: gatePath.steps,
         });
 
         const blob = new Blob([htmlContent], { type: 'text/html' });
@@ -1799,7 +1877,7 @@ const handleSelectSuggestion = (suggestion: {
 
     /** Where the route starts, for the overlay's gate badge. Null with no route. */
     const routeGateEndpoint = useMemo(() => {
-        if (polylinePositions.length < 2) return null;
+        if (isLiveNavigating || polylinePositions.length < 2) return null;
         const first = polylinePositions[0];
         const entrance = findEntrancePlot(cemeteryPlots);
         return {
@@ -1807,7 +1885,7 @@ const handleSelectSuggestion = (suggestion: {
             lng: first[1],
             label: routeGateLabel || entrance?.name || null,
         };
-    }, [polylinePositions, cemeteryPlots, routeGateLabel]);
+    }, [polylinePositions, cemeteryPlots, routeGateLabel, isLiveNavigating]);
 
     /**
      * Deep link from a lot's "Get Directions" button: /map?toLat=&toLng=
@@ -1990,7 +2068,7 @@ const handleSelectSuggestion = (suggestion: {
                         {/* Framing the route is deliberately last in priority: the
                             fly-to above answers an explicit selection and runs before
                             any route exists, and this runs once the route arrives. */}
-                        <RouteFitController positions={polylinePositions} inset={routeFitInset} />
+                        <RouteFitController positions={isLiveNavigating ? NO_POSITIONS : polylinePositions} inset={routeFitInset} />
 
                         {/* Pans for the Directions step pager. No zoom change, so
                             paging a step does not fight the route fit's framing. */}
@@ -2342,6 +2420,15 @@ const handleSelectSuggestion = (suggestion: {
                             positions={polylinePositions}
                             gate={routeGateEndpoint}
                         />
+
+                        {visitorNav.snapshot.watching && (
+                            <VisitorLocationLayer
+                                snapshot={visitorNav.snapshot}
+                                follow={followVisitor}
+                                recenterNonce={recenterNonce}
+                                onFollowChange={setFollowVisitor}
+                            />
+                        )}
                     </MapContainer>
 
                     {/* Top-left dock — RCC embed only. The embed is a records
@@ -2398,6 +2485,18 @@ const handleSelectSuggestion = (suggestion: {
                             popoverAnchor="above"
                             showSwatchStrip
                             className="absolute left-3 bottom-[92px] md:left-6 md:bottom-6 z-30"
+                        />
+                    )}
+
+                    {!isEmbedded && selectedPlot && (
+                        <LocateMeControl
+                            snapshot={visitorNav.snapshot}
+                            follow={followVisitor}
+                            onStart={handleStartVisitorNav}
+                            onStop={visitorNav.stop}
+                            onRecenter={handleRecenterVisitor}
+                            bottomPx={(isDesktop ? 0 : mapBottomInset) + 12}
+                            origin={isLiveNavigating ? 'user' : gatePath.steps.length > 0 ? 'entrance' : null}
                         />
                     )}
 
@@ -2458,7 +2557,13 @@ const handleSelectSuggestion = (suggestion: {
                                 showDeceasedNames={showDeceasedNames}
                                 showDates={showDates}
                                 onSelectOccupant={setSelectedDeceasedName}
-                                gateSummary={gateSummaryLabel}
+                                gateSummary={
+                                    isLiveNavigating
+                                        ? 'From your location — join the walkway at the amber point'
+                                        : gateSummaryLabel
+                                          ? `From entrance: ${gateSummaryLabel}`
+                                          : null
+                                }
                                 isLoadingDetail={isSelectedPlotDetailLoading}
                                 detailError={selectedPlotDetailError}
                             />

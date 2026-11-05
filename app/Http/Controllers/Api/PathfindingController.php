@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use App\Models\PathConnection;
 use App\Models\PathNode;
+use App\Services\CemeteryBoundaryService;
 use App\Services\PathfindingService;
 use App\Support\RequiresCemeteryScope;
 use Illuminate\Http\JsonResponse;
@@ -57,6 +58,21 @@ class PathfindingController extends Controller
             ->values();
 
         return response()->json(['success' => true, 'data' => $connections]);
+    }
+
+    /**
+     * The cemetery's saved boundary polygons, for the public map's
+     * "navigate from my location" geofence. The visitor's position is checked in
+     * the browser and never sent here.
+     */
+    public function boundary(Request $request, CemeteryBoundaryService $boundary): JsonResponse
+    {
+        $cemeteryId = $this->cemeteryIdOrFail($request);
+        if ($cemeteryId instanceof JsonResponse) {
+            return $cemeteryId;
+        }
+
+        return response()->json(['success' => true, 'data' => $boundary->polygons($cemeteryId)]);
     }
 
     /**

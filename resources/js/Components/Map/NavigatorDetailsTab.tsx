@@ -24,7 +24,7 @@ interface NavigatorDetailsTabProps {
     showDeceasedNames: boolean;
     showDates: boolean;
     onSelectOccupant: (name: string) => void;
-    /** Gate the walk starts from, when the cemetery has one. */
+    /** Where the shown route starts: the entrance, or the visitor's live location. */
     gateSummary: string | null;
     /**
      * Phase 10 (docs/automatic-plot-matching-implementation.md): true while
@@ -236,7 +236,7 @@ const NavigatorDetailsTab: React.FC<NavigatorDetailsTabProps> = ({
             {/* Starting gate. */}
             <div className="bg-slate-50 border border-slate-200 rounded-xl p-2.5 lg:p-3 space-y-0.5">
                 <label className="block text-xs font-semibold text-slate-700">
-                    Starting Gate / Landmark
+                    Starting Point
                 </label>
                 <p className="text-sm lg:text-xs text-slate-500">
                     {gateSummary || 'Walk through the cemetery main walkway'}

@@ -233,6 +233,21 @@ export const WALKWAY_COLOR = '#22c55e';
  */
 export const ROUTE_COLOR = '#1d4ed8';
 
+/** Visitor's raw GPS dot and its accuracy circle ("navigate from my location"). */
+export const VISITOR_GPS_COLOR = '#0ea5e9';
+
+/** The snapped point on the walkway, drawn hollow so it never reads as the GPS fix. */
+export const VISITOR_SNAP_COLOR = '#f59e0b';
+
+/**
+ * Zoom used when the visitor taps Recenter. Close enough to read walkways, not
+ * so close that ±10 m of GPS error fills the screen.
+ */
+export const VISITOR_FOLLOW_ZOOM = 19;
+
+/** Follow mode only pans once the dot leaves this inner share of the view, so drift does not jiggle the camera. */
+export const VISITOR_FOLLOW_INNER_PAD = -0.3;
+
 /**
  * Colour of the casing drawn under the route, so a blue route stays legible
  * where it crosses the green network it follows.

@@ -230,6 +230,7 @@ Route::prefix('api')->middleware(['web', 'throttle:api'])->group(function () {
     Route::get('pathfinding/nodes', [PathfindingController::class, 'nodes'])->middleware('feature:map');
     Route::get('pathfinding/edges', [PathfindingController::class, 'edges'])->middleware('feature:map');
     Route::get('pathfinding/find-path', [PathfindingController::class, 'findPath'])->middleware('feature:map');
+    Route::get('pathfinding/boundary', [PathfindingController::class, 'boundary'])->middleware('feature:map');
     Route::get('plot-connections', [PlotConnectionController::class, 'index'])->middleware('feature:map');
     Route::get('blocks', [BlockController::class, 'index'])->middleware('feature:map');
     Route::get('border-nodes', [BorderNodeController::class, 'index'])->middleware('feature:map');

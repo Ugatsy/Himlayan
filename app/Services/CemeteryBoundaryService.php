@@ -81,6 +81,92 @@ class CemeteryBoundaryService
     }
 
     /**
+     * The full saved boundary for visitor geofencing: every polygon, each as
+     * `[outer, ...holes]` rings of `[lat, lng]`, with the same source precedence
+     * as `ring()` (border nodes, then `boundary_data`).
+     *
+     * Stricter than `ring()`: GeoJSON rings are never re-ordered, and any ring
+     * that is not one simple loop makes the whole boundary invalid (null), so a
+     * visitor is never geofenced against a shape nobody actually drew.
+     *
+     * @return array{source: string, polygons: array<int, array<int, array<int, array{0: float, 1: float}>>>}|null
+     */
+    public function polygons(?string $cemeteryId): ?array
+    {
+        if ($cemeteryId === null || trim($cemeteryId) === '') {
+            return null;
+        }
+
+        $fromBorderNodes = $this->ringFromBorderNodes($cemeteryId);
+        if ($fromBorderNodes !== null) {
+            return $this->isSimpleRing($fromBorderNodes)
+                ? ['source' => 'border_nodes', 'polygons' => [[$fromBorderNodes]]]
+                : null;
+        }
+
+        $map = CemeteryMap::query()
+            ->where('cemetery_id', $cemeteryId)
+            ->orWhere('id', $cemeteryId)
+            ->first();
+
+        $polygons = [];
+        foreach (($map?->boundary_data['features'] ?? []) as $feature) {
+            $geometry = is_array($feature) ? ($feature['geometry'] ?? null) : null;
+            $type = $geometry['type'] ?? null;
+            $coordinates = $geometry['coordinates'] ?? null;
+            if (! is_array($coordinates)) {
+                continue;
+            }
+            $parts = match ($type) {
+                'Polygon' => [$coordinates],
+                'MultiPolygon' => $coordinates,
+                default => [],
+            };
+            foreach ($parts as $part) {
+                $rings = [];
+                foreach (is_array($part) ? $part : [] as $geoRing) {
+                    $ring = $this->geoJsonRing($geoRing);
+                    if ($ring === null) {
+                        return null;
+                    }
+                    $rings[] = $ring;
+                }
+                if ($rings !== []) {
+                    $polygons[] = $rings;
+                }
+            }
+        }
+
+        return $polygons === [] ? null : ['source' => 'boundary_data', 'polygons' => $polygons];
+    }
+
+    /**
+     * One GeoJSON ring (`[lng, lat]`, closing point repeated) as an open
+     * `[lat, lng]` ring, or null when it is not a usable simple loop.
+     *
+     * @return array<int, array{0: float, 1: float}>|null
+     */
+    private function geoJsonRing(mixed $geoRing): ?array
+    {
+        if (! is_array($geoRing)) {
+            return null;
+        }
+        $points = [];
+        foreach ($geoRing as $pair) {
+            if (! is_array($pair) || count($pair) < 2 || ! is_numeric($pair[0]) || ! is_numeric($pair[1])) {
+                return null;
+            }
+            $points[] = [(float) $pair[1], (float) $pair[0]];
+        }
+        if (count($points) > 1 && $points[0] === $points[count($points) - 1]) {
+            array_pop($points);
+        }
+        $clean = $this->finalize($points);
+
+        return $clean !== null && count($clean) === count($points) && $this->isSimpleRing($clean) ? $clean : null;
+    }
+
+    /**
      * @return array<int, array{0: float, 1: float}>|null
      */
     private function resolveRing(string $cemeteryId): ?array
