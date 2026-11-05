@@ -101,6 +101,7 @@ class MapDataTransferTest extends TestCase
     public function test_portable_import_restores_entities_images_and_relationships_in_destination(): void
     {
         $this->seedMap();
+        ReferenceImage::where('id', 'a-image')->update(['public_visible' => false]);
         $bundle = $this->getJson('/api/cemetery-data/export?cemetery_id=source&block_ids[]=a')->json('data');
         DB::table('plot_connections')->delete();
         DB::table('plots')->delete();
@@ -114,6 +115,7 @@ class MapDataTransferTest extends TestCase
         }
         $this->assertDatabaseHas('plots', ['id' => 'a-family', 'block_id' => 'a', 'lot_view' => 'ground']);
         $image = ReferenceImage::findOrFail('a-image');
+        $this->assertFalse($image->public_visible);
         $this->assertSame('image-bytes', Storage::disk('public')->get($image->image_path));
         $filesBefore = Storage::disk('public')->allFiles();
         $this->postJson('/api/cemetery-data/import', ['cemetery_id' => 'destination', 'data' => $bundle])->assertOk();

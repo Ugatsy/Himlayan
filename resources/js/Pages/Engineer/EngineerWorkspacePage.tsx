@@ -5697,6 +5697,7 @@ export default function EngineerWorkspacePage() {
     formData.append('opacity', String(r.opacity ?? 50));
     formData.append('rotation', String(r.rotation ?? 0));
     formData.append('visible', String(r.visible ?? true));
+    formData.append('public_visible', String(r.public_visible));
     formData.append('locked', String(r.locked ?? false));
     formData.append('z_index', String(r.z_index ?? 0));
 
@@ -5719,6 +5720,18 @@ export default function EngineerWorkspacePage() {
   }, [referenceImages]);
 
   const handleUpdateReferenceImage = useCallback(async (id: string, fields: Partial<ReferenceImage>) => {
+    const publicVisible = fields.public_visible;
+    if (publicVisible !== undefined) {
+      try {
+        await window.axios.put(`/api/reference-images/${id}`, { public_visible: publicVisible });
+        setReferenceImages((prev) => prev.map((img) => img.id === id ? { ...img, public_visible: publicVisible } : img));
+      } catch (err) {
+        console.error('Failed to save public map visibility:', err);
+        alert('Could not save public map visibility. Please try again.');
+      }
+      return;
+    }
+
     setReferenceImages((prev) => prev.map((img) => (img.id === id ? { ...img, ...fields } : img)));
 
     const existing = refImageSaveTimersRef.current.get(id);

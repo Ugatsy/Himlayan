@@ -140,6 +140,21 @@ const ReferenceImagesPanel: React.FC<ReferenceImagesPanelProps> = ({
                   </button>
                 </div>
 
+                <label className="flex items-center justify-between gap-2 px-2 pb-2 text-[11px] text-primary-fg">
+                  Public map
+                  <span className="flex items-center gap-1.5">
+                    {img.public_visible ? 'On' : 'Off'}
+                    <input
+                      type="checkbox"
+                      role="switch"
+                      aria-label={`Show ${img.name} on public map`}
+                      checked={img.public_visible}
+                      onChange={(e) => onUpdate(img.id, { public_visible: e.target.checked })}
+                      className="rounded accent-violet-400"
+                    />
+                  </span>
+                </label>
+
                 {/* Expanded controls */}
                 {isExpanded && (
                   <div className="px-2 pb-2 space-y-2">

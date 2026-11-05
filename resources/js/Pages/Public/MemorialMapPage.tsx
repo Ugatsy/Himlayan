@@ -1530,7 +1530,7 @@ const handleSelectSuggestion = (suggestion: {
                     window.axios.get('/api/plots', { params: { limit: 10000 } }),
                     window.axios.get('/api/burials').catch(() => ({ data: { success: false, data: [] } })),
                     window.axios.get('/api/plot-connections').catch(() => ({ data: { success: false, data: [] } })),
-                    window.axios.get('/api/reference-images').catch(() => ({ data: { success: false, data: [] } })),
+                    window.axios.get('/api/reference-images', { params: { public_map: true } }).catch(() => ({ data: { success: false, data: [] } })),
                     window.axios.get('/api/blocks').catch(() => ({ data: { success: false, data: [] } })),
                     window.axios.get('/api/cemetery-map').catch(() => ({ data: { success: false, data: [] } })),
                 ]);

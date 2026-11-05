@@ -318,4 +318,41 @@ class ReferenceImageStorageTest extends TestCase
             ->assertJsonPath('success', true)
             ->assertJsonCount(1, 'data');
     }
+
+    public function test_engineer_can_toggle_public_visibility_without_hiding_the_workspace_image(): void
+    {
+        $this->seedCemetery();
+        $engineer = User::factory()->create(['role' => 'engineer', 'email_verified_at' => now()]);
+        $id = $this->actingAs($engineer)->post('/api/reference-images', $this->uploadPayload($this->png()))
+            ->assertCreated()->json('data.id');
+
+        $this->putJson('/api/reference-images/'.$id, ['public_visible' => false])
+            ->assertOk()->assertJsonPath('data.public_visible', false)->assertJsonPath('data.visible', true);
+        $this->getJson('/api/reference-images')->assertOk()->assertJsonCount(1, 'data');
+        $this->getJson('/api/reference-images?public_map=true')->assertOk()->assertJsonCount(0, 'data');
+
+        $this->putJson('/api/reference-images/'.$id, ['public_visible' => 'invalid'])->assertUnprocessable();
+        $this->putJson('/api/reference-images/'.$id, ['public_visible' => true])->assertOk();
+        $this->getJson('/api/reference-images?public_map=true')->assertOk()->assertJsonCount(1, 'data');
+    }
+
+    public function test_guests_cannot_list_hidden_images_or_change_public_visibility(): void
+    {
+        $image = ReferenceImage::create([
+            'id' => 'private-plan', 'image_path' => 'reference-images/private.png', 'public_visible' => false,
+        ]);
+        ReferenceImage::create(['id' => 'public-plan', 'image_path' => 'reference-images/public.png']);
+
+        $this->getJson('/api/reference-images?public_map=false')->assertOk()
+            ->assertJsonCount(1, 'data')->assertJsonPath('data.0.id', 'public-plan');
+        $this->putJson('/api/reference-images/'.$image->id, ['public_visible' => true])->assertUnauthorized();
+    }
+
+    public function test_upload_can_restore_an_image_hidden_from_the_public_map(): void
+    {
+        $this->seedCemetery();
+        $this->actingAs($this->superAdmin())->post('/api/reference-images', $this->uploadPayload($this->png(), [
+            'public_visible' => 'false',
+        ]))->assertCreated()->assertJsonPath('data.public_visible', false);
+    }
 }

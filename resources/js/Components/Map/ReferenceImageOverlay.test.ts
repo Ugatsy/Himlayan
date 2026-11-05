@@ -21,7 +21,7 @@ const image: ReferenceImage = {
   id: 'reference', name: 'Plan', image_path: 'plans/cemetery.png',
   center_lat: 16.5, center_lng: 121.1, width_m: 180, height_m: 90,
   rotation: 35, flip_horizontal: true, flip_vertical: true,
-  opacity: 60, visible: true, locked: true, z_index: 0,
+  opacity: 60, visible: true, public_visible: true, locked: true, z_index: 0,
 };
 
 beforeEach(() => {

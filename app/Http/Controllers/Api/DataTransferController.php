@@ -29,7 +29,7 @@ class DataTransferController extends Controller
             'plots' => ['id', 'plot_number', 'name', 'section', 'lat', 'lng', 'lot_type', 'lot_kind', 'lot_view', 'stacks_count', 'actual_width_m', 'actual_length_m', 'actual_area_sqm', 'ordinance_price', 'ordinance_reference', 'capacity', 'status', 'price', 'nearest_path_node_id', 'notes', 'width', 'height', 'rotation', 'color', 'block_id', 'lease_started_at', 'lease_expires_at', 'last_renewed_at'],
             'path_connections' => ['id', 'from_node_id', 'to_node_id', 'distance_weight', 'pathway_name'],
             'plot_connections' => ['id', 'from_plot_id', 'to_plot_id'],
-            'reference_images' => ['id', 'name', 'image_path', 'center_lat', 'center_lng', 'width_m', 'height_m', 'rotation', 'opacity', 'locked', 'visible', 'z_index', 'flip_horizontal', 'flip_vertical'],
+            'reference_images' => ['id', 'name', 'image_path', 'center_lat', 'center_lng', 'width_m', 'height_m', 'rotation', 'opacity', 'locked', 'visible', 'public_visible', 'z_index', 'flip_horizontal', 'flip_vertical'],
         ];
     }
 

@@ -343,6 +343,7 @@ export interface ReferenceImage {
     opacity: number;
     locked: boolean;
     visible: boolean;
+    public_visible: boolean;
     z_index: number;
     flip_horizontal: boolean;
     flip_vertical: boolean;

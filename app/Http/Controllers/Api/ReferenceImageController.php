@@ -22,6 +22,10 @@ class ReferenceImageController extends Controller
     {
         $query = ReferenceImage::query();
 
+        if ($request->boolean('public_map') || ! in_array($request->user()?->role, ['engineer', 'super_admin', 'rcc'], true)) {
+            $query->where('public_visible', true);
+        }
+
         if ($cemeteryId = $request->query('cemetery_id')) {
             $query->where('cemetery_id', $cemeteryId);
         }
@@ -46,6 +50,7 @@ class ReferenceImageController extends Controller
                 'opacity' => ['nullable', 'numeric', 'min:0', 'max:100'],
                 'locked' => ['nullable', 'string'],
                 'visible' => ['nullable', 'string'],
+                'public_visible' => ['nullable', 'in:true,false,1,0'],
                 'z_index' => ['nullable', 'integer', 'min:0'],
                 'flip_horizontal' => ['nullable', 'string'],
                 'flip_vertical' => ['nullable', 'string'],
@@ -75,6 +80,7 @@ class ReferenceImageController extends Controller
                 'opacity' => $data['opacity'] ?? 50,
                 'locked' => self::toBool($data['locked'] ?? false),
                 'visible' => self::toBool($data['visible'] ?? true),
+                'public_visible' => self::toBool($data['public_visible'] ?? true),
                 'z_index' => $data['z_index'] ?? 0,
                 'flip_horizontal' => self::toBool($data['flip_horizontal'] ?? false),
                 'flip_vertical' => self::toBool($data['flip_vertical'] ?? false),
@@ -117,6 +123,7 @@ class ReferenceImageController extends Controller
                 'opacity' => ['sometimes', 'numeric', 'min:0', 'max:100'],
                 'locked' => ['sometimes', 'boolean'],
                 'visible' => ['sometimes', 'boolean'],
+                'public_visible' => ['sometimes', 'boolean'],
                 'z_index' => ['sometimes', 'integer', 'min:0'],
                 'flip_horizontal' => ['sometimes', 'boolean'],
                 'flip_vertical' => ['sometimes', 'boolean'],
