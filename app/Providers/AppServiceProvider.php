@@ -14,7 +14,9 @@ use App\Services\PathfindingService;
 use App\Support\GoogleRedirectUri;
 use App\Support\Seo\PageMeta;
 use App\Support\Seo\SsrGateway;
+use Illuminate\Auth\Notifications\ResetPassword;
 use Illuminate\Cache\RateLimiting\Limit;
+use Illuminate\Notifications\Messages\MailMessage;
 use Illuminate\Http\Middleware\TrustProxies;
 use Illuminate\Http\Request;
 use Illuminate\Notifications\Events\NotificationFailed;
@@ -62,6 +64,28 @@ class AppServiceProvider extends ServiceProvider
         $this->configureEmailObservability();
         $this->normalizeGoogleRedirectUris();
         $this->sharePageMetaWithTheRootView();
+        $this->brandPasswordResetMail();
+    }
+
+    /**
+     * Swap Laravel's stock reset email for the Himlayan-branded template.
+     * Only the mail body changes — the notification stays `ResetPassword`,
+     * which EmailLog keys its PASSWORD_RESET type on.
+     */
+    private function brandPasswordResetMail(): void
+    {
+        ResetPassword::toMailUsing(function (object $notifiable, string $token): MailMessage {
+            $url = url(route('password.reset', [
+                'token' => $token,
+                'email' => $notifiable->getEmailForPasswordReset(),
+            ], false));
+            $expiresIn = (int) config('auth.passwords.'.config('auth.defaults.passwords').'.expire');
+            $data = ['user' => $notifiable, 'resetUrl' => $url, 'expiresIn' => $expiresIn];
+
+            return (new MailMessage)
+                ->subject('Reset your Himlayan password')
+                ->view(['emails.password-reset', 'emails.password-reset-text'], $data);
+        });
     }
 
     /**

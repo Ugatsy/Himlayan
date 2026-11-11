@@ -48,6 +48,26 @@ class PasswordResetTest extends TestCase
         });
     }
 
+    public function test_reset_email_uses_himlayan_template(): void
+    {
+        Notification::fake();
+
+        $user = User::factory()->create();
+
+        $this->post('/forgot-password', ['email' => $user->email]);
+
+        Notification::assertSentTo($user, ResetPassword::class, function ($notification) use ($user) {
+            $mail = $notification->toMail($user);
+            $html = (string) $mail->render();
+
+            $this->assertSame('Reset your Himlayan password', $mail->subject);
+            $this->assertStringContainsString('Himlayan Cemetery', $html);
+            $this->assertStringContainsString('/reset-password/'.$notification->token, $html);
+
+            return true;
+        });
+    }
+
     public function test_password_can_be_reset_with_valid_token(): void
     {
         Notification::fake();

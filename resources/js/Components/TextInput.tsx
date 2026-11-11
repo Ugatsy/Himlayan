@@ -8,7 +8,7 @@ import type { ControlVariant } from './PrimaryButton';
  */
 const styles: Record<ControlVariant, string> = {
     legacy:
-        'rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500 ',
+        'rounded-xl border border-parchment-line bg-parchment px-4 py-3.5 text-sm text-ink shadow-sm transition-all placeholder:text-ink-muted/70 focus:border-navy focus:outline-none focus:ring-4 focus:ring-navy/15 ',
     dashboard:
         'rounded-md border border-border bg-card px-3 py-2.5 text-sm text-foreground focus:border-primary focus:ring-2 focus:ring-ring/30 focus:outline-none ',
 };

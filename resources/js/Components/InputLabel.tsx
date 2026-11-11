@@ -2,7 +2,7 @@ import { LabelHTMLAttributes, ReactNode } from 'react';
 import type { ControlVariant } from './PrimaryButton';
 
 const styles: Record<ControlVariant, string> = {
-    legacy: 'block text-sm font-medium text-gray-700 ',
+    legacy: 'mb-2 block text-xs font-bold uppercase tracking-[0.12em] text-ink ',
     dashboard: 'block text-[11px] font-bold uppercase tracking-wide text-muted-fg ',
 };
 

@@ -2,7 +2,7 @@ import { HTMLAttributes } from 'react';
 import type { ControlVariant } from './PrimaryButton';
 
 const styles: Record<ControlVariant, string> = {
-    legacy: 'text-sm text-red-600 ',
+    legacy: 'text-xs font-medium text-destructive ',
     dashboard: 'mt-1.5 text-xs font-medium text-destructive ',
 };
 
