@@ -1,123 +1,147 @@
 import type { Burial } from '@/types';
 
 /**
- * Official MTO Lot Rental Ledger workbook — same layout as the legacy
- * Reports page export. Always pass the filtered dataset for preview/export parity.
+ * Official MTO Lot Rental Ledger workbook, cell-for-cell with the office's own
+ * ledger files (e.g. LEFT-WING.xlsx): title row, navy three-row header, blank
+ * row 5, data from row 6 frozen under the header, Arial 10, 30pt rows, no
+ * gridlines, real Excel dates in yyyy-mm-dd. ContractImportModal reads this
+ * layout back, so export → import round-trips.
  */
-export async function exportMtoLedgerXlsx(filtered: Burial[]): Promise<void> {
-  const XLSX = await import('xlsx');
-  const asOf = new Date().toLocaleDateString('en-PH', { year: 'numeric', month: 'long', day: 'numeric' });
-  const COLS = 21;
-  const aoa: unknown[][] = [];
-  const merges: Array<{ s: { r: number; c: number }; e: { r: number; c: number } }> = [];
 
-  const titleRow: unknown[] = new Array(COLS).fill('');
-  titleRow[0] = 'MUNICIPAL CEMETERY';
-  titleRow[15] = 'As of';
-  titleRow[16] = asOf;
-  aoa.push(titleRow);
-  merges.push({ s: { r: 0, c: 0 }, e: { r: 0, c: 14 } });
+const NAVY = 'FF17365D';
+const FONT = { name: 'Arial', size: 10 } as const;
+const ROW_HEIGHT = 30;
+const DATE_FMT = 'yyyy-mm-dd';
+const COL_WIDTHS = [9, 36, 36, 18, 18, 18, 18, 27, 18, 18, 18, 18, 18, 18, 18, 36, 18, 18, 18, 18, 18];
 
-  const h1: unknown[] = new Array(COLS).fill('');
-  h1[0] = 'No.';
-  h1[1] = 'Name of Deceased';
-  h1[3] = 'Date';
-  h1[6] = 'Loc.';
-  h1[7] = 'Tomb/Lot No.';
-  h1[9] = 'Tomb/Lot Size';
-  h1[10] = 'Date Paid';
-  h1[11] = 'Official Receipt No.';
-  h1[12] = 'Amount Paid';
-  h1[13] = 'Term of Contract';
-  h1[15] = 'INFORMANT';
-  h1[20] = 'Remarks';
-  aoa.push(h1);
+/** [cell, text] for header rows 2-4. */
+const HEADER_CELLS: Array<[string, string]> = [
+  ['A2', 'No.'], ['B2', 'Name of Deceased'], ['D2', 'Date'], ['G2', 'Loc.'],
+  ['H2', 'Tomb/Lot No.'], ['J2', 'Tomb/Lot Size'], ['K2', "Date Paid              (Appl'n)"],
+  ['L2', 'Official Receipt No.'], ['M2', 'Amount Paid'], ['N2', 'Term of Contract'],
+  ['P2', 'INFORMANT'], ['U2', 'Rem'],
+  ['B3', 'Old'], ['C3', 'New'], ['D3', 'Born'], ['E3', 'Died'], ['N3', 'Beginning'],
+  ['O3', 'Termination'], ['P3', 'Name'], ['Q3', 'ADDRESS'],
+  ['E4', 'Old'], ['F4', 'New'], ['Q4', 'No.'], ['R4', 'Street'], ['S4', 'BGY'], ['T4', 'Town'],
+];
 
-  const h2: unknown[] = new Array(COLS).fill('');
-  h2[1] = 'Old';
-  h2[2] = 'New';
-  h2[3] = 'Born';
-  h2[4] = 'Died';
-  h2[7] = 'Code';
-  h2[8] = 'Letter';
-  h2[13] = 'Beginning';
-  h2[14] = 'Termination';
-  h2[15] = 'Name';
-  h2[16] = 'Address';
-  aoa.push(h2);
+const HEADER_MERGES = [
+  'A2:A4', 'B2:C2', 'B3:B4', 'C3:C4', 'D2:F2', 'D3:D4', 'E3:F3', 'G2:G4', 'H2:I4',
+  'J2:J4', 'K2:K4', 'L2:L4', 'M2:M4', 'N2:O2', 'N3:N4', 'O3:O4', 'P2:T2', 'P3:P4',
+  'Q3:T3', 'U2:U4',
+];
 
-  const h3: unknown[] = new Array(COLS).fill('');
-  h3[4] = 'Old';
-  h3[5] = 'New';
-  h3[16] = 'No.';
-  h3[17] = 'Street';
-  h3[18] = 'Brgy';
-  h3[19] = 'Town';
-  aoa.push(h3);
+type Cell = string | number | Date | null;
 
-  merges.push(
-    { s: { r: 1, c: 0 }, e: { r: 3, c: 0 } },
-    { s: { r: 1, c: 1 }, e: { r: 1, c: 2 } },
-    { s: { r: 1, c: 3 }, e: { r: 1, c: 5 } },
-    { s: { r: 1, c: 6 }, e: { r: 3, c: 6 } },
-    { s: { r: 1, c: 7 }, e: { r: 1, c: 8 } },
-    { s: { r: 1, c: 9 }, e: { r: 3, c: 9 } },
-    { s: { r: 1, c: 10 }, e: { r: 3, c: 10 } },
-    { s: { r: 1, c: 11 }, e: { r: 3, c: 11 } },
-    { s: { r: 1, c: 12 }, e: { r: 3, c: 12 } },
-    { s: { r: 1, c: 13 }, e: { r: 1, c: 14 } },
-    { s: { r: 2, c: 13 }, e: { r: 3, c: 13 } },
-    { s: { r: 2, c: 14 }, e: { r: 3, c: 14 } },
-    { s: { r: 1, c: 15 }, e: { r: 1, c: 19 } },
-    { s: { r: 2, c: 15 }, e: { r: 3, c: 15 } },
-    { s: { r: 2, c: 16 }, e: { r: 2, c: 19 } },
-    { s: { r: 1, c: 20 }, e: { r: 3, c: 20 } },
-  );
+/** `YYYY-MM-DD` → a UTC-midnight Date so Excel shows the same calendar day. */
+export function toCellDate(v?: string | null): Date | null {
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(v ?? '');
+  return m ? new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]))) : null;
+}
 
-  const str = (v?: string | number | null) => (v === undefined || v === null ? '' : String(v));
-  const sectionLabel = (b: Burial) => b.section || b.plot?.section || '';
+/** Ledger cells that may hold a date, a bare year/number, or free text (term begin/end). */
+export function toLedgerCell(v?: string | number | null): Cell {
+  if (v === undefined || v === null || v === '') return null;
+  if (typeof v === 'number') return v;
+  const date = /^\d{4}-\d{2}-\d{2}/.test(v) ? toCellDate(v) : null;
+  if (date) return date;
+  return /^-?\d+(\.\d+)?$/.test(v.trim()) ? Number(v) : v;
+}
 
-  filtered.forEach((b) => {
-    aoa.push([
-      str(b.ledger_number),
-      str(b.deceased_name),
-      str(b.deceased_name_new),
-      str(b.date_of_birth ? String(b.date_of_birth).split('T')[0] : ''),
-      str(b.date_of_death ? String(b.date_of_death).split('T')[0] : ''),
-      str(b.date_of_death_new ? String(b.date_of_death_new).split('T')[0] : ''),
-      sectionLabel(b),
-      str(b.tomb_lot_no),
-      str(b.tomb_lot_letter),
-      str(b.tomb_size),
-      str(b.date_paid ? String(b.date_paid).split('T')[0] : ''),
-      str(b.receipt_number),
-      Number(b.amount_paid) || 0,
-      str(b.term_begin),
-      str(b.term_end),
-      str(b.informant_name),
-      str(b.informant_address_no),
-      str(b.informant_address_street),
-      str(b.informant_address_brgy),
-      str(b.informant_address_town),
-      str(b.remarks),
-    ]);
-  });
+const text = (v?: string | null): Cell => (v === undefined || v === null || v === '' ? null : v);
 
-  const ws = XLSX.utils.aoa_to_sheet(aoa);
-  ws['!merges'] = merges;
-  ws['!cols'] = [
-    { wch: 8 }, { wch: 28 }, { wch: 24 }, { wch: 12 }, { wch: 12 }, { wch: 12 },
-    { wch: 10 }, { wch: 12 }, { wch: 8 }, { wch: 12 }, { wch: 12 }, { wch: 16 },
-    { wch: 12 }, { wch: 12 }, { wch: 12 }, { wch: 26 }, { wch: 8 }, { wch: 18 },
-    { wch: 16 }, { wch: 16 }, { wch: 24 },
+export function ledgerRow(b: Burial, index: number): Cell[] {
+  const ledgerNo = toLedgerCell(b.ledger_number);
+  return [
+    typeof ledgerNo === 'number' ? ledgerNo : index + 1,
+    text(b.deceased_name),
+    text(b.deceased_name_new),
+    toCellDate(b.date_of_birth),
+    toCellDate(b.date_of_death),
+    toCellDate(b.date_of_death_new),
+    text(b.section || b.plot?.section),
+    text(b.tomb_lot_no || b.plot?.plot_number),
+    text(b.tomb_lot_letter),
+    toLedgerCell(b.tomb_size),
+    toCellDate(b.date_paid),
+    text(b.receipt_number),
+    toLedgerCell(b.amount_paid),
+    toLedgerCell(b.term_begin),
+    toLedgerCell(b.term_end),
+    text(b.informant_name),
+    toLedgerCell(b.informant_address_no),
+    text(b.informant_address_street),
+    text(b.informant_address_brgy),
+    text(b.informant_address_town),
+    toLedgerCell(b.remarks),
   ];
+}
 
-  const wb = XLSX.utils.book_new();
-  XLSX.utils.book_append_sheet(wb, ws, 'Lot Rental Ledger');
+/**
+ * @param section the report's section filter, used for the title / sheet name
+ *                the way the office names each ledger file by cemetery.
+ */
+export async function buildLedgerWorkbook(filtered: Burial[], section = '', now = new Date()) {
+  const { default: ExcelJS } = await import('exceljs');
+  const label = section.trim().toUpperCase();
+  const wb = new ExcelJS.Workbook();
+  const ws = wb.addWorksheet((label || 'LEDGER').replace(/[\\/?*[\]:]/g, '-').slice(0, 31), {
+    views: [{ state: 'frozen', ySplit: 5, xSplit: 0, topLeftCell: 'A6', showGridLines: false }],
+    // exceljs never writes a width of exactly 9 (its default), so column A's 9 comes from here.
+    properties: { defaultRowHeight: ROW_HEIGHT, defaultColWidth: 9 },
+  });
+  ws.columns = COL_WIDTHS.map((width) => ({ width }));
 
-  const stamp = new Date();
-  const yyyy = stamp.getFullYear();
-  const mm = String(stamp.getMonth() + 1).padStart(2, '0');
-  const dd = String(stamp.getDate()).padStart(2, '0');
-  XLSX.writeFile(wb, `CEMETERY-LOT-RENTAL-${yyyy}-AS-OF-${mm}-${dd}.xlsx`);
+  ws.getCell('A1').value = label ? `MUNICIPAL CEMETERY -  ${label}` : 'MUNICIPAL CEMETERY';
+  ws.getCell('P1').value = 'As of';
+  ws.getCell('Q1').value = new Date(Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()));
+  ws.mergeCells('Q1:T1');
+
+  for (const [ref, value] of HEADER_CELLS) ws.getCell(ref).value = value;
+  for (const range of HEADER_MERGES) ws.mergeCells(range);
+  for (let r = 2; r <= 4; r++) {
+    for (let c = 1; c <= COL_WIDTHS.length; c++) {
+      const cell = ws.getCell(r, c);
+      cell.font = { ...FONT, bold: true, color: { argb: 'FFFFFFFF' } };
+      cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: NAVY } };
+      cell.alignment = { vertical: 'middle', wrapText: true };
+    }
+  }
+
+  // Row 5 is the ledger's deliberate blank spacer under the header.
+  filtered.forEach((b, i) => ws.getRow(6 + i).values = ledgerRow(b, i));
+
+  for (let r = 1; r <= Math.max(5, 5 + filtered.length); r++) {
+    const row = ws.getRow(r);
+    row.height = ROW_HEIGHT;
+    if (r >= 2 && r <= 4) continue;
+    for (let c = 1; c <= COL_WIDTHS.length; c++) {
+      const cell = row.getCell(c);
+      cell.font = FONT;
+      if (cell.value instanceof Date) cell.numFmt = DATE_FMT;
+    }
+  }
+
+  return wb;
+}
+
+export async function exportMtoLedgerXlsx(filtered: Burial[], section = ''): Promise<void> {
+  const now = new Date();
+  const label = section.trim().toUpperCase();
+  const buffer = await (await buildLedgerWorkbook(filtered, section, now)).xlsx.writeBuffer();
+  const url = URL.createObjectURL(
+    new Blob([buffer], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }),
+  );
+  const yyyy = now.getFullYear();
+  const mm = String(now.getMonth() + 1).padStart(2, '0');
+  const dd = String(now.getDate()).padStart(2, '0');
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = label
+    ? `${label.replace(/[^A-Z0-9-]+/g, '-')}-${yyyy}-AS-OF-${mm}-${dd}.xlsx`
+    : `CEMETERY-LOT-RENTAL-${yyyy}-AS-OF-${mm}-${dd}.xlsx`;
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+  URL.revokeObjectURL(url);
 }

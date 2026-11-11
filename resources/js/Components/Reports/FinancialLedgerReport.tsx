@@ -159,7 +159,7 @@ export default function FinancialLedgerReport({ filters, onFiltersChange, onClea
       onExportCsv={async () =>
         downloadCsv(`LOT-RENTAL-LEDGER-${new Date().toISOString().slice(0, 10)}.csv`, headers, exportRows(await fetchReportAll<Burial>(URL, params)))
       }
-      onExportExcel={async () => exportMtoLedgerXlsx(await fetchReportAll<Burial>(URL, params))}
+      onExportExcel={async () => exportMtoLedgerXlsx(await fetchReportAll<Burial>(URL, params), filters.section)}
     >
       <div className="flex-1 min-h-0 overflow-auto print:overflow-visible print:h-auto">
         <table className="w-full text-left text-xs text-muted-fg min-w-[1200px] border-collapse">
