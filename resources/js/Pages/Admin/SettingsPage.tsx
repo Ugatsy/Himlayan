@@ -35,7 +35,8 @@ const FIELD_IMPACT: Record<string, ReactNode> = {
     Address: 'Public pages, printed contracts and burial permits.',
     'Office Contact': 'Public pages and correspondence footers.',
     'Visiting Hours': 'Public pages and gate signage.',
-    Institution: 'Pre-fills the Institution field when adding a staff account.',
+    Institution:
+        'Pre-fills the Institution field when adding a staff account, and names the office on the public Inquirer Form ("Himlayan office" when blank).',
 };
 
 export default function SettingsPage() {

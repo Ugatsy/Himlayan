@@ -1,5 +1,5 @@
-import React, { useState, useEffect, useRef } from 'react';
-import { router } from '@inertiajs/react';
+import React, { useState, useEffect } from 'react';
+import { router, usePage } from '@inertiajs/react';
 import { motion } from 'motion/react';
 import {
     User,
@@ -7,9 +7,6 @@ import {
     Mail,
     Send,
     CheckCircle2,
-    Search,
-    MapPin,
-    X,
     ClipboardList,
     Info,
     Calculator,
@@ -18,11 +15,6 @@ import {
 import { Navbar } from '@/Components/Public/Navbar';
 import { formatMiddleName } from '@/lib/clientFormat';
 import { formatPeso, formatPesoRate } from '@/lib/money';
-
-interface CemeteryOption {
-    id: string;
-    name: string;
-}
 
 interface LotQuote {
     lot_type: 'single' | 'family';
@@ -35,6 +27,10 @@ interface LotQuote {
 }
 
 export const InquirerFormPage: React.FC = () => {
+    const pageProps = usePage().props;
+    const familyLotEnabled = pageProps.features?.tools?.inquirer_family_lot?.enabled ?? true;
+    const institutionName = typeof pageProps.institutionName === 'string' ? pageProps.institutionName : '';
+    const officeName = institutionName || 'Himlayan office';
     const [inquirerFirstName, setInquirerFirstName] = useState('');
     const [inquirerLastName, setInquirerLastName] = useState('');
     const [inquirerMiddleInitial, setInquirerMiddleInitial] = useState('');
@@ -57,36 +53,12 @@ export const InquirerFormPage: React.FC = () => {
     const [lotType, setLotType] = useState<'single' | 'family'>('single');
     const [lotCount, setLotCount] = useState(1);
 
-    const [cemeteries, setCemeteries] = useState<CemeteryOption[]>([]);
-    const [cemeterySearch, setCemeterySearch] = useState('');
-    const [selectedCemetery, setSelectedCemetery] = useState<CemeteryOption | null>(null);
-    const [dropdownOpen, setDropdownOpen] = useState(false);
-    const [cemeteryLoading, setCemeteryLoading] = useState(true);
-
     const [lotQuote, setLotQuote] = useState<LotQuote | null>(null);
 
     const [submitting, setSubmitting] = useState(false);
     const [error, setError] = useState<string | null>(null);
     const [submittedInquiryId, setSubmittedInquiryId] = useState<string | null>(null);
     const [showHeadsUpModal, setShowHeadsUpModal] = useState(false);
-
-    const dropdownRef = useRef<HTMLDivElement>(null);
-
-    useEffect(() => {
-        const fetchCemeteries = async () => {
-            try {
-                const res = await window.axios.get('/api/inquirer/cemeteries');
-                if (res.data?.success && Array.isArray(res.data.data)) {
-                    setCemeteries(res.data.data);
-                }
-            } catch (err) {
-                console.error('Error fetching cemeteries:', err);
-            } finally {
-                setCemeteryLoading(false);
-            }
-        };
-        fetchCemeteries();
-    }, []);
 
     useEffect(() => {
         const fetchMunicipalities = async () => {
@@ -150,36 +122,10 @@ export const InquirerFormPage: React.FC = () => {
         };
     }, [lotType, lotCount]);
 
-    useEffect(() => {
-        const handleClickOutside = (e: MouseEvent) => {
-            if (dropdownRef.current && !dropdownRef.current.contains(e.target as Node)) {
-                setDropdownOpen(false);
-            }
-        };
-        document.addEventListener('mousedown', handleClickOutside);
-        return () => document.removeEventListener('mousedown', handleClickOutside);
-    }, []);
-
-    const filteredCemeteries = cemeteries.filter((c) =>
-        c.name.toLowerCase().includes(cemeterySearch.trim().toLowerCase()),
-    );
-
     const lotChoiceLabel = lotType === 'family'
         ? `Family Lot × ${lotCount} (${lotCount * 2} sq m)`
         : 'Individual Lot (2 sq m)';
     const lotPriceLabel = lotQuote ? ` — ${formatPeso(lotQuote.price)}` : '';
-
-    const handleSelectCemetery = (cemetery: CemeteryOption) => {
-        setSelectedCemetery(cemetery);
-        setCemeterySearch(cemetery.name);
-        setDropdownOpen(false);
-    };
-
-    const handleClearCemetery = () => {
-        setSelectedCemetery(null);
-        setCemeterySearch('');
-        setDropdownOpen(true);
-    };
 
     const updateContactNumber = (index: number, value: string) => {
         const digits = value.replace(/\D/g, '').slice(0, 11);
@@ -212,7 +158,7 @@ export const InquirerFormPage: React.FC = () => {
         e.preventDefault();
         const primaryContact = contactNumbers[0]?.trim() ?? '';
         const primaryEmail = emails[0]?.trim() ?? '';
-        if (!inquirerFirstName || !inquirerLastName || !primaryContact || !selectedCemetery || !deceasedFirstName || !deceasedLastName) return;
+        if (!inquirerFirstName || !inquirerLastName || !primaryContact || !deceasedFirstName || !deceasedLastName) return;
         setError(null);
         setSubmitting(true);
 
@@ -232,8 +178,6 @@ export const InquirerFormPage: React.FC = () => {
         if (primaryEmail) formData.append('email', primaryEmail);
         additionalContactNumbers.forEach((num) => formData.append('additional_contact_numbers[]', num));
         additionalEmails.forEach((em) => formData.append('additional_emails[]', em));
-        formData.append('cemetery_id', selectedCemetery.id);
-        formData.append('cemetery_name', selectedCemetery.name);
         formData.append('lot_type', lotType);
         formData.append('lot_count', String(lotCount));
         formData.append('deceased_first_name', deceasedFirstName);
@@ -277,9 +221,9 @@ export const InquirerFormPage: React.FC = () => {
                         Inquirer Information Form
                     </h1>
                     <p className="text-ink-muted text-xs sm:text-sm mt-2 max-w-2xl mx-auto">
-                        For families requesting a memorial lot, fill in your details, choose the
-                        cemetery, and submit. You will be given a reference ID. Our RCC Memorial
-                        Clerk will review it and assign the next available lot.
+                        For families requesting a memorial lot, fill in your details and submit.
+                        You will be given a reference ID. Our RCC will review it and assign the
+                        cemetery and the next available lot.
                     </p>
                 </div>
 
@@ -301,10 +245,7 @@ export const InquirerFormPage: React.FC = () => {
                             <span className="font-mono font-bold text-blue-700">
                                 {submittedInquiryId}
                             </span>
-                            . We received your submission for{' '}
-                            <span className="font-bold text-slate-900">
-                                {selectedCemetery?.name}
-                            </span>
+                            . We received your submission
                             {deceasedFirstName && deceasedLastName && (
                                 <>
                                     {' '}
@@ -312,15 +253,15 @@ export const InquirerFormPage: React.FC = () => {
                                     <span className="font-bold text-slate-900">{deceasedLastName}, {deceasedFirstName}{formatMiddleName(deceasedMiddleInitial) ? ` ${formatMiddleName(deceasedMiddleInitial)}` : ''}</span>
                                 </>
                             )}
-                            . Our RCC Memorial Clerk will contact you via {contactNumbers[0]?.trim() || ''}.
+                            . Our RCC will contact you via {contactNumbers[0]?.trim() || ''}.
                         </p>
                         <div className="mx-auto max-w-md bg-amber-50 border-2 border-amber-300 rounded-xl px-4 py-3.5 flex items-start gap-2.5 text-left">
                             <AlertTriangle className="w-5 h-5 text-amber-600 shrink-0 mt-0.5" />
                             <p className="text-xs text-amber-800 font-semibold leading-relaxed">
-                                Heads up: please visit the Himlayan office carrying the{' '}
+                                Heads up: please visit the {officeName} carrying the{' '}
                                 <span className="font-bold">Death Certificate</span> and payment for your chosen{' '}
                                 <span className="font-bold">{lotChoiceLabel}{lotPriceLabel}</span> for approval. Your
-                                actual lot will be assigned by the RCC Memorial Clerk.
+                                actual lot will be assigned by the RCC.
                             </p>
                         </div>
                         <div className="pt-4 flex justify-center gap-3">
@@ -540,7 +481,7 @@ export const InquirerFormPage: React.FC = () => {
                                     />
                                     Individual Lot
                                 </label>
-                                <label className={`flex items-center gap-2 px-4 py-2.5 rounded-xl border-2 cursor-pointer transition-all text-xs font-bold ${
+                                {familyLotEnabled && <label className={`flex items-center gap-2 px-4 py-2.5 rounded-xl border-2 cursor-pointer transition-all text-xs font-bold ${
                                     lotType === 'family'
                                         ? 'border-blue-600 bg-blue-50 text-blue-800'
                                         : 'border-slate-200 bg-white text-slate-600 hover:border-slate-300'
@@ -554,7 +495,7 @@ export const InquirerFormPage: React.FC = () => {
                                         className="accent-blue-600"
                                     />
                                     Family Lot
-                                </label>
+                                </label>}
                             </div>
 
                             {lotType === 'single' ? (
@@ -629,84 +570,18 @@ export const InquirerFormPage: React.FC = () => {
 
                             <p className="mt-3 flex items-start gap-1.5 text-[10px] font-medium text-slate-500 leading-relaxed">
                                 <Info className="w-3.5 h-3.5 shrink-0 mt-px text-slate-400" />
-                                The next available lot will be assigned by the RCC Memorial Clerk based on availability.
+                                The next available lot will be assigned by the RCC based on availability.
                             </p>
 
                             <div className="mt-2 bg-amber-50 border border-amber-200 rounded-xl px-3.5 py-2.5 flex items-start gap-2">
                                 <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
                                 <p className="text-[10px] font-semibold text-amber-800 leading-relaxed">
-                                    Heads up: after submitting this form, please proceed to the Himlayan office carrying
+                                    Heads up: after submitting this form, please proceed to the {officeName} carrying
                                     the <span className="font-bold">Death Certificate</span> and payment for your chosen{' '}
                                     <span className="font-bold">{lotChoiceLabel}{lotPriceLabel}</span>. These are required
-                                    before your request can be reviewed and approved by the RCC Memorial Clerk.
+                                    before your request can be reviewed and approved by the RCC.
                                 </p>
                             </div>
-                        </div>
-
-                        {/* Cemetery search dropdown */}
-                        <div ref={dropdownRef} className="relative">
-                            <label className="block text-xs font-semibold text-slate-700 mb-1">
-                                Select Cemetery *
-                            </label>
-                            <div className="relative">
-                                <Search className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
-                                <input
-                                    type="text"
-                                    value={cemeterySearch}
-                                    onChange={(e) => {
-                                        setCemeterySearch(e.target.value);
-                                        if (selectedCemetery && e.target.value !== selectedCemetery.name) {
-                                            setSelectedCemetery(null);
-                                        }
-                                        setDropdownOpen(true);
-                                    }}
-                                    onFocus={() => setDropdownOpen(true)}
-                                    placeholder={
-                                        cemeteryLoading
-                                            ? 'Loading available cemeteries...'
-                                            : 'Search for a cemetery...'
-                                    }
-                                    disabled={cemeteryLoading}
-                                    className="w-full bg-slate-50 border border-slate-300 rounded-xl pl-9 pr-9 py-2 text-xs text-slate-900 focus:outline-none focus:border-blue-600 disabled:opacity-60"
-                                />
-                                {selectedCemetery && (
-                                    <button
-                                        type="button"
-                                        onClick={handleClearCemetery}
-                                        className="absolute right-2.5 top-1.5 text-slate-400 hover:text-slate-700 p-0.5 cursor-pointer"
-                                        title="Clear selection"
-                                    >
-                                        <X className="w-4 h-4" />
-                                    </button>
-                                )}
-                            </div>
-
-                            {dropdownOpen && !cemeteryLoading && (
-                                <div className="absolute z-20 mt-1.5 w-full bg-white border border-slate-200 rounded-xl shadow-lg max-h-56 overflow-y-auto">
-                                    {filteredCemeteries.length === 0 ? (
-                                        <div className="px-4 py-3 text-xs text-slate-500 italic flex items-center gap-2">
-                                            <MapPin className="w-3.5 h-3.5" />
-                                            No cemeteries match "{cemeterySearch}".
-                                        </div>
-                                    ) : (
-                                        filteredCemeteries.map((c) => (
-                                            <button
-                                                type="button"
-                                                key={c.id}
-                                                onClick={() => handleSelectCemetery(c)}
-                                                className={`w-full text-left px-4 py-2.5 text-xs font-semibold flex items-center gap-2 transition-colors cursor-pointer ${
-                                                    selectedCemetery?.id === c.id
-                                                        ? 'bg-blue-50 text-blue-800'
-                                                        : 'text-slate-700 hover:bg-slate-50'
-                                                }`}
-                                            >
-                                                <MapPin className="w-3.5 h-3.5 text-blue-700 shrink-0" />
-                                                {c.name}
-                                            </button>
-                                        ))
-                                    )}
-                                </div>
-                            )}
                         </div>
 
                         <button
@@ -742,14 +617,14 @@ export const InquirerFormPage: React.FC = () => {
                             Heads Up!
                         </h3>
                         <p className="text-xs text-slate-600 leading-relaxed">
-                            Please proceed to the <span className="font-bold text-slate-900">Himlayan office</span> carrying
+                            Please proceed to the <span className="font-bold text-slate-900">{officeName}</span> carrying
                             the <span className="font-bold text-amber-700">Death Certificate</span> and payment for your
                             chosen{' '}
                             <span className="font-bold text-amber-700">{lotChoiceLabel}{lotPriceLabel}</span>. These are
-                            required before your request can be reviewed and approved by the RCC Memorial Clerk.
+                            required before your request can be reviewed and approved by the RCC.
                         </p>
                         <p className="text-[11px] font-semibold text-slate-500">
-                            The next available lot will be assigned by the RCC Memorial Clerk based on availability.
+                            The next available lot will be assigned by the RCC based on availability.
                         </p>
                         <button
                             type="button"

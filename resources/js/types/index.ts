@@ -1,18 +1,8 @@
 export type UserRole = 'super_admin' | 'rcc' | 'engineer';
 
-export type AdminModuleKey =
-  | 'dashboard'
-  | 'records'
-  | 'contracts'
-  | 'reports'
-  | 'map'
-  | 'map_editor'
-  | 'plots'
-  | 'pathways'
-  | 'audit'
-  | 'ordinance';
+export type AdminModuleKey = 'dashboard' | 'contracts' | 'reports' | 'map' | 'ordinance';
 
-export type PublicToolKey = 'map' | 'inquiry' | 'inquirer_form' | 'stay_updated';
+export type PublicToolKey = 'map' | 'inquiry' | 'inquirer_form' | 'inquirer_family_lot';
 
 export type EngineerToolKey =
   | 'standard'
@@ -21,11 +11,9 @@ export type EngineerToolKey =
   | 'block'
   | 'entrance'
   | 'point'
-  | 'border'
-  | 'select'
-  | 'pan';
+  | 'border';
 
-export type MapVisibilityKey = 'prices' | 'deceased_names' | 'dates' | 'burial_schedule' | 'available' | 'occupied';
+export type MapVisibilityKey = 'prices' | 'deceased_names' | 'dates' | 'available' | 'occupied';
 
 export interface FeatureFlagEntry {
     label: string;

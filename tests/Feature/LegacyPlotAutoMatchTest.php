@@ -28,7 +28,7 @@ class LegacyPlotAutoMatchTest extends TestCase
                 'id' => 'test-rcc-automatch',
                 'name' => 'Test RCC AutoMatch',
                 'password' => 'Admin@123',
-                'role' => 'rcc',
+                'role' => 'engineer',
                 'is_active' => true,
             ],
         );

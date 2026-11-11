@@ -64,7 +64,9 @@ Route::get('/inquiry', function () {
 })->middleware('feature:inquiry')->name('inquiry');
 
 Route::get('/inquirer-form', function () {
-    return Inertia::render('Public/InquirerFormPage');
+    return Inertia::render('Public/InquirerFormPage', [
+        'institutionName' => trim((string) \App\Models\Setting::get('default_department', '')),
+    ]);
 })->middleware('feature:inquirer_form')->name('inquirer-form');
 
 /*
@@ -248,7 +250,6 @@ Route::prefix('api')->middleware(['web', 'throttle:api'])->group(function () {
     Route::post('inquiries', [InquiryController::class, 'store'])->middleware('feature:inquiry');
     Route::post('inquirer-inquiries', [InquiryController::class, 'storeInquirer'])->middleware('feature:inquirer_form');
     Route::get('inquirer/lot-quote', [InquiryController::class, 'publicLotQuote'])->middleware('feature:inquirer_form');
-    Route::get('inquirer/cemeteries', [InquiryController::class, 'publicCemeteries'])->middleware('feature:inquirer_form');
     Route::get('inquirer/municipalities', [InquiryController::class, 'municipalities']);
     Route::get('inquirer/barangays', [InquiryController::class, 'barangays']);
 

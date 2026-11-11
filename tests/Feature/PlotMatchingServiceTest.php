@@ -34,7 +34,7 @@ class PlotMatchingServiceTest extends TestCase
                 'id' => 'test-rcc-matching',
                 'name' => 'Test RCC Matching',
                 'password' => 'Admin@123',
-                'role' => 'rcc',
+                'role' => 'engineer',
                 'is_active' => true,
             ],
         );

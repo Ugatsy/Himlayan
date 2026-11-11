@@ -4,9 +4,9 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Models\ActivityLog;
-use App\Models\CemeteryMap;
 use App\Models\Inquiry;
 use App\Models\User;
+use App\Services\FeatureService;
 use App\Services\RentalComputationService;
 use App\Services\UserNotifier;
 use App\Support\Money;
@@ -142,6 +142,11 @@ class InquiryController extends Controller
         ];
     }
 
+    private static function lotTypeRule(): string
+    {
+        return FeatureService::isEnabled('feature.inquirer_family_lot') ? 'in:single,family' : 'in:single';
+    }
+
     /**
      * Ordinance price quote consumed by the public Inquirer Form so the
      * displayed price always matches the active ordinance schedule.
@@ -149,7 +154,7 @@ class InquiryController extends Controller
     public function publicLotQuote(Request $request): JsonResponse
     {
         $data = $request->validate([
-            'lot_type' => ['required', 'string', 'in:single,family'],
+            'lot_type' => ['required', 'string', self::lotTypeRule()],
             'lot_count' => ['nullable', 'integer', 'min:1', 'max:5'],
         ]);
 
@@ -160,8 +165,8 @@ class InquiryController extends Controller
     }
 
     /**
-     * Public inquirer form submission. Accepts the certificate of death as a
-     * multipart upload plus the engineer-created cemetery the inquirer picked.
+     * Public inquirer form submission. No cemetery is taken from the inquirer:
+     * the RCC picks it when assigning the lot.
      */
     public function storeInquirer(Request $request): JsonResponse
     {
@@ -173,9 +178,7 @@ class InquiryController extends Controller
             'inquirer_gender' => ['required', 'string', 'in:male,female'],
             'contact_number' => ['required', 'string', 'regex:/^\d{11}$/'],
             'email' => ['nullable', 'email', 'max:255'],
-            'cemetery_id' => ['required', 'string', 'max:255'],
-            'cemetery_name' => ['nullable', 'string', 'max:255'],
-            'lot_type' => ['nullable', 'string', 'in:single,family'],
+            'lot_type' => ['nullable', 'string', self::lotTypeRule()],
             'lot_count' => ['nullable', 'integer', 'min:1', 'max:5'],
             'deceased_first_name' => ['required', 'string', 'max:255'],
             'deceased_last_name' => ['required', 'string', 'max:255'],
@@ -206,8 +209,6 @@ class InquiryController extends Controller
         $inquiry = Inquiry::create([
             'id' => 'inq-'.Str::uuid(),
             'client_id' => null,
-            'cemetery_id' => $data['cemetery_id'],
-            'cemetery_name' => $data['cemetery_name'] ?? null,
             'lot_type' => $lotType,
             'lot_count' => $lotCount,
             'quoted_price' => $quote['price'],
@@ -235,45 +236,23 @@ class InquiryController extends Controller
             'status' => 'pending',
         ]);
 
-        $activityCemetery = $data['cemetery_name'] ?? $data['cemetery_id'];
-
         $lotSummary = $lotType === 'family'
 ? sprintf('Family lot × %d (%.0f sq m), quoted %s', $lotCount, $quote['area_sqm'], Money::format($quote['price']))
     : sprintf('Individual lot (1 slot, %.0f sq m), quoted %s', $quote['area_sqm'], Money::format($quote['price']));
 
-        ActivityLog::record('SUBMIT_INQUIRY', 'Inquiries', "Inquirer form submission from {$combinedFullName} for cemetery {$activityCemetery} — {$lotSummary}");
+        ActivityLog::record('SUBMIT_INQUIRY', 'Inquiries', "Inquirer form submission from {$combinedFullName} — {$lotSummary}");
 
         UserNotifier::notifyRole(
             User::ROLE_RCC,
             'inquiry',
             'New Inquirer Form Submission',
-            "{$combinedFullName} submitted the Inquirer Form for cemetery {$activityCemetery}".($combinedDeceasedName ? " ({$combinedDeceasedName})" : '').'. '
+            "{$combinedFullName} submitted the Inquirer Form".($combinedDeceasedName ? " ({$combinedDeceasedName})" : '').'. '
                 ."Requested lot: {$lotSummary}. Heads up: the inquirer must visit the office bringing the Certificate of Death and payment for the lot for approval. "
-                .'The specific lot will be assigned by the RCC based on availability.',
+                .'The RCC will assign the cemetery and the specific lot based on availability.',
             '/rcc/contracts'
         );
 
         return response()->json(['success' => true, 'data' => $inquiry]);
-    }
-
-    /**
-     * Public list of engineer-created cemeteries for the inquirer form
-     * search/dropdown filter.
-     */
-    public function publicCemeteries(): JsonResponse
-    {
-        $cemeteries = CemeteryMap::query()
-            ->orderBy('name')
-            ->orderByDesc('created_at')
-            ->get()
-            ->map(fn (CemeteryMap $map) => [
-                'id' => $map->cemetery_id ?? $map->id,
-                'name' => $map->name,
-            ])
-            ->unique('id')
-            ->values();
-
-        return response()->json(['success' => true, 'data' => $cemeteries]);
     }
 
     public function destroy(Request $request, string $id): JsonResponse

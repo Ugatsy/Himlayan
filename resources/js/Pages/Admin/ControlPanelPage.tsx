@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { Check, Map, Save, Settings2, Users } from 'lucide-react';
+import { Check, Map, Settings2, Users } from 'lucide-react';
 import type { ReactNode } from 'react';
 import AdminLayout from '@/Layouts/AdminLayout';
 import type {
@@ -14,7 +14,6 @@ import type {
 import {
     AdminAlert,
     AdminPageHeader,
-    AdminSaveBar,
     AdminSkeleton,
     AdminStatCard,
 } from '@/Components/Admin/AdminUi';
@@ -86,30 +85,23 @@ export default function ControlPanelPage() {
         void fetchFeatures();
     }, [flattenConfig]);
 
-    const toggleFlag = (key: string) => {
-        setSaved(false);
-        setFlags((prev) => ({ ...prev, [key]: !prev[key] }));
-    };
-
-    const handleSave = async () => {
-        setSaving(true);
+    // Each toggle saves only its own key, so concurrent clicks never overwrite each other.
+    const toggleFlag = async (key: string) => {
+        const next = !flags[key];
+        setFlags((prev) => ({ ...prev, [key]: next }));
         setSaved(false);
         setErrorMsg(null);
+        setSaving(true);
         try {
-            await window.axios.put('/api/features', { flags });
-            const res = await window.axios.get('/api/features');
-            if (res.data?.success) {
-                const data = res.data.data as FeaturesConfig;
-                setFeatures(data);
-                setFlags(flattenConfig(data));
-            }
+            await window.axios.put('/api/features', { flags: { [key]: next } });
             setSaved(true);
-            window.setTimeout(() => setSaved(false), 3000);
+            window.setTimeout(() => setSaved(false), 2000);
         } catch (err) {
-            console.error('Error saving features:', err);
+            console.error('Error saving feature flag:', err);
+            setFlags((prev) => ({ ...prev, [key]: !next }));
             setErrorMsg(
                 (err as { response?: { data?: { message?: string } } }).response?.data?.message ||
-                    'Failed to save feature configuration.',
+                    'Failed to save. The change was reverted.',
             );
         } finally {
             setSaving(false);
@@ -214,10 +206,19 @@ export default function ControlPanelPage() {
             <AdminPageHeader
                 eyebrow="System Configuration"
                 title="Control Panel"
-                description="Turn tools on/off and grant or revoke module access per role. Changes apply immediately; disabled tools are hidden from navigation and their URLs return 404."
+                description="Turn tools on/off and grant or revoke module access per role. Every toggle saves automatically; disabled tools are hidden from navigation and their URLs return 404."
             />
 
             {errorMsg && <AdminAlert title="Error:">{errorMsg}</AdminAlert>}
+            <p className="text-xs h-4" aria-live="polite">
+                {saving ? (
+                    <span className="text-muted-fg">Saving…</span>
+                ) : saved ? (
+                    <span className="text-success font-semibold inline-flex items-center gap-1.5">
+                        <Check className="w-4 h-4" /> Saved
+                    </span>
+                ) : null}
+            </p>
 
             {loading ? (
                 <div className="space-y-4">
@@ -314,22 +315,6 @@ export default function ControlPanelPage() {
                             onToggle={toggleFlag}
                         />
                     )}
-
-                    <AdminSaveBar
-                        onSave={() => void handleSave()}
-                        saving={saving}
-                        saveLabel="Save Changes"
-                        icon={<Save className="w-4 h-4" />}
-                        status={
-                            saved ? (
-                                <span className="text-success font-semibold inline-flex items-center gap-1.5">
-                                    <Check className="w-4 h-4" /> Changes saved successfully.
-                                </span>
-                            ) : (
-                                'Unsaved changes will not take effect until you save.'
-                            )
-                        }
-                    />
                 </>
             )}
         </div>

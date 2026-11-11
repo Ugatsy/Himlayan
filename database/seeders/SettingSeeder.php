@@ -12,13 +12,12 @@ class SettingSeeder extends Seeder
         $settings = [
             // Feature flags
             'feature.inquirer_form' => '1',
+            'feature.inquirer_family_lot' => '1',
             'feature.inquiry' => '1',
             'feature.map' => '1',
-            'feature.stay_updated' => '1',
 
             // Map display settings
             'map.show_available' => '1',
-            'map.show_burial_schedule' => '1',
             'map.show_dates' => '1',
             'map.show_deceased_names' => '1',
             'map.show_occupied' => '1',
@@ -26,15 +25,10 @@ class SettingSeeder extends Seeder
             'map_usage_count' => '0',
 
             // RCC role permissions
-            'role.rcc.audit' => '1',
             'role.rcc.contracts' => '1',
             'role.rcc.dashboard' => '1',
             'role.rcc.map' => '1',
-            'role.rcc.map_editor' => '1',
             'role.rcc.ordinance' => '1',
-            'role.rcc.pathways' => '1',
-            'role.rcc.plots' => '1',
-            'role.rcc.records' => '1',
             'role.rcc.reports' => '1',
 
             // Engineer tools
@@ -43,9 +37,7 @@ class SettingSeeder extends Seeder
             'tool.engineer.border' => '1',
             'tool.engineer.entrance' => '1',
             'tool.engineer.ground' => '1',
-            'tool.engineer.pan' => '1',
             'tool.engineer.point' => '1',
-            'tool.engineer.select' => '1',
             'tool.engineer.standard' => '1',
         ];
 

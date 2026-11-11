@@ -23,7 +23,7 @@ class FeatureService
         'map'         => ['label' => 'Interactive Map', 'description' => 'The GIS memorial map page and its public APIs.'],
         'inquiry'     => ['label' => 'Inquiry Form', 'description' => 'The /inquiry contact form and its API.'],
         'inquirer_form' => ['label' => 'Inquirer Form', 'description' => 'The /inquirer-form screen where inquirers submit their details, choose a cemetery and attach the certificate of death.'],
-        'stay_updated' => ['label' => 'Stay Updated / Request Info', 'description' => 'The newsletter subscription and request-info box on the public landing page.'],
+        'inquirer_family_lot' => ['label' => 'Inquirer Form: Family Lot Option', 'description' => 'Let the public request a Family Lot on the Inquirer Form. Turn off to allow Individual Lot requests only.'],
     ];
 
     /** Which plot details to show on the public map. */
@@ -31,22 +31,16 @@ class FeatureService
         'prices'             => ['label' => 'Prices', 'description' => 'Show lot prices on available plots and in popups.'],
         'deceased_names'     => ['label' => 'Deceased Names', 'description' => 'Show deceased names on occupied markers.'],
         'dates'              => ['label' => 'Born / Died Dates', 'description' => 'Show birth/death dates in popups and the navigator.'],
-        'burial_schedule'    => ['label' => 'Burial Schedule Dates', 'description' => 'Show scheduled burial date/time for occupied plots.'],
         'available'          => ['label' => 'Available Plots (Green)', 'description' => 'Color available plots green. Turn off to render them neutral gray.'],
         'occupied'           => ['label' => 'Occupied Plots (Red)', 'description' => 'Color occupied plots red. Turn off to render occupied plots like available ones.'],
     ];
 
-    /** Admin modules that can be gated per-role. */
+    /** Modules a matrix role can be granted — exactly the RCC sidebar screens. */
     public const ADMIN_MODULES = [
         'dashboard'           => ['label' => 'Dashboard'],
-        'records'             => ['label' => 'Deceased Records'],
         'contracts'           => ['label' => 'Contracts'],
         'reports'             => ['label' => 'Reports'],
         'map'                 => ['label' => 'Map (View)'],
-        'map_editor'          => ['label' => 'Map Editor'],
-        'plots'               => ['label' => 'Plots Inventory'],
-        'pathways'            => ['label' => 'Pathways Graph'],
-        'audit'               => ['label' => 'Audit Logs'],
         'ordinance'           => ['label' => 'Ordinance'],
     ];
 
@@ -59,8 +53,6 @@ class FeatureService
         'entrance'  => ['label' => 'Entrance Node', 'description' => 'Place a cemetery entrance node.'],
         'point'     => ['label' => 'Path / Point', 'description' => 'Place a pathway or point node.'],
         'border'    => ['label' => 'Border Point', 'description' => 'Place a cemetery boundary point.'],
-        'select'    => ['label' => 'Select Tool', 'description' => 'Select and inspect existing plots.'],
-        'pan'       => ['label' => 'Pan Tool', 'description' => 'Pan and navigate the map.'],
     ];
 
     /** Roles that appear in the per-role matrix (super_admin is implicit-all). */
@@ -138,6 +130,11 @@ class FeatureService
     {
         if ($role === 'super_admin') {
             return true;
+        }
+
+        // A matrix role only reaches what the Control Panel can toggle for it.
+        if (in_array($role, self::MATRIX_ROLES, true) && ! isset(self::ADMIN_MODULES[$module])) {
+            return false;
         }
 
         return self::isEnabled("role.{$role}.{$module}");

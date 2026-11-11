@@ -35,7 +35,7 @@ class PlotMatchingServiceStandaloneDeceasedTest extends TestCase
                 'id' => 'test-rcc-standalone-match',
                 'name' => 'Test RCC Standalone Match',
                 'password' => 'Admin@123',
-                'role' => 'rcc',
+                'role' => 'engineer',
                 'is_active' => true,
             ],
         );

@@ -1,6 +1,6 @@
 import React from 'react';
 import type { ReactNode } from 'react';
-import { DoorOpen, Hand, Plus } from 'lucide-react';
+import { DoorOpen } from 'lucide-react';
 import type { EngineerToolKey, MapVisibilityKey } from '@/types';
 import {
     AdminBadge,
@@ -74,10 +74,6 @@ export function EngineerToolIcon({ tool }: { tool: EngineerToolKey }) {
                     <div className="w-3.5 h-3.5 rounded-full bg-[#10b981]" />
                 </div>
             );
-        case 'select':
-            return <Plus className="w-6 h-6 text-foreground stroke-[1.5]" />;
-        case 'pan':
-            return <Hand className="w-6 h-6 text-foreground stroke-[1.5]" />;
     }
 }
 

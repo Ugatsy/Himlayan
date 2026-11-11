@@ -572,7 +572,6 @@ export const MemorialMapPage: React.FC = () => {
     const showDeceasedNames = mapVisibility?.deceased_names?.enabled ?? true;
     const showDates = mapVisibility?.dates?.enabled ?? true;
     const showAvailable = mapVisibility?.available?.enabled ?? true;
-    const showBurialSchedule = mapVisibility?.burial_schedule?.enabled ?? true;
     const showOccupied = mapVisibility?.occupied?.enabled ?? true;
 
     const [plots, setPlots] = useState<Plot[]>([]);
@@ -2370,7 +2369,7 @@ const handleSelectSuggestion = (suggestion: {
                                                     )}
 
                                                     {/* 2. SCHEDULED BURIAL: Burial Date */}
-                                                    {isSelHasScheduledBurial && showBurialSchedule && (
+                                                    {isSelHasScheduledBurial && (
                                                         <div className="bg-amber-50 border border-amber-300 text-amber-950 p-1.5 rounded text-[11px] mt-1 space-y-0.5">
                                                             <strong className="text-amber-900 block font-bold">
                                                                 📅 Scheduled Burial:

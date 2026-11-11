@@ -83,12 +83,11 @@ class AuditQueryTest extends TestCase
         $this->getJson('/api/audit')->assertUnauthorized();
     }
 
-    public function test_audit_obeys_the_role_module_flag(): void
+    public function test_audit_is_closed_to_rcc_even_with_a_stale_enabled_row(): void
     {
-        // feature_for_role:audit resolves to Setting::get('role.rcc.audit', '1');
-        // an explicit '0' must switch the endpoint off for that role, while
-        // super_admin short-circuits roleCan() and stays unaffected.
-        Setting::set('role.rcc.audit', '0');
+        // `audit` is not in the RCC Control Panel matrix, so roleCan() denies
+        // it regardless of any leftover settings row.
+        Setting::set('role.rcc.audit', '1');
 
         $this->actingAs($this->rcc())->getJson('/api/audit')->assertForbidden();
         $this->actingAs($this->admin())->getJson('/api/audit')->assertOk();

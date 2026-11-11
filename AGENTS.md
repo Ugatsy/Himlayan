@@ -106,7 +106,7 @@ These were deliberately removed. Their tables, routes, pages, components and fea
 | Funeral Service | The "Coming Soon" tab on the old Memorial Lots page, and the LandingPage "Our Services" footer column | Nothing — it was never a real feature (no route, controller, model or table). |
 | Lot-type gallery | `Components/Public/landing/Gallery.tsx`, the `GALLERY_ITEMS` / `GALLERY_CATEGORIES` arrays in `Components/Public/landing/content.ts`, and the `feature.gallery` flag (deleted by `database/migrations/2026_10_01_000039_retire_gallery_feature_flag.php`) | Nothing. It was a static photo grid and it framed the three lot types as a visitor choice, which is not how the process works — see "Lots are assigned, not chosen" below. |
 
-`feature:map`, `feature:inquiry`, `feature:inquirer_form` and `feature:stay_updated` are the remaining public tools; the remaining RCC modules are `dashboard`, `records`, `contracts`, `reports`, `map`, `map_editor`, `plots`, `pathways`, `audit`, `ordinance`.
+`feature:map`, `feature:inquiry` and `feature:inquirer_form` are the remaining public tools; the RCC Control Panel modules are exactly the RCC sidebar screens: `dashboard`, `contracts`, `reports`, `map`, `ordinance`. `FeatureService::roleCan()` **denies RCC any module not in `ADMIN_MODULES`** (so `feature_for_role:map_editor|audit|records` is engineer/super_admin-only), and engineer tools are the seven placement tools — Select/Pan are always on. `2026_11_12_000001_retire_dead_control_panel_flags` deleted the orphaned `feature.stay_updated`, `role.rcc.{records,map_editor,plots,pathways,audit}` and `tool.engineer.{select,pan}` rows.
 
 ## Lots are assigned, not chosen
 
