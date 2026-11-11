@@ -21,14 +21,14 @@ class RentalComputationService
 
     public const INDIVIDUAL_RATES = [
         ['max_year' => 2001, 'annual' => 20, 'decade' => 200],
-        ['max_year' => 2013, 'annual' => 70, 'decade' => 700],
-        ['max_year' => null, 'annual' => 200, 'decade' => 2000],
+        ['max_year' => 2013, 'start_year' => 2002, 'annual' => 70, 'decade' => 700],
+        ['max_year' => null, 'start_year' => 2013, 'annual' => 200, 'decade' => 2000],
     ];
 
     public const FAMILY_RATES = [
         ['max_year' => 2001, 'annual' => 8],
-        ['max_year' => 2013, 'annual' => 28],
-        ['max_year' => null, 'annual' => 80],
+        ['max_year' => 2013, 'start_year' => 2002, 'annual' => 28],
+        ['max_year' => null, 'start_year' => 2013, 'annual' => 80],
     ];
 
     /**
@@ -174,6 +174,9 @@ class RentalComputationService
     public static function fees(): array
     {
         return [
+            // false = the ordinances table is empty and every rate below is the
+            // built-in fallback; the Ordinance page warns until it is saved.
+            'is_saved' => Ordinance::query()->exists(),
             'new_lot_fee' => self::newLotFee(),
             'default_contract_years' => self::DEFAULT_CONTRACT_YEARS,
             'family_lot_rate_per_sqm' => self::familyLotRatePerSqm(),

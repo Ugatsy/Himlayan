@@ -415,7 +415,8 @@ export default function ContractEditForm({
       const key = periodKeyForRate(r);
       if (!seen.has(key)) {
         seen.add(key);
-        options.push({ key, label: periodLabelForKey(key) });
+        // The saved ordinance name, so "2013_present" reads as whichever ordinance is actually in force.
+        options.push({ key, label: r.label || periodLabelForKey(key) });
       }
     }
     return options;

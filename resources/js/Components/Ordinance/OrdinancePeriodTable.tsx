@@ -1,42 +1,34 @@
 import React from 'react';
 import { Trash2 } from 'lucide-react';
 import { AdminTableBody, AdminTh } from '@/Components/Admin/AdminUi';
+import { periodLabel, type PeriodRow } from '@/lib/ordinanceSchedule';
 
-/** One ordinance period row in the editable schedule (§8.2.2). */
-export interface PeriodRow {
-    start_year: number | null;
-    max_year: number | null;
-    label: string;
-    indAnnual: number;
-    indDecade: number;
-    famAnnual: number;
-}
+export type { PeriodRow };
 
 /** White field, hairline border, static navy focus ring — no glow, no scale. */
 export const CELL_INPUT =
     'w-full h-9 rounded-md border border-border bg-card px-2.5 text-sm text-foreground placeholder:text-muted-fg focus:border-primary focus:outline-none focus:ring-2 focus:ring-ring/30';
 
+const toYear = (raw: string): number | null => (raw === '' ? null : Number(raw));
+const toAmount = (raw: string): number => (raw === '' ? 0 : Number(raw));
+
 interface OrdinancePeriodTableProps {
+    /** Chronological: oldest first, the ordinance in force last. */
     periods: PeriodRow[];
-    /** Year options for a row's "Year To", excluding years another row holds. */
-    yearToOptions: (index: number) => number[];
     onUpdate: (index: number, patch: Partial<PeriodRow>) => void;
-    /** Clearing "Year To" promotes this row to the ordinance in force. */
-    onSetYearTo: (index: number, value: number | null) => void;
+    onStartYearChange: (index: number, start: number | null) => void;
     onRemove: (index: number) => void;
 }
 
 /**
- * Editable per-period rental rates.
- *
- * The open-ended period ("Year To" empty) is the ordinance currently in force,
- * so it is tinted green and labelled in the row itself.
+ * Editable per-period rental rates (§8.2.2), oldest first. The last row is the
+ * ordinance in force: its Year To is fixed at Present — a new ordinance is
+ * enacted with "Add Ordinance", which closes it.
  */
 export default function OrdinancePeriodTable({
     periods,
-    yearToOptions,
     onUpdate,
-    onSetYearTo,
+    onStartYearChange,
     onRemove,
 }: OrdinancePeriodTableProps) {
     return (
@@ -46,8 +38,8 @@ export default function OrdinancePeriodTable({
                     <thead className="bg-muted/70 border-b border-border">
                         <tr className="text-[10px] uppercase tracking-wider text-muted-fg">
                             <AdminTh className="pl-4 text-left">Ordinance / Label</AdminTh>
-                            <AdminTh className="text-center w-[92px]">Year From</AdminTh>
-                            <AdminTh className="text-center w-[132px]">Year To</AdminTh>
+                            <AdminTh className="text-center w-[96px]">Year From</AdminTh>
+                            <AdminTh className="text-center w-[120px]">Year To</AdminTh>
                             <AdminTh className="text-center w-[104px]">Ind. ₱/yr</AdminTh>
                             <AdminTh className="text-center w-[112px]">Ind. ₱/10 yrs</AdminTh>
                             <AdminTh className="text-center w-[128px]">Fam. ₱/sqm/yr</AdminTh>
@@ -58,84 +50,59 @@ export default function OrdinancePeriodTable({
                         {periods.map((p, i) => {
                             const isActive = p.max_year === null;
                             return (
-                                <tr
-                                    key={i}
-                                    className={isActive ? 'bg-success/5' : 'hover:bg-muted/50'}
-                                >
-                                    <td
-                                        className={`pl-4 pr-2 py-2.5 ${
-                                            isActive ? 'border-l-[3px] border-success' : ''
-                                        }`}
-                                    >
+                                <tr key={p.id ?? `new-${i}`} className={isActive ? 'bg-success/5' : 'hover:bg-muted/50'}>
+                                    <td className={`pl-4 pr-2 py-2.5 ${isActive ? 'border-l-[3px] border-success' : ''}`}>
                                         <input
                                             type="text"
                                             value={p.label}
-                                            placeholder={
-                                                isActive
-                                                    ? `${p.start_year ?? '…'} - Present`
-                                                    : p.start_year !== null
-                                                      ? `${p.start_year} - ${p.max_year}`
-                                                      : `Before ${p.max_year}`
-                                            }
-                                            onChange={(e) =>
-                                                onUpdate(i, { label: e.target.value })
-                                            }
-                                            className={`${CELL_INPUT} border-transparent bg-transparent hover:border-border focus:bg-card px-2.5`}
+                                            placeholder={periodLabel(p.start_year, p.max_year)}
+                                            aria-label="Ordinance label (leave blank to name it from its years)"
+                                            onChange={(e) => onUpdate(i, { label: e.target.value })}
+                                            className={`${CELL_INPUT} border-transparent bg-transparent hover:border-border focus:bg-card`}
                                         />
+                                        {p.id === null && (
+                                            <span className="ml-2.5 text-[9px] font-bold uppercase tracking-wide text-secondary-fg">
+                                                Not saved yet
+                                            </span>
+                                        )}
                                     </td>
 
                                     <td className="px-2 py-2.5">
                                         <input
                                             type="number"
-                                            min="1900"
+                                            min="1800"
+                                            max="2200"
                                             value={p.start_year ?? ''}
                                             placeholder="—"
-                                            onChange={(e) =>
-                                                onUpdate(i, {
-                                                    start_year:
-                                                        e.target.value === ''
-                                                            ? null
-                                                            : Number(e.target.value),
-                                                })
-                                            }
+                                            aria-label="Year From"
+                                            onChange={(e) => onStartYearChange(i, toYear(e.target.value))}
                                             className={`${CELL_INPUT} text-center`}
                                         />
                                     </td>
 
                                     <td className="px-2 py-2.5">
-                                        <div className="flex items-center gap-1.5">
-                                            <input
-                                                type="text"
-                                                inputMode="numeric"
-                                                list={`year-to-options-${i}`}
-                                                value={p.max_year ?? ''}
-                                                placeholder="Present"
-                                                onChange={(e) => {
-                                                    const raw = e.target.value.trim();
-                                                    if (raw === '') {
-                                                        onSetYearTo(i, null);
-                                                        return;
-                                                    }
-                                                    if (!/^\d{1,4}$/.test(raw)) return;
-                                                    onSetYearTo(i, Number(raw));
-                                                }}
-                                                className={`min-w-0 flex-1 h-9 rounded-md border px-2.5 text-sm text-center focus:outline-none focus:ring-2 focus:ring-ring/30 cursor-pointer ${
-                                                    isActive
-                                                        ? 'bg-success/10 border-success text-success font-semibold placeholder:text-success'
-                                                        : CELL_INPUT
-                                                }`}
-                                            />
-                                            <datalist id={`year-to-options-${i}`}>
-                                                {yearToOptions(i).map((y) => (
-                                                    <option key={y} value={y} />
-                                                ))}
-                                            </datalist>
-                                            {isActive && (
-                                                <span className="shrink-0 bg-success text-white text-[8px] font-bold px-2 py-1 rounded uppercase tracking-wide">
-                                                    Active
+                                        {isActive ? (
+                                            <span className="flex h-9 items-center justify-center gap-1.5 rounded-md border border-success bg-success/10 text-sm font-semibold text-success">
+                                                Present
+                                                <span className="bg-success text-white text-[8px] font-bold px-1.5 py-0.5 rounded uppercase tracking-wide">
+                                                    In force
                                                 </span>
-                                            )}
-                                        </div>
+                                            </span>
+                                        ) : (
+                                            <input
+                                                type="number"
+                                                min="1800"
+                                                max="2200"
+                                                value={p.max_year ?? ''}
+                                                aria-label="Year To"
+                                                onChange={(e) => {
+                                                    // An emptied box stays closed — only Add Ordinance moves "Present".
+                                                    const year = toYear(e.target.value);
+                                                    if (year !== null) onUpdate(i, { max_year: year });
+                                                }}
+                                                className={`${CELL_INPUT} text-center`}
+                                            />
+                                        )}
                                     </td>
 
                                     <td className="px-2 py-2.5">
@@ -144,11 +111,9 @@ export default function OrdinancePeriodTable({
                                             min="0"
                                             step="0.01"
                                             value={p.indAnnual}
+                                            aria-label="Individual lot rate per year"
                                             onChange={(e) => {
-                                                const v =
-                                                    e.target.value === ''
-                                                        ? 0
-                                                        : Number(e.target.value);
+                                                const v = toAmount(e.target.value);
                                                 // §8.2.2a: decade defaults to annual × 10.
                                                 onUpdate(i, { indAnnual: v, indDecade: v * 10 });
                                             }}
@@ -162,14 +127,8 @@ export default function OrdinancePeriodTable({
                                             min="0"
                                             step="0.01"
                                             value={p.indDecade}
-                                            onChange={(e) =>
-                                                onUpdate(i, {
-                                                    indDecade:
-                                                        e.target.value === ''
-                                                            ? 0
-                                                            : Number(e.target.value),
-                                                })
-                                            }
+                                            aria-label="Individual lot rate per 10 years"
+                                            onChange={(e) => onUpdate(i, { indDecade: toAmount(e.target.value) })}
                                             className={`${CELL_INPUT} text-right`}
                                         />
                                     </td>
@@ -180,14 +139,8 @@ export default function OrdinancePeriodTable({
                                             min="0"
                                             step="0.01"
                                             value={p.famAnnual}
-                                            onChange={(e) =>
-                                                onUpdate(i, {
-                                                    famAnnual:
-                                                        e.target.value === ''
-                                                            ? 0
-                                                            : Number(e.target.value),
-                                                })
-                                            }
+                                            aria-label="Family lot rate per square meter per year"
+                                            onChange={(e) => onUpdate(i, { famAnnual: toAmount(e.target.value) })}
                                             className={`${CELL_INPUT} text-right`}
                                         />
                                     </td>
@@ -197,11 +150,7 @@ export default function OrdinancePeriodTable({
                                             type="button"
                                             onClick={() => onRemove(i)}
                                             disabled={periods.length <= 1}
-                                            title={
-                                                periods.length <= 1
-                                                    ? 'At least one period is required'
-                                                    : 'Remove this period'
-                                            }
+                                            title={periods.length <= 1 ? 'At least one period is required' : 'Remove this period'}
                                             aria-label="Remove this period"
                                             className="p-2 rounded-md text-muted-fg hover:text-destructive hover:bg-destructive/10 disabled:hover:text-muted-fg disabled:hover:bg-transparent disabled:cursor-not-allowed cursor-pointer"
                                         >
@@ -215,10 +164,10 @@ export default function OrdinancePeriodTable({
                 </table>
             </div>
             <p className="text-[10px] text-muted-fg px-4 py-2.5 bg-muted/50 border-t border-border">
-                “Year To” accepts any year — clear it (or pick from the suggestions) to mark a
-                period as <span className="font-semibold text-success">Present</span>. Only one
-                period may be Present at a time; selecting it elsewhere closes the previous holder
-                automatically.
+                Periods are listed oldest first. Leave a label blank to name it from its years. A period
+                may start in the year the previous one ends (e.g. 2002 - 2013, then 2013 - Present).
+                Removing the ordinance in force puts the previous one back in force; a period that
+                lots were priced under cannot be removed.
             </p>
         </div>
     );

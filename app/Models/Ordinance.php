@@ -47,13 +47,17 @@ class Ordinance extends Model
             ->first();
     }
 
-    /** Human label mirroring RentalComputationService::ORDINANCE_PERIODS. */
+    /**
+     * Label derived from the years — the default name when an administrator
+     * leaves it blank. Mirrored by periodLabel() in resources/js/lib/ordinanceSchedule.ts.
+     */
     public function periodLabel(): string
     {
-        if ($this->end_year === null) {
-            return $this->start_year !== null ? "{$this->start_year} - Present" : 'Current';
-        }
-
-        return ($this->start_year !== null ? "{$this->start_year}" : 'Before') . " - {$this->end_year}";
+        return match (true) {
+            $this->end_year === null && $this->start_year === null => 'Current',
+            $this->end_year === null => "{$this->start_year} - Present",
+            $this->start_year === null => "Up to {$this->end_year}",
+            default => "{$this->start_year} - {$this->end_year}",
+        };
     }
 }

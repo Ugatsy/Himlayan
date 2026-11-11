@@ -11,15 +11,27 @@ import {
     AdminPageHeader,
     AdminPanel,
 } from '@/Components/Admin/AdminUi';
-import OrdinancePeriodTable, {
-    type PeriodRow,
-} from '@/Components/Ordinance/OrdinancePeriodTable';
+import OrdinancePeriodTable from '@/Components/Ordinance/OrdinancePeriodTable';
 import { formatPeso, formatPesoRate } from '@/lib/money';
+import { getApiErrorMessage } from '@/lib/apiError';
+import {
+    addOrdinance,
+    periodLabel,
+    removePeriod,
+    rowsFromFees,
+    setStartYear,
+    toPayload,
+    validate,
+    type OrdinanceFees,
+    type PeriodRow,
+} from '@/lib/ordinanceSchedule';
 
 const CONFIRM_KEYWORD = 'ORDINANCE';
 
 export default function OrdinancePage() {
     const [periods, setPeriods] = useState<PeriodRow[]>([]);
+    /** false = nothing saved yet; the rows are the system's built-in fallback rates. */
+    const [isSaved, setIsSaved] = useState(true);
     const [loading, setLoading] = useState(true);
     const [saving, setSaving] = useState(false);
     const [saved, setSaved] = useState(false);
@@ -28,40 +40,24 @@ export default function OrdinancePage() {
     const [confirmText, setConfirmText] = useState('');
     const [confirmError, setConfirmError] = useState<string | null>(null);
 
+    const applyFees = (fees: OrdinanceFees) => {
+        setPeriods(rowsFromFees(fees));
+        setIsSaved(fees.is_saved !== false);
+    };
+
     useEffect(() => {
         let cancelled = false;
-        const fetchFees = async () => {
-            try {
-                const res = await window.axios.get('/api/ordinance');
-                if (res.data?.success) {
-                    const fees = res.data.data ?? {};
-
-                    // Zip the two rate tables into one aligned period list.
-                    const ind: Array<{
-                        max_year: number | null;
-                        start_year?: number | null;
-                        label?: string;
-                        annual: number;
-                        decade?: number | null;
-                    }> = fees.individual_rates ?? [];
-                    const fam: Array<{ annual: number }> = fees.family_rates ?? [];
-                    const rows: PeriodRow[] = ind.map((r, i) => ({
-                        start_year: r.start_year ?? null,
-                        max_year: r.max_year ?? null,
-                        label: r.label && r.label !== '' ? r.label : '',
-                        indAnnual: Number(r.annual ?? 0),
-                        indDecade: Number(r.decade ?? 0),
-                        famAnnual: Number(fam[i]?.annual ?? 0),
-                    }));
-                    setPeriods(sortPeriods(rows));
-                }
-            } catch (err) {
-                console.error('Error fetching ordinance fees:', err);
-            } finally {
+        window.axios
+            .get('/api/ordinance')
+            .then((res) => {
+                if (!cancelled && res.data?.success) applyFees(res.data.data ?? {});
+            })
+            .catch((err) => {
+                if (!cancelled) setErrorMsg(getApiErrorMessage(err, 'Failed to load the ordinance schedule.'));
+            })
+            .finally(() => {
                 if (!cancelled) setLoading(false);
-            }
-        };
-        void fetchFees();
+            });
         return () => {
             cancelled = true;
         };
@@ -70,145 +66,26 @@ export default function OrdinancePage() {
     /** The row with an open-ended "Year To" is the ordinance in force. */
     const activePeriod = periods.find((p) => p.max_year === null) ?? null;
 
-    const CURRENT_YEAR = new Date().getFullYear();
-
-    /**
-     * When a freshly added Present row gets its "Year From" typed in, every
-     * OTHER still-open row is automatically closed at that year minus one —
-     * the new ordinance takes over as the one in force.
-     */
-    useEffect(() => {
-        setPeriods((prev) => {
-            const open = prev.map((p, i) => ({ p, i })).filter((x) => x.p.max_year === null);
-            if (open.length <= 1) return prev;
-
-            // The newest-starting open row keeps Present; it must have a Year From.
-            const sorted = [...open].sort(
-                (a, b) => (b.p.start_year ?? -Infinity) - (a.p.start_year ?? -Infinity),
-            );
-            const keeper = sorted[0];
-            if (keeper.p.start_year === null) return prev; // wait until the user types it
-
-            let changed = false;
-            const next = prev.map((r) => ({ ...r }));
-            sorted.slice(1).forEach(({ i }) => {
-                const row = next[i];
-                const target = Math.max(
-                    keeper.p.start_year! - 1,
-                    row.start_year ?? keeper.p.start_year! - 1,
-                );
-                if (row.max_year !== target) {
-                    row.max_year = target;
-                    changed = true;
-                }
-            });
-            return changed ? next : prev;
-        });
-    }, [periods]);
-
-    /** Latest ordinance first (by "Year From", newest at the top). */
-    function sortPeriods(rows: PeriodRow[]): PeriodRow[] {
-        return [...rows].sort(
-            (a, b) => (b.start_year ?? b.max_year ?? 0) - (a.start_year ?? a.max_year ?? 0),
-        );
-    }
-
-    /**
-     * Year options for a row's "Year To" dropdown: 1980 → next year, plus any
-     * stored years outside that range. Years already taken by ANOTHER row are
-     * excluded — two periods may never share the same end year.
-     */
-    const yearToOptions = (index: number): number[] => {
-        const takenByOthers = new Set(
-            periods
-                .filter((p, i) => i !== index && p.max_year !== null)
-                .map((p) => p.max_year as number),
-        );
-        const extra = [...takenByOthers].filter((y) => y < 1980 || y > CURRENT_YEAR + 1);
-        const range: number[] = [];
-        for (let y = CURRENT_YEAR + 1; y >= 1980; y--) {
-            if (!takenByOthers.has(y)) range.push(y);
-        }
-        return [...range, ...extra.sort((a, b) => b - a)];
+    const handleChange = (next: PeriodRow[]) => {
+        setPeriods(next);
+        setErrorMsg(null);
     };
-
-    /** Selecting "Present" displaces it from any other row (only one in force). */
-    const setYearTo = (index: number, value: number | null) => {
-        setPeriods((prev) => {
-            // Reject an end year another row already holds.
-            if (value !== null && prev.some((p, i) => i !== index && p.max_year === value)) {
-                return prev;
-            }
-
-            const next = prev.map((p) => ({ ...p }));
-            if (value === null) {
-                // This row becomes Present; close whichever row held it before.
-                const startYear = next[index].start_year ?? CURRENT_YEAR;
-                next.forEach((row, i) => {
-                    if (i !== index && row.max_year === null) {
-                        row.max_year = Math.max(startYear - 1, row.start_year ?? startYear - 1);
-                    }
-                });
-            }
-            next[index].max_year = value;
-            return next;
-        });
-    };
-
-    const updatePeriod = (index: number, patch: Partial<PeriodRow>) => {
-        setPeriods((prev) => prev.map((p, i) => (i === index ? { ...p, ...patch } : p)));
-    };
-
-    const addPeriod = () => {
-        setPeriods((prev) =>
-            sortPeriods([
-                ...prev,
-                {
-                    start_year: null,
-                    max_year: null,
-                    label: '',
-                    indAnnual: 0,
-                    indDecade: 0,
-                    famAnnual: 0,
-                },
-            ]),
-        );
-    };
-
-    const removePeriod = (index: number) => {
-        setPeriods((prev) => prev.filter((_, i) => i !== index));
-    };
+    const updatePeriod = (index: number, patch: Partial<PeriodRow>) =>
+        handleChange(periods.map((p, i) => (i === index ? { ...p, ...patch } : p)));
 
     const performSave = async () => {
         setSaving(true);
         setSaved(false);
         setErrorMsg(null);
         try {
-            await window.axios.put('/api/ordinance', {
-                fees: {
-                    individual_rates: periods.map((p) => ({
-                        max_year: p.max_year,
-                        start_year: p.start_year,
-                        label: p.label,
-                        annual: p.indAnnual,
-                        decade: p.indDecade || undefined,
-                    })),
-                    family_rates: periods.map((p) => ({
-                        max_year: p.max_year,
-                        start_year: p.start_year,
-                        label: p.label,
-                        annual: p.famAnnual,
-                    })),
-                },
-            });
+            const res = await window.axios.put('/api/ordinance', toPayload(periods));
+            // Reload from the response so new rows carry their ids — a second
+            // save must update them, not create them again.
+            applyFees(res.data?.data ?? {});
             setSaved(true);
             window.setTimeout(() => setSaved(false), 3000);
         } catch (err) {
-            console.error('Error saving ordinance fees:', err);
-            setErrorMsg(
-                (err as { response?: { data?: { message?: string } } }).response?.data?.message ||
-                    'Failed to save ordinance fees.',
-            );
+            setErrorMsg(getApiErrorMessage(err, 'Failed to save the ordinance schedule.'));
         } finally {
             setSaving(false);
         }
@@ -216,12 +93,9 @@ export default function OrdinancePage() {
 
     const handleSave = (e: React.FormEvent) => {
         e.preventDefault();
-        // A new Present row must have its Year From so the previous ordinance
-        // can be closed automatically before anything is saved.
-        if (periods.filter((p) => p.max_year === null).length > 1) {
-            setErrorMsg(
-                'Type the new ordinance\'s "Year From" first — the previous Present period will then be closed automatically.',
-            );
+        const problem = validate(periods);
+        if (problem !== null) {
+            setErrorMsg(problem);
             return;
         }
         setConfirmText('');
@@ -246,6 +120,14 @@ export default function OrdinancePage() {
                 description="§8.2.2 — The open-ended period (“Year To” empty) is the ordinance in force."
             />
 
+            {!loading && !isSaved && (
+                <AdminAlert title="Not saved yet:">
+                    No ordinance schedule has been saved for this office. The rates below are the
+                    system&apos;s built-in defaults, and lot prices and renewal fees are computed from
+                    them until you check them against your municipal ordinance and save.
+                </AdminAlert>
+            )}
+
             {/* Active ordinance fee summary */}
             {activePeriod && (
                 <div className="bg-primary text-primary-fg rounded-lg p-5 shadow-sm flex flex-wrap items-center gap-x-8 gap-y-3">
@@ -256,8 +138,7 @@ export default function OrdinancePage() {
                                 Active Ordinance
                             </p>
                             <p className="font-display font-bold text-base truncate">
-                                {activePeriod.label.trim() ||
-                                    `${activePeriod.start_year ?? '…'} – Present`}
+                                {activePeriod.label.trim() || periodLabel(activePeriod.start_year, null)}
                             </p>
                         </div>
                     </div>
@@ -301,25 +182,26 @@ export default function OrdinancePage() {
 
                             <OrdinancePeriodTable
                                 periods={periods}
-                                yearToOptions={yearToOptions}
                                 onUpdate={updatePeriod}
-                                onSetYearTo={setYearTo}
-                                onRemove={removePeriod}
+                                onStartYearChange={(i, start) => handleChange(setStartYear(periods, i, start))}
+                                onRemove={(i) => handleChange(removePeriod(periods, i))}
                             />
 
                             <div className="flex items-center justify-between gap-3 flex-wrap">
                                 <AdminButton
                                     type="button"
                                     variant="primary"
-                                    onClick={addPeriod}
+                                    onClick={() => handleChange(addOrdinance(periods, new Date().getFullYear()))}
+                                    disabled={periods.some((p) => p.id === null && p.max_year === null)}
                                     icon={<Plus className="w-4 h-4" />}
                                 >
                                     Add Ordinance
                                 </AdminButton>
                                 <p className="text-[10px] text-muted-fg max-w-md leading-snug">
-                                    Click Add Ordinance, then type its “Year From” — the previous
-                                    Present row’s “Year To” fills in automatically (year − 1) and the
-                                    new row becomes the ordinance in force.
+                                    Add Ordinance enacts a new period starting this year and running to
+                                    Present, with the current rates copied in for you to change. The
+                                    previous ordinance closes the year before; change the new
+                                    “Year From” and it follows.
                                 </p>
                             </div>
 

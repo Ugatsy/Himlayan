@@ -527,21 +527,14 @@ class GisMarkerSplitTest extends TestCase
 
         // Close "2013 - Present" at 2025 and enact a new current ordinance
         // starting 2026 — no separate new-lot fee; it derives from the decade rate.
+        // Empty catalog: the first save creates every row.
         $this->actingAs($admin)
             ->putJson('/api/ordinance', [
-                'fees' => [
-                    'individual_rates' => [
-                        ['max_year' => 2001, 'start_year' => 1900, 'annual' => 20, 'decade' => 200],
-                        ['max_year' => 2013, 'start_year' => 2002, 'annual' => 70, 'decade' => 700],
-                        ['max_year' => 2025, 'start_year' => 2013, 'annual' => 200, 'decade' => 2000, 'label' => '2013 - 2025'],
-                        ['max_year' => null, 'start_year' => 2026, 'annual' => 300, 'decade' => 3000, 'label' => '2026 - Present'],
-                    ],
-                    'family_rates' => [
-                        ['max_year' => 2001, 'start_year' => 1900, 'annual' => 8],
-                        ['max_year' => 2013, 'start_year' => 2002, 'annual' => 28],
-                        ['max_year' => 2025, 'start_year' => 2013, 'annual' => 80, 'label' => '2013 - 2025'],
-                        ['max_year' => null, 'start_year' => 2026, 'annual' => 100, 'label' => '2026 - Present'],
-                    ],
+                'periods' => [
+                    ['start_year' => 1900, 'end_year' => 2001, 'individual_rate_per_year' => 20, 'individual_decade_rate' => 200, 'family_rate_per_sqm' => 8],
+                    ['start_year' => 2002, 'end_year' => 2013, 'individual_rate_per_year' => 70, 'individual_decade_rate' => 700, 'family_rate_per_sqm' => 28],
+                    ['name' => '2013 - 2025', 'start_year' => 2013, 'end_year' => 2025, 'individual_rate_per_year' => 200, 'individual_decade_rate' => 2000, 'family_rate_per_sqm' => 80],
+                    ['name' => '2026 - Present', 'start_year' => 2026, 'end_year' => null, 'individual_rate_per_year' => 300, 'individual_decade_rate' => 3000, 'family_rate_per_sqm' => 100],
                 ],
             ])
             ->assertOk();
