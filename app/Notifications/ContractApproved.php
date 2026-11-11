@@ -4,6 +4,7 @@ namespace App\Notifications;
 
 use App\Models\Contract;
 use App\Notifications\Channels\SentClientNotificationChannel;
+use App\Support\OfficeSignature;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Notifications\Messages\MailMessage;
@@ -34,14 +35,13 @@ class ContractApproved extends Notification implements ShouldQueue
     {
         $stageLabel = $this->stage === 'treasurer' ? 'Treasurer' : 'Mayor';
 
-        return (new MailMessage)
-            ->subject('Contract - '.$stageLabel.' Signature Verified - HIMLAYAN')
+        return OfficeSignature::apply((new MailMessage)
+            ->subject('Cemetery Lease Contract — '.$stageLabel.'\'s Signature Recorded')
             ->greeting('Dear '.$notifiable->full_name.',')
-            ->line('Your Cemetery Lease Contract (#'.$this->contract->id.') - the **'.$stageLabel.'** physical signature has been verified and recorded.')
-            ->line('**Plot:** '.($this->contract->plot?->plot_number ?? 'N/A'))
-            ->line('**Contract Date:** '.$this->contract->contract_date->format('M d, Y'))
-            ->action('View Contract', url('/rcc/contracts'))
-            ->line('Thank you for trusting HIMLAYAN.');
+            ->line('The '.$stageLabel.'\'s signature on your Cemetery Lease Contract No. '.($this->contract->contract_number ?? 'N/A').' has been verified and recorded.')
+            ->line('**Lot:** '.($this->contract->plot?->plot_number ?? 'N/A'))
+            ->line('**Contract Date:** '.($this->contract->contract_date?->format('F j, Y') ?? 'N/A'))
+            ->line('We will notify you once the contract is released.'));
     }
 
     public function toClient(object $notifiable): array
@@ -51,7 +51,7 @@ class ContractApproved extends Notification implements ShouldQueue
         return [
             'type' => 'contract_approved',
             'subject' => $stageLabel.' Signature Verified',
-            'body' => 'Your contract (#'.$this->contract->id.') for lot '
+            'body' => 'Your contract No. '.($this->contract->contract_number ?? 'N/A').' for lot '
                 .($this->contract->plot?->plot_number ?? 'N/A')
                 .' - the '.$stageLabel.' physical signature has been verified.',
             'reference_type' => 'contract',

@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\Api\AuditController;
+use App\Http\Controllers\Api\BalanceController;
 use App\Http\Controllers\Api\AdminDashboardController;
 use App\Http\Controllers\Api\BurialController;
 use App\Http\Controllers\Api\CemeteryMapController;
@@ -346,6 +347,10 @@ Route::post('contracts/{contract}/renewal-reminder', [ContractController::class,
         Route::post('contracts/{contract}/fees', [ContractController::class, 'storeFee'])->middleware('feature_for_role:contracts')->where('contract', '[^/]+');
         Route::get('contracts/{contract}/fees', [ContractController::class, 'indexFees'])->middleware('feature_for_role:contracts')->where('contract', '[^/]+');
         Route::delete('contracts/{contract}/fees/{fee}', [ContractController::class, 'destroyFee'])->middleware('feature_for_role:contracts')->where('contract', '[^/]+')->where('fee', '[^/]+');
+
+        // Contracts → Balances tab (amounts owed per informant + reminder email).
+        Route::get('balances', [BalanceController::class, 'index'])->middleware(['role:rcc,super_admin', 'feature_for_role:contracts']);
+        Route::post('balances/remind', [BalanceController::class, 'remind'])->middleware(['role:rcc,super_admin', 'feature_for_role:contracts']);
 
         Route::middleware('role:rcc,super_admin')->group(function () {
             Route::post('import/contracts/preview', [ImportController::class, 'previewContracts'])->middleware('feature_for_role:contracts');

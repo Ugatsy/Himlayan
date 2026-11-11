@@ -1332,9 +1332,6 @@ class ContractController extends Controller
 
         $document = app(ContractDocumentService::class);
 
-        // Debug: save rendered HTML for inspection
-        file_put_contents(storage_path('logs/debug_pdf.html'), $document->renderHtml($contract));
-
         return $document->makePdf($contract)->download($document->downloadName($contract));
     }
 

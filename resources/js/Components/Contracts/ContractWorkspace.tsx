@@ -10,6 +10,7 @@ import {
 import type { Contract, Payment, Plot, ContractAdditionalFee } from '@/types';
 import type { ContractWorkspaceData, DocumentEmailResult } from '@/types/workspace-state';
 import { getApiErrorMessage } from '@/lib/apiError';
+import { getArchiveRoot, saveContractPdf } from '@/lib/localContractArchive';
 import RecordPaymentModal from './RecordPaymentModal';
 import RenewContractModal from './RenewContractModal';
 import ContractSummaryHeader from './workspace/ContractSummaryHeader';
@@ -149,9 +150,15 @@ export default function ContractWorkspace({
   };
 
   const handleFinalize = async () => {
+    // Ask for the folder while the click's user activation is still live.
+    const archiveRoot = await getArchiveRoot().catch(() => null);
     try {
       const res = await window.axios.post(`/api/contracts/${contract.id}/finalize`);
-      if (res.data?.success) await handleActionComplete(res.data.message || 'Contract finalized.', res.data.document_email);
+      if (!res.data?.success) return;
+      const saved = await saveContractPdf(archiveRoot, contract)
+        .then((path) => `PDF saved: ${path}.`)
+        .catch(() => 'The PDF could not be saved to this PC; use Download PDF.');
+      await handleActionComplete(`${res.data.message || 'Contract finalized.'} ${saved}`, res.data.document_email);
     } catch (err) {
       showToast('error', getApiErrorMessage(err, 'Failed to finalize contract.'));
     }

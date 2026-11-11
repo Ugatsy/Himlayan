@@ -1,7 +1,7 @@
 import React from 'react';
-import { FileText, Plus, RefreshCw, Search, ScrollText } from 'lucide-react';
+import { FileText, Plus, RefreshCw, Search, ScrollText, Wallet } from 'lucide-react';
 
-export type ContractsTab = 'contracts' | 'renewal' | 'deceased';
+export type ContractsTab = 'contracts' | 'renewal' | 'balances' | 'deceased';
 export type RenewalFilterKey = 'all' | 'expiring' | 'expired' | 'ready' | 'locked' | 'unreminded' | 'noemail';
 
 /** Flat status-chip counts from the server stats block (renewals live separately). */
@@ -81,6 +81,7 @@ export default function ContractsPageHeader({
           {([
             { key: 'contracts' as const, label: 'Contracts', icon: FileText },
             { key: 'renewal' as const, label: 'Renewals', icon: RefreshCw },
+            { key: 'balances' as const, label: 'Balances', icon: Wallet },
             { key: 'deceased' as const, label: 'Deceased Records', icon: ScrollText },
           ]).map(({ key, label, icon: Icon }) => {
             const isActive = activeTab === key;

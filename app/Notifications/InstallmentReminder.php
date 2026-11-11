@@ -5,6 +5,7 @@ namespace App\Notifications;
 use App\Models\InstallmentSchedule;
 use App\Notifications\Channels\SentClientNotificationChannel;
 use App\Support\Money;
+use App\Support\OfficeSignature;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Notifications\Messages\MailMessage;
@@ -35,16 +36,16 @@ class InstallmentReminder extends Notification implements ShouldQueue
     {
         $contract = $this->installment->contract;
 
-        return (new MailMessage)
-            ->subject('Installment Payment Reminder - HIMLAYAN')
+        // No action button: /rcc/* is the staff console, which a client cannot open.
+        return OfficeSignature::apply((new MailMessage)
+            ->subject('Installment Payment Reminder — Himlayan Cemetery')
             ->greeting('Dear '.$notifiable->full_name.',')
-            ->line('This is a reminder for your upcoming installment payment:')
+            ->line('This is a reminder of your upcoming installment payment:')
             ->line('**Amount Due:** '.Money::format($this->installment->amount_due))
-            ->line('**Due Date:** '.$this->installment->due_date->format('M d, Y'))
-            ->line('**Contract #:** '.$this->installment->contract_id)
-            ->line('**Plot:** '.($contract?->plot?->plot_number ?? 'N/A'))
-            ->action('View Contract', url('/rcc/contracts'))
-            ->line('Please settle your payment on or before the due date.');
+            ->line('**Due Date:** '.$this->installment->due_date->format('F j, Y'))
+            ->line('**Contract No.:** '.($contract?->contract_number ?? 'N/A'))
+            ->line('**Lot:** '.($contract?->plot?->plot_number ?? 'N/A'))
+            ->line('Please settle your payment at the '.OfficeSignature::OFFICE_NAME.' on or before the due date. If you have already paid, please disregard this notice.'));
     }
 
     public function toClient(object $notifiable): array

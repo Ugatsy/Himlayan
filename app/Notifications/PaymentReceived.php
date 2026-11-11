@@ -5,6 +5,7 @@ namespace App\Notifications;
 use App\Models\Payment;
 use App\Notifications\Channels\SentClientNotificationChannel;
 use App\Support\Money;
+use App\Support\OfficeSignature;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Notifications\Messages\MailMessage;
@@ -33,16 +34,15 @@ class PaymentReceived extends Notification implements ShouldQueue
 
     public function toMail(object $notifiable): MailMessage
     {
-        return (new MailMessage)
-            ->subject('Payment Received - HIMLAYAN')
+        return OfficeSignature::apply((new MailMessage)
+            ->subject('Payment Received — Himlayan Cemetery')
             ->greeting('Dear '.$notifiable->full_name.',')
-            ->line('We have received your payment:')
+            ->line('We acknowledge receipt of your payment:')
             ->line('**Amount:** '.Money::format($this->payment->amount))
-            ->line('**Receipt #:** '.($this->payment->receipt_number ?? 'N/A'))
-            ->line('**Date:** '.$this->payment->payment_date->format('M d, Y'))
-            ->line('**Contract #:** '.$this->payment->contract_id)
-            ->action('View Contract', url('/rcc/contracts'))
-            ->line('Thank you for your payment.');
+            ->line('**Official Receipt No.:** '.($this->payment->receipt_number ?? 'N/A'))
+            ->line('**Date:** '.$this->payment->payment_date->format('F j, Y'))
+            ->line('**Contract No.:** '.($this->payment->contract?->contract_number ?? 'N/A'))
+            ->line('Thank you for your payment. Please keep your official receipt for your records.'));
     }
 
     public function toClient(object $notifiable): array

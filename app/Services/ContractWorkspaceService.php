@@ -44,21 +44,7 @@ class ContractWorkspaceService
         $nextAction = $this->computeNextAction($contract, $stages);
         $isHistoricalCycle = $contract->isHistoricalImportCycle();
 
-        // Financial model (single source of truth):
-        //   Total Due = total_amount + additional_fees_total
-        //   Amount Paid = sum of recorded payments (fall back to the denormalized
-        //   amount_paid column when no Payment rows exist — imported/legacy rows)
-        //   Balance = max(Total Due - Amount Paid, 0)
-        // Imported rows can have total_amount=0 while payments exist — the
-        // original price is unknown, not free. Never present unknown as ₱0.00.
-        $payments = $contract->payments;
-        $amountPaid = $payments->isNotEmpty()
-            ? (float) $payments->sum('amount')
-            : (float) $contract->amount_paid;
-        $totalAmount = (float) $contract->total_amount;
-        $feesTotal = (float) ($contract->additional_fees_total ?? 0);
-        $totalDue = $totalAmount + $feesTotal;
-        $totalDueKnown = $totalAmount > 0 || $amountPaid <= 0;
+        $money = $contract->balanceSummary();
 
         return [
             'stages'        => $stages,
@@ -70,12 +56,12 @@ class ContractWorkspaceService
             'imported_by'   => $contract->importBatch?->user?->full_name,
             'has_payments'  => $contract->payments()->exists(),
             'has_deceased_record' => $contract->deceasedRecord !== null,
-            'balance'       => $totalDueKnown ? max(0, $totalDue - $amountPaid) : (float) $contract->balance_remaining,
-            'total_amount'  => $totalAmount,
-            'amount_paid'   => $amountPaid,
-            'total_due'     => $totalDue,
-            'total_due_known' => $totalDueKnown,
-            'additional_fees_total' => $feesTotal,
+            'balance'       => $money['balance'],
+            'total_amount'  => $money['total_amount'],
+            'amount_paid'   => $money['amount_paid'],
+            'total_due'     => $money['total_due'],
+            'total_due_known' => $money['total_due_known'],
+            'additional_fees_total' => $money['additional_fees_total'],
             // Current-cycle term only (renewal sets commencement = payment_date,
             // expiration = payment_date + 10y; historical cycle keeps import dates).
             'term_begin'    => $contract->commencement_date?->toDateString(),

@@ -9,6 +9,7 @@ import ContractWorkspace from '@/Components/Contracts/ContractWorkspace';
 import CreateContractModal from '@/Components/Contracts/CreateContractModal';
 import RenewalsTable from '@/Components/Contracts/RenewalsTable';
 import RenewalPanel from '@/Components/Contracts/RenewalPanel';
+import BalancesContent from '@/Components/Contracts/BalancesContent';
 import ContractsPageHeader, {
   type ContractsTab,
   type ContractStatusCounts,
@@ -111,7 +112,7 @@ export default function ContractsPage() {
   }, [page, activeTab, renewalFilter, statusFilter, deferredSearch]);
 
   useEffect(() => {
-    if (activeTab === 'deceased') return;
+    if (activeTab === 'deceased' || activeTab === 'balances') return; // both fetch their own data
     void fetchList();
   }, [fetchList, activeTab]);
 
@@ -172,6 +173,12 @@ export default function ContractsPage() {
     setRows((prev) => prev.map((r) => (r.source === 'contract' && r.data.id === updated.id ? { source: 'contract', data: updated } : r)));
     void fetchList(true); // stats/window positions may have moved
   };
+
+  const handleOpenContractById = useCallback((id: string) => {
+    window.axios.get(`/api/contracts/${encodeURIComponent(id)}`)
+      .then((res) => { if (res.data?.success) setOpenContract(res.data.data); })
+      .catch(() => showToast('error', 'Failed to open the contract.'));
+  }, [showToast]);
 
   const handleContractDeleted = (id: string) => {
     setRows((prev) => prev.filter((r) => !(r.source === 'contract' && r.data.id === id)));
@@ -266,6 +273,10 @@ export default function ContractsPage() {
           onOpen={(c) => setOpenRenewal(c)}
           onOpenContract={(c) => setOpenContract(c)}
         />
+      )}
+
+      {activeTab === 'balances' && (
+        <BalancesContent onOpenContract={handleOpenContractById} onToast={showToast} />
       )}
 
       {activeTab === 'deceased' && (

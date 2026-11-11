@@ -5,6 +5,7 @@ namespace App\Notifications;
 use App\Models\Plot;
 use App\Notifications\Channels\SentClientNotificationChannel;
 use App\Support\Money;
+use App\Support\OfficeSignature;
 use Illuminate\Bus\Queueable;
 use Illuminate\Notifications\Messages\MailMessage;
 use Illuminate\Notifications\Notification;
@@ -127,13 +128,11 @@ class LeaseRenewalReminder extends Notification
 
         $mail->line(
             $this->status === self::STATUS_DUE_SOON
-                ? 'Please contact the Himlayan Cemetery Office to process the renewal.'
-                : 'Please contact the Himlayan Cemetery Office regarding the renewal of the lease.'
+                ? 'Please visit the '.OfficeSignature::OFFICE_NAME.' to process the renewal.'
+                : 'Please visit the '.OfficeSignature::OFFICE_NAME.' regarding the renewal of the lease.'
         );
 
-        return $mail
-            ->line('Thank you.')
-            ->line('Himlayan Cemetery Management');
+        return OfficeSignature::apply($mail->line('Thank you.'));
     }
 
     public function toClient(object $notifiable): array
@@ -182,6 +181,6 @@ class LeaseRenewalReminder extends Notification
             $text .= ' Renewal Fee: '.Money::format($this->fee).'.';
         }
 
-        return $text.' Please contact the Himlayan Cemetery Office regarding the renewal of the lease.';
+        return $text.' Please visit the '.OfficeSignature::OFFICE_NAME.' regarding the renewal of the lease.';
     }
 }

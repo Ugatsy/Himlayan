@@ -204,6 +204,43 @@ class Contract extends Model
     }
 
     /**
+     * Financial model — the single source of truth for the Contract Workspace
+     * and the Balances tab:
+     *   Total Due   = total_amount + additional_fees_total
+     *   Amount Paid = sum of recorded payments (falls back to the denormalized
+     *                 amount_paid column when no Payment rows exist — imported rows)
+     *   Balance     = max(Total Due - Amount Paid, 0)
+     * Imported rows can have total_amount=0 while payments exist — the original
+     * price is unknown, not free, so the stored balance is reported instead.
+     *
+     * Reads `payments_sum_amount` when the query used withSum('payments',
+     * 'amount') (list endpoints), otherwise the payments relation.
+     *
+     * @return array{total_amount: float, additional_fees_total: float, total_due: float, amount_paid: float, total_due_known: bool, balance: float}
+     */
+    public function balanceSummary(): array
+    {
+        $paymentsSum = array_key_exists('payments_sum_amount', $this->attributes)
+            ? $this->attributes['payments_sum_amount']
+            : ($this->payments->isNotEmpty() ? $this->payments->sum('amount') : null);
+
+        $amountPaid = $paymentsSum !== null ? (float) $paymentsSum : (float) $this->amount_paid;
+        $totalAmount = (float) $this->total_amount;
+        $feesTotal = (float) ($this->additional_fees_total ?? 0);
+        $totalDue = $totalAmount + $feesTotal;
+        $totalDueKnown = $totalAmount > 0 || $amountPaid <= 0;
+
+        return [
+            'total_amount' => $totalAmount,
+            'additional_fees_total' => $feesTotal,
+            'total_due' => $totalDue,
+            'amount_paid' => $amountPaid,
+            'total_due_known' => $totalDueKnown,
+            'balance' => $totalDueKnown ? max(0, $totalDue - $amountPaid) : (float) $this->balance_remaining,
+        ];
+    }
+
+    /**
      * Recompute the paid / remaining amounts from the recorded payments.
      * Includes additional fees in the effective amount due.
      */

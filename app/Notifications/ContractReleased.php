@@ -4,6 +4,7 @@ namespace App\Notifications;
 
 use App\Models\Contract;
 use App\Notifications\Channels\SentClientNotificationChannel;
+use App\Support\OfficeSignature;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Notifications\Messages\MailMessage;
@@ -32,15 +33,15 @@ class ContractReleased extends Notification implements ShouldQueue
 
     public function toMail(object $notifiable): MailMessage
     {
-        return (new MailMessage)
-            ->subject('Cemetery Lease Contract Released - HIMLAYAN')
+        // The old "Complete Satisfaction Form" button pointed at the staff console;
+        // there is no client-facing CSF page, so the line and button are gone.
+        return OfficeSignature::apply((new MailMessage)
+            ->subject('Cemetery Lease Contract Released — Himlayan Cemetery')
             ->greeting('Dear '.$notifiable->full_name.',')
-            ->line('Your Cemetery Lease Contract (#'.$this->contract->id.') has been released and is now in effect.')
-            ->line('**Plot:** '.($this->contract->plot?->plot_number ?? 'N/A'))
-            ->line('**Contract Date:** '.$this->contract->contract_date->format('M d, Y'))
-            ->line('Kindly complete the Client Satisfaction Form (CSF) so we can serve you better.')
-            ->action('Complete Satisfaction Form', url('/rcc/contracts'))
-            ->line('Thank you for trusting HIMLAYAN.');
+            ->line('Your Cemetery Lease Contract No. '.($this->contract->contract_number ?? 'N/A').' has been released and is now in effect.')
+            ->line('**Lot:** '.($this->contract->plot?->plot_number ?? 'N/A'))
+            ->line('**Contract Date:** '.($this->contract->contract_date?->format('F j, Y') ?? 'N/A'))
+            ->line('For questions about your contract, please contact the '.OfficeSignature::OFFICE_NAME.'.'));
     }
 
     public function toClient(object $notifiable): array
@@ -48,9 +49,9 @@ class ContractReleased extends Notification implements ShouldQueue
         return [
             'type' => 'contract_released',
             'subject' => 'Contract Released',
-            'body' => 'Your contract (#'.$this->contract->id.') for lot '
+            'body' => 'Your contract No. '.($this->contract->contract_number ?? 'N/A').' for lot '
                 .($this->contract->plot?->plot_number ?? 'N/A')
-                .' has been released and is now in effect. Please complete the Client Satisfaction Form.',
+                .' has been released and is now in effect.',
             'reference_type' => 'contract',
             'reference_id' => $this->contract->id,
         ];
