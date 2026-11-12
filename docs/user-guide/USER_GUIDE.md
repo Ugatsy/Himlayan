@@ -75,7 +75,7 @@ Roles are enforced **server-side**. A user who tries to open a page outside thei
 
 | Role | Account type | Primary purpose | Main areas |
 | --- | --- | --- | --- |
-| **Public Visitor / Guest** | No account | Explore availability, find a grave, request information | `/`, `/map`, `/inquiry`, `/inquirer-form` |
+| **Public Visitor / Guest** | No account | Explore availability, find a grave, request information | `/`, `/map`, `/inquirer-form` |
 | **RCC Memorial Clerk** | `rcc` | Process contracts, payments, burials and reports | `/rcc/*` |
 | **Engineer / GIS Editor** | `engineer` | Maintain the cemetery map and lot geometry | `/engineer`, `/engineer/workspace` |
 | **Super Administrator** | `super_admin` | Full oversight: accounts, settings, flags, audit | `/admin/*` **plus** everything above |
@@ -233,7 +233,7 @@ There is **no separate notifications page** — use the **bell icon** in the hea
 | `installment_due` | **Installment Due Soon** | RCC, Super Admin |
 | `system` (lease) | **Lease Expiring Today** / **Lease Renewal Due Soon** / **Lease Renewal Overdue** | RCC, Super Admin |
 | `system` (contract) | **Contract Expiration Soon** / **Contract Expiration Overdue** | RCC, Super Admin |
-| `inquiry` | **New Memorial Inquiry** / **New Inquirer Form Submission** | RCC |
+| `inquiry` | **New Inquirer Form Submission** | RCC |
 | `inquiry` / `occupation` / `burial_reminder` | Shown in the Engineer bell | Engineer |
 
 > **"Clear all" does not delete anything** — it only marks notifications as read. There is no notifications history page; anything time-critical is also emailed.
@@ -375,22 +375,13 @@ For example, apartment 1 in block `NMC-NICHES` contains `NMC-NICHES-1A`, `NMC-NI
 
 > You can also deep-link a destination: `/map?toLat=…&toLng=…` opens the navigator already pointed at those coordinates.
 
-### Workflow 4 — Submit an Inquiry (contact form)
+### Workflow 4 — Submit an Inquiry (retired)
 
-1. Go to **`/inquiry`** (link: **Digital Public Inquiry** on the landing page, or **Ask a question** in **Next Steps**).
-2. Fill the form:
-   - **Inquirer:** **Last Name \***, **First Name \***, **Middle Name**, **Gender \***, contact number (`09171234567`), email (`you@email.com`)
-   - **Deceased (if applicable):** **Last Name \***, **First Name \***, **Middle Name**, **Gender \***
-3. Mark any required field you skipped — fields marked `*` are mandatory.
-4. Submit the form.
-5. On success you receive a confirmation addressed to you and a **reference number**. **Write this down** — it identifies your request.
-6. Click **Change Choice** if you picked the wrong entry type and need to restart.
-
-**What happens next:** every RCC clerk is notified (**"New Memorial Inquiry"**), and the request appears in the Contracts inquiry list for triage.
+The `/inquiry` contact form was removed. The public now sends every request through the **Inquirer Form** (`/inquirer-form`) — see Workflow 5.
 
 ### Workflow 5 — Submit the Inquirer Form (lot request)
 
-Use this when you want to **request lots**, not just ask a question.
+Use this to send a burial lot request to the office.
 
 1. Go to **`/inquirer-form`** (top nav **Inquirer Form** / **Inquire**, or **Submit the Inquirer Form** on the landing page).
 2. Complete **your details**:
@@ -540,7 +531,7 @@ Each stage card carries a pill: **Complete**, **Needs Action**, **Not Started**,
 4. Select the inquiry you want to process. Its data is mapped into the contract form (client, deceased, dates).
 5. Review every pre-filled field, correct anything stale, and save.
 
-**Where inquiries come from:** every public submission of `/inquiry` or `/inquirer-form` raises **New Memorial Inquiry** / **New Inquirer Form Submission** notifications for all RCC users and appears in this picker.
+**Where inquiries come from:** every public submission of `/inquirer-form` raises a **New Inquirer Form Submission** notification for all RCC users and appears in this picker.
 
 ---
 
@@ -1556,7 +1547,6 @@ Current **Chrome**, **Edge**, **Firefox** or **Safari**. Clear the cache if the 
 | --- | --- |
 | `/` | Landing page |
 | `/map` | Interactive Memorial Map |
-| `/inquiry` | Inquiry contact form |
 | `/inquirer-form` | Inquirer Form (lot request) |
 | `/login` | Sign in |
 | `/forgot-password` | Request a password reset |
@@ -1661,7 +1651,6 @@ Any status ──(Full Edit)──► Cancelled
 | Key | Label | Effect when off |
 | --- | --- | --- |
 | `feature.map` | Interactive Map | `/map` and public map APIs return 404 |
-| `feature.inquiry` | Inquiry Form | `/inquiry` unavailable |
 | `feature.inquirer_form` | Inquirer Form | `/inquirer-form` unavailable |
 | `feature.stay_updated` | Stay Updated / Request Info | Newsletter/request-info box hidden |
 
