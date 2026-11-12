@@ -15,7 +15,7 @@ class CountWebsiteVisits
 
         // Count public page views, excluding prefetches and Inertia data refreshes.
         if ($request->isMethod('GET') && $response->isSuccessful()
-            && $request->routeIs('home', 'map', 'inquiry', 'inquirer-form')
+            && $request->routeIs('home', 'map', 'inquirer-form')
             && ! $request->hasHeader('X-Inertia-Partial-Data')
             && ! str_contains(strtolower($request->header('Purpose', '').$request->header('Sec-Purpose', '')), 'prefetch')) {
             try {

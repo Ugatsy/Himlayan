@@ -21,7 +21,6 @@ class FeatureService
     /** Tools a super admin can turn on/off site-wide. */
     public const PUBLIC_TOOLS = [
         'map'         => ['label' => 'Interactive Map', 'description' => 'The GIS memorial map page and its public APIs.'],
-        'inquiry'     => ['label' => 'Inquiry Form', 'description' => 'The /inquiry contact form and its API.'],
         'inquirer_form' => ['label' => 'Inquirer Form', 'description' => 'The /inquirer-form screen where inquirers submit their details, choose a cemetery and attach the certificate of death.'],
         'inquirer_family_lot' => ['label' => 'Inquirer Form: Family Lot Option', 'description' => 'Let the public request a Family Lot on the Inquirer Form. Turn off to allow Individual Lot requests only.'],
     ];

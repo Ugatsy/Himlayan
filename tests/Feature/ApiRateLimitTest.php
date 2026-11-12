@@ -62,9 +62,9 @@ class ApiRateLimitTest extends TestCase
         $this->budget();
 
         // guest_write_per_window = 2, so the 3rd POST is throttled.
-        $this->postJson('/api/inquiries', ['name' => 'A'])->assertStatus(422);
-        $this->postJson('/api/inquiries', ['name' => 'B'])->assertStatus(422);
-        $this->postJson('/api/inquiries', ['name' => 'C'])->assertStatus(429);
+        $this->postJson('/api/inquirer-inquiries', ['name' => 'A'])->assertStatus(422);
+        $this->postJson('/api/inquirer-inquiries', ['name' => 'B'])->assertStatus(422);
+        $this->postJson('/api/inquirer-inquiries', ['name' => 'C'])->assertStatus(429);
     }
 
     public function test_a_throttled_api_response_carries_retry_after_and_json(): void

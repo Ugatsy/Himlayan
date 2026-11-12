@@ -286,7 +286,6 @@ class HelpBotController extends Controller
             $lines[] = '';
             $lines[] = 'Valid internal routes:';
             $lines[] = 'Memorial Map: /map';
-            $lines[] = 'Submit an Inquiry: /inquiry';
             $lines[] = 'Inquirer Form: /inquirer-form';
             $lines[] = '';
         }

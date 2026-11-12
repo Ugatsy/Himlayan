@@ -44,7 +44,6 @@ export const Footer: React.FC<{
     const features = props.features;
 
     const mapEnabled = features?.tools?.map?.enabled ?? true;
-    const inquiryEnabled = features?.tools?.inquiry?.enabled ?? true;
     const inquirerFormEnabled = features?.tools?.inquirer_form?.enabled ?? true;
 
     const [cemeteries, setCemeteries] = useState<FooterCemetery[]>([]);
@@ -159,7 +158,6 @@ export const Footer: React.FC<{
                                 { label: 'Home', href: '/', show: true },
                                 { label: 'Interactive Map', href: '/map', show: mapEnabled },
                                 { label: 'Inquirer Form', href: '/inquirer-form', show: inquirerFormEnabled },
-                                { label: 'Inquiry Form', href: '/inquiry', show: inquiryEnabled },
                                 { label: 'Staff Login', href: '/login', show: true },
                             ]
                                 .filter((link) => link.show)

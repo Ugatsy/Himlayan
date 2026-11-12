@@ -94,7 +94,6 @@ class SeoController extends Controller
             ['loc' => url('/'), 'priority' => '1.0', 'changefreq' => 'weekly'],
             ['loc' => url('/map'), 'priority' => '0.9', 'changefreq' => 'weekly', 'feature' => 'map'],
             ['loc' => url('/inquirer-form'), 'priority' => '0.8', 'changefreq' => 'monthly', 'feature' => 'inquirer_form'],
-            ['loc' => url('/inquiry'), 'priority' => '0.6', 'changefreq' => 'monthly', 'feature' => 'inquiry'],
         ];
 
         $urls = [];

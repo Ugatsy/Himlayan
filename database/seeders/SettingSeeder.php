@@ -13,7 +13,6 @@ class SettingSeeder extends Seeder
             // Feature flags
             'feature.inquirer_form' => '1',
             'feature.inquirer_family_lot' => '1',
-            'feature.inquiry' => '1',
             'feature.map' => '1',
 
             // Map display settings

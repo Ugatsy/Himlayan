@@ -239,29 +239,6 @@ class HimlayanApiTest extends TestCase
             ->assertJsonPath('data.0.name', 'Test Cemetery Boundary');
     }
 
-    public function test_public_inquiry_submission_creates_inquiry_without_client(): void
-    {
-        $plot = Plot::factory()->create();
-
-        $response = $this->postJson('/api/inquiries', [
-            'full_name' => 'Pedro Bautista',
-            'contact_number' => '+63 900 111 2222',
-            'email' => 'pedro.bautista@gmail.com',
-            'plot_id' => $plot->id,
-            'message' => 'Interested in a lot.',
-            'deceased_first_name' => 'Maria',
-            'deceased_last_name' => 'Bautista',
-            'deceased_gender' => 'female',
-        ]);
-
-        $response->assertOk()
-            ->assertJsonPath('success', true)
-            ->assertJsonPath('data.status', 'pending');
-
-        $this->assertDatabaseHas('inquiries', ['contact_number' => '+63 900 111 2222']);
-        $this->assertDatabaseCount('clients', 0);
-    }
-
     public function test_authenticated_dashboard_returns_stats(): void
     {
         Plot::factory()->count(5)->create();

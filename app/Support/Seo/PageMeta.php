@@ -93,15 +93,6 @@ final class PageMeta
                 ['name' => 'Inquirer Form', 'path' => '/inquirer-form'],
             ],
         ],
-        'inquiry' => [
-            'title' => 'Memorial Lot Inquiry',
-            'path' => '/inquiry',
-            'description' => 'Ask the RCC Memorial Clerks a question about a burial lot, an interred relative, or a contract at {name}, Solano, Nueva Vizcaya.',
-            'breadcrumb' => [
-                ['name' => 'Home', 'path' => '/'],
-                ['name' => 'Inquiry', 'path' => '/inquiry'],
-            ],
-        ],
     ];
 
     /** Human-facing page names for the routes that are not indexable. */

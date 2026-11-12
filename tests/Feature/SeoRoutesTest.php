@@ -267,7 +267,7 @@ class SeoRoutesTest extends TestCase
         $this->assertStringContainsString('<loc>'.url('/').'</loc>', $body);
         $this->assertStringContainsString('<loc>'.url('/map').'</loc>', $body);
         $this->assertStringContainsString('<loc>'.url('/inquirer-form').'</loc>', $body);
-        $this->assertStringContainsString('<loc>'.url('/inquiry').'</loc>', $body);
+        $this->assertStringNotContainsString('<loc>'.url('/inquiry').'</loc>', $body);
 
         // Authenticated surfaces never belong in a sitemap.
         $this->assertStringNotContainsString('/admin', $body);

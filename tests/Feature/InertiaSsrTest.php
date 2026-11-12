@@ -208,7 +208,7 @@ class InertiaSsrTest extends TestCase
     {
         config(['inertia.ssr.enabled' => false]);
 
-        foreach (['/', '/map', '/inquiry', '/inquirer-form', '/login'] as $uri) {
+        foreach (['/', '/map', '/inquirer-form', '/login'] as $uri) {
             $html = $this->get($uri)->assertOk()->getContent();
 
             $this->assertStringContainsString('<div id="app"', $html, $uri);

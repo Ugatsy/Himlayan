@@ -5,7 +5,6 @@ import cemeteryMemorialBgImg from '@/assets/images/cemetery_memorial_bg_17849664
 
 interface NextStepsProps {
     mapEnabled: boolean;
-    inquiryEnabled: boolean;
     inquirerFormEnabled: boolean;
 }
 
@@ -21,7 +20,6 @@ interface NextStepsProps {
  */
 export const NextSteps: React.FC<NextStepsProps> = ({
     mapEnabled,
-    inquiryEnabled,
     inquirerFormEnabled,
 }) => (
     <section className="relative overflow-hidden bg-navy py-24 text-center text-navy-fg">
@@ -64,15 +62,6 @@ export const NextSteps: React.FC<NextStepsProps> = ({
                         className="cursor-pointer rounded-full border border-gold/40 bg-navy/70 px-8 py-4 text-sm font-bold text-navy-fg backdrop-blur-md transition-colors hover:bg-navy-soft"
                     >
                         Start an Inquirer Form
-                    </button>
-                )}
-                {inquiryEnabled && (
-                    <button
-                        type="button"
-                        onClick={() => router.visit('/inquiry')}
-                        className="cursor-pointer rounded-full border border-white/25 bg-white/10 px-8 py-4 text-sm font-bold text-navy-fg backdrop-blur-md transition-colors hover:bg-white/20"
-                    >
-                        Submit an Inquiry
                     </button>
                 )}
             </div>

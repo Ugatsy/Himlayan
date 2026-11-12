@@ -2,7 +2,7 @@ export type UserRole = 'super_admin' | 'rcc' | 'engineer';
 
 export type AdminModuleKey = 'dashboard' | 'contracts' | 'reports' | 'map' | 'ordinance';
 
-export type PublicToolKey = 'map' | 'inquiry' | 'inquirer_form' | 'inquirer_family_lot';
+export type PublicToolKey = 'map' | 'inquirer_form' | 'inquirer_family_lot';
 
 export type EngineerToolKey =
   | 'standard'

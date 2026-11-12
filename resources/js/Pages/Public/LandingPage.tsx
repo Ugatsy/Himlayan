@@ -37,7 +37,6 @@ export const LandingPage: React.FC = () => {
     const features = props.features;
 
     const mapEnabled = features?.tools?.map?.enabled ?? true;
-    const inquiryEnabled = features?.tools?.inquiry?.enabled ?? true;
     const inquirerFormEnabled = features?.tools?.inquirer_form?.enabled ?? true;
 
     const [searchQuery, setSearchQuery] = useState('');
@@ -209,7 +208,6 @@ export const LandingPage: React.FC = () => {
 
                 <NextSteps
                     mapEnabled={mapEnabled}
-                    inquiryEnabled={inquiryEnabled}
                     inquirerFormEnabled={inquirerFormEnabled}
                 />
             </main>

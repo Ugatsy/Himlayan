@@ -60,9 +60,6 @@ Route::get('/map', function () {
     return Inertia::render('Public/MemorialMapPage');
 })->middleware('feature:map')->name('map');
 
-Route::get('/inquiry', function () {
-    return Inertia::render('Public/InquiryPage');
-})->middleware('feature:inquiry')->name('inquiry');
 
 Route::get('/inquirer-form', function () {
     return Inertia::render('Public/InquirerFormPage', [
@@ -248,7 +245,6 @@ Route::prefix('api')->middleware(['web', 'throttle:api'])->group(function () {
     Route::get('settings/public', [SettingsController::class, 'publicInfo']);
     Route::get('stats/map-usage', [MapUsageController::class, 'show']);
     Route::post('stats/map-usage/increment', [MapUsageController::class, 'increment'])->middleware('feature:map');
-    Route::post('inquiries', [InquiryController::class, 'store'])->middleware('feature:inquiry');
     Route::post('inquirer-inquiries', [InquiryController::class, 'storeInquirer'])->middleware('feature:inquirer_form');
     Route::get('inquirer/lot-quote', [InquiryController::class, 'publicLotQuote'])->middleware('feature:inquirer_form');
     Route::get('inquirer/municipalities', [InquiryController::class, 'municipalities']);
