@@ -230,7 +230,12 @@ const RotatedImageOverlay: React.FC<RotatedImageOverlayProps> = ({
     window.addEventListener('pointercancel', onUp);
   };
 
-  const startResize = (e: React.PointerEvent) => {
+  /**
+   * sx/sy name the dragged corner (-1 = west/north, 1 = east/south). The
+   * opposite corner stays put, so dragging any corner inward shrinks the image.
+   * The handles sit on the unrotated box, so the drag is read in screen axes.
+   */
+  const startResize = (e: React.PointerEvent, sx: 1 | -1, sy: 1 | -1) => {
     e.stopPropagation();
     e.preventDefault();
     (e.target as HTMLElement).setPointerCapture?.(e.pointerId);
@@ -245,34 +250,26 @@ const RotatedImageOverlay: React.FC<RotatedImageOverlayProps> = ({
     const startLng = img.center_lng;
     const startWidthM = img.width_m;
     const startHeightM = img.height_m;
-    const startRotation = img.rotation || 0;
     const aspect = startWidthM / startHeightM;
-
-    const startAngle = -startRotation * Math.PI / 180;
-    const cosR = Math.cos(startAngle);
-    const sinR = Math.sin(startAngle);
 
     const onMove = (ev: PointerEvent) => {
       ev.preventDefault();
       const dx = ev.clientX - startX;
       const dy = ev.clientY - startY;
-      const rotDx = dx * cosR - dy * sinR;
-      const rotDy = dx * sinR + dy * cosR;
 
       const ppm = pixelsPerMeter(startLat, map!.getZoom());
-      const deltaM = (rotDx + rotDy) / 2 / Math.max(ppm, 0.01);
-      const sign = deltaM >= 0 ? 1 : -1;
-      const newWidthM = Math.max(0.1, startWidthM + sign * Math.abs(deltaM));
+      // Outward movement of this corner, averaged over both axes, grows the image.
+      const deltaM = (sx * dx + sy * dy) / 2 / Math.max(ppm, 0.01);
+      const newWidthM = Math.max(0.1, startWidthM + deltaM);
       const newHeightM = newWidthM / aspect;
 
-      const halfLatM = (newHeightM - startHeightM) / 2;
-      const halfLngM = (newWidthM - startWidthM) / 2;
-      const dLat = halfLatM / M_PER_DEG_LAT;
-      const dLng = halfLngM / metersPerDegLng(startLat);
+      // Shift the centre half the growth toward the dragged corner (screen y points south).
+      const southM = sy * (newHeightM - startHeightM) / 2;
+      const eastM = sx * (newWidthM - startWidthM) / 2;
 
       onUpdateRef.current(img.id, {
-        center_lat: startLat - dLat,
-        center_lng: startLng - dLng,
+        center_lat: startLat - southM / M_PER_DEG_LAT,
+        center_lng: startLng + eastM / metersPerDegLng(startLat),
         width_m: newWidthM,
         height_m: newHeightM,
       });
@@ -334,11 +331,11 @@ const RotatedImageOverlay: React.FC<RotatedImageOverlayProps> = ({
   const sw = projectedCorners[3];
 
   const cornerPositions = [
-    { pt: nw, cursor: 'nw-resize' },
-    { pt: ne, cursor: 'ne-resize' },
-    { pt: se, cursor: 'se-resize' },
-    { pt: sw, cursor: 'sw-resize' },
-  ];
+    { pt: nw, cursor: 'nw-resize', sx: -1, sy: -1 },
+    { pt: ne, cursor: 'ne-resize', sx: 1, sy: -1 },
+    { pt: se, cursor: 'se-resize', sx: 1, sy: 1 },
+    { pt: sw, cursor: 'sw-resize', sx: -1, sy: 1 },
+  ] as const;
 
   const topCenter = { x: (nw.x + ne.x) / 2, y: (nw.y + ne.y) / 2 };
   const rotAnchor = { x: topCenter.x, y: topCenter.y - 32 };
@@ -364,10 +361,10 @@ const RotatedImageOverlay: React.FC<RotatedImageOverlayProps> = ({
             />
           </svg>
 
-          {cornerPositions.map(({ pt, cursor }, i) => (
+          {cornerPositions.map(({ pt, cursor, sx, sy }, i) => (
             <div
               key={i}
-              onPointerDown={startResize}
+              onPointerDown={(e) => startResize(e, sx, sy)}
               onMouseEnter={handleMouseEnter}
               onMouseLeave={handleMouseLeave}
               style={{
