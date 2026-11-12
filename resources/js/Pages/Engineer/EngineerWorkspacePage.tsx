@@ -7419,14 +7419,14 @@ export default function EngineerWorkspacePage() {
                         void loadCemeteryGisData(cem.id);
                       }
                     }}
-                    className={`w-full text-foreground rounded-full px-4 py-2.5 text-xs font-bold font-body flex items-center justify-between shadow-sm border transition-all cursor-pointer ${
+                    className={`w-full rounded-full px-4 py-2.5 text-xs font-bold font-body flex items-center justify-between shadow-sm border transition-all cursor-pointer ${
                       isActive
-                        ? 'bg-primary text-primary-fg border-primary-dark'
-                        : 'bg-card text-foreground border-border hover:bg-muted hover:border-primary/40'
+                        ? 'bg-card text-foreground border-card'
+                        : 'bg-primary-fg/10 text-primary-fg border-primary-fg/15 hover:bg-primary-fg/20'
                     }`}
                   >
                     <div className="flex items-center gap-2 truncate">
-                      <span className={`w-2.5 h-2.5 rounded-full ${isActive ? 'bg-secondary animate-pulse' : 'bg-muted-fg'} shrink-0`} />
+                      <span className={`w-2.5 h-2.5 rounded-full ${isActive ? 'bg-secondary animate-pulse' : 'bg-primary-fg/40'} shrink-0`} />
                       <span className="truncate font-bold">{cem.name}</span>
                     </div>
                     <div className="flex items-center gap-1.5 shrink-0 ml-1.5" onClick={(e) => e.stopPropagation()}>
@@ -7444,7 +7444,7 @@ export default function EngineerWorkspacePage() {
                           setEditCemeteryImageError('');
                           setShowEditCemeteryModal(true);
                         }}
-                        className="p-1 text-muted-fg hover:text-primary hover:bg-primary/10 rounded-full transition-colors cursor-pointer"
+                        className="p-1 opacity-60 hover:opacity-100 rounded-full transition-colors cursor-pointer"
                         title="Edit Cemetery Details"
                       >
                         <Pencil className="w-3.5 h-3.5" />
@@ -7457,7 +7457,7 @@ export default function EngineerWorkspacePage() {
                             setDeleteCemeteryConfirmWord('');
                             setShowDeleteCemeteryPrompt(true);
                           }}
-                          className="p-1 text-muted-fg hover:text-destructive hover:bg-destructive/10 rounded-full transition-colors cursor-pointer"
+                          className="p-1 opacity-60 hover:opacity-100 hover:text-destructive rounded-full transition-colors cursor-pointer"
                           title="Delete Cemetery"
                         >
                           <Trash2 className="w-3.5 h-3.5" />
