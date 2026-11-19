@@ -111,7 +111,7 @@ class User extends Authenticatable
      */
     public function getFullNameAttribute(): string
     {
-        return $this->name;
+        return $this->name ?? '';
     }
 
     /**
