@@ -73,13 +73,13 @@ class UserInviteFlowTest extends TestCase
 
     public function test_user_sets_password_and_is_logged_in(): void
     {
-        $user = $this->preAuthorizedUser(['role' => 'rcc']);
+        $user = $this->preAuthorizedUser(['role' => 'cemetery_admin']);
         $invite = $this->makeInvite($user);
 
         $this->post('/invite/'.$invite->token, [
             'password' => 'Sup3rSecret!',
             'password_confirmation' => 'Sup3rSecret!',
-        ])->assertRedirect(route('rcc.dashboard'));
+        ])->assertRedirect(route('cemetery-admin.dashboard'));
 
         $this->assertAuthenticatedAs($user);
 
@@ -374,7 +374,7 @@ class UserInviteFlowTest extends TestCase
     public function test_reading_the_invite_link_rejects_a_user_who_already_has_a_password(): void
     {
         $admin = $this->admin();
-        $user = User::factory()->create(['role' => 'rcc']);
+        $user = User::factory()->create(['role' => 'cemetery_admin']);
 
         $this->actingAs($admin)
             ->getJson("/api/users/{$user->id}/invite-url")
@@ -385,11 +385,11 @@ class UserInviteFlowTest extends TestCase
     /** The endpoint exposes a live password-set token, so it is super-admin only. */
     public function test_reading_the_invite_link_is_restricted_to_super_admins(): void
     {
-        $rcc = User::factory()->create(['role' => 'rcc']);
+        $cemeteryAdmin = User::factory()->create(['role' => 'cemetery_admin']);
         $user = $this->preAuthorizedUser();
         $this->makeInvite($user);
 
-        $this->actingAs($rcc)
+        $this->actingAs($cemeteryAdmin)
             ->getJson("/api/users/{$user->id}/invite-url")
             ->assertForbidden();
     }
@@ -435,7 +435,7 @@ class UserInviteFlowTest extends TestCase
     private function preAuthorizedUser(array $overrides = []): User
     {
         return User::factory()->create(array_merge([
-            'role' => 'rcc',
+            'role' => 'cemetery_admin',
             'password' => null,
             'auth_method' => 'password',
             'must_set_password' => true,
@@ -480,7 +480,7 @@ class UserInviteFlowTest extends TestCase
         $this->post('/invite/'.$invite->token, [
             'password' => 'Sup3rSecret!',
             'password_confirmation' => 'Sup3rSecret!',
-        ])->assertRedirect(route('rcc.dashboard'));
+        ])->assertRedirect(route('cemetery-admin.dashboard'));
 
         $fresh = $user->fresh();
         self::assertTrue(Hash::check('Sup3rSecret!', (string) $fresh->password));

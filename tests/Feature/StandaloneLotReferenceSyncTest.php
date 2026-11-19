@@ -12,7 +12,7 @@ use Tests\TestCase;
 
 class StandaloneLotReferenceSyncTest extends TestCase
 {
-    private User $rcc;
+    private User $cemeteryAdmin;
 
     private User $engineer;
 
@@ -25,7 +25,7 @@ class StandaloneLotReferenceSyncTest extends TestCase
         }
         $this->assertSame(':memory:', config('database.connections.sqlite.database'));
         $this->artisan('migrate', ['--force' => true])->assertExitCode(0);
-        $this->rcc = User::factory()->create(['role' => 'rcc', 'name' => 'TEST RCC']);
+        $this->cemeteryAdmin = User::factory()->create(['role' => 'cemetery_admin', 'name' => 'TEST CEMETERY ADMIN']);
         $this->engineer = User::factory()->create(['role' => 'engineer', 'name' => 'TEST ENGINEER']);
     }
 
@@ -42,12 +42,17 @@ class StandaloneLotReferenceSyncTest extends TestCase
 
     private function import(string $reference, bool $confirmed = true): DeceasedRecord
     {
-        $this->actingAs($this->rcc)->postJson('/api/import/contracts', [
+        $this->actingAs($this->cemeteryAdmin)->postJson('/api/import/contracts', [
             'rows' => [['record_type' => 'deceased_only', 'deceased_name' => 'TEST REFERENCE PERSON', 'tomb' => $reference]],
-            'historical_occupancy_register' => $confirmed,
         ])->assertOk()->assertJsonPath('created', 1);
 
-        return DeceasedRecord::where('full_name', 'TEST REFERENCE PERSON')->sole();
+        $record = DeceasedRecord::where('full_name', 'TEST REFERENCE PERSON')->sole();
+        if (! $confirmed) {
+            // A record imported before every import counted as a burial.
+            $record->update(['historical_occupancy_confirmed' => false]);
+        }
+
+        return $record;
     }
 
     private function assertStatus(Plot $plot, string $status, int $used): void
@@ -60,7 +65,7 @@ class StandaloneLotReferenceSyncTest extends TestCase
         $this->assertTrue(Plot::whereKey($plot->id)->wherePlotStatus($status)->exists());
     }
 
-    public function test_engineer_rename_detaches_old_reference_and_rcc_reference_edit_restores_occupancy(): void
+    public function test_engineer_rename_detaches_old_reference_and_cemetery_admin_reference_edit_restores_occupancy(): void
     {
         $plot = $this->plot('NMC-01');
         $record = $this->import('NMC-01');
@@ -74,7 +79,7 @@ class StandaloneLotReferenceSyncTest extends TestCase
         $this->assertStatus($plot, 'available', 0);
 
         Event::fake([PlotWorkspaceChanged::class]);
-        $this->actingAs($this->rcc)->putJson('/api/deceased-records/'.$record->id, ['legacy_plot_location' => 'NMC-02'])
+        $this->actingAs($this->cemeteryAdmin)->putJson('/api/deceased-records/'.$record->id, ['legacy_plot_location' => 'NMC-02'])
             ->assertOk()->assertJsonPath('data.plot_id', $plot->id)->assertJsonPath('auto_matched.0.result', 'MATCHED');
         $this->assertSame($plot->id, $record->refresh()->plot_id);
         $this->assertTrue($record->historical_occupancy_confirmed);
@@ -96,7 +101,7 @@ class StandaloneLotReferenceSyncTest extends TestCase
     {
         $plot = $this->plot('NMC-01');
         $record = $this->import('NMC-01');
-        $this->actingAs($this->rcc)->putJson('/api/deceased-records/'.$record->id, ['legacy_plot_location' => 'NMC-02'])
+        $this->actingAs($this->cemeteryAdmin)->putJson('/api/deceased-records/'.$record->id, ['legacy_plot_location' => 'NMC-02'])
             ->assertOk()->assertJsonPath('data.plot_id', null)->assertJsonPath('auto_matched.0.result', 'UNMATCHED');
         $this->assertStatus($plot, 'available', 0);
         $this->actingAs($this->engineer)->putJson('/api/plots/bulk', ['plots' => [['id' => $plot->id, 'plot_number' => 'NMC-02']]])
@@ -110,7 +115,7 @@ class StandaloneLotReferenceSyncTest extends TestCase
         $old = $this->plot('NMC-01');
         $new = $this->plot('NMC-02');
         $record = $this->import('NMC-01');
-        $this->actingAs($this->rcc)->putJson('/api/deceased-records/'.$record->id, ['legacy_plot_location' => ' nmc - 02 '])
+        $this->actingAs($this->cemeteryAdmin)->putJson('/api/deceased-records/'.$record->id, ['legacy_plot_location' => ' nmc - 02 '])
             ->assertOk()->assertJsonPath('data.plot_id', $new->id);
         $this->assertStatus($old, 'available', 0);
         $this->assertStatus($new, 'occupied', 1);
@@ -122,7 +127,7 @@ class StandaloneLotReferenceSyncTest extends TestCase
         $full = $this->plot('NMC-02', 1);
         DeceasedRecord::create(['id' => 'existing-occupant', 'full_name' => 'TEST EXISTING PERSON', 'plot_id' => $full->id]);
         $record = $this->import('NMC-01');
-        $this->actingAs($this->rcc)->putJson('/api/deceased-records/'.$record->id, ['legacy_plot_location' => 'NMC-02'])
+        $this->actingAs($this->cemeteryAdmin)->putJson('/api/deceased-records/'.$record->id, ['legacy_plot_location' => 'NMC-02'])
             ->assertOk()->assertJsonPath('data.plot_id', null)->assertJsonPath('auto_matched.0.result', 'CAPACITY_EXCEEDED');
         $this->assertStatus($old, 'available', 0);
         $this->assertStatus($full, 'full', 1);
@@ -133,7 +138,7 @@ class StandaloneLotReferenceSyncTest extends TestCase
         $first = $this->plot('NMC-02');
         $second = $this->plot('NMC-02');
         $record = $this->import('NMC-01');
-        $this->actingAs($this->rcc)->putJson('/api/deceased-records/'.$record->id, ['legacy_plot_location' => 'NMC-02'])
+        $this->actingAs($this->cemeteryAdmin)->putJson('/api/deceased-records/'.$record->id, ['legacy_plot_location' => 'NMC-02'])
             ->assertOk()->assertJsonPath('data.plot_id', null)->assertJsonPath('auto_matched.0.result', 'AMBIGUOUS');
         $second->delete();
         $this->putJson('/api/deceased-records/'.$record->id, ['legacy_plot_location' => 'NMC-02'])
@@ -144,7 +149,7 @@ class StandaloneLotReferenceSyncTest extends TestCase
     {
         $plot = $this->plot('NMC-01');
         $record = $this->import('NMC-01');
-        $this->actingAs($this->rcc)->putJson('/api/deceased-records/'.$record->id, ['legacy_plot_location' => null])
+        $this->actingAs($this->cemeteryAdmin)->putJson('/api/deceased-records/'.$record->id, ['legacy_plot_location' => null])
             ->assertOk()->assertJsonPath('data.plot_id', null);
         $this->assertTrue($record->refresh()->historical_occupancy_confirmed);
         $this->assertStatus($plot, 'available', 0);
@@ -155,18 +160,18 @@ class StandaloneLotReferenceSyncTest extends TestCase
     {
         $plot = $this->plot('NMC-02');
         $record = $this->import('NMC-01', false);
-        $this->actingAs($this->rcc)->putJson('/api/deceased-records/'.$record->id, ['legacy_plot_location' => 'NMC-02'])
+        $this->actingAs($this->cemeteryAdmin)->putJson('/api/deceased-records/'.$record->id, ['legacy_plot_location' => 'NMC-02'])
             ->assertOk()->assertJsonPath('data.plot_id', $plot->id);
         $this->assertFalse($record->refresh()->historical_occupancy_confirmed);
         $this->assertStatus($plot, 'available', 0);
     }
 
-    public function test_engineer_cannot_edit_the_rcc_reference_and_invalid_input_does_not_detach(): void
+    public function test_engineer_cannot_edit_the_cemetery_admin_reference_and_invalid_input_does_not_detach(): void
     {
         $plot = $this->plot('NMC-01');
         $record = $this->import('NMC-01');
         $this->actingAs($this->engineer)->putJson('/api/deceased-records/'.$record->id, ['legacy_plot_location' => 'NMC-02'])->assertForbidden();
-        $this->actingAs($this->rcc)->putJson('/api/deceased-records/'.$record->id, ['legacy_plot_location' => ['NMC-02']])->assertUnprocessable();
+        $this->actingAs($this->cemeteryAdmin)->putJson('/api/deceased-records/'.$record->id, ['legacy_plot_location' => ['NMC-02']])->assertUnprocessable();
         $this->assertSame($plot->id, $record->refresh()->plot_id);
     }
 
@@ -194,7 +199,7 @@ class StandaloneLotReferenceSyncTest extends TestCase
             'plot_id' => $plot->id, 'status' => 'released', 'total_amount' => 0,
         ]);
         $record = DeceasedRecord::create(['id' => 'sync-contract-person', 'full_name' => 'TEST CONTRACT PERSON', 'contract_id' => $contract->id, 'plot_id' => $plot->id]);
-        $this->actingAs($this->rcc)->putJson('/api/deceased-records/'.$record->id, ['legacy_plot_location' => 'NMC-02'])
+        $this->actingAs($this->cemeteryAdmin)->putJson('/api/deceased-records/'.$record->id, ['legacy_plot_location' => 'NMC-02'])
             ->assertUnprocessable()->assertJsonValidationErrors('legacy_plot_location');
         $this->putJson('/api/deceased-records/'.$record->id, ['plot_id' => $other->id])->assertOk()->assertJsonPath('data.plot_id', $plot->id);
         $this->assertSame('released', $contract->refresh()->status);

@@ -71,8 +71,8 @@ export const ROLE_OPTIONS: RoleOption[] = [
         icon: HardHat,
     },
     {
-        value: 'rcc',
-        label: 'RCC Clerk',
+        value: 'cemetery_admin',
+        label: 'Cemetery Admin',
         description: 'Records, contracts, payments and reports.',
         icon: ClipboardList,
     },
@@ -123,7 +123,7 @@ export const roleTone = (role: string): AdminBadgeTone => {
     switch (role) {
         case 'super_admin':
             return 'primary';
-        case 'rcc':
+        case 'cemetery_admin':
             return 'success';
         default:
             return 'muted';

@@ -25,7 +25,7 @@ class ContractCreateController extends Controller
 
         $cemeteryMaps = CemeteryMap::orderBy('name')->get(['id', 'name', 'cemetery_id']);
 
-        $rccStaff = User::where('role', 'rcc')->orderBy('name')->get();
+        $cemeteryAdminStaff = User::where('role', 'cemetery_admin')->orderBy('name')->get();
         $ordinanceFees = RentalComputationService::fees();
 
         $deceasedRecordId = $request->query('deceased_record_id');
@@ -37,7 +37,7 @@ class ContractCreateController extends Controller
             'inquiries' => $inquiries,
             'plots' => $plots,
             'cemeteryMaps' => $cemeteryMaps,
-            'rccStaff' => $rccStaff,
+            'cemeteryAdminStaff' => $cemeteryAdminStaff,
             'ordinanceFees' => $ordinanceFees,
             'deceasedRecord' => $deceasedRecord,
         ]);

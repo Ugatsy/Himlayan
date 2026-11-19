@@ -73,12 +73,12 @@ class WorkspacePresenceTest extends TestCase
         self::assertSame((string) $admin->id, $channelData['user_id']);
     }
 
-    public function test_unrelated_rcc_user_is_denied_the_presence_channel(): void
+    public function test_unrelated_cemetery_admin_user_is_denied_the_presence_channel(): void
     {
         $cemetery = $this->cemetery();
-        $rcc = User::factory()->create(['role' => User::ROLE_RCC]);
+        $cemeteryAdmin = User::factory()->create(['role' => User::ROLE_CEMETERY_ADMIN]);
 
-        $this->actingAs($rcc)->postJson('/broadcasting/auth', [
+        $this->actingAs($cemeteryAdmin)->postJson('/broadcasting/auth', [
             'socket_id' => '123.456',
             'channel_name' => 'presence-engineer.cemetery.'.$cemetery->id,
         ])->assertForbidden();

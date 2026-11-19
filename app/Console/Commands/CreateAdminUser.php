@@ -13,7 +13,7 @@ class CreateAdminUser extends Command
     protected $signature = 'admin:create
                             {--email= : Email address for the admin}
                             {--name= : Display name}
-                            {--role=super_admin : Role (super_admin, rcc, engineer)}
+                            {--role=super_admin : Role (super_admin, cemetery_admin, engineer)}
                             {--password= : Password; falls back to a hidden prompt, then ADMIN_PASSWORD env}';
 
     protected $description = 'Create one initial admin account (invite-only bootstrap) — everyone else is invited from /admin/users';

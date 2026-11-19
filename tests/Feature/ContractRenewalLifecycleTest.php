@@ -15,21 +15,22 @@ use Tests\TestCase;
 class ContractRenewalLifecycleTest extends TestCase
 {
     use RefreshDatabase;
+    use \Tests\Support\RenewsContracts;
 
-    private User $rccUser;
+    private User $cemeteryAdminUser;
 
     protected function setUp(): void
     {
         parent::setUp();
         $this->seed(DatabaseSeeder::class);
 
-        $this->rccUser = User::query()->firstOrCreate(
-            ['email' => 'rcc-renewal@himlayan.gov.ph'],
+        $this->cemeteryAdminUser = User::query()->firstOrCreate(
+            ['email' => 'cemetery-admin-renewal@himlayan.gov.ph'],
             [
-                'id' => 'test-rcc-renewal',
-                'name' => 'Test RCC Renewal',
+                'id' => 'test-cemetery-admin-renewal',
+                'name' => 'Test Cemetery Admin Renewal',
                 'password' => 'Admin@123',
-                'role' => 'rcc',
+                'role' => 'cemetery_admin',
                 'is_active' => true,
             ],
         );
@@ -104,7 +105,7 @@ class ContractRenewalLifecycleTest extends TestCase
 
     private function workspace(string $contractId): array
     {
-        $res = $this->actingAs($this->rccUser)
+        $res = $this->actingAs($this->cemeteryAdminUser)
             ->getJson("/api/contracts/{$contractId}/workspace");
 
         $res->assertOk()->assertJson(['success' => true]);
@@ -112,15 +113,22 @@ class ContractRenewalLifecycleTest extends TestCase
         return $res->json('data');
     }
 
-    private function renewPayload(array $overrides = []): array
+    /**
+     * Confirm a Renew Only on an imported contract. Its imported term is
+     * not trusted, so the paid-through date is Cemetery Admin-verified first.
+     */
+    private function renew(Contract $contract, array $overrides = []): \Illuminate\Testing\TestResponse
     {
-        return array_merge([
-            'add_deceased' => false,
-            'payment_amount' => 15000,
-            'payment_date' => now()->toDateString(),
-            'receipt_number' => 'OR-RL-'.random_int(1000, 9999),
-            'payment_method' => 'cash',
-        ], $overrides);
+        $this->verifyFact($this->cemeteryAdminUser, $contract, 'paid_through_date', now()->subYear()->toDateString());
+
+        return $this->postRenewal($this->cemeteryAdminUser, $contract, $overrides);
+    }
+
+    private function renewed(Contract $contract, array $overrides = []): Contract
+    {
+        $response = $this->renew($contract, $overrides)->assertOk()->assertJsonPath('success', true);
+
+        return Contract::findOrFail($response->json('data.id'));
     }
 
     // 1. Historical imported contract (plot assigned) → renew only, no generate
@@ -140,51 +148,52 @@ class ContractRenewalLifecycleTest extends TestCase
         $this->assertTrue($ws['can_renew']);
     }
 
-    // 2. Renewed imported contract → enters current cycle (paid, not historical)
+    // 2. Renewing an import creates a NEW current-cycle contract; the import stays historical
     public function test_renewed_imported_contract_enters_current_cycle(): void
     {
         $plot = $this->createPlot();
         $contract = $this->createImportedContract($plot);
-        $importBatchId = $contract->import_batch_id;
+        $before = $contract->fresh()->getAttributes();
 
-        $this->actingAs($this->rccUser)
-            ->postJson("/api/contracts/{$contract->id}/renew", $this->renewPayload())
-            ->assertOk()
-            ->assertJsonPath('success', true);
+        $renewal = $this->renewed($contract);
 
+        // The imported cycle is permanent history — never rewritten by a renewal.
         $fresh = $contract->fresh();
-        $this->assertSame($importBatchId, $fresh->import_batch_id, 'import_batch_id must remain as permanent provenance');
-        $this->assertNotNull($fresh->workflow_reset_at);
-        $this->assertFalse($fresh->isHistoricalImportCycle());
-        $this->assertTrue($fresh->isCurrentWorkflowCycle());
-        $this->assertSame(Contract::STATUS_PAID, $fresh->status);
-        $this->assertSame('renewal', $fresh->contract_type);
-        $this->assertSame(1, (int) $fresh->renewal_count);
+        $this->assertEquals($before, $fresh->getAttributes());
+        $this->assertTrue($fresh->isHistoricalImportCycle());
 
-        $ws = $this->workspace($contract->id);
+        $this->assertSame($contract->id, $renewal->renewed_from_contract_id);
+        $this->assertNull($renewal->import_batch_id);
+        $this->assertTrue($renewal->isCurrentWorkflowCycle());
+        $this->assertSame(Contract::STATUS_PAID, $renewal->status);
+        $this->assertSame('renewal', $renewal->contract_type);
+        $this->assertSame(1, (int) $renewal->renewal_count);
+        $this->assertSame($plot->id, $renewal->plot_id);
+
+        $ws = $this->workspace($renewal->id);
         $this->assertFalse($ws['is_historical_cycle']);
-        $this->assertTrue($ws['is_imported']);
         $this->assertSame('not_started', $ws['stages']['print']);
         $this->assertSame('generate_contract', $ws['nextAction']['key']);
+
+        $old = $this->workspace($contract->id);
+        $this->assertTrue($old['is_historical_cycle']);
+        $this->assertSame('historical', $old['stages']['release']);
+        $this->assertSame('open_newer_cycle', $old['nextAction']['key']);
     }
 
     // 3. Generate after renewal → pending_approval
     public function test_generate_after_renewal_is_allowed(): void
     {
         $plot = $this->createPlot();
-        $contract = $this->createImportedContract($plot);
+        $renewal = $this->renewed($this->createImportedContract($plot));
 
-        $this->actingAs($this->rccUser)
-            ->postJson("/api/contracts/{$contract->id}/renew", $this->renewPayload())
-            ->assertOk();
-
-        $this->actingAs($this->rccUser)
-            ->postJson("/api/contracts/{$contract->id}/generate")
+        $this->actingAs($this->cemeteryAdminUser)
+            ->postJson("/api/contracts/{$renewal->id}/generate")
             ->assertOk()
             ->assertJsonPath('success', true)
             ->assertJsonPath('data.status', Contract::STATUS_PENDING_APPROVAL);
 
-        $ws = $this->workspace($contract->id);
+        $ws = $this->workspace($renewal->id);
         $this->assertSame('complete', $ws['stages']['print']);
         $this->assertSame('needs_action', $ws['stages']['approval']);
         $this->assertSame('approve_treasurer', $ws['nextAction']['key']);
@@ -194,83 +203,60 @@ class ContractRenewalLifecycleTest extends TestCase
     public function test_approval_after_renewal_requires_both_signatures(): void
     {
         $plot = $this->createPlot();
-        $contract = $this->createImportedContract($plot);
+        $renewal = $this->renewed($this->createImportedContract($plot));
 
-        $this->actingAs($this->rccUser)
-            ->postJson("/api/contracts/{$contract->id}/renew", $this->renewPayload())
-            ->assertOk();
-
-        $this->actingAs($this->rccUser)
-            ->postJson("/api/contracts/{$contract->id}/generate")
+        $this->actingAs($this->cemeteryAdminUser)
+            ->postJson("/api/contracts/{$renewal->id}/generate")
             ->assertOk();
 
         // Finalize must be blocked until both approvals exist
-        $this->actingAs($this->rccUser)
-            ->postJson("/api/contracts/{$contract->id}/finalize")
+        $this->actingAs($this->cemeteryAdminUser)
+            ->postJson("/api/contracts/{$renewal->id}/finalize")
             ->assertStatus(422);
 
-        $this->actingAs($this->rccUser)
-            ->postJson("/api/contracts/{$contract->id}/approve-treasurer")
+        $this->actingAs($this->cemeteryAdminUser)
+            ->postJson("/api/contracts/{$renewal->id}/approve-treasurer")
             ->assertOk();
 
-        $this->actingAs($this->rccUser)
-            ->postJson("/api/contracts/{$contract->id}/approve-mayor")
+        $this->actingAs($this->cemeteryAdminUser)
+            ->postJson("/api/contracts/{$renewal->id}/approve-mayor")
             ->assertOk()
             ->assertJsonPath('data.status', Contract::STATUS_APPROVED);
 
-        $fresh = $contract->fresh();
+        $fresh = $renewal->fresh();
         $this->assertNotNull($fresh->approved_by_treasurer_at);
         $this->assertNotNull($fresh->approved_by_mayor_at);
     }
 
-    // 5. Release after renewal → released, can renew again
+    // 5. Release after renewal → released, and the released renewal can itself be renewed
     public function test_release_after_renewal_then_can_renew_again(): void
     {
         $plot = $this->createPlot();
-        $contract = $this->createImportedContract($plot);
+        $renewal = $this->renewed($this->createImportedContract($plot));
 
-        $this->actingAs($this->rccUser)
-            ->postJson("/api/contracts/{$contract->id}/renew", $this->renewPayload())
-            ->assertOk();
+        foreach (['generate', 'approve-treasurer', 'approve-mayor', 'finalize'] as $step) {
+            $this->actingAs($this->cemeteryAdminUser)
+                ->postJson("/api/contracts/{$renewal->id}/{$step}")
+                ->assertOk()
+                ->assertJsonPath('success', true);
+        }
 
-        $this->actingAs($this->rccUser)
-            ->postJson("/api/contracts/{$contract->id}/generate")
-            ->assertOk();
+        $this->assertSame(Contract::STATUS_RELEASED, $renewal->fresh()->status);
 
-        $this->actingAs($this->rccUser)
-            ->postJson("/api/contracts/{$contract->id}/approve-treasurer")
-            ->assertOk();
-
-        $this->actingAs($this->rccUser)
-            ->postJson("/api/contracts/{$contract->id}/approve-mayor")
-            ->assertOk();
-
-        $this->actingAs($this->rccUser)
-            ->postJson("/api/contracts/{$contract->id}/finalize")
-            ->assertOk()
-            ->assertJsonPath('success', true);
-
-        $fresh = $contract->fresh();
-        $this->assertSame(Contract::STATUS_RELEASED, $fresh->status);
-        $this->assertSame(1, (int) $fresh->renewal_count);
-
-        // 10-year gate: renew() reset contract_date to the payment date;
-        // refresh first so the dirty-check sees renew()'s DB writes, then
-        // backdate so the second renewal cycle is due.
-        $contract->refresh()->update(['contract_date' => now()->subYears(10)->toDateString()]);
-
-        $ws = $this->workspace($contract->id);
+        $ws = $this->workspace($renewal->id);
         $this->assertSame('complete', $ws['stages']['release']);
         $this->assertTrue($ws['can_renew']);
 
-        $this->actingAs($this->rccUser)
-            ->postJson("/api/contracts/{$contract->id}/renew", $this->renewPayload([
-                'receipt_number' => 'OR-RL-SECOND-'.random_int(100, 999),
-            ]))
-            ->assertOk()
-            ->assertJsonPath('success', true);
+        // System-computed term: no verification needed for the second cycle.
+        $second = $this->renewContract($this->cemeteryAdminUser, $renewal->fresh());
 
-        $this->assertSame(2, (int) $contract->fresh()->renewal_count);
+        $this->assertSame($renewal->id, $second->renewed_from_contract_id);
+        $this->assertSame(2, (int) $second->renewal_count);
+        $this->assertSame(
+            $renewal->fresh()->expiration_date->toDateString(),
+            $second->commencement_date->toDateString(),
+            'An early renewal extends from the paid-through date',
+        );
     }
 
     // 6. Normal (non-imported) paid contract regression → generate still works
@@ -293,7 +279,7 @@ class ContractRenewalLifecycleTest extends TestCase
         $this->assertFalse($ws['is_historical_cycle']);
         $this->assertSame('generate_contract', $ws['nextAction']['key']);
 
-        $this->actingAs($this->rccUser)
+        $this->actingAs($this->cemeteryAdminUser)
             ->postJson("/api/contracts/{$contract->id}/generate")
             ->assertOk()
             ->assertJsonPath('data.status', Contract::STATUS_PENDING_APPROVAL);
@@ -310,31 +296,27 @@ class ContractRenewalLifecycleTest extends TestCase
         // Force historical paid state (import + no workflow_reset_at)
         $this->assertTrue($contract->fresh()->isHistoricalImportCycle());
 
-        $this->actingAs($this->rccUser)
+        $this->actingAs($this->cemeteryAdminUser)
             ->postJson("/api/contracts/{$contract->id}/generate")
             ->assertStatus(422)
             ->assertJsonPath('success', false);
     }
 
-    // Eligibility: mid-cycle renewed import must not re-renew until released
+    // Eligibility: neither the superseded import nor the in-progress renewal can start another cycle
     public function test_renewed_import_cannot_renew_again_until_released(): void
     {
         $plot = $this->createPlot();
         $contract = $this->createImportedContract($plot);
+        $renewal = $this->renewed($contract);
 
-        $this->actingAs($this->rccUser)
-            ->postJson("/api/contracts/{$contract->id}/renew", $this->renewPayload())
-            ->assertOk();
+        $this->postRenewal($this->cemeteryAdminUser, $contract, ['expected_total_due' => 1])
+            ->assertStatus(409)->assertJsonPath('code', 'SUPERSEDED');
+        $this->postRenewal($this->cemeteryAdminUser, $renewal, ['expected_total_due' => 1])
+            ->assertStatus(422)->assertJsonPath('code', 'NOT_RELEASED');
 
-        // After renew: status=paid, workflow_reset_at set → not eligible
-        $this->actingAs($this->rccUser)
-            ->postJson("/api/contracts/{$contract->id}/renew", $this->renewPayload([
-                'receipt_number' => 'OR-RL-MID-'.random_int(100, 999),
-            ]))
-            ->assertStatus(422);
-
-        $ws = $this->workspace($contract->id);
-        $this->assertFalse($ws['can_renew']);
+        $this->assertFalse($this->workspace($contract->id)['can_renew']);
+        $this->assertFalse($this->workspace($renewal->id)['can_renew']);
+        $this->assertSame(1, Contract::where('renewed_from_contract_id', $contract->id)->count());
     }
 
     // Client edits from the renew form must persist on the Client row
@@ -343,15 +325,12 @@ class ContractRenewalLifecycleTest extends TestCase
         $plot = $this->createPlot();
         $contract = $this->createImportedContract($plot);
 
-        $this->actingAs($this->rccUser)
-            ->postJson("/api/contracts/{$contract->id}/renew", $this->renewPayload([
-                'full_name' => 'Updated, ClientName C.',
-                'address' => '12 Rizal St., Brgy. Centro, Solano',
-                'contact_number' => '09171234567',
-                'email' => 'updated.client@example.com',
-            ]))
-            ->assertOk()
-            ->assertJsonPath('success', true);
+        $this->renewed($contract, [
+            'full_name' => 'Updated, ClientName C.',
+            'address' => '12 Rizal St., Brgy. Centro, Solano',
+            'contact_number' => '09171234567',
+            'email' => 'updated.client@example.com',
+        ]);
 
         $client = $contract->client()->first();
         $this->assertSame('Updated, ClientName C.', $client->full_name);
@@ -385,27 +364,24 @@ class ContractRenewalLifecycleTest extends TestCase
         ]);
         $contract->update(['inquiry_id' => $inquiry->id]);
 
-        $this->actingAs($this->rccUser)
-            ->postJson("/api/contracts/{$contract->id}/renew", $this->renewPayload([
-                'full_name' => 'NewLast, NewFirst B.',
-                'address' => '9 New Ave., Brgy. Mabini, Solano',
+        $this->renewed($contract, [
+            'full_name' => 'NewLast, NewFirst B.',
+            'address' => '9 New Ave., Brgy. Mabini, Solano',
+            'contact_number' => '09179999999',
+            'email' => 'new@example.com',
+            'client' => [
+                'last_name' => 'NewLast',
+                'first_name' => 'NewFirst',
+                'middle_initial' => 'B',
+                'gender' => 'female',
                 'contact_number' => '09179999999',
                 'email' => 'new@example.com',
-                'client' => [
-                    'last_name' => 'NewLast',
-                    'first_name' => 'NewFirst',
-                    'middle_initial' => 'B',
-                    'gender' => 'female',
-                    'contact_number' => '09179999999',
-                    'email' => 'new@example.com',
-                    'address_no' => '9',
-                    'street' => 'New Ave.',
-                    'municipality' => 'Solano',
-                    'barangay' => 'Mabini',
-                ],
-            ]))
-            ->assertOk()
-            ->assertJsonPath('success', true);
+                'address_no' => '9',
+                'street' => 'New Ave.',
+                'municipality' => 'Solano',
+                'barangay' => 'Mabini',
+            ],
+        ]);
 
         $freshInquiry = $inquiry->fresh();
         $this->assertSame('NewLast', $freshInquiry->inquirer_last_name);
@@ -428,15 +404,13 @@ class ContractRenewalLifecycleTest extends TestCase
         $contract = $this->createImportedContract($plot);
         $originalContact = $contract->client->contact_number;
 
-        $this->actingAs($this->rccUser)
-            ->postJson("/api/contracts/{$contract->id}/renew", $this->renewPayload([
-                'client_contact_numbers' => ['09171234567', '09189998888'],
-                'client_emails' => ['a@example.com', 'b@example.com'],
-            ]))
-            ->assertOk()
-            ->assertJsonPath('success', true);
+        $renewal = $this->renewed($contract, [
+            'client_contact_numbers' => ['09171234567', '09189998888'],
+            'client_emails' => ['a@example.com', 'b@example.com'],
+        ]);
 
-        $payment = Payment::query()->where('contract_id', $contract->id)->firstOrFail();
+        $this->assertSame(0, Payment::query()->where('contract_id', $contract->id)->count(), 'The renewal payment belongs to the new cycle');
+        $payment = Payment::query()->where('contract_id', $renewal->id)->firstOrFail();
         // Assert per key: MySQL JSON columns normalize object-key order, so
         // whole-array identity would depend on the database driver.
         $clientContacts = $payment->client_contacts;
@@ -453,23 +427,20 @@ class ContractRenewalLifecycleTest extends TestCase
         $plot = $this->createPlot();
         $contract = $this->createImportedContract($plot);
 
-        $this->actingAs($this->rccUser)
-            ->postJson("/api/contracts/{$contract->id}/renew", $this->renewPayload([
-                'informants' => [[
-                    'first_name' => 'Juan',
-                    'last_name' => 'Dela Cruz',
-                    'contact_number' => '09171112222',
-                    'additional_contact_numbers' => ['09183334444', '09195556666'],
-                    'email' => 'juan@example.com',
-                    'additional_emails' => ['juan.alt@example.com'],
-                    'municipality' => 'Solano',
-                    'barangay' => 'Centro',
-                ]],
-            ]))
-            ->assertOk()
-            ->assertJsonPath('success', true);
+        $renewal = $this->renewed($contract, [
+            'informants' => [[
+                'first_name' => 'Juan',
+                'last_name' => 'Dela Cruz',
+                'contact_number' => '09171112222',
+                'additional_contact_numbers' => ['09183334444', '09195556666'],
+                'email' => 'juan@example.com',
+                'additional_emails' => ['juan.alt@example.com'],
+                'municipality' => 'Solano',
+                'barangay' => 'Centro',
+            ]],
+        ]);
 
-        $payment = Payment::query()->where('contract_id', $contract->id)->firstOrFail();
+        $payment = Payment::query()->where('contract_id', $renewal->id)->firstOrFail();
         $informant = $payment->informants[0];
         $this->assertSame('09171112222', $informant['contact_number']);
         $this->assertSame(['09183334444', '09195556666'], $informant['additional_contact_numbers']);
@@ -483,10 +454,9 @@ class ContractRenewalLifecycleTest extends TestCase
         $plot = $this->createPlot();
         $contract = $this->createImportedContract($plot);
 
-        $this->actingAs($this->rccUser)
-            ->postJson("/api/contracts/{$contract->id}/renew", $this->renewPayload([
-                'client_contact_numbers' => ['09170000001', '09170000002', '09170000003', '09170000004'],
-            ]))
+        $this->renew($contract, [
+            'client_contact_numbers' => ['09170000001', '09170000002', '09170000003', '09170000004'],
+        ])
             ->assertStatus(422)
             ->assertJsonValidationErrors('client_contact_numbers');
     }

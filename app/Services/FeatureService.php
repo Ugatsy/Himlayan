@@ -34,7 +34,7 @@ class FeatureService
         'occupied'           => ['label' => 'Occupied Plots (Red)', 'description' => 'Color occupied plots red. Turn off to render occupied plots like available ones.'],
     ];
 
-    /** Modules a matrix role can be granted — exactly the RCC sidebar screens. */
+    /** Modules a matrix role can be granted — exactly the Cemetery Admin sidebar screens. */
     public const ADMIN_MODULES = [
         'dashboard'           => ['label' => 'Dashboard'],
         'contracts'           => ['label' => 'Contracts'],
@@ -55,7 +55,7 @@ class FeatureService
     ];
 
     /** Roles that appear in the per-role matrix (super_admin is implicit-all). */
-    public const MATRIX_ROLES = ['rcc'];
+    public const MATRIX_ROLES = ['cemetery_admin'];
 
     /**
      * Get the fully resolved feature configuration: public tools, map

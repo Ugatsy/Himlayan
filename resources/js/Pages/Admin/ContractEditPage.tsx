@@ -4,7 +4,7 @@ import type { ReactNode } from 'react';
 import type { Plot } from '@/types';
 import ContractEditForm from '@/Components/Contracts/ContractEditForm';
 import type { Contract } from '@/types';
-import RccLayout from '@/Layouts/RccLayout';
+import CemeteryAdminLayout from '@/Layouts/CemeteryAdminLayout';
 
 interface OrdinanceRateRow {
   max_year: number | null;
@@ -18,7 +18,7 @@ interface ContractEditPageProps {
   contract: Contract;
   plots: Plot[];
   cemeteryMaps: { id: string; name: string; cemetery_id: string | null }[];
-  rccStaff: { id: string; name: string; title: string | null }[];
+  cemeteryAdminStaff: { id: string; name: string; title: string | null }[];
   ordinanceFees: {
     individual_rates?: OrdinanceRateRow[];
     family_rates?: OrdinanceRateRow[];
@@ -28,7 +28,7 @@ interface ContractEditPageProps {
 }
 
 export default function ContractEditPage() {
-  const { contract, plots, cemeteryMaps, rccStaff, ordinanceFees } =
+  const { contract, plots, cemeteryMaps, cemeteryAdminStaff, ordinanceFees } =
     usePage().props as unknown as ContractEditPageProps;
 
   return (
@@ -36,10 +36,10 @@ export default function ContractEditPage() {
       contract={contract}
       plots={plots}
       cemeteryMaps={cemeteryMaps}
-      rccStaff={rccStaff}
+      cemeteryAdminStaff={cemeteryAdminStaff}
       ordinanceFees={ordinanceFees}
     />
   );
 }
 
-ContractEditPage.layout = (page: ReactNode) => <RccLayout>{page}</RccLayout>;
+ContractEditPage.layout = (page: ReactNode) => <CemeteryAdminLayout>{page}</CemeteryAdminLayout>;

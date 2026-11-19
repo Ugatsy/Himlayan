@@ -305,7 +305,7 @@ class LeaseRenewalReminderTest extends TestCase
 
     private function staffUser(): User
     {
-        return User::factory()->create(['role' => 'rcc', 'is_active' => true]);
+        return User::factory()->create(['role' => 'cemetery_admin', 'is_active' => true]);
     }
 
     private function leasePlot(\DateTimeInterface $expiresAt, ?string $email): Plot

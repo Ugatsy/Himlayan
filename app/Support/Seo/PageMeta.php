@@ -53,7 +53,7 @@ final class PageMeta
      * The four indexable routes, keyed by route name.
      *
      * `home` is the `/` route. Everything else in the application — the auth
-     * screens, the dashboard, `admin`, `rcc`, `engineer` — falls through to the
+     * screens, the dashboard, `admin`, `cemetery_admin`, `engineer` — falls through to the
      * noindex default below.
      *
      * `title` is the page's own name; the site name is appended. `home` is the
@@ -71,7 +71,7 @@ final class PageMeta
         'home' => [
             'title' => 'Cemetery in Solano, Nueva Vizcaya',
             'path' => '/',
-            'description' => '{name} is the public cemetery of {lgu}, {region}. Check memorial lot availability on the interactive map, find an interred loved one and get walking directions to their grave, and submit a burial request to the RCC Memorial Clerks.',
+            'description' => '{name} is the public cemetery of {lgu}, {region}. Check memorial lot availability on the interactive map, find an interred loved one and get walking directions to their grave, and submit a burial request to the Cemetery Admins.',
             'breadcrumb' => [],
             'faq' => true,
         ],
@@ -87,7 +87,7 @@ final class PageMeta
         'inquirer-form' => [
             'title' => 'Inquirer Form',
             'path' => '/inquirer-form',
-            'description' => 'Submit a memorial lot burial request to {name}, Solano. State how many lots you need, see the ordinance fee computed live, and bring the certificate of death to the office — the RCC Memorial Clerk assigns your lot.',
+            'description' => 'Submit a memorial lot burial request to {name}, Solano. State how many lots you need, see the ordinance fee computed live, and bring the certificate of death to the office — the Cemetery Admin assigns your lot.',
             'breadcrumb' => [
                 ['name' => 'Home', 'path' => '/'],
                 ['name' => 'Inquirer Form', 'path' => '/inquirer-form'],
@@ -161,7 +161,7 @@ final class PageMeta
         $segment = trim($request->path(), '/');
 
         // The 404 page and anything unrouted must never be indexable, and
-        // neither should a page that happens to sit under /admin or /rcc.
+        // neither should a page that happens to sit under /admin or /cemetery-admin.
         $label = is_string($routeName) && isset(self::NON_INDEXABLE_TITLES[$routeName])
             ? self::NON_INDEXABLE_TITLES[$routeName]
             : self::humanize($segment !== '' ? $segment : 'Home');
@@ -350,7 +350,7 @@ final class PageMeta
         ]);
     }
 
-    /** `/rcc/contracts` -> `Rcc Contracts`, for a non-indexable page's title. */
+    /** `/cemetery-admin/contracts` -> `Cemetery Admin Contracts`, for a non-indexable page's title. */
     private static function humanize(string $slug): string
     {
         return ucwords(trim(str_replace(['-', '/', '_'], ' ', $slug)));

@@ -100,7 +100,7 @@ class InquiryController extends Controller
 
     /**
      * Public inquirer form submission. No cemetery is taken from the inquirer:
-     * the RCC picks it when assigning the lot.
+     * the Cemetery Admin picks it when assigning the lot.
      */
     public function storeInquirer(Request $request): JsonResponse
     {
@@ -177,13 +177,13 @@ class InquiryController extends Controller
         ActivityLog::record('SUBMIT_INQUIRY', 'Inquiries', "Inquirer form submission from {$combinedFullName} — {$lotSummary}");
 
         UserNotifier::notifyRole(
-            User::ROLE_RCC,
+            User::ROLE_CEMETERY_ADMIN,
             'inquiry',
             'New Inquirer Form Submission',
             "{$combinedFullName} submitted the Inquirer Form".($combinedDeceasedName ? " ({$combinedDeceasedName})" : '').'. '
                 ."Requested lot: {$lotSummary}. Heads up: the inquirer must visit the office bringing the Certificate of Death and payment for the lot for approval. "
-                .'The RCC will assign the cemetery and the specific lot based on availability.',
-            '/rcc/contracts'
+                .'The Cemetery Admin will assign the cemetery and the specific lot based on availability.',
+            '/cemetery-admin/contracts'
         );
 
         return response()->json(['success' => true, 'data' => $inquiry]);

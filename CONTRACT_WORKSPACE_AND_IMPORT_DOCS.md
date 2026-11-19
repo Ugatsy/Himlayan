@@ -120,7 +120,7 @@ Defined in `app/Models/Contract.php` (lines 225-233):
 - **Controller:** `app/Http/Controllers/Api/ContractController.php:892-959`
 - **Requires:** Contract in `approved` status, both Treasurer and Mayor signatures present
 - **Side effect:** Creates a Burial record in the Deceased Records table
-- **Also:** `POST /api/contracts/{id}/release` (simpler release, `:853-886`) for RCC-only
+- **Also:** `POST /api/contracts/{id}/release` (simpler release, `:853-886`) for Cemetery Admin-only
 
 ### 7. Additional Fee Reversal
 
@@ -271,7 +271,7 @@ The `ContractObserver` (`app/Observers/ContractObserver.php`) recomputes the Plo
 
 ## Records Import Process
 
-**URL:** `http://127.0.0.1:8000/rcc/records`
+**URL:** `http://127.0.0.1:8000/cemetery-admin/records`
 
 The import system handles legacy deed contract data from Excel spreadsheets (`.xls`, `.xlsx`, `.csv`). The page has two tabs:
 
@@ -281,7 +281,7 @@ The import system handles legacy deed contract data from Excel spreadsheets (`.x
 ### Frontend Flow
 
 ```
-/rcc/records -> Import History tab -> "Import Contracts"
+/cemetery-admin/records -> Import History tab -> "Import Contracts"
     |
     v
 ContractImportModal opens
@@ -450,10 +450,10 @@ Deletes in reverse-dependency order within a single transaction:
 
 | Route | Controller/View | File:Line |
 |-------|----------------|-----------|
-| `GET /rcc/contracts` | `Admin/ContractsPage` | `routes/web.php:137` |
-| `GET /rcc/contracts/create` | `ContractCreateController` | `routes/web.php:139` |
-| `GET /rcc/contracts/{id}/edit` | `ContractEditController` | `routes/web.php:141` |
-| `GET /rcc/records` | redirect → Reports Center (`rcc.reports`) | `routes/web.php:139` |
+| `GET /cemetery-admin/contracts` | `Admin/ContractsPage` | `routes/web.php:137` |
+| `GET /cemetery-admin/contracts/create` | `ContractCreateController` | `routes/web.php:139` |
+| `GET /cemetery-admin/contracts/{id}/edit` | `ContractEditController` | `routes/web.php:141` |
+| `GET /cemetery-admin/records` | redirect → Reports Center (`cemetery-admin.reports`) | `routes/web.php:139` |
 | `POST /api/import/contracts` | `ImportController::storeContracts` | `routes/web.php:257` |
 | `GET /api/import-batches` | `ImportController::index` | `routes/web.php:258` |
 | `GET /api/import-batches/{id}` | `ImportController::show` | `routes/web.php:259` |

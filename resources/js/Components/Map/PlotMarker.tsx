@@ -18,7 +18,7 @@ interface PlotMarkerProps {
     zoomLevel: number;
     showAvailable: boolean;
     showOccupied: boolean;
-    /** Public map passes false (no hit-testing); the RCC embed passes true. */
+    /** Public map passes false (no hit-testing); the Cemetery Admin embed passes true. */
     interactive: boolean;
     onOpen?: (plot: Plot) => void;
 }

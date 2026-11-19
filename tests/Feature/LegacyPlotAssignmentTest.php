@@ -14,19 +14,19 @@ class LegacyPlotAssignmentTest extends TestCase
 {
     use RefreshDatabase;
 
-    private User $rccUser;
+    private User $cemeteryAdminUser;
 
     protected function setUp(): void
     {
         parent::setUp();
 
-        $this->rccUser = User::query()->firstOrCreate(
-            ['email' => 'rcc-assign@himlayan.gov.ph'],
+        $this->cemeteryAdminUser = User::query()->firstOrCreate(
+            ['email' => 'cemetery-admin-assign@himlayan.gov.ph'],
             [
-                'id' => 'test-rcc-assign',
-                'name' => 'Test RCC Assign',
+                'id' => 'test-cemetery-admin-assign',
+                'name' => 'Test Cemetery Admin Assign',
                 'password' => 'Admin@123',
-                'role' => 'rcc',
+                'role' => 'cemetery_admin',
                 'is_active' => true,
             ],
         );
@@ -115,7 +115,7 @@ class LegacyPlotAssignmentTest extends TestCase
 
     public function test_assign_unassigned_contract(): void
     {
-        $this->actingAs($this->rccUser);
+        $this->actingAs($this->cemeteryAdminUser);
         $plot = $this->createPlot();
         $contract = $this->createImportedContract();
 
@@ -129,14 +129,14 @@ class LegacyPlotAssignmentTest extends TestCase
         $this->assertSame($plot->id, $contract->plot_id);
         $this->assertSame(Contract::ASSIGNMENT_ASSIGNED, $contract->assignment_status);
         $this->assertNotNull($contract->assigned_at);
-        $this->assertSame($this->rccUser->id, $contract->assigned_by);
+        $this->assertSame($this->cemeteryAdminUser->id, $contract->assigned_by);
         // Non-imported contracts transition through draft → rental_computed
         $this->assertSame(Contract::STATUS_RENTAL_COMPUTED, $contract->status);
     }
 
     public function test_assign_preserves_legacy_location(): void
     {
-        $this->actingAs($this->rccUser);
+        $this->actingAs($this->cemeteryAdminUser);
         $plot = $this->createPlot();
         $contract = $this->createImportedContract(['location' => '12']);
 
@@ -150,7 +150,7 @@ class LegacyPlotAssignmentTest extends TestCase
     }
     public function test_assign_rejects_already_assigned_contract(): void
     {
-        $this->actingAs($this->rccUser);
+        $this->actingAs($this->cemeteryAdminUser);
         $plot1 = $this->createPlot(['plot_number' => 'P1']);
         $plot2 = $this->createPlot(['plot_number' => 'P2']);
         $contract = $this->createImportedContract();
@@ -166,7 +166,7 @@ class LegacyPlotAssignmentTest extends TestCase
 
     public function test_assign_rejects_full_plot(): void
     {
-        $this->actingAs($this->rccUser);
+        $this->actingAs($this->cemeteryAdminUser);
         $plot = $this->createPlot(['capacity' => 1]);
         $contract1 = $this->createImportedContract(['id' => 'ctr-full-1']);
         $contract2 = $this->createImportedContract(['id' => 'ctr-full-2']);
@@ -182,7 +182,7 @@ class LegacyPlotAssignmentTest extends TestCase
 
     public function test_assign_rejects_nonexistent_plot(): void
     {
-        $this->actingAs($this->rccUser);
+        $this->actingAs($this->cemeteryAdminUser);
         $contract = $this->createImportedContract();
 
         $this->postJson("/api/assign-plot/{$contract->id}/assign", [
@@ -192,7 +192,7 @@ class LegacyPlotAssignmentTest extends TestCase
 
     public function test_assign_rejects_soft_deleted_plot(): void
     {
-        $this->actingAs($this->rccUser);
+        $this->actingAs($this->cemeteryAdminUser);
         $plot = $this->createPlot();
         $plot->delete();
         $contract = $this->createImportedContract();
@@ -210,7 +210,7 @@ class LegacyPlotAssignmentTest extends TestCase
 
     public function test_unassign_clears_plot_and_reverts_status(): void
     {
-        $this->actingAs($this->rccUser);
+        $this->actingAs($this->cemeteryAdminUser);
         $plot = $this->createPlot();
         $contract = $this->createImportedContract();
 
@@ -232,7 +232,7 @@ class LegacyPlotAssignmentTest extends TestCase
     }
     public function test_unassign_preserves_legacy_location(): void
     {
-        $this->actingAs($this->rccUser);
+        $this->actingAs($this->cemeteryAdminUser);
         $plot = $this->createPlot();
         $contract = $this->createImportedContract(['location' => '12']);
 
@@ -248,7 +248,7 @@ class LegacyPlotAssignmentTest extends TestCase
 
     public function test_unassign_rejects_unassigned_contract(): void
     {
-        $this->actingAs($this->rccUser);
+        $this->actingAs($this->cemeteryAdminUser);
         $contract = $this->createImportedContract();
 
         $this->postJson("/api/assign-plot/{$contract->id}/unassign")->assertStatus(422);
@@ -258,7 +258,7 @@ class LegacyPlotAssignmentTest extends TestCase
 
     public function test_reassign_after_unassign(): void
     {
-        $this->actingAs($this->rccUser);
+        $this->actingAs($this->cemeteryAdminUser);
         $plot1 = $this->createPlot(['plot_number' => 'R-1']);
         $plot2 = $this->createPlot(['plot_number' => 'R-2']);
         $contract = $this->createImportedContract();
@@ -285,7 +285,7 @@ class LegacyPlotAssignmentTest extends TestCase
 
     public function test_assign_respects_capacity(): void
     {
-        $this->actingAs($this->rccUser);
+        $this->actingAs($this->cemeteryAdminUser);
         $plot = $this->createPlot(['capacity' => 2]);
 
         $c1 = $this->createImportedContract(['id' => 'ctr-cap-1']);
@@ -320,7 +320,7 @@ class LegacyPlotAssignmentTest extends TestCase
 
     public function test_imported_complete_contract_released_after_plot_assignment(): void
     {
-        $this->actingAs($this->rccUser);
+        $this->actingAs($this->cemeteryAdminUser);
         $plot = $this->createPlot();
         $contract = $this->createImportedContract([
             'import_batch_id' => 'imp-test-batch',
@@ -347,7 +347,7 @@ class LegacyPlotAssignmentTest extends TestCase
 
     public function test_imported_complete_no_burial_created_on_plot_assignment(): void
     {
-        $this->actingAs($this->rccUser);
+        $this->actingAs($this->cemeteryAdminUser);
         $plot = $this->createPlot();
         $contract = $this->createImportedContract([
             'import_batch_id' => 'imp-burial-test',
@@ -369,7 +369,7 @@ class LegacyPlotAssignmentTest extends TestCase
 
     public function test_imported_complete_no_burial_created_idempotent(): void
     {
-        $this->actingAs($this->rccUser);
+        $this->actingAs($this->cemeteryAdminUser);
         $plot = $this->createPlot();
         $contract = $this->createImportedContract([
             'import_batch_id' => 'imp-idempotent-test',
@@ -389,7 +389,7 @@ class LegacyPlotAssignmentTest extends TestCase
 
     public function test_imported_complete_no_fabricated_approval_timestamps(): void
     {
-        $this->actingAs($this->rccUser);
+        $this->actingAs($this->cemeteryAdminUser);
         $plot = $this->createPlot();
         $contract = $this->createImportedContract([
             'import_batch_id' => 'imp-no-approval-test',
@@ -410,7 +410,7 @@ class LegacyPlotAssignmentTest extends TestCase
 
     public function test_normal_contract_not_released_on_assignment(): void
     {
-        $this->actingAs($this->rccUser);
+        $this->actingAs($this->cemeteryAdminUser);
         $plot = $this->createPlot();
         $contract = $this->createImportedContract([
             // No import_batch_id — this is a normal contract
@@ -428,7 +428,7 @@ class LegacyPlotAssignmentTest extends TestCase
 
     public function test_imported_complete_rejects_full_plot(): void
     {
-        $this->actingAs($this->rccUser);
+        $this->actingAs($this->cemeteryAdminUser);
         $plot = $this->createPlot(['capacity' => 1]);
         $c1 = $this->createImportedContract([
             'id' => 'ctr-imp-full-1',
@@ -457,7 +457,7 @@ class LegacyPlotAssignmentTest extends TestCase
 
     public function test_imported_complete_derives_ordinance_period(): void
     {
-        $this->actingAs($this->rccUser);
+        $this->actingAs($this->cemeteryAdminUser);
         $plot = $this->createPlot();
         $contract = $this->createImportedContract([
             'import_batch_id' => 'imp-ordinance-test',
@@ -478,7 +478,7 @@ class LegacyPlotAssignmentTest extends TestCase
 
     public function test_imported_complete_derives_lot_type_from_plot(): void
     {
-        $this->actingAs($this->rccUser);
+        $this->actingAs($this->cemeteryAdminUser);
         $plot = $this->createPlot(['lot_type' => 'family']);
         $contract = $this->createImportedContract([
             'import_batch_id' => 'imp-lottype-test',
@@ -522,7 +522,7 @@ class LegacyPlotAssignmentTest extends TestCase
 
     public function test_walkin_assign_derives_total_amount_from_plot(): void
     {
-        $this->actingAs($this->rccUser);
+        $this->actingAs($this->cemeteryAdminUser);
         $plot = $this->createPlot([
             'lot_kind' => 'individual',
             // plots.lot_type enum is single|family|apartment ("individual" is
@@ -548,7 +548,7 @@ class LegacyPlotAssignmentTest extends TestCase
 
     public function test_walkin_assign_transitions_to_rental_computed(): void
     {
-        $this->actingAs($this->rccUser);
+        $this->actingAs($this->cemeteryAdminUser);
         $plot = $this->createPlot([
             'lot_kind' => 'individual',
             'actual_width_m' => 3,
@@ -569,7 +569,7 @@ class LegacyPlotAssignmentTest extends TestCase
 
     public function test_walkin_assign_no_auto_release(): void
     {
-        $this->actingAs($this->rccUser);
+        $this->actingAs($this->cemeteryAdminUser);
         $plot = $this->createPlot();
         $contract = $this->createWalkInContract();
 
@@ -587,7 +587,7 @@ class LegacyPlotAssignmentTest extends TestCase
 
     public function test_walkin_assign_no_burial_created(): void
     {
-        $this->actingAs($this->rccUser);
+        $this->actingAs($this->cemeteryAdminUser);
         $plot = $this->createPlot();
         $contract = $this->createWalkInContract([
             'deceased_name_new' => 'Juan Dela Cruz',
@@ -603,7 +603,7 @@ class LegacyPlotAssignmentTest extends TestCase
 
     public function test_walkin_assign_refreshes_payment_totals(): void
     {
-        $this->actingAs($this->rccUser);
+        $this->actingAs($this->cemeteryAdminUser);
         $plot = $this->createPlot([
             'lot_kind' => 'individual',
             'actual_width_m' => 3,
@@ -634,7 +634,7 @@ class LegacyPlotAssignmentTest extends TestCase
 
     public function test_walkin_existing_total_amount_not_overwritten(): void
     {
-        $this->actingAs($this->rccUser);
+        $this->actingAs($this->cemeteryAdminUser);
         $plot = $this->createPlot([
             'lot_kind' => 'individual',
             'actual_width_m' => 3,
@@ -655,7 +655,7 @@ class LegacyPlotAssignmentTest extends TestCase
 
     public function test_imported_assign_no_auto_derive_payment_fields(): void
     {
-        $this->actingAs($this->rccUser);
+        $this->actingAs($this->cemeteryAdminUser);
         $plot = $this->createPlot([
             'lot_kind' => 'individual',
             // plots.lot_type enum is single|family|apartment ("individual" is
@@ -693,7 +693,7 @@ class LegacyPlotAssignmentTest extends TestCase
         // Before Task 3, AssignPlotController only counted contracts, so a
         // plot already full purely from a direct (contract-less) deceased
         // record could still accept a manual assignment.
-        $this->actingAs($this->rccUser);
+        $this->actingAs($this->cemeteryAdminUser);
         $plot = $this->createPlot(['capacity' => 1]);
         \App\Models\DeceasedRecord::create([
             'id' => 'dr-la-direct',

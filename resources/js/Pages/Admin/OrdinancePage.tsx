@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { BadgeCheck, Plus, Save, Settings, ShieldCheck } from 'lucide-react';
 import type { ReactNode } from 'react';
-import RccLayout from '@/Layouts/RccLayout';
+import CemeteryAdminLayout from '@/Layouts/CemeteryAdminLayout';
 import {
     AdminAlert,
     AdminButton,
@@ -290,4 +290,4 @@ export default function OrdinancePage() {
     );
 }
 
-OrdinancePage.layout = (page: ReactNode) => <RccLayout>{page}</RccLayout>;
+OrdinancePage.layout = (page: ReactNode) => <CemeteryAdminLayout>{page}</CemeteryAdminLayout>;

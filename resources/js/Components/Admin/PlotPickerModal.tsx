@@ -24,7 +24,7 @@ const inferLotKind = (plot: Plot): 'individual' | 'family' | null => {
 };
 
 /**
- * Select-only plot assignment dialog for RCC. Reuses MiniCemeteryMap in
+ * Select-only plot assignment dialog for Cemetery Admin. Reuses MiniCemeteryMap in
  * view+select mode: available plots matching the section/lot-kind filters are
  * clickable with an info popup; everything else renders greyed-out purely for
  * spatial context. Confirm only stages the choice in the caller's form state —

@@ -56,7 +56,7 @@ class ContractController extends Controller
     private const RENEWAL_NOTICE_TYPES = ['renewal', 'renewal_expires_today', 'renewal_overdue'];
 
     /**
-     * Paginated contracts list for the RCC workspace.
+     * Paginated contracts list for the Cemetery Admin workspace.
      *
      * Query params: page, per_page (25 default, 100 max, "all" for full
      * exports), q, status, tab (contracts|renewal), renewal (renewal chip).
@@ -297,7 +297,8 @@ class ContractController extends Controller
 
     private function contractListQuery(string $q, string $status, string $tab, string $renewalFilter): Builder
     {
-        $query = Contract::query()->orderByDesc('created_at')->orderByDesc('id');
+        $query = Contract::query()->orderByDesc('created_at')->orderByDesc('id')
+            ->withCount(['successors as active_successor_count' => fn ($s) => $s->where('status', '!=', Contract::STATUS_CANCELLED)]);
 
         if ($q !== '') {
             $like = '%'.mb_strtolower($q).'%';
@@ -495,6 +496,12 @@ class ContractController extends Controller
             'import_batch_id' => $contract->import_batch_id,
             'workflow_reset_at' => $contract->workflow_reset_at?->toIso8601String(),
             'renewal_count' => $contract->renewal_count,
+            'renewed_from_contract_id' => $contract->renewed_from_contract_id,
+            'renewal_kind' => $contract->renewal_kind,
+            'term_years' => $contract->term_years,
+            'gross_rental' => $contract->gross_rental,
+            'prepaid_credit_years' => $contract->prepaid_credit_years,
+            'prepaid_credit_amount' => $contract->prepaid_credit_amount,
             'prepared_by_name' => $contract->prepared_by_name,
             'approved_by_treasurer_at' => $contract->approved_by_treasurer_at?->toIso8601String(),
             'approved_by_mayor_at' => $contract->approved_by_mayor_at?->toIso8601String(),
@@ -783,7 +790,7 @@ class ContractController extends Controller
 
         // Re-validate availability server-side: the picker staged this plot
         // client-side, so it may have been reserved by someone else in the
-        // meantime. Reject with PLOT_UNAVAILABLE so the RCC can reselect —
+        // meantime. Reject with PLOT_UNAVAILABLE so the Cemetery Admin can reselect —
         // the draft created below holds the slot itself once saved.
         if (! empty($data['plot_id']) && ! $reclaimsOwnSlot) {
             $stagedPlot = Plot::query()->lockForUpdate()->find($data['plot_id']);
@@ -1096,7 +1103,7 @@ class ContractController extends Controller
     /**
      * Issue the AF 58 burial permit for this contract. One permit per
      * contract; the serial (AF58-XXXXXX) is system-assigned and the issuer is
-     * the authenticated RCC user.
+     * the authenticated Cemetery Admin user.
      */
     public function storeBurialPermit(Request $request, string $id): JsonResponse
     {
@@ -1468,7 +1475,7 @@ TOOLBAR;
     }
 
     /**
-     * Release an approved contract to the client (RCC only).
+     * Release an approved contract to the client (Cemetery Admin only).
      */
     public function release(Request $request, string $id): JsonResponse
     {
@@ -1480,10 +1487,10 @@ TOOLBAR;
 
         $user = $request->user();
 
-        if (! $user || (! $user->isRcc() && ! $user->isSuperAdmin())) {
+        if (! $user || (! $user->isCemeteryAdmin() && ! $user->isSuperAdmin())) {
             return response()->json([
                 'success' => false,
-                'error' => 'Only the Records & Cemetery Clerk (RCC) may release contracts.',
+                'error' => 'Only the Cemetery Admin may release contracts.',
             ], 403);
         }
 
@@ -1555,6 +1562,26 @@ TOOLBAR;
 
         $user = $request->user();
 
+        if ($contract->renewal_kind === \App\Services\ContractRenewalService::KIND_RENEW_ONLY) {
+            $contract->markReleased();
+
+            ActivityLog::record('FINALIZE_CONTRACT', 'Contracts', "Finalized renewal {$contract->contract_number} — rental extension, no burial record", $request);
+
+            return response()->json([
+                'success' => true,
+                'message' => 'Renewal released. No burial record is created for a rental extension.',
+                'data' => [
+                    'burial_id' => null,
+                    'contract' => $contract->load(['client', 'plot', 'preparedBy']),
+                ],
+                'document_email' => app(ContractDocumentEmailService::class)->send(
+                    $contract,
+                    EmailLog::TYPE_CONTRACT_DOCUMENT_RELEASED,
+                    $request,
+                ),
+            ]);
+        }
+
         // Create Burial record in Deceased Records
         $dr = $contract->deceasedRecord;
         $burial = \App\Models\Burial::create([
@@ -1565,7 +1592,8 @@ TOOLBAR;
             'deceased_name_new' => $dr?->full_name ?? $contract->deceased_name_new,
             'date_of_death' => $contract->died_on_old,
             'date_of_death_new' => $dr?->date_of_death ?? $contract->died_on_new,
-            'burial_date' => now(),
+            // The actual interment when the renewal recorded one; otherwise the release date.
+            'burial_date' => $dr?->interment_date ?? now(),
             'burial_status' => 'completed',
             'scheduled_by' => $user?->id,
             'approved_at' => now(),
@@ -1607,276 +1635,6 @@ TOOLBAR;
     }
 
     /**
-     * Renew an approved/released contract.
-     *
-     * Records a new payment, optionally adds a new deceased record,
-     * updates client info, and resets the contract into the
-     * generate → approval → release workflow.
-     */
-    public function renew(Request $request, string $id): JsonResponse
-    {
-        $contract = Contract::with(['client', 'plot', 'deceasedRecord', 'deceasedRecords', 'payments'])->find($id);
-
-        if (! $contract) {
-            abort(404, 'Contract not found');
-        }
-
-        if (! in_array($contract->status, [Contract::STATUS_APPROVED, Contract::STATUS_RELEASED], true)
-            && ! ($contract->isHistoricalImportCycle() && $contract->plot_id !== null)) {
-            return response()->json([
-                'success' => false,
-                'error' => 'Only approved or released contracts can be renewed.',
-            ], 422);
-        }
-
-        if (! $contract->isRenewalUnlocked()) {
-            return response()->json([
-                'success' => false,
-                'error' => 'Renewal is only allowed after 10 years from the contract date. Available on '
-                    .$contract->renewalAvailableAt()?->toDateString().'.',
-            ], 422);
-        }
-
-        $validated = $request->validate([
-            'add_deceased' => 'required|boolean',
-            // New deceased fields (required when add_deceased = true)
-            'deceased_first_name' => 'nullable|string|max:255',
-            'deceased_last_name' => 'nullable|string|max:255',
-            'deceased_middle_initial' => 'nullable|string|max:100',
-            'deceased_gender' => 'nullable|string|max:20',
-            'deceased_date_of_birth' => 'nullable|date',
-            'deceased_date_of_death' => 'nullable|date',
-            // Payment info (required for renewal)
-            'payment_amount' => 'required|numeric|min:0.01',
-            'payment_date' => 'required|date',
-            'receipt_number' => 'required|string|max:100',
-            'payment_method' => 'nullable|string|in:cash,check,bank_transfer,gcash,installment,other',
-            'collected_by' => 'nullable|string|max:255',
-            'notes' => 'nullable|string|max:500',
-            // Informants (optional — structured informant info for this renewal)
-            'informants' => 'nullable|array',
-            'informants.*.first_name' => 'required_with:informants|string|max:255',
-            'informants.*.last_name' => 'required_with:informants|string|max:255',
-            'informants.*.middle_initial' => 'nullable|string|max:100',
-            'informants.*.gender' => 'nullable|string|max:20',
-            'informants.*.contact_number' => 'nullable|string|max:50',
-            'informants.*.email' => 'nullable|email|max:255',
-            'informants.*.address_no' => 'nullable|string|max:50',
-            'informants.*.street' => 'nullable|string|max:255',
-            'informants.*.municipality' => 'nullable|string|max:255',
-            'informants.*.barangay' => 'nullable|string|max:255',
-            // Extra contact/email entries per informant (Inquirer-Form pattern:
-            // primary lives in contact_number/email, up to 2 extras each)
-            'informants.*.additional_contact_numbers' => 'nullable|array|max:2',
-            'informants.*.additional_contact_numbers.*' => 'string|max:50',
-            'informants.*.additional_emails' => 'nullable|array|max:2',
-            'informants.*.additional_emails.*' => 'nullable|email|max:255',
-            // Existing-client contact/email edits — persisted on the renewal
-            // payment JSON only; the original Client row is never overwritten.
-            'client_contact_numbers' => 'nullable|array|max:3',
-            'client_contact_numbers.*' => 'string|max:50',
-            'client_emails' => 'nullable|array|max:3',
-            'client_emails.*' => 'nullable|email|max:255',
-            // Existing client edits (structured form composed to free-text Client columns)
-            'full_name' => 'nullable|string|max:255',
-            'address' => 'nullable|string|max:500',
-            'contact_number' => 'nullable|string|max:50',
-            'email' => 'nullable|email|max:255',
-            // Structured client row (used to update linked inquiry when present)
-            'client' => 'nullable|array',
-            'client.last_name' => 'nullable|string|max:255',
-            'client.first_name' => 'nullable|string|max:255',
-            'client.middle_initial' => 'nullable|string|max:100',
-            'client.gender' => 'nullable|string|max:20',
-            'client.contact_number' => 'nullable|string|max:50',
-            'client.email' => 'nullable|email|max:255',
-            'client.address_no' => 'nullable|string|max:50',
-            'client.street' => 'nullable|string|max:255',
-            'client.municipality' => 'nullable|string|max:255',
-            'client.barangay' => 'nullable|string|max:255',
-        ]);
-
-        // Server-side capacity check: if adding a new deceased, the plot must have room.
-        if (! empty($validated['add_deceased']) && $contract->plot_id) {
-            $plot = $contract->plot;
-            if ($plot && $plot->remaining_capacity <= 0) {
-                return response()->json([
-                    'success' => false,
-                    'error' => 'Plot has reached its maximum capacity ('.$plot->occupant_count.'/'.$plot->capacity.' occupied). Cannot add another deceased person.',
-                    'code' => 'PLOT_FULL',
-                ], 422);
-            }
-        }
-
-        $contract = DB::transaction(function () use ($contract, $validated, $request) {
-            // ── 0. Persist client edits from the renew form (composed free-text
-            //    + structured row mapped onto the linked inquiry when present) ──
-            $clientAttributes = array_intersect_key($validated, array_flip([
-                'full_name', 'address', 'contact_number', 'email',
-            ]));
-            if ($contract->client && $clientAttributes !== []) {
-                $contract->client->update($clientAttributes);
-            }
-            if ($contract->inquiry_id && ! empty($validated['client'])) {
-                $c = $validated['client'];
-                $inquiry = Inquiry::find($contract->inquiry_id);
-                if ($inquiry) {
-                    $inquiry->update(array_filter([
-                        'inquirer_last_name' => $c['last_name'] ?? null,
-                        'inquirer_first_name' => $c['first_name'] ?? null,
-                        'inquirer_middle_initial' => $c['middle_initial'] ?? null,
-                        'inquirer_gender' => $c['gender'] ?? null,
-                        'contact_number' => $c['contact_number'] ?? null,
-                        'email' => $c['email'] ?? null,
-                        'informant_address_no' => $c['address_no'] ?? null,
-                        'informant_address_street' => $c['street'] ?? null,
-                        'informant_address_town' => $c['municipality'] ?? null,
-                        'informant_address_brgy' => $c['barangay'] ?? null,
-                    ], static fn ($v) => $v !== null));
-                }
-            }
-
-            // ── 1. Handle deceased records ──
-            if (! empty($validated['add_deceased'])) {
-                $firstName = $validated['deceased_first_name'] ?? '';
-                $lastName = $validated['deceased_last_name'] ?? '';
-                $rawMiddle = $validated['deceased_middle_initial'] ?? '';
-                $mi = \App\Support\NameFormat::middle($rawMiddle);
-                $fullName = $mi !== '' ? "{$firstName} {$mi} {$lastName}" : "{$firstName} {$lastName}";
-                $fullName = trim($fullName);
-                if ($fullName === '') {
-                    $fullName = null;
-                }
-
-                // Compute sort_order: max existing + 1
-                $maxSort = $contract->deceasedRecords()->max('sort_order') ?? -1;
-
-                DeceasedRecord::create([
-                    'id' => 'dr-'.Str::uuid(),
-                    'full_name' => $fullName,
-                    'first_name' => $firstName,
-                    'last_name' => $lastName,
-                    'middle_initial' => $rawMiddle ?: null,
-                    'gender' => $validated['deceased_gender'] ?? null,
-                    'date_of_birth' => $validated['deceased_date_of_birth'] ?? null,
-                    'date_of_death' => $validated['deceased_date_of_death'] ?? null,
-                    'contract_id' => $contract->id,
-                    'sort_order' => $maxSort + 1,
-                    'data_status' => DeceasedRecord::deriveStatus(
-                        $fullName,
-                        $firstName,
-                        $lastName,
-                        $validated['deceased_date_of_birth'] ?? null,
-                        $validated['deceased_date_of_death'] ?? null,
-                    )[0],
-                    'is_verified' => DeceasedRecord::deriveStatus(
-                        $fullName,
-                        $firstName,
-                        $lastName,
-                        $validated['deceased_date_of_birth'] ?? null,
-                        $validated['deceased_date_of_death'] ?? null,
-                    )[1],
-                ]);
-
-                // Refresh to pick up the new record
-                $contract->load('deceasedRecords', 'deceasedRecord');
-            }
-
-            // ── 3. Record renewal payment ──
-            $clientContacts = (isset($validated['client_contact_numbers']) || isset($validated['client_emails']))
-                ? array_filter([
-                    'contact_numbers' => $validated['client_contact_numbers'] ?? [],
-                    'emails' => $validated['client_emails'] ?? [],
-                ], static fn (array $v): bool => $v !== [])
-                : [];
-
-            $payment = Payment::create([
-                'id' => 'pay-'.Str::uuid(),
-                'contract_id' => $contract->id,
-                'amount' => $validated['payment_amount'],
-                'payment_date' => $validated['payment_date'],
-                'payment_method' => $validated['payment_method'] ?? 'cash',
-                'receipt_number' => $validated['receipt_number'],
-                'collected_by' => $validated['collected_by'] ?? $request->user()?->id,
-                'informants' => $validated['informants'] ?? null,
-                'client_contacts' => $clientContacts !== [] ? $clientContacts : null,
-                'notes' => ($validated['notes'] ?? null)
-                    ? 'Renewal: '.$validated['notes']
-                    : 'Renewal payment',
-            ]);
-
-            // Compute payment totals directly (skip autoAdvanceStatus —
-            // we control the status transition explicitly below).
-            $totalPaid = (float) $contract->payments()->sum('amount');
-            $totalAmount = (float) $contract->total_amount + (float) ($contract->additional_fees_total ?? 0);
-
-            // ── 4. Preserve original term dates on first renewal ──
-            if (! $contract->original_commencement_date) {
-                $contract->original_commencement_date = $contract->commencement_date;
-                $contract->original_expiration_date = $contract->expiration_date;
-            }
-
-            // ── 5. New term: commence on payment_date; expire 10 years after
-            //    max(payment_date, current expiration) so an early renew of
-            //    2026→2036 in 2026 becomes 2026→2046 (not the same end year). ──
-            $paymentDate = \Carbon\Carbon::parse($validated['payment_date']);
-            $currentEnd = $contract->expiration_date
-                ? \Carbon\Carbon::parse($contract->expiration_date->toDateString())
-                : $paymentDate;
-            $newCommencement = $paymentDate->toDateString();
-            $newExpiration = $paymentDate->greaterThan($currentEnd)
-                ? $paymentDate->copy()->addYears(10)->toDateString()
-                : $currentEnd->copy()->addYears(10)->toDateString();
-
-            // ── 6. Update contract for renewal cycle ──
-            // workflow_reset_at marks entry into a current-system workflow
-            // cycle. import_batch_id is intentionally left intact (provenance).
-            $contract->update([
-                'contract_type' => 'renewal',
-                'commencement_date' => $newCommencement,
-                'expiration_date' => $newExpiration,
-                'contract_date' => $newCommencement,
-                'renewal_count' => $contract->renewal_count + 1,
-                'workflow_reset_at' => now(),
-                'or_number' => $validated['receipt_number'],
-                'date_paid' => $validated['payment_date'],
-                'collected_by' => $validated['collected_by'] ?? $request->user()?->id,
-                'amount_paid' => $totalPaid,
-                'balance_remaining' => max(0, $totalAmount - $totalPaid),
-                'status' => Contract::STATUS_PAID,
-                'term_status' => 'active',
-                // Clear approval/release timestamps for the new renewal cycle
-                'approved_by_treasurer_at' => null,
-                'approved_by_mayor_at' => null,
-                'reapproved_by_treasurer_at' => null,
-                'reapproved_by_mayor_at' => null,
-            ]);
-
-            $contract->refresh();
-
-            return $contract;
-        });
-
-        ActivityLog::record('RENEW_CONTRACT', 'Contracts', "Renewed contract {$contract->contract_number} — new term {$contract->commencement_date} to {$contract->expiration_date}", $request);
-
-        // Email the client a PDF of the renewed contract (the current cycle's
-        // document). Runs after the renewal transaction has committed, so an
-        // SMTP failure never reverts the renewal.
-        $documentEmail = app(ContractDocumentEmailService::class)->send(
-            $contract,
-            EmailLog::TYPE_CONTRACT_DOCUMENT_RENEWED,
-            $request,
-        );
-
-        return response()->json([
-            'success' => true,
-            'message' => 'Contract renewed. Next: Generate Contract → Approval → Release.',
-            'data' => $contract->load(['client', 'plot', 'preparedBy', 'deceasedRecord', 'deceasedRecords', 'payments']),
-            'document_email' => $documentEmail,
-        ]);
-    }
-
-    /**
      * Add an additional fee (penalty, surcharge, adjustment) to a contract.
      */
     public function storeFee(Request $request, string $contractId): JsonResponse
@@ -1888,7 +1646,7 @@ TOOLBAR;
         }
 
         $data = $request->validate([
-            'fee_type' => ['required', 'string', 'in:penalty,surcharge,adjustment,other'],
+            'fee_type' => ['required', 'string', 'in:penalty,surcharge,adjustment,permit_to_construct,other'],
             'amount' => ['required', 'numeric', 'min:0.01'],
             'description' => ['nullable', 'string', 'max:500'],
         ]);

@@ -27,7 +27,7 @@ class GoogleAvatarTest extends TestCase
             'name' => 'Avatar Tester',
             'email' => 'avatar-tester@himlayan.gov.ph',
             'password' => 'Admin@123',
-            'role' => User::ROLE_RCC,
+            'role' => User::ROLE_CEMETERY_ADMIN,
             'is_active' => true,
             'email_verified_at' => now(),
         ], $attributes));
@@ -141,10 +141,10 @@ class GoogleAvatarTest extends TestCase
         $this->linkGoogle($user);
 
         $this->actingAs($user)
-            ->get('/rcc/dashboard')
+            ->get('/cemetery-admin/dashboard')
             ->assertOk()
             ->assertInertia(fn (Assert $page) => $page
-                ->component('RCC/RccDashboardPage')
+                ->component('CemeteryAdmin/CemeteryAdminDashboardPage')
                 ->where('auth.user.google_avatar_url', self::GOOGLE_PHOTO)
                 ->where('auth.user.display_avatar_url', self::GOOGLE_PHOTO)
             );
@@ -155,7 +155,7 @@ class GoogleAvatarTest extends TestCase
         $user = $this->user();
 
         $this->actingAs($user)
-            ->get('/rcc/dashboard')
+            ->get('/cemetery-admin/dashboard')
             ->assertOk()
             ->assertInertia(fn (Assert $page) => $page
                 ->where('auth.user.google_avatar_url', null)

@@ -36,7 +36,7 @@ class InstallmentReminder extends Notification implements ShouldQueue
     {
         $contract = $this->installment->contract;
 
-        // No action button: /rcc/* is the staff console, which a client cannot open.
+        // No action button: /cemetery-admin/* is the staff console, which a client cannot open.
         return OfficeSignature::apply((new MailMessage)
             ->subject('Installment Payment Reminder — Himlayan Cemetery')
             ->greeting('Dear '.$notifiable->full_name.',')

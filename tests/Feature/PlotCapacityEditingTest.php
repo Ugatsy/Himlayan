@@ -68,12 +68,12 @@ class PlotCapacityEditingTest extends TestCase
     {
         $plotId = $this->postJson('/api/plots', $this->payload('CAP-RETRY') + ['capacity' => 5])
             ->assertOk()->json('data.id');
-        $rcc = User::factory()->create(['role' => 'rcc']);
+        $cemeteryAdmin = User::factory()->create(['role' => 'cemetery_admin']);
         $rows = [];
         for ($i = 1; $i <= 7; $i++) {
             $rows[] = ['record_type' => 'deceased_only', 'deceased_name' => 'TEST CAPACITY PERSON '.$i, 'tomb' => 'CAP-RETRY'];
         }
-        $this->actingAs($rcc)->postJson('/api/import/contracts', [
+        $this->actingAs($cemeteryAdmin)->postJson('/api/import/contracts', [
             'rows' => $rows, 'historical_occupancy_register' => true,
         ])->assertOk()->assertJsonPath('created', 7)->assertJsonPath('matched_deceased', 5);
         $this->assertSame(2, DeceasedRecord::whereNull('plot_id')->count());

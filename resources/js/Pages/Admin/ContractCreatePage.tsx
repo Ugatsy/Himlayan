@@ -3,7 +3,7 @@ import { Link, usePage } from '@inertiajs/react';
 import { ArrowLeft } from 'lucide-react';
 import type { Inquiry, Plot } from '@/types';
 import type { WorkspaceStages } from '@/types/workspace-state';
-import RccLayout from '@/Layouts/RccLayout';
+import CemeteryAdminLayout from '@/Layouts/CemeteryAdminLayout';
 import ContractForm from '@/Components/Contracts/ContractForm';
 import ContractStepper from '@/Components/Contracts/ContractStepper';
 
@@ -33,7 +33,7 @@ interface ContractCreatePageProps {
   inquiries: Inquiry[];
   plots: Plot[];
   cemeteryMaps: { id: string; name: string; cemetery_id: string | null }[];
-  rccStaff: { id: string; name: string; title: string | null }[];
+  cemeteryAdminStaff: { id: string; name: string; title: string | null }[];
   ordinanceFees: {
     individual_rates?: OrdinanceRateRow[];
     family_rates?: OrdinanceRateRow[];
@@ -53,7 +53,7 @@ const creationStages: WorkspaceStages = {
 };
 
 export default function ContractCreatePage() {
-  const { inquiries, plots, cemeteryMaps, rccStaff, ordinanceFees, deceasedRecord } =
+  const { inquiries, plots, cemeteryMaps, cemeteryAdminStaff, ordinanceFees, deceasedRecord } =
     usePage().props as unknown as ContractCreatePageProps;
 
   const urlInquiryId = useMemo(() => {
@@ -80,12 +80,12 @@ export default function ContractCreatePage() {
   }, [preselectedInquiry]);
 
   return (
-    <RccLayout>
+    <CemeteryAdminLayout>
       <div className="w-full px-4 py-6 max-w-3xl mx-auto">
         {/* ── Page header ── */}
         <div className="border-b border-border pb-4 mb-5">
           <Link
-            href="/rcc/contracts"
+            href="/cemetery-admin/contracts"
             className="inline-flex items-center gap-1.5 text-xs font-bold text-muted-fg hover:text-foreground mb-3"
           >
             <ArrowLeft className="w-3.5 h-3.5" />
@@ -146,11 +146,11 @@ export default function ContractCreatePage() {
           inquiry={selectedInquiry}
           inquiries={inquiries}
           onSelectInquiry={setSelectedInquiry}
-          rccStaff={rccStaff}
+          cemeteryAdminStaff={cemeteryAdminStaff}
           ordinanceFees={ordinanceFees}
           deceasedRecord={activeTab === 'walkin' ? deceasedRecord : null}
         />
       </div>
-    </RccLayout>
+    </CemeteryAdminLayout>
   );
 }

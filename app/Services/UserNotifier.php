@@ -7,7 +7,7 @@ use App\Models\UserNotification;
 use Illuminate\Support\Str;
 
 /**
- * Broadcasts user-facing notifications to a whole role (RCC / Engineer /
+ * Broadcasts user-facing notifications to a whole role (Cemetery Admin / Engineer /
  * Super Admin) instead of a single recipient, so staff are always kept in
  * the loop about public inquiries and cemetery occupation changes.
  */

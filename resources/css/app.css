@@ -21,7 +21,7 @@
      * active navigation), gold is attention, parchment is the paper the
      * content sits on, ink is body text.
      *
-     * The visitor-facing pages and the authenticated Admin / RCC / Engineer
+     * The visitor-facing pages and the authenticated Admin / Cemetery Admin / Engineer
      * shells both read this block, so the public site and the dashboards are
      * visibly one product. Declared in oklch so the navy/gold relationship
      * stays perceptually even and the paper surfaces stay neutral-warm
@@ -50,7 +50,7 @@
 
 /* ── Interface palette — the dashboard face of the brand palette above ──
  * `bg-primary`, `text-muted-fg`, `border-border` and friends are the
- * semantic names the Admin / RCC / Engineer screens are written against.
+ * semantic names the Admin / Cemetery Admin / Engineer screens are written against.
  * Each one aliases a brand colour rather than restating a value, so
  * re-theming the brand block above re-themes every shell with no second edit.
  *
@@ -127,7 +127,7 @@
 }
 
 /* ── Dashboard scope ───────────────────────────────────────────────────
- * Applied to the Admin/RCC layout wrappers and the two dashboard pages
+ * Applied to the Admin/Cemetery Admin layout wrappers and the two dashboard pages
  * only. Confines the Manrope/Sora interface typography to authenticated
  * dashboards; the public pages keep their Playfair/Inter pairing.
  *

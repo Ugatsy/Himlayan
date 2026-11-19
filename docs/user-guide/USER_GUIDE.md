@@ -1,7 +1,7 @@
 # Himlayan Cemetery Management System — End-User Guide
 
 **Version:** 1.0
-**Audience:** Public visitors, RCC Memorial Clerks, Engineers (GIS Editors), Super Administrators
+**Audience:** Public visitors, Cemetery Admins, Engineers (GIS Editors), Super Administrators
 **Last updated:** October 2026
 
 ---
@@ -35,7 +35,7 @@
    - 2.7 [Account management](#27-account-management)
    - 2.8 [Logging out safely](#28-logging-out-safely)
 3. [Role 1 — Public Visitor / Guest](#3-role-1--public-visitor--guest)
-4. [Role 2 — RCC Memorial Clerk](#4-role-2--rcc-memorial-clerk)
+4. [Role 2 — Cemetery Admin](#4-role-2--cemetery-admin)
 5. [Role 3 — Engineer / GIS Editor](#5-role-3--engineer--gis-editor)
 6. [Role 4 — Super Administrator](#6-role-4--super-administrator)
 7. [Cross-Cutting System Features](#7-cross-cutting-system-features)
@@ -64,7 +64,7 @@ The **Himlayan Cemetery Management System** is the operations platform for **Him
 | **Memorial Map** | A public GIS map of every lot, walkway and block, with A\* pathfinding directions to a grave. |
 | **Contracts & Payments** | The full lot-issuance workflow: client details, lot assignment, rental computation, payment collection, treasurer/mayor approval, release, and 10-year renewal. |
 | **Burials & Deceased Records** | The register of deceased persons, interments and burial history. |
-| **Inquiries & Inquirer Form** | Public requests for information, triaged by RCC staff and converted into contracts. |
+| **Inquiries & Inquirer Form** | Public requests for information, triaged by Cemetery Admin staff and converted into contracts. |
 | **Reports Center** | Registers and aggregates (Contracts, Burials, Deceased, Occupancy, Financial) with CSV/Excel/PDF export. |
 | **Engineer GIS Workspace** | Drawing and editing lots, blocks, walkways, entrances and boundaries; uploading reference imagery; importing/exporting GeoJSON. |
 | **Administration** | Staff accounts, role permissions, feature flags, site settings, and the immutable audit trail. |
@@ -76,11 +76,11 @@ Roles are enforced **server-side**. A user who tries to open a page outside thei
 | Role | Account type | Primary purpose | Main areas |
 | --- | --- | --- | --- |
 | **Public Visitor / Guest** | No account | Explore availability, find a grave, request information | `/`, `/map`, `/inquirer-form` |
-| **RCC Memorial Clerk** | `rcc` | Process contracts, payments, burials and reports | `/rcc/*` |
+| **Cemetery Admin** | `cemetery_admin` | Process contracts, payments, burials and reports | `/cemetery-admin/*` |
 | **Engineer / GIS Editor** | `engineer` | Maintain the cemetery map and lot geometry | `/engineer`, `/engineer/workspace` |
 | **Super Administrator** | `super_admin` | Full oversight: accounts, settings, flags, audit | `/admin/*` **plus** everything above |
 
-> **Note:** Super Administrators can open every RCC and Engineer area in addition to the `/admin/*` pages. The RCC and Engineer chapters therefore apply to them as well.
+> **Note:** Super Administrators can open every Cemetery Admin and Engineer area in addition to the `/admin/*` pages. The Cemetery Admin and Engineer chapters therefore apply to them as well.
 
 ## 1.3 Feature flags: why a page may show "Not Found"
 
@@ -112,7 +112,7 @@ The system can switch whole modules on or off without a code deployment. These t
 | **Interment / Burial** | The scheduled or completed placement of a deceased person in a lot. |
 | **Renewal** | A new 10-year contract term issued on an existing released contract. |
 | **GeoJSON** | The map data interchange format used for export/import and CAD workflows. |
-| **RCC** | Records, Contracts & Payments officer — the memorial clerk role. |
+| **Cemetery Admin** | Records, Contracts & Payments officer. |
 
 ---
 
@@ -129,7 +129,7 @@ The system can switch whole modules on or off without a code deployment. These t
 5. Click **Access Dashboard**. The button changes to **Authenticating…** while it works.
 6. On success you are taken to your role's home page:
    - Engineer → `/engineer`
-   - RCC Memorial Clerk → `/rcc/dashboard`
+   - Cemetery Admin → `/cemetery-admin/dashboard`
    - Super Administrator → `/admin/dashboard`
 
 ![Login screen with the "Access Dashboard" button](/images/guide/login-screen.png)
@@ -207,7 +207,7 @@ Navigation differs by role because the shells differ.
 | Role | Primary navigation |
 | --- | --- |
 | **Public** | Top bar: **Home Page**, **Interactive Map**, **Inquirer Form** — plus **Login**. |
-| **RCC Memorial Clerk** | Left sidebar: **Dashboard**, **Contracts**, **Map**, **Reports**, **Ordinance**. Header context reads **"RCC Staff Workspace"**. |
+| **Cemetery Admin** | Left sidebar: **Dashboard**, **Contracts**, **Map**, **Reports**, **Ordinance**. Header context reads **"Cemetery Admin Workspace"**. |
 | **Super Administrator** | Left sidebar: **Dashboard**, **Audit Logs**, **User Accounts**, **Control Panel**, **Settings**. Header context reads **"System Administration"**. |
 | **Engineer** | Blue top bar (on all `/engineer` pages) with **Undo**, **Redo**, notifications, account menu, **Logout**. The workspace itself uses on-map panels and a bottom toolbar. |
 
@@ -221,19 +221,19 @@ Navigation differs by role because the shells differ.
 
 There is **no separate notifications page** — use the **bell icon** in the header.
 
-1. Click the **bell**. A dropdown opens (**Notifications** for RCC/Admin, **"Engineer Alerts"** for Engineers).
+1. Click the **bell**. A dropdown opens (**Notifications** for Cemetery Admin/Admin, **"Engineer Alerts"** for Engineers).
 2. Click **Mark all read** to clear the unread badge, or click a single item to mark it read.
-3. In the RCC/Admin shells, clicking an item also follows its link. (Some links point at `/admin/...`; an RCC clerk opening one receives **Access Denied** — that link belongs to another role.)
+3. In the Cemetery Admin/Admin shells, clicking an item also follows its link. (Some links point at `/admin/...`; a Cemetery Admin opening one receives **Access Denied** — that link belongs to another role.)
 4. Notifications refresh about **every 60 seconds**.
 
 **Notification types you may receive:**
 
 | Type | Example title | Who receives it |
 | --- | --- | --- |
-| `installment_due` | **Installment Due Soon** | RCC, Super Admin |
-| `system` (lease) | **Lease Expiring Today** / **Lease Renewal Due Soon** / **Lease Renewal Overdue** | RCC, Super Admin |
-| `system` (contract) | **Contract Expiration Soon** / **Contract Expiration Overdue** | RCC, Super Admin |
-| `inquiry` | **New Inquirer Form Submission** | RCC |
+| `installment_due` | **Installment Due Soon** | Cemetery Admin, Super Admin |
+| `system` (lease) | **Lease Expiring Today** / **Lease Renewal Due Soon** / **Lease Renewal Overdue** | Cemetery Admin, Super Admin |
+| `system` (contract) | **Contract Expiration Soon** / **Contract Expiration Overdue** | Cemetery Admin, Super Admin |
+| `inquiry` | **New Inquirer Form Submission** | Cemetery Admin |
 | `inquiry` / `occupation` / `burial_reminder` | Shown in the Engineer bell | Engineer |
 
 > **"Clear all" does not delete anything** — it only marks notifications as read. There is no notifications history page; anything time-critical is also emailed.
@@ -297,7 +297,7 @@ Two cards:
 
 ## 3.1 Role Overview
 
-**Primary purpose.** Explore Himlayan Memorial Park before you ever visit the office: see which lots are open, find the resting place of a relative, get walking directions inside the park, and send a request to the RCC office.
+**Primary purpose.** Explore Himlayan Memorial Park before you ever visit the office: see which lots are open, find the resting place of a relative, get walking directions inside the park, and send a request to the Cemetery Admin office.
 
 **Permissions.**
 
@@ -307,7 +307,7 @@ Two cards:
 | ✅ Open the Interactive Map and view lot status | ❌ Create, edit or delete any record |
 | ✅ Search for a deceased person by name | ❌ See staff-only data (contracts, payments, client details) |
 | ✅ Get A\* walking directions to a lot | ❌ Change map geometry |
-| ✅ Submit an **Inquiry** or an **Inquirer Form** | ❌ Access any `/rcc/*`, `/admin/*` or `/engineer/*` page |
+| ✅ Submit an **Inquiry** or an **Inquirer Form** | ❌ Access any `/cemetery-admin/*`, `/admin/*` or `/engineer/*` page |
 | ✅ Subscribe via **Stay Updated** (if enabled) | |
 
 No account is required. **All four public tools are feature-flagged** — if a menu item is missing, the flag is off ([§1.3](#13-feature-flags-why-a-page-may-show-not-found)).
@@ -347,7 +347,7 @@ You do **not** log in. To reach the system:
 3. Click **Locate on Map** on the result you want.
 4. The map flies to that lot and opens its details.
 
-**If nothing matches:** the name may be spelled differently, the lot may be out of view, or **Deceased Names** visibility may be switched off for this site. Try a surname only, or contact the RCC office through **Inquiry**.
+**If nothing matches:** the name may be spelled differently, the lot may be out of view, or **Deceased Names** visibility may be switched off for this site. Try a surname only, or contact the Cemetery Admin office through **Inquiry**.
 
 Apartment sections are the vertical stacks, separate from the containing block. New apartments start with four sections from bottom to top: **A, B, C, D**. Open **Enter Lot Details** to adjust the stack count, each section name, and each stack's capacity. Existing occupants prevent removing or overfilling their stack.
 
@@ -394,9 +394,9 @@ Use this to send a burial lot request to the office.
 6. Review the summary line, then submit.
 7. A confirmation appears: *"Please proceed to the **Himlayan office** carrying the **Death Certificate** and payment for your [lots]."* — read it carefully; it lists exactly what to bring.
 
-**What happens next:** RCC clerks receive **"New Inquirer Form Submission"**. An RCC clerk will review your request and assign an available lot against live contract records, then contact you.
+**What happens next:** Cemetery Admins receive **"New Inquirer Form Submission"**. A Cemetery Admin will review your request and assign an available lot against live contract records, then contact you.
 
-> **You cannot reserve or self-select a specific lot.** Lots are assigned by the RCC office after reviewing your request.
+> **You cannot reserve or self-select a specific lot.** Lots are assigned by the Cemetery Admin office after reviewing your request.
 
 ## 3.4 System Features
 
@@ -431,13 +431,13 @@ Guests have no profile. If you are a staff member browsing the public site, use 
 
 ---
 
-# 4. Role 2 — RCC Memorial Clerk
+# 4. Role 2 — Cemetery Admin
 
-**Role key:** `rcc` · **Workspace:** "RCC Staff Workspace" · **Home:** `/rcc/dashboard`
+**Role key:** `cemetery_admin` · **Workspace:** "Cemetery Admin Workspace" · **Home:** `/cemetery-admin/dashboard`
 
 ## 4.1 Role Overview
 
-**Primary purpose.** The RCC (Records, Contracts & Payments) Memorial Clerk is the operational heart of the system: you take a member of the public from *inquiry* to *issued, paid, approved and released contract*, then maintain the records, burials and reports around it.
+**Primary purpose.** The Cemetery Admin (Records, Contracts & Payments) is the operational heart of the system: you take a member of the public from *inquiry* to *issued, paid, approved and released contract*, then maintain the records, burials and reports around it.
 
 **Permissions.**
 
@@ -458,9 +458,9 @@ Guests have no profile. If you are a staff member browsing the public site, use 
 ## 4.2 Getting Started
 
 1. Go to `/login` and sign in ([§2.1](#21-logging-in)). Use Google if your account is configured for it ([§2.2](#22-signing-in-with-google)).
-2. You land on **`/rcc/dashboard`**, titled **"RCC Dashboard"** with the eyebrow *"Today's processing desk"*.
+2. You land on **`/cemetery-admin/dashboard`**, titled **"Cemetery Admin Dashboard"** with the eyebrow *"Today's processing desk"*.
 
-![RCC Dashboard KPI cards and quick actions](/images/guide/rcc-dashboard.png)
+![Cemetery Admin Dashboard KPI cards and quick actions](/images/guide/cemetery-admin-dashboard.png)
 
 **The dashboard shows six KPI cards:**
 
@@ -507,13 +507,13 @@ Each stage card carries a pill: **Complete**, **Needs Action**, **Not Started**,
 
 ### Workflow 1 — Create a contract (walk-in)
 
-1. Open **Contracts** in the sidebar (`/rcc/contracts`), or click **New Contract** on the dashboard.
+1. Open **Contracts** in the sidebar (`/cemetery-admin/contracts`), or click **New Contract** on the dashboard.
 2. Click **Create Contract**. The entry dialog offers two origins: **Walk-in** and **From Inquiry**.
-3. Choose **Walk-in**. You are taken to `/rcc/contracts/create`.
+3. Choose **Walk-in**. You are taken to `/cemetery-admin/contracts/create`.
 4. Complete the three form sections:
    - **Informant / Lessee** — "Client details and contact information": full name, contact number(s) (use **+** to add more), address, email(s).
    - **Deceased Record** — "Details of the deceased to be interred": name, gender, date of birth, date of death.
-   - **RCC Details** — "Preparer and collection information": preparer, title, collection/contract terms.
+   - **Cemetery Admin Details** — "Preparer and collection information": preparer, title, collection/contract terms.
 5. Click the submit button at the bottom of the form to save.
 6. The new contract opens. It starts at **Draft** with the next action **Complete Contract** or **Assign Plot**.
 
@@ -531,7 +531,7 @@ Each stage card carries a pill: **Complete**, **Needs Action**, **Not Started**,
 4. Select the inquiry you want to process. Its data is mapped into the contract form (client, deceased, dates).
 5. Review every pre-filled field, correct anything stale, and save.
 
-**Where inquiries come from:** every public submission of `/inquirer-form` raises a **New Inquirer Form Submission** notification for all RCC users and appears in this picker.
+**Where inquiries come from:** every public submission of `/inquirer-form` raises a **New Inquirer Form Submission** notification for all Cemetery Admin users and appears in this picker.
 
 ---
 
@@ -603,10 +603,10 @@ The workspace is the slide-in panel where a single contract is processed.
    - **Next Action banner** — a label, a description and one primary button (e.g. **Complete Contract**, **Assign Plot**, **Record Payment**, **Generate Contract**, **Treasurer approval**, **Mayor approval**, **Ready for release**, **Renew contract**).
    - **Section cards** — **Contract**, **Plot Assignment**, **Payment**, **Document**, **Approval**, **Release**, **Renewal**.
 3. Work top to bottom, or simply follow the **Next Action** button.
-4. Use **Edit** inside the **Contract** card for small changes, or **Full Edit** to open `/rcc/contracts/{id}/edit` for the complete form.
+4. Use **Edit** inside the **Contract** card for small changes, or **Full Edit** to open `/cemetery-admin/contracts/{id}/edit` for the complete form.
 5. Click ✕ (or **Close**) to leave. Click the trash icon to delete (confirmation shows **Cancel** / **Delete**).
 
-![Contract Workspace showing the stepper and Next Action banner](/images/guide/rcc-contract-workspace.png)
+![Contract Workspace showing the stepper and Next Action banner](/images/guide/cemetery-admin-contract-workspace.png)
 
 **Section card states:** **Complete**, **Needs Action**, **Not Started**, **Waiting**, **Historical**.
 
@@ -698,7 +698,7 @@ Approval is a **two-signature** sequence: **Treasurer first, then Mayor.**
 
 Available only when the **Ordinance** module is enabled.
 
-1. Click **Ordinance** (`/rcc/ordinance`). The page is headed **"Cemetery Lot Rental Schedule"** with the eyebrow *Municipal Ordinance*.
+1. Click **Ordinance** (`/cemetery-admin/ordinance`). The page is headed **"Cemetery Lot Rental Schedule"** with the eyebrow *Municipal Ordinance*.
 2. Each row is a period: **Year From** and **Year To**. The row with an empty ("open-ended") **Year To** — shown as **Present** — is the ordinance **in force**.
 3. To add a new ordinance:
    - Click add, then **type the new ordinance's "Year From" first** — the previous Present period closes automatically. You will see: *"Type the new ordinance's 'Year From' first — the previous Present period will then be closed automatically."*
@@ -719,7 +719,7 @@ See [§7.2](#72-exporting-data-csv--excel--pdf--geojson) — all five registers 
 
 ## 4.4 System Features
 
-### Reports Center (`/rcc/reports`)
+### Reports Center (`/cemetery-admin/reports`)
 
 Two tab rows:
 
@@ -755,7 +755,7 @@ Two tab rows:
 
 ### Deceased Records
 
-Opened from **Reports → Deceased** (the old `/rcc/records` URL redirects here).
+Opened from **Reports → Deceased** (the old `/cemetery-admin/records` URL redirects here).
 
 1. Search with **"Search name, contract no., plot…"**.
 2. Filter with **All Genders** / **Male** / **Female**.
@@ -767,7 +767,7 @@ Columns: **Full Name**, **Gender**, **Date of Birth**, **Date of Death**, **Cont
 
 ### Map (read-only)
 
-Click **Map** (`/rcc/map`) for the view-only cemetery map — useful for answering "which lot is where?" while on the phone. Geometry edits require an Engineer account.
+Click **Map** (`/cemetery-admin/map`) for the view-only cemetery map — useful for answering "which lot is where?" while on the phone. Geometry edits require an Engineer account.
 
 ### Notifications relevant to your role
 
@@ -781,7 +781,7 @@ You do not upload files in this role; the public uploads the Death Certificate. 
 
 Use the shared account flows: [§2.7](#27-account-management) for profile, password (6-digit PIN), Google linking, Secure Account, and deletion; [§2.8](#28-logging-out-safely) for sign-out.
 
-**Role badge on your profile** reads **RCC Staff**.
+**Role badge on your profile** reads **Cemetery Admin**.
 
 ## 4.6 Troubleshooting & FAQs
 
@@ -801,7 +801,7 @@ Use the shared account flows: [§2.7](#27-account-management) for profile, passw
 | Page loaded but one panel is empty | A single background API call returned 404 — a disabled flag. Report which panel. |
 | A PDF/print button is missing | Print is only offered once the contract is in **Pending Approval** or later (or Historical for imports). |
 
-**Escalation:** `[RCC SUPERVISOR]` → Super Administrator (`[ADMIN CONTACT]`).
+**Escalation:** `[CEMETERY ADMIN SUPERVISOR]` → Super Administrator (`[ADMIN CONTACT]`).
 
 ---
 
@@ -811,7 +811,7 @@ Use the shared account flows: [§2.7](#27-account-management) for profile, passw
 
 ## 5.1 Role Overview
 
-**Primary purpose.** You own the *spatial truth* of the cemetery: every lot, block, walkway, entrance and boundary on the map. The public map, the RCC lot picker, pathfinding, and occupancy reporting all read the geometry you draw here.
+**Primary purpose.** You own the *spatial truth* of the cemetery: every lot, block, walkway, entrance and boundary on the map. The public map, the Cemetery Admin lot picker, pathfinding, and occupancy reporting all read the geometry you draw here.
 
 **Permissions.**
 
@@ -1149,13 +1149,13 @@ Standard flows (Google linking, Secure Account, deletion) live on `/profile` —
 
 ## 6.1 Role Overview
 
-**Primary purpose.** You own the platform itself: who has access, which modules are switched on, what the public site publishes, and the audit record of everything that happened. You also retain **full operational access** to RCC and Engineer areas.
+**Primary purpose.** You own the platform itself: who has access, which modules are switched on, what the public site publishes, and the audit record of everything that happened. You also retain **full operational access** to Cemetery Admin and Engineer areas.
 
 **Permissions.**
 
 | Can do | Cannot do |
 | --- | --- |
-| ✅ Everything an RCC Memorial Clerk can do | ❌ Recover data that was permanently deleted |
+| ✅ Everything a Cemetery Admin can do | ❌ Recover data that was permanently deleted |
 | ✅ Everything an Engineer can do | ❌ Edit the audit trail (it is append-only by design) |
 | ✅ Create, edit, suspend, reactivate and delete staff accounts | ❌ Exceed the laws/policies your organization has set for approvals |
 | ✅ Issue, resend, copy and revoke invite links | |
@@ -1202,7 +1202,7 @@ Standard flows (Google linking, Secure Account, deletion) live on `/profile` —
    - **Email Address** — must match the Google email if Google sign-in will be used
    - **Phone Number**
 4. **Access & sign-in:**
-   - **Access Role** — `Super Admin`, `RCC Staff`, `Engineer`, …
+   - **Access Role** — `Super Admin`, `Cemetery Admin`, `Engineer`, …
    - **Authentication Method** — choose one:
      - **Google only** — signs in with Google; no password
      - **Password (invite link)** — *"Receives an invite email to set their own password."*
@@ -1258,20 +1258,20 @@ In **User Accounts**, on the user's row:
 
 1. Go to **Control Panel** (`/admin/control-panel`), eyebrow *"System Configuration"*, title **"Control Panel"**.
 2. Choose a tab:
-   - **Role Access Matrix** — per-role permission switches for RCC modules
+   - **Role Access Matrix** — per-role permission switches for Cemetery Admin modules
    - **Public Tools** — *"Toggle which features are available on the public website."*
    - **Map Visibility** — what the public map reveals
 3. Flip switches as needed.
 4. Click **Save Changes**. If something is pending you will see: *"Unsaved changes will not take effect until you save."*
 5. Errors surface as **Error:** *"Failed to load feature configuration."* or *"Failed to save feature configuration."*
 
-**Header stats:** **Public Tools Live** (*Visible on the public website*), **RCC Modules Granted** (*Super Admin always has full access*), **Engineer Tools** (*GIS tools available to engineers*), **Map Layers Shown** (*Details rendered on the public map*).
+**Header stats:** **Public Tools Live** (*Visible on the public website*), **Cemetery Admin Modules Granted** (*Super Admin always has full access*), **Engineer Tools** (*GIS tools available to engineers*), **Map Layers Shown** (*Details rendered on the public map*).
 
 **Available toggles** (full list in [Appendix D](#appendix-d--feature-flags-and-access-matrix)):
 
 - **Public Tools:** Interactive Map, Inquiry Form, Inquirer Form, Stay Updated / Request Info
 - **Map Visibility:** Prices, Deceased Names, Born / Died Dates, Burial Schedule Dates, Available Plots (Green), Occupied Plots (Red)
-- **Role Access Matrix (RCC):** Dashboard, Deceased Records, Contracts, Reports, Map (View), Map Editor, Plots Inventory, Pathways Graph, Audit Logs, Ordinance
+- **Role Access Matrix (Cemetery Admin):** Dashboard, Deceased Records, Contracts, Reports, Map (View), Map Editor, Plots Inventory, Pathways Graph, Audit Logs, Ordinance
 - **Engineer Tools:** Standard Plot, Apartment Type Plot, Ground Type Plot, Block Border, Entrance Node, Path / Point, Border Point, Select Tool, Pan Tool
 
 > **Disabling a feature makes its pages return 404.** That is intentional. Notify affected staff when you change a flag — a missing sidebar item is the visible symptom.
@@ -1318,20 +1318,20 @@ These values feed page titles, descriptions, and the contact block on the public
 
 ---
 
-### Workflow 7 — Operate the RCC and Engineer areas
+### Workflow 7 — Operate the Cemetery Admin and Engineer areas
 
-Because you hold every role, the workflows in [§4](#4-role-2--rcc-memorial-clerk) and [§5](#5-role-3--engineer--gis-editor) apply to you unchanged. Use them for break-glass fixes (e.g. releasing a contract the clerk cannot complete).
+Because you hold every role, the workflows in [§4](#4-role-2--cemetery-admin) and [§5](#5-role-3--engineer--gis-editor) apply to you unchanged. Use them for break-glass fixes (e.g. releasing a contract the Cemetery Admin cannot complete).
 
 **Two cautions:**
 
-1. Your actions are audited under **Super Admin**, which is more visible than a clerk's — annotate context with the description fields where available.
+1. Your actions are audited under **Super Admin**, which is more visible than a Cemetery Admin's — annotate context with the description fields where available.
 2. Opening an Engineer tool requires the Engineer Tools flags to be on; they are visible in the Control Panel.
 
 ## 6.4 System Features
 
 | Feature | How |
 | --- | --- |
-| **Search** | Audit search box; directory search on User Accounts; all RCC searches |
+| **Search** | Audit search box; directory search on User Accounts; all Cemetery Admin searches |
 | **Filters** | Audit (account/action/date), Reports (all registers), Contracts (status/renewal) |
 | **Export** | Reports → **Export CSV** / **Export Excel** / **Print / PDF**; Engineer → GeoJSON/JSON |
 | **File upload** | Invite flow has none; Engineer reference images and public Death Certificate use [§7.3](#73-uploading-files) |
@@ -1524,8 +1524,8 @@ Current **Chrome**, **Edge**, **Firefox** or **Safari**. Clear the cache if the 
 
 | Need | First contact | Escalates to |
 | --- | --- | --- |
-| Public questions, lot requests, visits | Himlayan office — `[OFFICE PHONE]` · `[OFFICE EMAIL]` · `[OFFICE HOURS]` | RCC Supervisor `[NAME]` |
-| Contract / payment / burial issue | RCC Supervisor `[NAME / CONTACT]` | Super Administrator `[NAME]` |
+| Public questions, lot requests, visits | Himlayan office — `[OFFICE PHONE]` · `[OFFICE EMAIL]` · `[OFFICE HOURS]` | Cemetery Admin Supervisor `[NAME]` |
+| Contract / payment / burial issue | Cemetery Admin Supervisor `[NAME / CONTACT]` | Super Administrator `[NAME]` |
 | Map geometry, wrong lot position, missing walkway | Engineering Lead `[NAME]` | Super Administrator `[NAME]` |
 | Password reset, invite, locked account | Super Administrator `[NAME]` | `[IT / DEV CONTACT]` |
 | Feature switched off, settings change | Super Administrator `[NAME]` | `[IT / DEV CONTACT]` |
@@ -1554,19 +1554,19 @@ Current **Chrome**, **Edge**, **Firefox** or **Safari**. Clear the cache if the 
 | `/invite/{token}` | Accept an account invitation |
 | `/robots.txt`, `/sitemap.xml` | SEO files |
 
-### RCC Memorial Clerk (`role:rcc`)
+### Cemetery Admin (`role:cemetery_admin`)
 
 | URL | Page |
 | --- | --- |
-| `/rcc/dashboard` | RCC Dashboard |
-| `/rcc/contracts` | Contracts (list, renewals, deceased records) |
-| `/rcc/contracts/create` | Create contract (Walk-in / From Inquiry) |
-| `/rcc/contracts/{id}/edit` | Full edit |
-| `/rcc/reports` | Reports Center |
-| `/rcc/map` | Map (view-only) |
-| `/rcc/ordinance` | Cemetery Lot Rental Schedule |
-| `/rcc/records` | *redirects to* Reports → Deceased |
-| `/rcc/documents` | *redirects to* Reports → Contracts |
+| `/cemetery-admin/dashboard` | Cemetery Admin Dashboard |
+| `/cemetery-admin/contracts` | Contracts (list, renewals, deceased records) |
+| `/cemetery-admin/contracts/create` | Create contract (Walk-in / From Inquiry) |
+| `/cemetery-admin/contracts/{id}/edit` | Full edit |
+| `/cemetery-admin/reports` | Reports Center |
+| `/cemetery-admin/map` | Map (view-only) |
+| `/cemetery-admin/ordinance` | Cemetery Lot Rental Schedule |
+| `/cemetery-admin/records` | *redirects to* Reports → Deceased |
+| `/cemetery-admin/documents` | *redirects to* Reports → Contracts |
 
 ### Engineer (`role:engineer`)
 
@@ -1586,7 +1586,7 @@ Current **Chrome**, **Edge**, **Firefox** or **Safari**. Clear the cache if the 
 | `/admin/settings` | Administrative Settings |
 | `/profile` | My Profile (all roles) |
 
-> Legacy short URLs (`/contracts`, `/reports`, `/audit`, `/users`, `/settings`, `/ordinance`, …) redirect to their `/rcc/…` or `/admin/…` equivalents.
+> Legacy short URLs (`/contracts`, `/reports`, `/audit`, `/users`, `/settings`, `/ordinance`, …) redirect to their `/cemetery-admin/…` or `/admin/…` equivalents.
 
 ## Appendix B — Contract status lifecycle
 
@@ -1665,20 +1665,20 @@ Any status ──(Full Edit)──► Cancelled
 | `map.show_available` | Available Plots (Green) |
 | `map.show_occupied` | Occupied Plots (Red) |
 
-### RCC role modules (`role.rcc.*`)
+### Cemetery Admin role modules (`role.cemetery_admin.*`)
 
 | Key | Label |
 | --- | --- |
-| `role.rcc.dashboard` | Dashboard |
-| `role.rcc.records` | Deceased Records |
-| `role.rcc.contracts` | Contracts |
-| `role.rcc.reports` | Reports |
-| `role.rcc.map` | Map (View) |
-| `role.rcc.map_editor` | Map Editor |
-| `role.rcc.plots` | Plots Inventory |
-| `role.rcc.pathways` | Pathways Graph |
-| `role.rcc.audit` | Audit Logs |
-| `role.rcc.ordinance` | Ordinance |
+| `role.cemetery_admin.dashboard` | Dashboard |
+| `role.cemetery_admin.records` | Deceased Records |
+| `role.cemetery_admin.contracts` | Contracts |
+| `role.cemetery_admin.reports` | Reports |
+| `role.cemetery_admin.map` | Map (View) |
+| `role.cemetery_admin.map_editor` | Map Editor |
+| `role.cemetery_admin.plots` | Plots Inventory |
+| `role.cemetery_admin.pathways` | Pathways Graph |
+| `role.cemetery_admin.audit` | Audit Logs |
+| `role.cemetery_admin.ordinance` | Ordinance |
 
 *Super Administrators always have every module.*
 

@@ -200,7 +200,7 @@ search server-side; doing one without the other breaks Loved One Search. Sequenc
 | 12 | Is "import_batch_id + past death date" sufficient proof of confirmed historical occupancy? | **No — reversed.** Requires an explicit `historical_occupancy_confirmed` flag (set only via a batch-level `historical_occupancy_register` import request flag) in addition to the past death date. | A general contract/rental ledger row's death date proves the person died, not that they're buried in *this* plot — decision #5 (second follow-up session) was correctly rejected as too loose by the user. |
 | 13 | Does Tomb/Lot No. or LOC win when both are present on an import row? | **Tomb/Lot No. wins** (LOC only used when tomb is absent). On disagreement, tomb still wins but a non-fatal warning is reported. | Tomb/Lot No. is this cemetery's authoritative grave identifier; LOC is secondary/descriptive. The importer had this backwards. Silently resolving a genuine disagreement either way, with no record of it, risked linking to the wrong grave undetected. |
 | 14 | Should capacity-safety locking be unified across every assignment path, or only the ones built this feature? | **Unified across all four** (`LegacyPlotMatcher`, `AssignPlotController`, `ContractObserver::relinkByPlotNumber()`, `PlotMatchingService`'s matchers/`ReconciliationController`) via one shared `PlotMatchingService::seedOccupyingCounts()` + a `Plot::lockForUpdate()` pattern in each. | The brief explicitly required it ("no assignment entry point bypasses capacity safety"), and doing so surfaced a real bug: `AssignPlotController` previously ignored direct deceased records entirely when checking capacity. |
-| 15 | Should a standalone (contract-less) deceased record require the same verification as imported contracts before counting toward occupancy? | **Yes, for imported ones.** Added `deceased_records.historical_occupancy_confirmed` (migration `2026_11_01_000003`, backfilled `true` for already-plot-linked imported rows so no existing record's occupancy silently changes), gated by the same `historical_occupancy_register` batch flag. A **manually created** direct record (`import_batch_id IS NULL` — an authorized RCC action via `DeceasedRecordController`) is unconditionally trusted regardless of the flag. | Symmetry with decision #12 — an imported deceased-only row's name/date is not automatic proof of interment either, only the declared-register provenance is. A manual CRUD action by an authorized user is a different, already-trustworthy act. |
+| 15 | Should a standalone (contract-less) deceased record require the same verification as imported contracts before counting toward occupancy? | **Yes, for imported ones.** Added `deceased_records.historical_occupancy_confirmed` (migration `2026_11_01_000003`, backfilled `true` for already-plot-linked imported rows so no existing record's occupancy silently changes), gated by the same `historical_occupancy_register` batch flag. A **manually created** direct record (`import_batch_id IS NULL` — an authorized Cemetery Admin action via `DeceasedRecordController`) is unconditionally trusted regardless of the flag. | Symmetry with decision #12 — an imported deceased-only row's name/date is not automatic proof of interment either, only the declared-register provenance is. A manual CRUD action by an authorized user is a different, already-trustworthy act. |
 | 16 | Does the matching-time capacity *gate* (does this plot have room for one more claim) need the same confirmation requirement as the occupancy *status* calculation? | **No — deliberately different.** `PlotMatchingService::seedOccupyingCounts()` (used to decide whether a new link is safe to create) still counts *every* direct deceased record regardless of confirmation; only `PlotOccupancyService` (status/display) requires confirmation. | An unconfirmed imported direct record still physically occupies that plot's data slot — allowing a second contract/record to also claim it would create two different people both claiming the same capacity unit. The "is this proven occupancy for display" question and the "is this slot already claimed" question are different, and conflating them would let an unconfirmed-but-real claim be silently double-booked. |
 | 17 | Does "one contract = one capacity unit regardless of attached deceased count" (session 1's decision) match the real cemetery business model? | **Confirmed correct, unchanged.** `capacity` represents the number of separately-sellable burial allocations a plot holds; a contract is one sold allocation, and `PlotOccupancyContractDrivenTest`'s pre-existing, heavily-pinned tests (`5 contracts fill a 5-capacity plot`) already encode exactly this model. | Verified by re-reading the original brief's own explicit instruction ("a qualifying contract allocation must not automatically add another space for each deceased record already consuming that allocation") and the pre-existing test suite — this was a deliberate design decision from before this feature existed, not an oversight to fix. |
 | 18 | Does `PlotOccupancyService` correctly reflect occupancy for `lot_view = 'apartment'` plots? | **No — confirmed real gap, NOT fixed this session.** Apartment-lot occupancy is tracked entirely through a separate, pre-existing mechanism — `ApartmentStack.deceased_names` (a denormalized JSON array) and `ApartmentStack.status`, set by `PlotController::stacksSync()` — with no relationship to `contracts` or `deceased_records` at all. `PlotOccupancyService::computeStatus()` only ever sees contracts/direct-deceased-records linked at the *parent plot* level, which `stacksSync()` never populates — so an apartment plot with several stacks full of real deceased names can still read `computed_status = 'available'`. | Reconciling this would mean either migrating `ApartmentStack` onto the `Contract`/`DeceasedRecord` architecture (a large, separate rewrite of a working subsystem nothing in this feature's four sessions has touched) or teaching `PlotOccupancyService` to also query `apartment_stacks` (a second, parallel occupancy source that was explicitly out of scope — "preserve the three-primary-model architecture"). Documented as a known limitation rather than silently patched; see Phase 7's panel design below for how this is surfaced to the Engineer instead of hidden. |
@@ -452,7 +452,7 @@ search server-side; doing one without the other breaks Loved One Search. Sequenc
       (3 cases) pins: `show()` includes `occupancy_summary` for authenticated users, omits it for
       guests, and the bulk list never includes it. Existing `PlotBulkUpdateTest` continues to pass
       unchanged (it does not assert on `auto_matched`'s absence, so adding the field was additive).
-- [x] **Phase 8 — RCC/Admin import + reconciliation UI (FOURTH follow-up session).**
+- [x] **Phase 8 — Cemetery Admin/Admin import + reconciliation UI (FOURTH follow-up session).**
       `ContractImportModal.tsx` now calls the real `POST /api/import/contracts/preview`
       (`fetchMatchingPreview()`) right after the client-side XLSX parse, and again whenever the
       "historical deceased records only" checkbox is toggled (since that changes the row shape —
@@ -465,7 +465,7 @@ search server-side; doing one without the other breaks Loved One Search. Sequenc
       Occupancy / Result / Warning) with a color-coded result badge. Both existing checkboxes
       (deceased-only, historical-occupancy-register) are preserved. New
       `resources/js/Components/Reports/ReconciliationPanel.tsx` is a new "Reconciliation" tab in
-      the RCC Reports Center (`ReportsPage.tsx` / `reportFilters.ts`'s `CenterTab` type) that
+      the Cemetery Admin Reports Center (`ReportsPage.tsx` / `reportFilters.ts`'s `CenterTab` type) that
       calls `POST /api/reconciliation/preview` on mount (same summary-strip + table pattern,
       Type/Tomb-Lot Ref./Deceased/Matched Plot/Occupancy/Result/Reason) and
       `POST /api/reconciliation/confirm` behind a "Confirm & Link N Record(s)" button disabled
@@ -487,7 +487,7 @@ search server-side; doing one without the other breaks Loved One Search. Sequenc
       many deceased a grave holds; **(c)** privacy is already correct —
       `Plot::getOccupyingContractsAttribute()` only ever exposes
       `{id, contract_number, status, deceased: {id, full_name, date_of_birth, date_of_death,
-      data_status}}`, never client name/phone/financial fields, for both RCC and public callers;
+      data_status}}`, never client name/phone/financial fields, for both Cemetery Admin and public callers;
       **(d)** `findDeceasedMatches()` (`MemorialMapPage.tsx`) already searches both
       `occupying_contracts` (contract-linked) and `direct_deceased_records` (standalone
       historical) per plot, with one match per plot and correct multi-cemetery disambiguation
@@ -497,7 +497,7 @@ search server-side; doing one without the other breaks Loved One Search. Sequenc
       search only reads `occupying_contracts` (the qualifying/active subset, not every contract
       ever attached), it already resolves to the *active* grave, not a stale or released one.
       **One observed, pre-existing, out-of-scope note** (not fixed — not introduced by this
-      feature, and changing a shared accessor without being asked risks regressing the RCC map
+      feature, and changing a shared accessor without being asked risks regressing the Cemetery Admin map
       UI that also reads it): `getHeldContractsAttribute()` (draft/cancelled contracts) is not
       stripped by `presentPublic()`, so a visitor inspecting network traffic could see an
       unreleased deceased name with no other PII attached. The public frontend never reads this
@@ -658,7 +658,7 @@ search server-side; doing one without the other breaks Loved One Search. Sequenc
          `LegacyPlotMatcher`, `ReconciliationController`, `AssignPlotController`,
          `ContractObserver`) — it is set only at import time from the explicit request flag.
          Already correct.
-      7. Consistency across computed status / SQL filters / cached status / RCC reports / public
+      7. Consistency across computed status / SQL filters / cached status / Cemetery Admin reports / public
          map — confirmed every consumer (`Plot` accessors, both observers,
          `ReportController::occupancy()`) delegates to the same `PlotOccupancyService` methods;
          none hand-duplicates the rule. Already correct.
@@ -734,7 +734,7 @@ search server-side; doing one without the other breaks Loved One Search. Sequenc
 - `tests/Feature/LegacyPlotAssignmentTest.php` (+1 regression case)
 - `tests/Feature/PlotMatchingServiceTest.php` (+1 audit-log case)
 
-**Fourth follow-up session (Tasks 1-4 of the "Engineer/RCC/Public Map/Performance" brief):**
+**Fourth follow-up session (Tasks 1-4 of the "Engineer/Cemetery Admin/Public Map/Performance" brief):**
 - `app/Models/Plot.php` (`getOccupancySummaryAttribute()`, deliberately not in `$appends`)
 - `app/Http/Controllers/Api/PlotController.php` (`show()` opts authenticated users into
   `occupancy_summary`; `presentPublic()` defensively unsets it; `bulkStore()`/`bulkUpdate()` now
@@ -801,7 +801,7 @@ preserved. No push, deployment, application-database mutation, or Docker restart
 - Added 16 API integration journeys covering NORTH, SOUTH, EAST and MLT-NICHES in both
   plot-first/import-second and import-first/plot-second order, for contracts and standalone
   deceased imports. These use lowercase, spaced Tomb/Lot references, conflicting descriptive
-  LOC, explicit historical-register confirmation, capacity 1, and distinct Engineer/RCC sessions.
+  LOC, explicit historical-register confirmation, capacity 1, and distinct Engineer/Cemetery Admin sessions.
   Each journey checks deceased/contract linkage, unchanged draft lifecycle, Engineer occupancy
   summary, idempotent reconciliation, guest search cemetery identity, public detail privacy and
   lightweight marker status.
@@ -845,13 +845,13 @@ preserved. No push, deployment, application-database mutation, or Docker restart
    effective plot through the contract even when the deceased row's own `plot_id` is null.
    Tests pin verification toggles, date changes, deletion and unlinking.
 7. **Engineer access depended on absent permission flags.** Import preview/confirmation,
-   import-batch history/deletion and reconciliation now explicitly require `rcc` or `super_admin`
+   import-batch history/deletion and reconciliation now explicitly require `cemetery_admin` or `super_admin`
    in addition to the existing Contracts permission gate. Missing flags cannot grant engineers
-   access to these flows. Tests cover engineer/guest denial, disabled RCC permission and admin
+   access to these flows. Tests cover engineer/guest denial, disabled Cemetery Admin permission and admin
    access; reconciliation audit logging is asserted.
 8. **Engineer plot responses exposed raw contract finances/client identifiers.** Engineer
    list/detail responses hide the raw eager-loaded contract relation while retaining sanitized
-   relationships and occupancy summaries used by the existing UI. RCC/Admin behavior is preserved.
+   relationships and occupancy summaries used by the existing UI. Cemetery Admin/Admin behavior is preserved.
    Guest sanitization remains intact. Payload-wide tests verify client/financial fields are absent.
 9. **Manual contracts could overbook direct deceased allocations.** `Plot::free_slots` counted
    contracts only. It now uses the existing conservative shared allocation count, including
@@ -898,7 +898,7 @@ browser/staging checks. No release or deployment was performed.
   progressive grave-detail loading and the displayed walking route. Test rapid selections,
   clearing a query during a request, a detail 404/network failure and search retry. Use request
   interception or synthetic staging fixtures rather than deleting real records.
-- Inspect network responses as guest/Engineer/RCC/Admin; confirm role denials and payload privacy.
+- Inspect network responses as guest/Engineer/Cemetery Admin/Admin; confirm role denials and payload privacy.
 - Rebuild locally after the user's frontend checks and smoke-test the new image. No current
   container health response should be treated as verification of unbuilt source changes.
 - Before a later authorized deployment, back up production, review pending migration status and
@@ -947,7 +947,7 @@ SQLite in-memory configuration. Filtering, pagination, derived counts and summar
 
 The two acceptance XLSX files now preserve the local NMC-EAST.xlsx registry layout (21 merged
 ranges, original column arrangement/styles, one synthetic row at Excel row 6). Filenames use
-`TEST_RCC_IMPORT_BEFORE_PLOT.xlsx` and `TEST_RCC_IMPORT_AFTER_PLOT.xlsx`; LOC values are
+`TEST_CEMETERY_ADMIN_IMPORT_BEFORE_PLOT.xlsx` and `TEST_CEMETERY_ADMIN_IMPORT_AFTER_PLOT.xlsx`; LOC values are
 NMC-NORTH/NMC-SOUTH. `prepare.mjs` now validates existing workbooks instead of replacing them
 with the old generic layout. Its real-parser check exposed `Tomb/Lot Size` overwriting the
 `Tomb/Lot No.` mapping; the importer now excludes size headers from that mapping.
@@ -960,10 +960,10 @@ The user explicitly changed the rename policy for reference-bearing standalone d
 the saved Tomb/Lot reference is authoritative, rather than retaining an automatic association
 forever after the Engineer renames the plot. Example, with one confirmed standalone occupant:
 
-1. Engineer plot `NMC-01` + RCC record reference `NMC-01`: linked, 1/2 Occupied.
+1. Engineer plot `NMC-01` + Cemetery Admin record reference `NMC-01`: linked, 1/2 Occupied.
 2. Engineer renames that plot to `NMC-02`: record retains `NMC-01`, loses its plot link and becomes
    pending; the renamed plot becomes 0/2 Available if it has no other qualifying occupants.
-3. RCC edits that record's **Tomb/Lot No.** to `NMC-02`: the existing matcher links it back,
+3. Cemetery Admin edits that record's **Tomb/Lot No.** to `NMC-02`: the existing matcher links it back,
    restoring 1/2 Occupied. The historical-confirmation flag is preserved throughout.
 
 The opposite edit order also works: editing the record first leaves it pending until the
@@ -977,7 +977,7 @@ single/bulk plot-update path and record updates run in transactions. Source/dest
 notifications are emitted through the existing workspace event after reference synchronization
 commits. Engineer inspector summaries refresh when the selected plot's occupancy changes.
 
-RCC → Contracts → Deceased now exposes a pencil action and Tomb/Lot No. editor for standalone
+Cemetery Admin → Contracts → Deceased now exposes a pencil action and Tomb/Lot No. editor for standalone
 records, including unmatched imported people. Report rows carry their original reference and
 direct plot context; the list shows when a reference is awaiting a plot. No new database column
 or migration is needed; `plots.id` stays unchanged. Direct manually attached records without an

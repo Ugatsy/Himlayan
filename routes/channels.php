@@ -36,7 +36,7 @@ Broadcast::channel('engineer.cemetery.{cemeteryId}', function ($user, string $ce
 /*
 | Staff presence for the Admin User Accounts page: "who has a tab open right
 | now". Open to every role that can appear in that table, so the roster shows
-| admins, RCC clerks and engineers alike. Unlike the workspace channel above
+| admins, Cemetery Admins and engineers alike. Unlike the workspace channel above
 | there is no id to derive anything from — the role gate and the payload are
 | the whole callback.
 |

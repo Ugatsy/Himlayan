@@ -505,6 +505,8 @@ class PlotMatchingService
         $contractCounts = Contract::query()
             ->whereIn('plot_id', $plotIds)
             ->where('status', '!=', Contract::STATUS_CANCELLED)
+            // a renewal cycle shares its predecessor's slot
+            ->whereNull('renewed_from_contract_id')
             ->selectRaw('plot_id, count(*) as c')
             ->groupBy('plot_id')
             ->pluck('c', 'plot_id')

@@ -22,17 +22,17 @@ class PlotMatchingServiceTest extends TestCase
 {
     use RefreshDatabase;
 
-    private User $rccUser;
+    private User $cemeteryAdminUser;
 
     protected function setUp(): void
     {
         parent::setUp();
 
-        $this->rccUser = User::query()->firstOrCreate(
-            ['email' => 'rcc-matching@himlayan.gov.ph'],
+        $this->cemeteryAdminUser = User::query()->firstOrCreate(
+            ['email' => 'cemetery-admin-matching@himlayan.gov.ph'],
             [
-                'id' => 'test-rcc-matching',
-                'name' => 'Test RCC Matching',
+                'id' => 'test-cemetery-admin-matching',
+                'name' => 'Test Cemetery Admin Matching',
                 'password' => 'Admin@123',
                 'role' => 'engineer',
                 'is_active' => true,
@@ -95,7 +95,7 @@ class PlotMatchingServiceTest extends TestCase
 
     public function test_cemetery_id_change_triggers_matching(): void
     {
-        $this->actingAs($this->rccUser);
+        $this->actingAs($this->cemeteryAdminUser);
 
         $contract = $this->createImportedContract(['legacy_plot_location' => 'CEM-027']);
         $plot = $this->createPlot(['plot_number' => 'CEM-027', 'cemetery_id' => null]);
@@ -118,7 +118,7 @@ class PlotMatchingServiceTest extends TestCase
 
     public function test_block_id_change_triggers_matching(): void
     {
-        $this->actingAs($this->rccUser);
+        $this->actingAs($this->cemeteryAdminUser);
 
         $contract = $this->createImportedContract(['legacy_plot_location' => 'BLK-050']);
         $plot = $this->createPlot(['plot_number' => 'BLK-050', 'block_id' => null]);
@@ -150,7 +150,7 @@ class PlotMatchingServiceTest extends TestCase
 
     public function test_unrelated_field_change_does_not_trigger_matching(): void
     {
-        $this->actingAs($this->rccUser);
+        $this->actingAs($this->cemeteryAdminUser);
 
         $contract = $this->createImportedContract(['legacy_plot_location' => 'NOOP-1']);
         $plot = $this->createPlot(['plot_number' => 'NOOP-1']);
@@ -168,7 +168,7 @@ class PlotMatchingServiceTest extends TestCase
 
     public function test_plot_number_change_still_uses_legacy_matcher_unaffected(): void
     {
-        $this->actingAs($this->rccUser);
+        $this->actingAs($this->cemeteryAdminUser);
 
         $contract = $this->createImportedContract(['legacy_plot_location' => 'RENAMED-1']);
         $plot = $this->createPlot(['plot_number' => 'OLD-NAME-1']);
@@ -190,7 +190,7 @@ class PlotMatchingServiceTest extends TestCase
 
     public function test_refuses_to_link_when_plot_number_is_not_unique_system_wide(): void
     {
-        $this->actingAs($this->rccUser);
+        $this->actingAs($this->cemeteryAdminUser);
 
         $contract = $this->createImportedContract(['legacy_plot_location' => 'DUP-1']);
 
@@ -248,7 +248,7 @@ class PlotMatchingServiceTest extends TestCase
 
     public function test_plot_creation_auto_match_is_audit_logged(): void
     {
-        $this->actingAs($this->rccUser);
+        $this->actingAs($this->cemeteryAdminUser);
         $this->createImportedContract(['legacy_plot_location' => 'AUDIT-1']);
 
         $this->postJson('/api/plots', [

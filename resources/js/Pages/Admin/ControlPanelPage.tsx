@@ -168,9 +168,9 @@ export default function ControlPanelPage() {
             icon: Settings2,
         },
         {
-            label: 'RCC Modules Granted',
-            value: `${onCount(lists.roles.find((r) => r.role === 'rcc')?.modules ?? [])} / ${
-                lists.roles.find((r) => r.role === 'rcc')?.modules.length ?? 0
+            label: 'Cemetery Admin Modules Granted',
+            value: `${onCount(lists.roles.find((r) => r.role === 'cemetery_admin')?.modules ?? [])} / ${
+                lists.roles.find((r) => r.role === 'cemetery_admin')?.modules.length ?? 0
             }`,
             detail: 'Super Admin always has full access',
             icon: Users,
@@ -271,7 +271,7 @@ export default function ControlPanelPage() {
                             <div className="rounded-md bg-secondary/10 border border-secondary/40 px-4 py-3 text-xs text-secondary-fg">
                                 <span className="font-bold">Super Admin</span> always has access to
                                 every module. Use the matrix below to control what{' '}
-                                <span className="font-bold">RCC</span> accounts can see and use, and
+                                <span className="font-bold">Cemetery Admin</span> accounts can see and use, and
                                 which GIS tools are available to{' '}
                                 <span className="font-bold">Engineer</span> accounts.
                             </div>

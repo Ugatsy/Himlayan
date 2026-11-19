@@ -240,7 +240,7 @@ class SeoRoutesTest extends TestCase
 
         $this->assertStringContainsString('User-agent: *', $body);
         $this->assertStringContainsString('Disallow: /admin', $body);
-        $this->assertStringContainsString('Disallow: /rcc', $body);
+        $this->assertStringContainsString('Disallow: /cemetery-admin', $body);
         $this->assertStringContainsString('Disallow: /engineer', $body);
         $this->assertStringContainsString('Disallow: /api/', $body);
 

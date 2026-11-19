@@ -11,7 +11,7 @@ use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 use Illuminate\Support\Carbon;
 
 /**
- * RCC (Records & Cemetery Clerk) dashboard metrics.
+ * Cemetery Admin dashboard metrics.
  *
  * Contract workflow is NEVER re-derived here. Queue membership comes from
  * {@see ContractWorkspaceService::nextActionFor()}, which is the same
@@ -23,7 +23,7 @@ use Illuminate\Support\Carbon;
  * Plot occupancy uses {@see Plot::scopeWherePlotStatus} rather than the
  * denormalised plots.status cache.
  */
-class RccMetrics
+class CemeteryAdminMetrics
 {
     /**
      * Queue rows shown on the dashboard "Needs attention" list, in workflow
@@ -188,7 +188,7 @@ class RccMetrics
     }
 
     /**
-     * Recent activity from the modules an RCC clerk actually touches. The
+     * Recent activity from the modules a Cemetery Admin actually touches. The
      * Super Admin dashboard keeps the global trail; this is the operational
      * slice.
      *

@@ -21,8 +21,8 @@ read or changed. No browser automation package/tool was available; no browser se
 
 Files, relative to the repository root:
 
-- `tests/Fixtures/two-plot-matching/TEST_RCC_IMPORT_BEFORE_PLOT.xlsx`
-- `tests/Fixtures/two-plot-matching/TEST_RCC_IMPORT_AFTER_PLOT.xlsx`
+- `tests/Fixtures/two-plot-matching/TEST_CEMETERY_ADMIN_IMPORT_BEFORE_PLOT.xlsx`
+- `tests/Fixtures/two-plot-matching/TEST_CEMETERY_ADMIN_IMPORT_AFTER_PLOT.xlsx`
 
 Both files now use `C:\Users\Jameson\Downloads\NMC-EAST.xlsx` as their layout reference:
 21 original merged ranges, original 21-column arrangement, multi-row headers, column widths
@@ -35,7 +35,7 @@ data rows were removed. Each workbook has one sheet and one synthetic data row a
 | After plot | TEST SOUTH PERSON | NMC-SOUTH | NMC-SOUTH-901 |
 
 A6 is the synthetic sequence number 1; all other data fields are blank. No date is required.
-The before-plot filename has been corrected from the earlier `RRC` typo to `RCC`.
+The before-plot filename has been corrected from the earlier `RRC` typo to `Cemetery Admin`.
 
 No death/birth/burial date, client, phone, receipt, amount or payment
 is included: the standalone importer requires only a name and lot reference. Explicit
@@ -51,7 +51,7 @@ contains their one-row standalone requests plus workbook/parser SHA-256 hashes. 
 verify those hashes before using the requests through the authenticated real import endpoints.
 This is headless parser/API integration, not a rendered UI/file-picker test.
 
-## TEST 1 — RCC IMPORT FIRST
+## TEST 1 — Cemetery Admin IMPORT FIRST
 
 - Imported record created: **PASS** (1 created, 0 skipped).
 - Initially unassigned: **PASS** (`plot_id` and `contract_id` null, historical confirmation true).
@@ -70,7 +70,7 @@ Engineer creation. No assignment/reconciliation endpoint was used.
 
 - Empty plot created: **PASS**, via authenticated single-row `POST /api/plots/bulk` (workspace save path).
 - Initially Available: **PASS**, 0 occupants, capacity 2, remaining 2.
-- RCC import preview matched: **PASS**, NMC-SOUTH-901, `MATCHED`, projected allocation 0 → 1.
+- Cemetery Admin import preview matched: **PASS**, NMC-SOUTH-901, `MATCHED`, projected allocation 0 → 1.
 - Automatically linked: **PASS**, import reports `matched_deceased: 1` immediately.
 - Correct deceased: **PASS**, TEST SOUTH PERSON, original NMC-SOUTH-901 reference preserved.
 - Final occupancy: **1 / 2**, remaining **1**, reserved/allocated-only count **0**.
@@ -93,7 +93,7 @@ Machine-readable evidence with actual generated record/import IDs:
 | Deceased | TEST NORTH PERSON | TEST SOUTH PERSON |
 | Preview | UNMATCHED | MATCHED |
 | Import result | 1 created; initially 0 matched | 1 created; immediately 1 matched |
-| Auto-match trigger | Engineer plot create | RCC import confirm |
+| Auto-match trigger | Engineer plot create | Cemetery Admin import confirm |
 | Confirmed occupants / capacity | 1 / 2 | 1 / 2 |
 | Remaining | 1 | 1 |
 | Computed / cached status | occupied / occupied | occupied / occupied |
@@ -173,9 +173,9 @@ isolated UI environment; do not reset or seed an existing cemetery database.
 
 ### TEST 1 in the browser
 
-1. As RCC, open Reports Center → Import Contracts → Open import dialog.
+1. As Cemetery Admin, open Reports Center → Import Contracts → Open import dialog.
 2. Enable **historical deceased records only** and **verified historical grave-occupancy register**.
-3. Upload `TEST_RCC_IMPORT_BEFORE_PLOT.xlsx`. Expect exactly one row: TEST NORTH PERSON,
+3. Upload `TEST_CEMETERY_ADMIN_IMPORT_BEFORE_PLOT.xlsx`. Expect exactly one row: TEST NORTH PERSON,
    reference NMC-NORTH-901, `UNMATCHED`; LOC should read NMC-NORTH.
 4. Confirm once. Check one created, zero matched, historical flag true and null plot ID. There
    must be no client/contract/payment created.
@@ -192,8 +192,8 @@ isolated UI environment; do not reset or seed an existing cemetery database.
 
 1. As Engineer, place exactly one Ground lot inside SOUTH; edit this same lot to number
    **NMC-SOUTH-901**, capacity **2**, then Save Details. Verify **0 / 2, Available**, remaining 2.
-2. As RCC, open a new import dialog, enable both options again and upload
-   `TEST_RCC_IMPORT_AFTER_PLOT.xlsx`. Expect one TEST SOUTH PERSON row, reference NMC-SOUTH-901,
+2. As Cemetery Admin, open a new import dialog, enable both options again and upload
+   `TEST_CEMETERY_ADMIN_IMPORT_AFTER_PLOT.xlsx`. Expect one TEST SOUTH PERSON row, reference NMC-SOUTH-901,
    `MATCHED`, correct matched plot and projected 0/2 → 1/2. LOC should read NMC-SOUTH.
 3. Confirm once. Expect one created/one matched; no manual reconciliation or Engineer save.
 4. Return to Engineer, reopen SOUTH, then refresh/reopen again: TEST SOUTH PERSON, **1 / 2,

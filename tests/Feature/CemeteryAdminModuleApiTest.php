@@ -11,18 +11,18 @@ use App\Models\UserNotification;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
-class RccModuleApiTest extends TestCase
+class CemeteryAdminModuleApiTest extends TestCase
 {
     use RefreshDatabase;
 
-    private function rccUser(): User
+    private function cemeteryAdminUser(): User
     {
         return User::create([
-            'id' => 'test-rcc-1',
-            'name' => 'Test RCC Clerk',
-            'email' => 'test-rcc@himlayan.gov.ph',
+            'id' => 'test-cemetery-admin-1',
+            'name' => 'Test Cemetery Admin Clerk',
+            'email' => 'test-cemetery-admin@himlayan.gov.ph',
             'password' => 'Admin@123',
-            'role' => 'rcc',
+            'role' => 'cemetery_admin',
             'is_active' => true,
         ]);
     }
@@ -41,7 +41,7 @@ class RccModuleApiTest extends TestCase
 
     public function test_user_notifications_list_and_read(): void
     {
-        $user = $this->rccUser();
+        $user = $this->cemeteryAdminUser();
 
         UserNotification::create([
             'id' => 'ntf-test-1',
@@ -74,7 +74,7 @@ class RccModuleApiTest extends TestCase
 
     public function test_contract_lifecycle_and_approval_flow(): void
     {
-        $user = $this->rccUser();
+        $user = $this->cemeteryAdminUser();
         $client = Client::factory()->create();
         $plot = Plot::factory()->create();
 
@@ -164,7 +164,7 @@ class RccModuleApiTest extends TestCase
         // Mayor approval does NOT auto-release.
         $this->assertSame('approved', $contract->fresh()->status);
 
-        // Release advances approved -> released (RCC only).
+        // Release advances approved -> released (Cemetery Admin only).
         $this->actingAs($user)
             ->postJson("/api/contracts/{$contract->id}/release")
             ->assertOk()
@@ -184,9 +184,9 @@ class RccModuleApiTest extends TestCase
             ->assertStatus(422);
     }
 
-    public function test_release_requires_approved_contract_and_rcc_role(): void
+    public function test_release_requires_approved_contract_and_cemetery_admin_role(): void
     {
-        $user = $this->rccUser();
+        $user = $this->cemeteryAdminUser();
         $client = Client::factory()->create();
         $plot = Plot::factory()->create();
 
@@ -205,7 +205,7 @@ class RccModuleApiTest extends TestCase
             ->postJson("/api/contracts/{$contractId}/release")
             ->assertStatus(422);
 
-        // Non-RCC staff cannot release contracts.
+        // Non-Cemetery-Admin staff cannot release contracts.
         $staff = $this->engineerUser();
 
         $this->actingAs($staff)
@@ -215,7 +215,7 @@ class RccModuleApiTest extends TestCase
 
     public function test_contract_generation_requires_paid_contract(): void
     {
-        $user = $this->rccUser();
+        $user = $this->cemeteryAdminUser();
         $client = Client::factory()->create();
         $plot = Plot::factory()->create();
 

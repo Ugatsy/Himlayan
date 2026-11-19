@@ -65,7 +65,7 @@ Migration: `database/migrations/2026_10_01_000013_create_burials_table.php`
 | `scheduled_by` (FK → `users`) | |
 | `tomb_lot_no`, `tomb_lot_letter`, `tomb_size`, `informant_*`, `remarks`, `section` | |
 
-This table is the permanent interment ledger. Per AGENTS.md, it's written exclusively by `ContractController::finalize()` now (the old RCC burial-scheduling UI is retired); `GET /api/burials` remains a public read used by the map markers and reports.
+This table is the permanent interment ledger. Per AGENTS.md, it's written exclusively by `ContractController::finalize()` now (the old Cemetery Admin burial-scheduling UI is retired); `GET /api/burials` remains a public read used by the map markers and reports.
 
 ### `deceased_records`
 Migrations: base `2026_10_01_000027_create_deceased_records_table.php`, plus `2026_10_20_000001_add_partial_record_fields_...` and `2026_10_27_000001_add_plot_id_to_deceased_records_table.php`.

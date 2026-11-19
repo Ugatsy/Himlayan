@@ -70,6 +70,8 @@ interface RenewalPanelProps {
     onClose: () => void;
     /** Escape hatch: swap this panel for the full Contract Workspace. */
     onOpenFullContract: (contract: Contract) => void;
+    /** Open the new cycle a confirmed renewal created. */
+    onOpenContractById: (id: string) => void;
     onListRefresh: () => void;
     onToast: (type: 'success' | 'error', message: string) => void;
 }
@@ -81,7 +83,7 @@ interface RenewalPanelProps {
  * existing RenewContractModal), Send Reminder (secondary, manual endpoint),
  * Open Full Contract (tertiary escape hatch to the Contract Workspace).
  */
-export default function RenewalPanel({ contract, onClose, onOpenFullContract, onListRefresh, onToast }: RenewalPanelProps) {
+export default function RenewalPanel({ contract, onClose, onOpenFullContract, onOpenContractById, onListRefresh, onToast }: RenewalPanelProps) {
     const [preview, setPreview] = useState<RenewalPreview | null>(null);
     const [loading, setLoading] = useState(true);
     const [sending, setSending] = useState(false);
@@ -329,10 +331,11 @@ export default function RenewalPanel({ contract, onClose, onOpenFullContract, on
                     <RenewContractModal
                         contract={contract}
                         onClose={() => setShowRenewModal(false)}
-                        onRenewed={(message, documentEmail) => {
+                        onRenewed={(message, documentEmail, newContractId) => {
                             setShowRenewModal(false);
                             onListRefresh();
                             onClose();
+                            onOpenContractById(newContractId);
                             if (documentEmail?.status === 'failed') {
                                 onToast('error', `${message} The PDF copy could not be emailed to the client.`);
                             } else if (documentEmail?.status === 'no_email') {

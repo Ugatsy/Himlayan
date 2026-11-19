@@ -321,7 +321,7 @@ const useMapZoom = (map: L.Map | null) => {
 // rendered in the `mapControls` slot, a sibling of the `<MapContainer>` tree,
 // not a descendant of it. Uses the dashboard navy surface (`primary`) so it
 // reads as application chrome rather than as terminal output — same panel
-// treatment as the Admin/RCC shells.
+// treatment as the Admin/Cemetery Admin shells.
 const MapCoordsReadout: React.FC<{ map: L.Map | null }> = ({ map }) => {
   const [coords, setCoords] = useState<[number, number]>(
     map ? [map.getCenter().lat, map.getCenter().lng] : [0, 0]
@@ -2136,7 +2136,7 @@ export default function EngineerWorkspacePage() {
   // right-click inspector, on demand — not on every map render/pan/zoom,
   // and not for block/path/border/entrance markers, which have no
   // contract/deceased relationships to show. Refreshes on inspector open
-  // and on occupancy changes from an RCC edit, rather than every map update.
+  // and on occupancy changes from a Cemetery Admin edit, rather than every map update.
   useEffect(() => {
     if (!plotContextMenu) {
       setInspectorOccupancySummary(null);
@@ -10408,7 +10408,7 @@ ignoreMapClickRef={ignoreMapClickRef}
                   <label className="block font-bold text-foreground mb-1">
                     Status
                   </label>
-                  {/* Read-only — plot availability is driven by RCC contracts/burials, not the map editor */}
+                  {/* Read-only — plot availability is driven by Cemetery Admin contracts/burials, not the map editor */}
                   <div className="flex items-center justify-between bg-muted border border-border rounded-xl px-3 py-2">
                     {(() => {
                       const cs = editingPlotDetails.computed_status;

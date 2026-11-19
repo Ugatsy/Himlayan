@@ -84,7 +84,7 @@ class UserGuide
 
     private static function corpus(string $markdown, int $maxChars): string
     {
-        // ![alt](path) → alt — keeps "Screenshot: RCC Dashboard" as a label
+        // ![alt](path) → alt — keeps "Screenshot: Cemetery Admin Dashboard" as a label
         // without shipping a file path the model will try to describe.
         $text = (string) preg_replace('/!\[([^\]]*)\]\([^)]*\)/', '$1', $markdown);
 

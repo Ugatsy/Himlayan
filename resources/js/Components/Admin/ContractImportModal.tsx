@@ -50,7 +50,7 @@ const RESULT_BADGE_STYLE: Record<MatchingPreviewRow['result'], string> = {
 };
 
 /**
- * Turn an axios failure into a message the RCC can act on.
+ * Turn an axios failure into a message the Cemetery Admin can act on.
  *
  * The old blanket "Failed to complete import process." hid every real cause —
  * a 422 validation failure, a feature-flag 404, a 413 payload rejection or a
@@ -101,29 +101,6 @@ export default function ContractImportModal({ open, onClose, onImported }: Props
   const [importError, setImportError] = useState<string | null>(null);
   const [importLoading, setImportLoading] = useState(false);
   const [importFileName, setImportFileName] = useState('');
-  // Explicit, file-level opt-in only — never inferred from a blank client
-  // name (see docs/automatic-plot-matching-implementation.md Task 4). The
-  // existing column parser is tied to one legacy contract-ledger template
-  // and already extracts deceased_name/date_of_birth/date_of_death/loc for
-  // every row regardless of this flag, so flipping it on needs no change to
-  // the parsing logic above — only to what gets sent in handleConfirmImport.
-  const [standaloneDeceasedOnly, setStandaloneDeceasedOnly] = useState(false);
-  // Independent of the toggle above: this is about EVIDENTIARY WEIGHT, not
-  // row shape. An ordinary contract/rental ledger row's date of death is
-  // never, by itself, treated as proof the person is buried in that plot —
-  // only a file explicitly declared a verified historical occupancy
-  // register gets that benefit (see
-  // docs/automatic-plot-matching-implementation.md Task 1). This still
-  // applies when standaloneDeceasedOnly is checked: an IMPORTED standalone
-  // deceased row (this one) is not automatically trusted either — only a
-  // manually created direct deceased record (no import_batch_id at all,
-  // created straight through the Contracts UI, never through this modal)
-  // counts unconditionally. Backend: ImportController::insertChunk() sets
-  // deceased_records.historical_occupancy_confirmed from this same flag for
-  // both row shapes (contract and deceased_only) — confirmed by reading the
-  // controller, not assumed. The two checkboxes answer different questions
-  // (row shape vs. evidentiary weight) and must both stay choosable at once.
-  const [historicalOccupancyRegister, setHistoricalOccupancyRegister] = useState(false);
   const [importResult, setImportResult] = useState<{
     created: number;
     skipped: number;
@@ -131,6 +108,7 @@ export default function ContractImportModal({ open, onClose, onImported }: Props
     matched_contracts?: number;
     matched_deceased?: number;
     errors?: Array<{ row: number | null; error: string }>;
+    warnings?: Array<{ row: number | null; warning: string }>;
   } | null>(null);
   // Server-side matching preview (Task 3) — replaces the old client-side-only
   // guess with the actual PlotMatchingService batch dry-run, so "will this
@@ -147,16 +125,16 @@ export default function ContractImportModal({ open, onClose, onImported }: Props
     setImportError(null);
     setImportResult(null);
     setImportFileName('');
-    setStandaloneDeceasedOnly(false);
-    setHistoricalOccupancyRegister(false);
     setMatchingPreview(null);
     setMatchingPreviewError(null);
   };
 
   /** Mirrors handleConfirmImport's payload shape exactly, so the preview can never disagree with what confirm will actually send. */
-  const buildImportRows = (parsedRows: Record<string, unknown>[], standaloneOnly: boolean) =>
+  const buildImportRows = (parsedRows: Record<string, unknown>[]) =>
     parsedRows.map(item =>
-      standaloneOnly
+      // A row with no client/informant cannot be a contract, so it is kept as
+      // a deceased record on its own instead of being rejected.
+      !item.client_name
         ? {
             record_type: 'deceased_only',
             deceased_name: item.deceased_name || null,
@@ -186,7 +164,7 @@ export default function ContractImportModal({ open, onClose, onImported }: Props
     );
 
   /** Dry-run server preview — never writes anything (ImportController::previewContracts). */
-  const fetchMatchingPreview = async (parsedRows: Record<string, unknown>[], standaloneOnly: boolean) => {
+  const fetchMatchingPreview = async (parsedRows: Record<string, unknown>[]) => {
     if (parsedRows.length === 0) {
       setMatchingPreview(null);
       return;
@@ -195,7 +173,7 @@ export default function ContractImportModal({ open, onClose, onImported }: Props
     setMatchingPreviewError(null);
     try {
       const res = await window.axios.post('/api/import/contracts/preview', {
-        rows: buildImportRows(parsedRows, standaloneOnly),
+        rows: buildImportRows(parsedRows),
       });
       setMatchingPreview({ summary: res.data.summary, rows: res.data.rows });
     } catch (err) {
@@ -389,24 +367,18 @@ export default function ContractImportModal({ open, onClose, onImported }: Props
 
       setImportPreview(parsedRows);
       setImportError(null);
-      void fetchMatchingPreview(parsedRows, standaloneDeceasedOnly);
+      void fetchMatchingPreview(parsedRows);
     } catch {
       setImportError('Failed to parse spreadsheet file. Ensure it is a valid .xls, .xlsx, or .csv file.');
     }
-  };
-
-  const handleToggleStandaloneDeceasedOnly = (checked: boolean) => {
-    setStandaloneDeceasedOnly(checked);
-    void fetchMatchingPreview(importPreview, checked);
   };
 
   const handleConfirmImport = async () => {
     setImportLoading(true);
     try {
       const res = await window.axios.post('/api/import/contracts', {
-        rows: buildImportRows(importPreview, standaloneDeceasedOnly),
+        rows: buildImportRows(importPreview),
         source_file: importFileName || 'legacy-import.xlsx',
-        historical_occupancy_register: historicalOccupancyRegister,
       });
 
       setImportResult({
@@ -416,6 +388,7 @@ export default function ContractImportModal({ open, onClose, onImported }: Props
         matched_contracts: res.data?.matched_contracts ?? 0,
         matched_deceased: res.data?.matched_deceased ?? 0,
         errors: res.data?.errors ?? [],
+        warnings: res.data?.warnings ?? [],
       });
       setImportError(null);
       onImported();
@@ -457,37 +430,12 @@ export default function ContractImportModal({ open, onClose, onImported }: Props
           The system will auto-detect header columns.
         </p>
 
-        <label className="flex items-start gap-2 text-[11px] font-medium text-muted-fg bg-muted p-3 rounded-md border border-border cursor-pointer">
-          <input
-            type="checkbox"
-            checked={standaloneDeceasedOnly}
-            onChange={(e) => handleToggleStandaloneDeceasedOnly(e.target.checked)}
-            className="mt-0.5"
-          />
-          <span>
-            This file lists <strong className="text-foreground">historical deceased records only</strong> — no
-            client or contract information (e.g. a burial register, not a deed ledger). Each row becomes a
-            standalone record preserving its name and lot/location reference, matched to a plotted grave
-            automatically when one exists.
-          </span>
-        </label>
-
-        <label className="flex items-start gap-2 text-[11px] font-medium text-muted-fg bg-muted p-3 rounded-md border border-border cursor-pointer">
-          <input
-            type="checkbox"
-            checked={historicalOccupancyRegister}
-            onChange={(e) => setHistoricalOccupancyRegister(e.target.checked)}
-            className="mt-0.5"
-          />
-          <span>
-            This file is a{' '}
-            <strong className="text-foreground">verified historical grave-occupancy register</strong> — confirms
-            actual physical interment, not just a name and a date on a ledger.{' '}
-            {standaloneDeceasedOnly
-              ? 'Leave unchecked if this burial register has not been verified against the actual grave: an unverified imported record never counts toward a plot\'s occupancy on its own.'
-              : 'Leave unchecked for an ordinary deed/contract ledger: a date of death on its own is never treated as proof of burial in a specific plot unless this is checked.'}
-          </span>
-        </label>
+        <p className="text-[11px] font-medium text-muted-fg bg-muted border border-border rounded-md p-3 leading-relaxed">
+          Each row becomes a contract with its deceased. A row with no client name becomes a deceased
+          record on its own. When the Tomb/Lot No. matches a plot on the map, the record is linked to it
+          and the plot is marked occupied; unmatched rows are kept and linked automatically once their
+          plot is drawn. A row with no deceased name never counts as a burial.
+        </p>
 
         <div className="flex justify-between items-center bg-muted p-3 rounded-md border border-border">
           <span className="text-[10px] font-bold text-muted-fg uppercase tracking-wider">Starter Layout:</span>
@@ -544,13 +492,27 @@ export default function ContractImportModal({ open, onClose, onImported }: Props
                 </ul>
               </div>
             )}
+            {(importResult.warnings?.length ?? 0) > 0 && (
+              <div className="mt-2 pt-2 border-t border-primary/20 space-y-1">
+                <p className="text-[10px] uppercase tracking-wider text-foreground font-bold">
+                  Imported with missing details ({importResult.warnings?.length}) — fill these in later
+                </p>
+                <ul className="max-h-24 overflow-y-auto space-y-0.5 text-[10px] font-medium text-muted-fg">
+                  {importResult.warnings?.map((w, i) => (
+                    <li key={i}>
+                      {w.row === null ? '—' : `Row ${Number(w.row) + 1}`}: {w.warning}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
           </div>
         )}
 
         {importPreview.length > 0 && (
           <div className="space-y-2">
             <span className="text-[10px] font-bold text-primary uppercase tracking-wider bg-success/10 px-2 py-0.5 rounded-md">
-              Parsed {importPreview.length} {standaloneDeceasedOnly ? 'historical deceased records' : 'deed contracts'} successfully
+              Parsed {importPreview.length} rows successfully
             </span>
 
             {matchingPreviewLoading && (

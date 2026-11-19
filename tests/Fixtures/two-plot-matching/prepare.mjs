@@ -27,8 +27,8 @@ function componentFunction(name, bindings) {
 
 const buildImportRows = componentFunction('buildImportRows', {});
 const cases = [
-  ['AUTO-MATCH-001', 'TEST_RCC_IMPORT_BEFORE_PLOT.xlsx', 'TEST NORTH PERSON', 'NMC-NORTH-901', 'NORTH'],
-  ['AUTO-MATCH-002', 'TEST_RCC_IMPORT_AFTER_PLOT.xlsx', 'TEST SOUTH PERSON', 'NMC-SOUTH-901', 'SOUTH'],
+  ['AUTO-MATCH-001', 'TEST_CEMETERY_ADMIN_IMPORT_BEFORE_PLOT.xlsx', 'TEST NORTH PERSON', 'NMC-NORTH-901', 'NORTH'],
+  ['AUTO-MATCH-002', 'TEST_CEMETERY_ADMIN_IMPORT_AFTER_PLOT.xlsx', 'TEST SOUTH PERSON', 'NMC-SOUTH-901', 'SOUTH'],
 ];
 const fixtures = [];
 for (const [testId, filename, name, reference, block] of cases) {
@@ -51,8 +51,7 @@ for (const [testId, filename, name, reference, block] of cases) {
     setImportFileName: () => {}, setImportResult: () => {},
     setImportPreview: (rows) => { parsedRows = rows; },
     setImportError: (message) => { error = message; },
-    standaloneDeceasedOnly: true,
-    fetchMatchingPreview: (rows, standalone) => { previewRows = buildImportRows(rows, standalone); },
+    fetchMatchingPreview: (rows) => { previewRows = buildImportRows(rows); },
   });
   await handleFileChange({ target: { files: [{ name: filename, arrayBuffer: async () => bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) }] } });
   assert.equal(error, null, `Upload parser failed for ${filename}: ${error}`);
@@ -60,13 +59,13 @@ for (const [testId, filename, name, reference, block] of cases) {
   assert.equal(parsedRows[0].deceased_name, name);
   assert.equal(parsedRows[0].tomb, reference);
   assert.equal(parsedRows[0].loc, `NMC-${block}`);
-  const rows = buildImportRows(parsedRows, true);
+  const rows = buildImportRows(parsedRows);
   assert.deepEqual(previewRows, rows);
   assert.deepEqual(Object.keys(rows[0]).sort(), ['date_of_birth', 'date_of_death', 'deceased_name', 'loc', 'record_type', 'tomb']);
   assert.equal(rows[0].date_of_birth, null);
   assert.equal(rows[0].date_of_death, null);
   fixtures.push({ test_id: testId, filename, sha256: sha256(bytes), payload: {
-    rows, source_file: filename, historical_occupancy_register: true,
+    rows, source_file: filename,
   } });
   process.stdout.write(`${testId}: actual upload parser PASS; one standalone row; ${fileURLToPath(path)}\n`);
 }

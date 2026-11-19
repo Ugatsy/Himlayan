@@ -27,8 +27,8 @@ class AuthenticationTest extends TestCase
         ]);
 
         $this->assertAuthenticated();
-        // The factory uses the DB default role (rcc) — role-based redirect.
-        $response->assertRedirect(route('rcc.dashboard', absolute: false));
+        // The factory uses the DB default role (cemetery_admin) — role-based redirect.
+        $response->assertRedirect(route('cemetery-admin.dashboard', absolute: false));
     }
 
     public function test_engineer_login_redirects_to_the_engineer_home(): void
@@ -72,7 +72,7 @@ class AuthenticationTest extends TestCase
             'role' => User::ROLE_ENGINEER,
         ]);
 
-        $response = $this->withSession(['url.intended' => route('rcc.map')])
+        $response = $this->withSession(['url.intended' => route('cemetery-admin.map')])
             ->post('/login', [
                 'email' => $user->email,
                 'password' => 'password',
@@ -85,11 +85,11 @@ class AuthenticationTest extends TestCase
     public function test_login_honors_an_intended_url_inside_the_users_role(): void
     {
         $user = User::factory()->create([
-            'email' => 'rcc.deep.link@example.com',
-            'role' => User::ROLE_RCC,
+            'email' => 'cemetery-admin.deep.link@example.com',
+            'role' => User::ROLE_CEMETERY_ADMIN,
         ]);
 
-        $intended = route('rcc.contracts');
+        $intended = route('cemetery-admin.contracts');
 
         $response = $this->withSession(['url.intended' => $intended])
             ->post('/login', [

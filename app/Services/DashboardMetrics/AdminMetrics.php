@@ -87,8 +87,8 @@ class AdminMetrics
                 ->sum('balance_remaining'),
 
             // ── Public pipeline ──────────────────────────────────────────
-            // NOTE: the RCC queue deliberately does NOT use this number — the
-            // RCC inquiry list excludes already-converted inquiries
+            // NOTE: the Cemetery Admin queue deliberately does NOT use this number — the
+            // Cemetery Admin inquiry list excludes already-converted inquiries
             // (InquiryController::index), so this figure is the broader
             // "unanswered" count and the two are not interchangeable.
             'pendingInquiries' => Inquiry::where('status', 'pending')->count(),
@@ -109,7 +109,7 @@ class AdminMetrics
      * Account and access health.
      *
      * Returned ONLY to super_admin — see AdminDashboardController. Never
-     * expose this to RCC.
+     * expose this to Cemetery Admin.
      *
      * @return array<string, mixed>
      */
@@ -117,7 +117,7 @@ class AdminMetrics
     {
         return [
             'totalUsers' => User::count(),
-            // Strict comparisons, mirroring UserController::rccStaff().
+            // Strict comparisons, mirroring UserController::cemeteryAdminStaff().
             // Legacy NULL is_active rows are treated as ACTIVE at every
             // enforcement site (EnsureUserIsActive, LoginRequest,
             // GoogleAuthController), so a truthy filter here would disagree

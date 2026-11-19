@@ -20,7 +20,7 @@ function GlobalHelpBot() {
 
     const { url, props } = usePage();
     const user = (props as { auth?: { user?: { role?: string } | null } })?.auth?.user;
-    const isStaff = !!user && ['super_admin', 'rcc', 'engineer'].includes(user.role ?? '');
+    const isStaff = !!user && ['super_admin', 'cemetery_admin', 'engineer'].includes(user.role ?? '');
 
     if (!mounted) return null;
     if (!isStaff) return null;

@@ -12,15 +12,16 @@ use Tests\TestCase;
 class ContractBackendHardeningTest extends TestCase
 {
     use RefreshDatabase;
+    use \Tests\Support\RenewsContracts;
 
-    private function rccUser(): User
+    private function cemeteryAdminUser(): User
     {
         return User::create([
-            'id' => 'test-rcc-hardening',
-            'name' => 'Test RCC Clerk',
-            'email' => 'test-rcc-hardening@himlayan.gov.ph',
+            'id' => 'test-cemetery-admin-hardening',
+            'name' => 'Test Cemetery Admin Clerk',
+            'email' => 'test-cemetery-admin-hardening@himlayan.gov.ph',
             'password' => 'Admin@123',
-            'role' => 'rcc',
+            'role' => 'cemetery_admin',
             'is_active' => true,
         ]);
     }
@@ -75,126 +76,89 @@ class ContractBackendHardeningTest extends TestCase
 
     // ── Renewal Capacity Tests ──────────────────────────────────────────
 
+    /**
+     * A released contract with verified coverage and a verified interment
+     * more than 10 years ago — renewable either way; only capacity varies.
+     */
+    private function renewableContractOnPlot(User $user, Plot $plot): Contract
+    {
+        $contract = $this->createContractOnPlot($plot, 'released');
+        $contract->deceased_name_new = 'Juan Dela Cruz';
+        $contract->save();
+        $this->verifyFact($user, $contract, 'paid_through_date', now()->subYear()->toDateString());
+        $this->verifyFact($user, $contract, 'last_interment_date', now()->subYears(11)->toDateString());
+
+        return $contract;
+    }
+
+    private function secondOccupant(Plot $plot): void
+    {
+        $other = $this->createContractOnPlot($plot, 'released');
+        $other->deceased_name_new = 'Maria Dela Cruz';
+        $other->save();
+    }
+
     public function test_renewal_only_on_full_plot_is_allowed(): void
     {
-        $user = $this->rccUser();
-        $this->actingAs($user);
-
+        $user = $this->cemeteryAdminUser();
         $plot = $this->createPlot(['capacity' => 2]);
-
-        $c1 = $this->createContractOnPlot($plot, 'approved');
-        $c1->deceased_name_new = 'Juan Dela Cruz';
-        $c1->save();
-        $c2 = $this->createContractOnPlot($plot, 'released');
-        $c2->deceased_name_new = 'Maria Dela Cruz';
-        $c2->save();
+        $c1 = $this->renewableContractOnPlot($user, $plot);
+        $this->secondOccupant($plot);
 
         $this->assertSame(0, $plot->remaining_capacity);
 
-        $this->postJson("/api/contracts/{$c1->id}/renew", [
-            'add_deceased' => false,
-            'payment_amount' => 10000,
-            'payment_date' => now()->toDateString(),
-            'receipt_number' => 'OR-RENEW-'.mt_rand(1000, 9999),
-        ])
-            ->assertOk()
-            ->assertJsonPath('success', true);
+        $this->renewContract($user, $c1);
+
+        // The renewal cycle rides on its predecessor's slot — still 2 of 2.
+        $this->assertSame(2, $plot->fresh()->occupant_count);
     }
 
     public function test_renewal_with_deceased_on_plot_with_capacity_is_allowed(): void
     {
-        $user = $this->rccUser();
-        $this->actingAs($user);
-
+        $user = $this->cemeteryAdminUser();
         $plot = $this->createPlot(['capacity' => 5]);
-
-        $c1 = $this->createContractOnPlot($plot, 'approved');
-        $c1->deceased_name_new = 'Juan Dela Cruz';
-        $c1->save();
-        $c2 = $this->createContractOnPlot($plot, 'released');
-        $c2->deceased_name_new = 'Maria Dela Cruz';
-        $c2->save();
-        $c3 = $this->createContractOnPlot($plot, 'approved');
-        $c3->deceased_name_new = 'Pedro Dela Cruz';
-        $c3->save();
+        $c1 = $this->renewableContractOnPlot($user, $plot);
+        $this->secondOccupant($plot);
+        $this->secondOccupant($plot);
 
         $this->assertSame(2, $plot->remaining_capacity);
 
-        $this->postJson("/api/contracts/{$c1->id}/renew", [
-            'add_deceased' => true,
-            'deceased_first_name' => 'Ana',
-            'deceased_last_name' => 'Santos',
-            'deceased_date_of_death' => '2026-01-15',
-            'payment_amount' => 10000,
-            'payment_date' => now()->toDateString(),
-            'receipt_number' => 'OR-RENEW-'.mt_rand(1000, 9999),
-        ])
-            ->assertOk()
-            ->assertJsonPath('success', true);
+        $this->renewContract($user, $c1, $this->newDeceasedInput());
     }
 
     public function test_renewal_with_deceased_on_full_plot_is_rejected(): void
     {
-        $user = $this->rccUser();
-        $this->actingAs($user);
-
+        $user = $this->cemeteryAdminUser();
         $plot = $this->createPlot(['capacity' => 2]);
-
-        $c1 = $this->createContractOnPlot($plot, 'approved');
-        $c1->deceased_name_new = 'Juan Dela Cruz';
-        $c1->save();
-        $c2 = $this->createContractOnPlot($plot, 'released');
-        $c2->deceased_name_new = 'Maria Dela Cruz';
-        $c2->save();
+        $c1 = $this->renewableContractOnPlot($user, $plot);
+        $this->secondOccupant($plot);
 
         $this->assertSame(0, $plot->remaining_capacity);
 
-        $this->postJson("/api/contracts/{$c1->id}/renew", [
-            'add_deceased' => true,
-            'deceased_first_name' => 'Pedro',
-            'deceased_last_name' => 'Luna',
-            'deceased_date_of_death' => '2026-02-20',
-            'payment_amount' => 10000,
-            'payment_date' => now()->toDateString(),
-            'receipt_number' => 'OR-RENEW-'.mt_rand(1000, 9999),
-        ])
+        $this->postRenewal($user, $c1, $this->newDeceasedInput())
             ->assertStatus(422)
             ->assertJsonPath('code', 'PLOT_FULL');
     }
 
     public function test_renewal_with_deceased_on_occupied_plot_succeeds(): void
     {
-        $user = $this->rccUser();
-        $this->actingAs($user);
-
+        $user = $this->cemeteryAdminUser();
         $plot = $this->createPlot(['capacity' => 3]);
-
-        $c1 = $this->createContractOnPlot($plot, 'approved');
-        $c1->deceased_name_new = 'Juan Dela Cruz';
-        $c1->save();
-        $c2 = $this->createContractOnPlot($plot, 'released');
-        $c2->deceased_name_new = 'Maria Dela Cruz';
-        $c2->save();
+        $c1 = $this->renewableContractOnPlot($user, $plot);
+        $this->secondOccupant($plot);
 
         $this->assertSame(1, $plot->remaining_capacity);
 
-        $this->postJson("/api/contracts/{$c1->id}/renew", [
-            'add_deceased' => true,
-            'deceased_first_name' => 'Pedro',
-            'deceased_last_name' => 'Luna',
-            'deceased_date_of_death' => '2026-03-10',
-            'payment_amount' => 10000,
-            'payment_date' => now()->toDateString(),
-            'receipt_number' => 'OR-RENEW-'.mt_rand(1000, 9999),
-        ])
-            ->assertOk()
-            ->assertJsonPath('success', true);
+        $renewal = $this->renewContract($user, $c1, $this->newDeceasedInput());
 
-        $freshContract = $c1->fresh();
-        $this->assertSame('renewal', $freshContract->contract_type);
-        $this->assertSame(Contract::STATUS_PAID, $freshContract->status);
-        $this->assertNotNull($freshContract->workflow_reset_at);
-        $this->assertSame('Pedro Luna', $freshContract->deceasedRecord?->full_name ?? $freshContract->deceased_name_new);
+        $this->assertSame('renewal', $renewal->contract_type);
+        $this->assertSame(Contract::STATUS_PAID, $renewal->status);
+        $this->assertSame($c1->id, $renewal->renewed_from_contract_id);
+        $this->assertSame('Maria Dela Cruz', $renewal->deceasedRecord?->full_name);
+        $this->assertSame('Juan Dela Cruz', $renewal->deceased_name_old);
+        // The original keeps its own record untouched.
+        $this->assertSame('released', $c1->fresh()->status);
+        $this->assertSame('Juan Dela Cruz', $c1->fresh()->deceased_name_new);
     }
 
     public function test_draft_and_cancelled_contracts_do_not_consume_capacity(): void
@@ -216,7 +180,7 @@ class ContractBackendHardeningTest extends TestCase
 
     public function test_treasurer_approval_on_pending_approval_is_allowed(): void
     {
-        $user = $this->rccUser();
+        $user = $this->cemeteryAdminUser();
         $this->actingAs($user);
 
         $plot = $this->createPlot();
@@ -231,7 +195,7 @@ class ContractBackendHardeningTest extends TestCase
 
     public function test_treasurer_approval_on_draft_status_is_rejected(): void
     {
-        $user = $this->rccUser();
+        $user = $this->cemeteryAdminUser();
         $this->actingAs($user);
 
         $plot = $this->createPlot();
@@ -246,7 +210,7 @@ class ContractBackendHardeningTest extends TestCase
 
     public function test_treasurer_approval_on_approved_status_is_rejected(): void
     {
-        $user = $this->rccUser();
+        $user = $this->cemeteryAdminUser();
         $this->actingAs($user);
 
         $plot = $this->createPlot();
@@ -259,7 +223,7 @@ class ContractBackendHardeningTest extends TestCase
 
     public function test_treasurer_approval_cannot_be_recorded_twice(): void
     {
-        $user = $this->rccUser();
+        $user = $this->cemeteryAdminUser();
         $this->actingAs($user);
 
         $plot = $this->createPlot();
@@ -277,7 +241,7 @@ class ContractBackendHardeningTest extends TestCase
 
     public function test_mayor_approval_on_pending_approval_with_treasurer_is_allowed(): void
     {
-        $user = $this->rccUser();
+        $user = $this->cemeteryAdminUser();
         $this->actingAs($user);
 
         $plot = $this->createPlot();
@@ -295,7 +259,7 @@ class ContractBackendHardeningTest extends TestCase
 
     public function test_mayor_approval_on_draft_status_is_rejected(): void
     {
-        $user = $this->rccUser();
+        $user = $this->cemeteryAdminUser();
         $this->actingAs($user);
 
         $plot = $this->createPlot();
@@ -309,7 +273,7 @@ class ContractBackendHardeningTest extends TestCase
 
     public function test_mayor_approval_without_treasurer_is_rejected(): void
     {
-        $user = $this->rccUser();
+        $user = $this->cemeteryAdminUser();
         $this->actingAs($user);
 
         $plot = $this->createPlot();
@@ -324,7 +288,7 @@ class ContractBackendHardeningTest extends TestCase
 
     public function test_mayor_approval_cannot_be_recorded_twice(): void
     {
-        $user = $this->rccUser();
+        $user = $this->cemeteryAdminUser();
         $this->actingAs($user);
 
         $plot = $this->createPlot();
@@ -344,7 +308,7 @@ class ContractBackendHardeningTest extends TestCase
 
     public function test_mayor_approval_on_approved_status_is_rejected(): void
     {
-        $user = $this->rccUser();
+        $user = $this->cemeteryAdminUser();
         $this->actingAs($user);
 
         $plot = $this->createPlot();
@@ -361,7 +325,7 @@ class ContractBackendHardeningTest extends TestCase
 
     public function test_complete_approval_sequence_works(): void
     {
-        $user = $this->rccUser();
+        $user = $this->cemeteryAdminUser();
         $this->actingAs($user);
 
         $plot = $this->createPlot();

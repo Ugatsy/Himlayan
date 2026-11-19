@@ -19,7 +19,7 @@ const REMINDER_STAGE_LABEL: Record<string, string> = {
     renewal_overdue: 'Overdue',
 };
 
-/** Renewal-tab only: tells the RCC whether the reminder email actually went out. */
+/** Renewal-tab only: tells the Cemetery Admin whether the reminder email actually went out. */
 function RenewalEmailChip({ contract }: { contract: Contract }) {
     const notice = contract.renewal_email;
     const base = 'inline-flex items-center gap-1 px-2 py-0.5 rounded text-[9px] font-extrabold uppercase tracking-wider border';
@@ -65,7 +65,7 @@ function RenewalEmailChip({ contract }: { contract: Contract }) {
 /**
  * End-term attention state: countdown chip label/colors plus the styling for
  * the "Ends" date itself — rose at/after expiry, amber within 30 days, so an
- * RCC can spot rows needing action now without reading the chip.
+ * Cemetery Admin can spot rows needing action now without reading the chip.
  */
 function termCountdown(expirationDate?: string): { label: string; className: string; days: number | null; endClassName: string } {
     const expires = parseDateOnly(expirationDate);

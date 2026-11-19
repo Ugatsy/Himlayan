@@ -77,7 +77,7 @@ class BalanceLedgerTest extends TestCase
     /** @return array<int, array<string, mixed>> */
     private function rows(string $query = ''): array
     {
-        return $this->actingAs($this->user('rcc'))
+        return $this->actingAs($this->user('cemetery_admin'))
             ->getJson('/api/balances'.$query)
             ->assertOk()
             ->json('data');
@@ -156,7 +156,7 @@ class BalanceLedgerTest extends TestCase
             'updated_at' => now()->subDays(3),
         ]);
 
-        $response = $this->actingAs($this->user('rcc'))->postJson('/api/balances/remind', [
+        $response = $this->actingAs($this->user('cemetery_admin'))->postJson('/api/balances/remind', [
             'client_ids' => ['cli-bal-send', 'cli-bal-noemail', 'cli-bal-cool', 'cli-bal-paid'],
         ])->assertOk();
 

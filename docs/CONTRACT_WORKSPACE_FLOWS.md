@@ -1,7 +1,7 @@
 # Contract Workspace — Complete Flow Reference
 
 > **Purpose:** Detail-by-detail reference of how contracts enter and move through the
-> Contract Workspace (slide-in panel on `/rcc/contracts`), covering all four entry
+> Contract Workspace (slide-in panel on `/cemetery-admin/contracts`), covering all four entry
 > flows (Import, Walk-in, From-Inquiry, Renewal), every piece of data the workspace
 > displays, and a root-cause analysis of the **renewal "stuck on Generate" bug**.
 >
@@ -22,7 +22,7 @@
 | `resources/js/Components/Contracts/workspace/ContractSummaryHeader.tsx` | Header block: contract number, status badge, Import badge, client, plot, contract date, `NextActionBadge`, `ContractStepper`. |
 | `resources/js/Components/Contracts/ContractStepper.tsx` | 6-step horizontal stepper (Contract → Plot → Payment → Print → Approval → Release) with Treasurer/Mayor substep chips. |
 | `resources/js/Components/Contracts/NextActionBadge.tsx` | Small pill badge. Two modes: workspace mode (uses server `nextAction`) and **legacy mode** (derives from raw `status` client-side — used by the contracts LIST rows). |
-| `resources/js/Components/Contracts/workspace/ContractSection.tsx` | "Contract" card: Informant/Lessee, Deceased Record, Previously Interred, RCC Details; inline Edit + Full Edit. |
+| `resources/js/Components/Contracts/workspace/ContractSection.tsx` | "Contract" card: Informant/Lessee, Deceased Record, Previously Interred, Cemetery Admin Details; inline Edit + Full Edit. |
 | `resources/js/Components/Contracts/workspace/PlotSection.tsx` | "Plot Assignment" card: no-plot alert or lot details grid + `PlotMinimap`. |
 | `resources/js/Components/Contracts/workspace/PlotMinimap.tsx` | Read-only Leaflet minimap (OSM tiles) with plot polygon, context plots, cemetery reference-image overlay. |
 | `resources/js/Components/Contracts/workspace/PaymentSection.tsx` | "Payment" card: totals grid, term, OR number, payment history table, additional-fees list, Record Payment button. |
@@ -34,9 +34,9 @@
 | `resources/js/Components/Contracts/workspace/WorkspaceField.tsx` | Label + value row used inside sections. |
 | `resources/js/Components/Contracts/RecordPaymentModal.tsx` | Payment modal: balance summary, amount/date/OR/method/notes, inline "Add Fee" expander. |
 | `resources/js/Components/Contracts/CreateContractModal.tsx` | Entry chooser: Walk-in vs From Inquiry (search + select inquiry). |
-| `resources/js/Components/Contracts/ContractForm.tsx` (528 lines) | The create form (Informant / Deceased / RCC sections), used by both origins. |
-| `resources/js/Pages/Admin/ContractCreatePage.tsx` | `/rcc/contracts/create` page; tabs Walk-in / From Inquiry, static creation stepper, reads `?inquiry_id=`. |
-| `resources/js/Pages/Admin/ContractEditPage.tsx` + `ContractEditForm.tsx` | Full Edit destination (`/rcc/contracts/{id}/edit`). |
+| `resources/js/Components/Contracts/ContractForm.tsx` (528 lines) | The create form (Informant / Deceased / Cemetery Admin sections), used by both origins. |
+| `resources/js/Pages/Admin/ContractCreatePage.tsx` | `/cemetery-admin/contracts/create` page; tabs Walk-in / From Inquiry, static creation stepper, reads `?inquiry_id=`. |
+| `resources/js/Pages/Admin/ContractEditPage.tsx` + `ContractEditForm.tsx` | Full Edit destination (`/cemetery-admin/contracts/{id}/edit`). |
 | `resources/js/Components/Admin/ContractImportModal.tsx` | Excel import modal (client-side xlsx parse → preview → POST). |
 | `resources/js/types/workspace-state.ts` | `StageState`, `WorkspaceStages`, `WorkspaceNextAction`, `ContractWorkspaceData`. |
 
@@ -215,7 +215,7 @@ When `import_batch_id` is set:
 
 ### 4.1 Entry
 
-Contracts list → **Create** button → `CreateContractModal` → **Walk-in** → `router.visit('/rcc/contracts/create')` → `ContractCreatePage` (tab `walkin`).
+Contracts list → **Create** button → `CreateContractModal` → **Walk-in** → `router.visit('/cemetery-admin/contracts/create')` → `ContractCreatePage` (tab `walkin`).
 
 (The modal also has **From Inquiry** — see Flow C. The page itself has both tabs and honors `?inquiry_id=`.)
 
@@ -233,8 +233,8 @@ Static creation stepper shown: Contract = `needs_action`, all others `not_starte
 - Last Name *, First Name *, Middle Initial, Gender
 - Date of Birth, Date Died *
 
-**Section 3 — RCC Details:**
-- Preparer – Staff select (options from `GET /api/users/rcc-staff`, or `__manual__` "Other")
+**Section 3 — Cemetery Admin Details:**
+- Preparer – Staff select (options from `GET /api/users/cemetery_admin-staff`, or `__manual__` "Other")
 - Preparer Name, Title (auto-filled when a staff member is picked)
 
 ### 4.3 Submit sequence (`handleSubmit`)
@@ -250,7 +250,7 @@ Static creation stepper shown: Contract = `needs_action`, all others `not_starte
    inquiry_id: null
    ```
 4. On success: dispatch `himlayan_plots_updated` event + localStorage stamp → toast →
-   `router.visit('/rcc/contracts?workspace={id}')` → ContractsPage deep-link opens the workspace.
+   `router.visit('/cemetery-admin/contracts?workspace={id}')` → ContractsPage deep-link opens the workspace.
 
 ### 4.4 Server-side store (`ContractController::store` + `StoreContractRequest`)
 
@@ -285,14 +285,14 @@ In a DB transaction:
 
 - Public page `/inquiry` (feature flag `inquiry`) → `POST /api/inquiries`.
 - Public form `/inquirer-form` (flag `inquirer_form`) → `POST /api/inquirer-inquiries` (lot-quote/cemeteries helpers under `/api/inquirer/*`).
-- RCC Inquiries page `/rcc/inquiries` (flag+role `inquiries`) — list/update/delete.
+- Cemetery Admin Inquiries page `/cemetery-admin/inquiries` (flag+role `inquiries`) — list/update/delete.
 
 ### 5.2 Entry into contract creation
 
 Contracts list → **Create** → `CreateContractModal` → **From Inquiry** mode:
 - Search box filters inquiries by inquirer name, deceased name, or contact.
 - Each row: name, `Deceased: …`, contact · inquiry date; click to select (toggleable).
-- **Use Inquiry** → `router.visit('/rcc/contracts/create?inquiry_id={id}')`.
+- **Use Inquiry** → `router.visit('/cemetery-admin/contracts/create?inquiry_id={id}')`.
 
 Alternatively the ContractCreatePage "From Inquiry" tab has an inline search dropdown (only inquiries **without** an existing contract — `inq.contract` falsy).
 
@@ -308,7 +308,7 @@ On mount with a preselected inquiry, `handlePickInquiry(inq)` fills:
 | deceased first/last/MI/gender | `deceased_first_name`, `deceased_last_name`, `deceased_middle_initial`, `deceased_gender` |
 | born_on_new / died_on_new | `deceased_date_of_birth`, `deceased_date_of_death` |
 
-A blue "Selected Inquiry" strip shows the name with a **Change** button that clears everything back to blank (town resets to `Solano`). RCC Details section is identical to walk-in.
+A blue "Selected Inquiry" strip shows the name with a **Change** button that clears everything back to blank (town resets to `Solano`). Cemetery Admin Details section is identical to walk-in.
 
 ### 5.4 Submit + server-side linkage
 
@@ -493,7 +493,7 @@ Everything the panel currently renders, top to bottom, with its source. Useful f
 - *Informant / Lessee*: Full Name, Contact, Address (inline-editable: full_name, contact_number, address → `POST /api/clients` with existing id, then `PUT /api/contracts/{id}` for deceased edits).
 - *Deceased Record*: Name, Date of Birth, Date of Death (edit writes `deceased_name_new`, `born_on_new`, `died_on_new`).
 - *Previously Interred* (conditional): `contract.deceased_name_old`.
-- *RCC Details*: Prepared By (`preparedBy.full_name || prepared_by_name`), Title.
+- *Cemetery Admin Details*: Prepared By (`preparedBy.full_name || prepared_by_name`), Title.
 - Card description becomes "Imported record" when imported.
 - **Not shown though available:** death certificate number, contract_type (new vs renewal), ordinance_period (shown in Plot card instead), renewal_count, term dates (shown in Payment + Renewal cards).
 
@@ -557,7 +557,7 @@ Everything the panel currently renders, top to bottom, with its source. Useful f
 
 ### 7.9 Props passed into `ContractWorkspace` but never used
 
-`ContractsPage` passes `contracts`, `plots`, `cemeteryMaps`, `rccStaff`, `individualRates`, `familyRates`, `familyLotRate`, `newLotFee` — **none are referenced inside `ContractWorkspace.tsx`** (leftovers from before sections were extracted; PlotPickerModal only receives show/onConfirm/onCancel). Dead prop plumbing worth removing.
+`ContractsPage` passes `contracts`, `plots`, `cemeteryMaps`, `cemeteryAdminStaff`, `individualRates`, `familyRates`, `familyLotRate`, `newLotFee` — **none are referenced inside `ContractWorkspace.tsx`** (leftovers from before sections were extracted; PlotPickerModal only receives show/onConfirm/onCancel). Dead prop plumbing worth removing.
 
 ### 7.10 Duplication / consistency issues to pitch in the cleanup
 

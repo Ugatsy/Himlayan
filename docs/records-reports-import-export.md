@@ -1,6 +1,6 @@
 # Records & Reports — Import/Export & Nav Merge Notes
 
-> Status: **implemented** — RCC uses a single **Reports Center** at `/rcc/reports` (tabs, no sub-sidebar).  
+> Status: **implemented** — Cemetery Admin uses a single **Reports Center** at `/cemetery-admin/reports` (tabs, no sub-sidebar).  
 > Records and Documents are **redirects** into Reports Center. See §7 for the shipped IA.  
 > Related: `docs/CONTRACT_WORKSPACE_FLOWS.md`.
 
@@ -8,52 +8,52 @@
 
 ## 1. Why this note
 
-The RCC sidebar has two adjacent entries:
+The Cemetery Admin sidebar has two adjacent entries:
 
 | Label   | Route            | Page                              | Flag                 |
 |---------|------------------|-----------------------------------|----------------------|
-| Records | `/rcc/records`   | redirect → Reports (former `DeceasedRecordsPage.tsx` removed) | `feature_for_role:reports` |
-| Reports | `/rcc/reports`   | `ReportsPage.tsx`                 | `feature_for_role:reports` |
+| Records | `/cemetery-admin/records`   | redirect → Reports (former `DeceasedRecordsPage.tsx` removed) | `feature_for_role:reports` |
+| Reports | `/cemetery-admin/reports`   | `ReportsPage.tsx`                 | `feature_for_role:reports` |
 
-They are **almost the same concern** (tabular operational data + import history + spreadsheet export) split across two destinations, while a third page (**Documents**, `/rcc/documents`) has **no nav item** yet also does export + import-batch history. Goal of this doc: capture how import/export actually works today, where it duplicates, and the open questions for merging into **one Reports-only nav** with a clearer report catalog and filter → export flow.
+They are **almost the same concern** (tabular operational data + import history + spreadsheet export) split across two destinations, while a third page (**Documents**, `/cemetery-admin/documents`) has **no nav item** yet also does export + import-batch history. Goal of this doc: capture how import/export actually works today, where it duplicates, and the open questions for merging into **one Reports-only nav** with a clearer report catalog and filter → export flow.
 
 ---
 
 ## 2. Navigation (today)
 
-### RCC sidebar — `resources/js/Layouts/RccLayout.tsx`
+### Cemetery Admin sidebar — `resources/js/Layouts/CemeteryAdminLayout.tsx`
 
 | Label    | href             | Icon         | Module flag  |
 |----------|------------------|--------------|--------------|
-| Dashboard| `/rcc/dashboard` | LayoutDashboard | `dashboard` |
-| Contracts| `/rcc/contracts` | FileText     | `contracts`  |
-| **Records** | `/rcc/records` | ScrollText   | `records`    |
-| **Reports** | `/rcc/reports` | Briefcase    | `reports`    |
-| Ordinance| `/rcc/ordinance` | Scale        | `ordinance`  |
+| Dashboard| `/cemetery-admin/dashboard` | LayoutDashboard | `dashboard` |
+| Contracts| `/cemetery-admin/contracts` | FileText     | `contracts`  |
+| **Records** | `/cemetery-admin/records` | ScrollText   | `records`    |
+| **Reports** | `/cemetery-admin/reports` | Briefcase    | `reports`    |
+| Ordinance| `/cemetery-admin/ordinance` | Scale        | `ordinance`  |
 
-- Visibility: `moduleEnabled()` + `super_admin` always true; routes still require `role:rcc`.
+- Visibility: `moduleEnabled()` + `super_admin` always true; routes still require `role:cemetery_admin`.
 - **No sidebar links** to Documents, Payments, Burials, Inquiries — those pages exist but are unlinked (deep-link / tab-only).
 
 ### Routes — `routes/web.php`
 
 | Nav / page     | Path              | Middleware |
 |----------------|-------------------|------------|
-| Records (redirect) | `GET /rcc/records`    | `role:rcc`, `feature_for_role:reports` |
-| Reports        | `GET /rcc/reports`    | `role:rcc`, `feature_for_role:reports` |
-| Documents (redirect, no nav) | `GET /rcc/documents` | `role:rcc`, `feature_for_role:reports` |
+| Records (redirect) | `GET /cemetery-admin/records`    | `role:cemetery_admin`, `feature_for_role:reports` |
+| Reports        | `GET /cemetery-admin/reports`    | `role:cemetery_admin`, `feature_for_role:reports` |
+| Documents (redirect, no nav) | `GET /cemetery-admin/documents` | `role:cemetery_admin`, `feature_for_role:reports` |
 | ~~Payments~~ (removed) | � | route + flag retired |
-| Burials (no nav)   | `GET /rcc/burials`   | `role:rcc`, `feature_for_role:burials` |
-| Contracts      | `GET /rcc/contracts`  | `role:rcc`, `feature_for_role:contracts` |
+| Burials (no nav)   | `GET /cemetery-admin/burials`   | `role:cemetery_admin`, `feature_for_role:burials` |
+| Contracts      | `GET /cemetery-admin/contracts`  | `role:cemetery_admin`, `feature_for_role:contracts` |
 
-Legacy unprefixed paths (`/records`, `/reports`, …) redirect to `rcc.*`.
+Legacy unprefixed paths (`/records`, `/reports`, …) redirect to `cemetery_admin.*`.
 
-**Flags:** `FeatureService` modules `records`, `reports`, `contracts` (import APIs + Documents ride on `contracts`). Defaults in `SettingSeeder` (`role.rcc.records|reports|contracts = 1`). Cache key `features.config`.
+**Flags:** `FeatureService` modules `records`, `reports`, `contracts` (import APIs + Documents ride on `contracts`). Defaults in `SettingSeeder` (`role.cemetery_admin.records|reports|contracts = 1`). Cache key `features.config`.
 
 ---
 
 ## 3. What each page does today
 
-### 3.1 Records — `/rcc/records` (redirects to the Reports Center)
+### 3.1 Records — `/cemetery-admin/records` (redirects to the Reports Center)
 
 The former `resources/js/Pages/Admin/DeceasedRecordsPage.tsx` was removed; its
 contents now live in two places:
@@ -64,7 +64,7 @@ contents now live in two places:
 2. **Import History** → `resources/js/Pages/Admin/ReportsPage.tsx` → `Components/Admin/ImportBatchList.tsx`
    - Lists `ImportBatch` rows, detail/logs, delete batch.
 
-### 3.2 Reports — `/rcc/reports`
+### 3.2 Reports — `/cemetery-admin/reports`
 
 `resources/js/Pages/Admin/ReportsPage.tsx` — “Cemetery Analytics & Reports”:
 
@@ -73,7 +73,7 @@ contents now live in two places:
 - Summary cards per category.
 - **Lot Rental Ledger — Combined Report**: paginated 21-col table, client **search**, `window.print()`, **Export Official Excel (.xlsx)** (MTO layout, browser `xlsx` package; exports `filteredLedger` after search).
 
-### 3.3 Documents (removed) — `/rcc/documents` redirects to the Reports Center
+### 3.3 Documents (removed) — `/cemetery-admin/documents` redirects to the Reports Center
 
 Former `resources/js/Pages/Admin/DocumentsPage.tsx` (deleted in cleanup) used to:
 
@@ -90,9 +90,9 @@ Former `resources/js/Pages/Admin/DocumentsPage.tsx` (deleted in cleanup) used to
 
 ## 4. How IMPORT works
 
-There are **four** import paths; only one is the RCC spreadsheet flow.
+There are **four** import paths; only one is the Cemetery Admin spreadsheet flow.
 
-### A. Contract / ledger spreadsheet (main RCC flow)
+### A. Contract / ledger spreadsheet (main Cemetery Admin flow)
 
 **Client:** `Components/Admin/ContractImportModal.tsx`
 
@@ -116,7 +116,7 @@ There are **four** import paths; only one is the RCC spreadsheet flow.
 
 ### C. GIS map JSON restore
 
-`POST /api/cemetery-data/import` (`DataTransferController::import`) — full map bundle (plots, blocks, paths, reference images). Engineer/map_editor, not RCC Reports.
+`POST /api/cemetery-data/import` (`DataTransferController::import`) — full map bundle (plots, blocks, paths, reference images). Engineer/map_editor, not Cemetery Admin Reports.
 
 ### D. CAD/DXF (client-only)
 
@@ -157,19 +157,19 @@ There are **four** import paths; only one is the RCC spreadsheet flow.
 ## 6. Overlap map — why two navs feel unnecessary
 
 ```
-Records (/rcc/records)
+Records (/cemetery-admin/records)
 ├── Deceased table + filters + CSV export          ──┐
 ├── Import Contracts (modal) + Import History      ──┼── operational “records work”
 └── (same deceased content also on Contracts tab)  ──┘
 
-Reports (/rcc/reports)
+Reports (/cemetery-admin/reports)
 ├── Category summaries (occupancy/revenue/burials)
 ├── Date range UI (NOT wired to queries)
 ├── Combined ledger table + search
 ├── Print + official .xlsx export                  ──┐
 └── (intended home for “generated reports”)        ──┘
 
-Documents (/rcc/documents) — NO NAV
+Documents (/cemetery-admin/documents) — NO NAV
 ├── Contracts .xlsx export (unfiltered)            ──┬── export + import history again
 ├── Import batch list/detail/delete (duplicate UI) ──┘
 └── Copy references a missing Import button
@@ -177,7 +177,7 @@ Documents (/rcc/documents) — NO NAV
 
 **Shared concepts split across three pages:** import batches (Records + Documents), spreadsheet export (Records + Reports + Documents + Payments), deceased tables (Records + Contracts), official MTO ledger (Reports vs Documents contracts book).
 
-**Conclusion:** Records and Reports are not complementary product areas — Records is a **data operations** view (import + CRUD tables) and Reports is a **read-only publish** view (summaries + official export). Almost every export the RCC needs already exists in one of the two, gated by two flags (`records` vs `reports`) with almost no shared filter model.
+**Conclusion:** Records and Reports are not complementary product areas — Records is a **data operations** view (import + CRUD tables) and Reports is a **read-only publish** view (summaries + official export). Almost every export the Cemetery Admin needs already exists in one of the two, gated by two flags (`records` vs `reports`) with almost no shared filter model.
 
 ---
 
@@ -185,7 +185,7 @@ Documents (/rcc/documents) — NO NAV
 
 **Sidebar:** Dashboard | Contracts | **Reports** | Ordinance (Records removed).
 
-**Page:** `/rcc/reports` (`Admin/ReportsPage.tsx`) — one page, two tab levels:
+**Page:** `/cemetery-admin/reports` (`Admin/ReportsPage.tsx`) — one page, two tab levels:
 
 ```
 [ Reports ] [ Import Contracts ] [ Import History ]
@@ -197,7 +197,7 @@ Reports:
 
 **URL:** `?tab=import|history` and `?report=occupancy|ledger|burials|deceased|contracts`.
 
-**Redirects:** `/rcc/records` → Reports + Deceased; `/rcc/documents` → Reports + Contracts.
+**Redirects:** `/cemetery-admin/records` → Reports + Deceased; `/cemetery-admin/documents` → Reports + Contracts.
 
 **Shared code:** `resources/js/Components/Reports/*` (ReportFrame, reportFilters, report components), `resources/js/lib/reportExport.ts`, MTO exporters in `exportMtoLedger.ts` / `exportMtoContracts.ts`.
 
@@ -205,7 +205,7 @@ Reports:
 
 ### Consolidation checklist
 
-- [x] One nav item **Reports**; Records removed from `RccLayout`
+- [x] One nav item **Reports**; Records removed from `CemeteryAdminLayout`
 - [x] Deceased + Import History under Reports tabs
 - [x] Documents export/history folded into Contract Register / Import History; routes redirect
 - [x] Date filters wired to row fields (not cosmetic period labels only)
@@ -218,7 +218,7 @@ Reports:
 
 1. Server-side report endpoints vs client filter (current: client-side on full list APIs; occupancy uses `/api/plots` pagination params).
 2. Whether Contracts page’s Deceased Records tab should link only to Reports.
-3. Flag collapse `role.rcc.records` → `reports`.
+3. Flag collapse `role.cemetery_admin.records` → `reports`.
 
 ---
 
@@ -226,7 +226,7 @@ Reports:
 
 | Concern | Path |
 |---------|------|
-| RCC nav | `resources/js/Layouts/RccLayout.tsx` |
+| Cemetery Admin nav | `resources/js/Layouts/CemeteryAdminLayout.tsx` |
 | Records CRUD | `resources/js/Pages/Admin/ContractsPage.tsx` (Deceased Records tab) |
 | Deceased table + CSV | `resources/js/Components/Admin/DeceasedRecordsContent.tsx` |
 | Import history UI | `resources/js/Components/Admin/ImportBatchList.tsx` |

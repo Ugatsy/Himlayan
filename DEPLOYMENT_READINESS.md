@@ -350,7 +350,7 @@ Ranked by "will break the deploy" severity.
     - `bootstrap/app.php:21` calls `env('APP_ENV') === 'testing'` outside config →
       evaluates to `null` once `config:cache` runs (benign: it only disables CSRF in tests).
     - Working tree is dirty (8 modified/new files: `ProfileController.php`,
-      `AdminLayout.tsx`, `RccLayout.tsx`, `Navbar.tsx`, `PasswordPinModal.tsx`,
+      `AdminLayout.tsx`, `CemeteryAdminLayout.tsx`, `Navbar.tsx`, `PasswordPinModal.tsx`,
       `HimlayanApiTest.php`, `PasswordChangeSection.tsx`, `PinInput.tsx`) — **only
       pushed code deploys**; run `npm run typecheck && npm run lint` first (AGENTS.md rule).
     - Upload limits: `deploy/php-upload.ini` is Docker-only; shared hosting uses

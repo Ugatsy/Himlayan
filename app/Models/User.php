@@ -32,13 +32,13 @@ class User extends Authenticatable
 
     public const ROLE_SUPER_ADMIN = 'super_admin';
 
-    public const ROLE_RCC = 'rcc';
+    public const ROLE_CEMETERY_ADMIN = 'cemetery_admin';
 
     public const ROLE_ENGINEER = 'engineer';
 
     public const ROLES = [
         self::ROLE_SUPER_ADMIN,
-        self::ROLE_RCC,
+        self::ROLE_CEMETERY_ADMIN,
         self::ROLE_ENGINEER,
     ];
 
@@ -175,9 +175,9 @@ class User extends Authenticatable
         return $this->role === self::ROLE_SUPER_ADMIN;
     }
 
-    public function isRcc(): bool
+    public function isCemeteryAdmin(): bool
     {
-        return $this->role === self::ROLE_RCC;
+        return $this->role === self::ROLE_CEMETERY_ADMIN;
     }
 
     public function isEngineer(): bool

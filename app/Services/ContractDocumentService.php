@@ -38,7 +38,7 @@ class ContractDocumentService
         $preparedByName = $contract->preparedBy?->full_name
             ?? $contract->prepared_by_name
             ?? '';
-        $preparedByPosition = $contract->preparedBy?->title ?? $contract->prepared_by_title ?? 'RCC';
+        $preparedByPosition = $contract->preparedBy?->title ?? $contract->prepared_by_title ?? 'Cemetery Admin';
 
         // Parse client address into Barangay / Municipality / Province
         $addressParts = array_map('trim', explode(',', $contract->client?->address ?? ''));
@@ -99,8 +99,16 @@ class ContractDocumentService
         }
 
         // Derive old/new from deceased_records (chronological by sort_order)
-        $records = $contract->deceasedRecords()->orderBy('sort_order')->get();
-        $hasNewDeceased = $contract->contract_type === 'renewal' && $records->count() >= 2;
+        // A renewal cycle is its own contract: the deceased interred under
+        // earlier cycles live on those contracts, so read the whole chain.
+        $records = $contract->isRenewalCycle()
+            ? \App\Models\DeceasedRecord::whereIn('contract_id', app(ContractRenewalService::class)->chain($contract)
+                ->filter(fn (Contract $c) => $c->created_at <= $contract->created_at)->pluck('id'))
+                ->orderBy('created_at')->orderBy('sort_order')->get()
+            : $contract->deceasedRecords()->orderBy('sort_order')->get();
+        $hasNewDeceased = $contract->isRenewalCycle()
+            ? $contract->renewal_kind === ContractRenewalService::KIND_NEW_DECEASED && $records->count() >= 2
+            : $contract->contract_type === 'renewal' && $records->count() >= 2;
 
         if ($hasNewDeceased) {
             // Renew + New Deceased: old = second-to-last, new = last

@@ -31,6 +31,8 @@ interface ContractStepperProps {
   stages: WorkspaceStages;
   approvedByTreasurer?: string | null;
   approvedByMayor?: string | null;
+  /** Where the historical (imported) steps came from; shown with the H marker. */
+  historicalDetail?: string;
   className?: string;
 }
 
@@ -114,6 +116,7 @@ export default function ContractStepper({
   stages,
   approvedByTreasurer,
   approvedByMayor,
+  historicalDetail = 'Details unavailable',
   className = '',
 }: ContractStepperProps) {
   const steps = computeStepperSteps(stages, approvedByTreasurer, approvedByMayor);
@@ -136,7 +139,7 @@ export default function ContractStepper({
                         ? 'bg-secondary/10 border-secondary text-secondary-fg'
                         : 'bg-muted border-border text-muted-fg'
                 }`}
-                title={step.historical ? `${step.label} (Historical)` : step.label}
+                title={step.historical ? `${step.label}: Historical — ${historicalDetail}` : step.label}
               >
                 {step.completed || step.historical ? (
                   <CheckCircle2 className="w-3.5 h-3.5" />
@@ -157,7 +160,13 @@ export default function ContractStepper({
               >
                 {step.label}
                 {step.historical && (
-                  <span className="text-[8px] ml-0.5 opacity-60">H</span>
+                  <abbr
+                    title={`Historical — ${historicalDetail}`}
+                    aria-label={`Historical — ${historicalDetail}`}
+                    className="text-[8px] ml-0.5 opacity-60 no-underline cursor-help"
+                  >
+                    H
+                  </abbr>
                 )}
               </span>
               {step.substeps && step.active && (

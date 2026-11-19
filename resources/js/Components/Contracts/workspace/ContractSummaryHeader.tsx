@@ -70,6 +70,7 @@ export default function ContractSummaryHeader({
           stages={stages}
           approvedByTreasurer={contract.approved_by_treasurer_at}
           approvedByMayor={contract.approved_by_mayor_at}
+          historicalDetail={workspace?.import_source ? `imported from ${workspace.import_source}` : 'Details unavailable'}
         />
       )}
     </div>

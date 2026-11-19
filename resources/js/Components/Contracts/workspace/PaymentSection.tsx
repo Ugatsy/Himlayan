@@ -25,6 +25,10 @@ const statusColor: Record<StageState, string> = {
 
 const dateFmt = (d?: string | null) => d ? new Date(d).toLocaleDateString('en-PH', { month: 'short', day: 'numeric', year: 'numeric' }) : '—';
 
+const feeTypeLabel: Record<ContractAdditionalFee['fee_type'], string> = {
+  penalty: 'Penalty', surcharge: 'Surcharge', adjustment: 'Adjustment', permit_to_construct: 'Permit to Construct', other: 'Other',
+};
+
 export default function PaymentSection({ contract, stageState, workspace, payments, additionalFees, onRecordPayment, onDeleteFee }: PaymentSectionProps) {
   // Prefer authoritative workspace financials; fall back to local computation.
   // When no Payment rows exist (imported/legacy), use the denormalized column.
@@ -101,6 +105,13 @@ export default function PaymentSection({ contract, stageState, workspace, paymen
           {contract.or_number && (
             <SummaryCard label="OR Number" value={contract.or_number} />
           )}
+          {(workspace?.renewal.prepaid_credit_amount ?? 0) > 0 && (
+            <SummaryCard label="Prepaid Credit Applied" value={formatPeso(workspace?.renewal.prepaid_credit_amount)} valueClass="text-primary">
+              <p className="text-[9px] text-muted-fg mt-0.5">
+                {workspace?.renewal.prepaid_credit_years} prepaid yrs off {formatPeso(workspace?.renewal.gross_rental)} rental
+              </p>
+            </SummaryCard>
+          )}
         </div>
 
         <div>
@@ -149,24 +160,48 @@ export default function PaymentSection({ contract, stageState, workspace, paymen
           {additionalFees.length === 0 ? (
             <p className="text-[11px] text-muted-fg italic py-3 text-center bg-muted rounded-md border border-dashed border-border">No additional fees</p>
           ) : (
-            <div className="space-y-2">
-              {additionalFees.map((fee) => (
-                <div key={fee.id} className="flex items-center justify-between bg-secondary/10 p-2.5 rounded-md border border-secondary/40">
-                  <div className="min-w-0">
-                    <div className="flex items-center gap-2">
-                      <span className="text-[10px] font-bold text-secondary-fg uppercase">{fee.fee_type}</span>
-                      <span className="text-[11px] font-bold text-secondary-fg">{formatPeso(fee.amount)}</span>
-                    </div>
-                    {fee.description && <p className="text-[10px] text-secondary-fg truncate mt-0.5">{fee.description}</p>}
-                  </div>
-                  {workspace?.can_edit && (
-                    <button onClick={() => onDeleteFee(fee.id)} className="shrink-0 p-1 rounded-md text-muted-fg hover:text-destructive hover:bg-destructive/10 ">
-                      <Trash2 className="w-3.5 h-3.5" />
-                    </button>
-                  )}
-                </div>
-              ))}
-              {feesTotal > 0 && <p className="text-[11px] font-bold text-secondary-fg text-right pr-1">Total Fees: {formatPeso(feesTotal)}</p>}
+            <div className="border border-border rounded-md overflow-hidden">
+              <table className="w-full">
+                <thead>
+                  <tr className="bg-muted border-b border-border">
+                    <th className="text-left px-3 py-2 text-[9px] uppercase tracking-wider font-bold text-muted-fg">Type</th>
+                    <th className="text-left px-3 py-2 text-[9px] uppercase tracking-wider font-bold text-muted-fg">Description</th>
+                    <th className="text-left px-3 py-2 text-[9px] uppercase tracking-wider font-bold text-muted-fg">Date Added</th>
+                    <th className="text-right px-3 py-2 text-[9px] uppercase tracking-wider font-bold text-muted-fg">Amount</th>
+                    {workspace?.can_edit && <th className="px-3 py-2 w-8" />}
+                  </tr>
+                </thead>
+                <tbody>
+                  {additionalFees.map((fee) => (
+                    <tr key={fee.id} className="border-b border-border last:border-0">
+                      <td className="px-3 py-2">
+                        <span className="px-1.5 py-0.5 rounded text-[9px] font-bold uppercase tracking-wider bg-secondary/10 text-secondary-fg">
+                          {feeTypeLabel[fee.fee_type]}
+                        </span>
+                      </td>
+                      <td className="px-3 py-2 text-[11px] text-muted-fg">{fee.description || '—'}</td>
+                      <td className="px-3 py-2 text-[11px] text-muted-fg">{dateFmt(fee.created_at)}</td>
+                      <td className="px-3 py-2 text-[11px] font-bold text-secondary-fg text-right">{formatPeso(fee.amount)}</td>
+                      {workspace?.can_edit && (
+                        <td className="px-3 py-2">
+                          <button onClick={() => onDeleteFee(fee.id)} className="shrink-0 p-1 rounded-md text-muted-fg hover:text-destructive hover:bg-destructive/10 ">
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </td>
+                      )}
+                    </tr>
+                  ))}
+                </tbody>
+                {feesTotal > 0 && (
+                  <tfoot>
+                    <tr className="bg-muted border-t border-border">
+                      <td colSpan={3} className="px-3 py-2 text-[11px] font-bold text-foreground text-right">Total Fees</td>
+                      <td className="px-3 py-2 text-[11px] font-bold text-secondary-fg text-right">{formatPeso(feesTotal)}</td>
+                      {workspace?.can_edit && <td />}
+                    </tr>
+                  </tfoot>
+                )}
+              </table>
             </div>
           )}
         </div>

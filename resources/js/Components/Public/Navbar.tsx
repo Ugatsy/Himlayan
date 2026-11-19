@@ -66,8 +66,8 @@ export const Navbar: React.FC = () => {
     const accountHref =
         user?.role === 'engineer'
             ? '/engineer'
-            : user?.role === 'rcc'
-              ? '/rcc/dashboard'
+            : user?.role === 'cemetery_admin'
+              ? '/cemetery-admin/dashboard'
               : '/admin/dashboard';
 
     const accountLabel = user

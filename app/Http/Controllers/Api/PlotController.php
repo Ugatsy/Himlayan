@@ -207,7 +207,7 @@ class PlotController extends Controller
             // page — this request alone gets more headroom rather than
             // raising the ceiling globally. Guests never hit this path any
             // more (their response carries no relations at all), so this is
-            // now exclusively the Engineer/RCC cost it was always about.
+            // now exclusively the Engineer/Cemetery Admin cost it was always about.
             if ($limit > 2000) {
                 ini_set('memory_limit', '512M');
             }
@@ -330,7 +330,7 @@ class PlotController extends Controller
      * session, not present before): it is draft/cancelled/for-plot-assignment
      * contracts — never a confirmed occupant — and its own accessor still
      * includes each one's linked deceased name. That is a legitimate
-     * Engineer/RCC "does this plot have any paperwork at all" signal, but a
+     * Engineer/Cemetery Admin "does this plot have any paperwork at all" signal, but a
      * public visitor has no reason to see an unreleased, unconfirmed name,
      * and the field was never read by the public frontend in the first
      * place (confirmed by inspection — zero references in
@@ -345,7 +345,7 @@ class PlotController extends Controller
 
         unset($payload['occupying_contracts_with_deceased']);
         unset($payload['held_contracts']);
-        // Engineer/RCC-facing breakdown (counts only, no PII, but no reason
+        // Engineer/Cemetery Admin-facing breakdown (counts only, no PII, but no reason
         // to surface internal provenance concepts like
         // historically_confirmed_draft_count on the public map either).
         unset($payload['occupancy_summary']);
@@ -461,7 +461,7 @@ class PlotController extends Controller
     /**
      * Suggest the next available lot to assign for a new deceased. Ordered by
      * section then the numeric suffix of the plot number so it walks the
-     * cemetery in the same sequence the RCC ledger uses.
+     * cemetery in the same sequence the Cemetery Admin ledger uses.
      */
     public function nextAvailable(Request $request): JsonResponse
     {

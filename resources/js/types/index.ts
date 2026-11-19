@@ -1,4 +1,4 @@
-export type UserRole = 'super_admin' | 'rcc' | 'engineer';
+export type UserRole = 'super_admin' | 'cemetery_admin' | 'engineer';
 
 export type AdminModuleKey = 'dashboard' | 'contracts' | 'reports' | 'map' | 'ordinance';
 
@@ -355,7 +355,7 @@ export interface BurialPermit {
     created_at?: string;
 }
 
-export type ContractFeeType = 'penalty' | 'surcharge' | 'adjustment' | 'other';
+export type ContractFeeType = 'penalty' | 'surcharge' | 'adjustment' | 'permit_to_construct' | 'other';
 
 export interface ContractAdditionalFee {
     id: string;
@@ -430,6 +430,13 @@ export interface Contract {
     import_batch_id?: string | null;
     importBatch?: ImportBatch | null;
     workflow_reset_at?: string | null;
+    /** Predecessor in the renewal chain (null = original contract). */
+    renewed_from_contract_id?: string | null;
+    renewal_kind?: 'renew_only' | 'renew_new_deceased' | null;
+    term_years?: number | null;
+    gross_rental?: number | null;
+    prepaid_credit_years?: number | null;
+    prepaid_credit_amount?: number | null;
     /** Authoritative server-computed next action for list badges. */
     next_action?: import('./workspace-state').WorkspaceNextAction | null;
     /** Latest renewal reminder recorded for this contract's plot, if any. */

@@ -31,7 +31,7 @@ class AdminUsersPageTest extends TestCase
             ->assertInertia(fn (Assert $page) => $page->component('Admin/UsersPage'));
 
         $user = User::factory()->create([
-            'role' => 'rcc',
+            'role' => 'cemetery_admin',
             'password' => null,
             'auth_method' => 'password',
             'must_set_password' => true,
@@ -57,7 +57,7 @@ class AdminUsersPageTest extends TestCase
     {
         $admin = $this->admin();
         $user = User::factory()->create([
-            'role' => 'rcc',
+            'role' => 'cemetery_admin',
             'password' => null,
             'auth_method' => 'password',
         ]);
@@ -139,7 +139,7 @@ class AdminUsersPageTest extends TestCase
     public function test_users_index_paginates_and_carries_whole_table_counts(): void
     {
         $admin = $this->admin();
-        User::factory()->count(11)->create(['role' => 'rcc']);
+        User::factory()->count(11)->create(['role' => 'cemetery_admin']);
 
         $page1 = $this->actingAs($admin)
             ->getJson('/api/users?page=1&per_page=10')
@@ -190,7 +190,7 @@ class AdminUsersPageTest extends TestCase
     private function preAuthorizedUser(array $overrides = []): User
     {
         return User::factory()->create(array_merge([
-            'role' => 'rcc',
+            'role' => 'cemetery_admin',
             'password' => null,
             'auth_method' => 'password',
             'must_set_password' => true,

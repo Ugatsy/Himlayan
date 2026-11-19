@@ -35,7 +35,7 @@ const legacyColorMap: Record<string, string> = {
 };
 
 /**
- * Dashboard palette (navy / gold / green), used inside the Admin and RCC
+ * Dashboard palette (navy / gold / green), used inside the Admin and Cemetery Admin
  * dashboards. Gold carries attention and pending work, navy carries the
  * primary action, green only for genuine completion.
  */

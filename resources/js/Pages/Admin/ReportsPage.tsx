@@ -1,6 +1,6 @@
 import React, { Suspense, useEffect, useMemo, useState } from 'react';
 import type { ReactNode } from 'react';
-import RccLayout from '@/Layouts/RccLayout';
+import CemeteryAdminLayout from '@/Layouts/CemeteryAdminLayout';
 import ImportBatchList from '@/Components/Admin/ImportBatchList';
 import OccupancyReport from '@/Components/Reports/OccupancyReport';
 import FinancialLedgerReport from '@/Components/Reports/FinancialLedgerReport';
@@ -57,7 +57,7 @@ const reportTabCls = (active: boolean) =>
   }`;
 
 /**
- * RCC Reports Center — single `/rcc/reports` page with tabs (not sub-nav).
+ * Cemetery Admin Reports Center — single `/cemetery-admin/reports` page with tabs (not sub-nav).
  * Top: Reports | Import Contracts | Import History | Reconciliation.
  * Inside Reports: Occupancy | Financial | Burials | Deceased | Contracts.
  * One filter model drives preview, summary, Excel, CSV, and print.
@@ -197,4 +197,4 @@ function ReportsSkeleton() {
   );
 }
 
-ReportsPage.layout = (page: ReactNode) => <RccLayout>{page}</RccLayout>;
+ReportsPage.layout = (page: ReactNode) => <CemeteryAdminLayout>{page}</CemeteryAdminLayout>;

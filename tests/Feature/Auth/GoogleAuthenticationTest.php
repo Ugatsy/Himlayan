@@ -121,7 +121,7 @@ class GoogleAuthenticationTest extends TestCase
 
         $response = $this->get('/auth/google/callback');
 
-        $response->assertRedirect(route('rcc.dashboard', absolute: false));
+        $response->assertRedirect(route('cemetery-admin.dashboard', absolute: false));
         $this->assertAuthenticatedAs($user);
 
         $this->assertDatabaseHas('social_accounts', [
@@ -137,7 +137,7 @@ class GoogleAuthenticationTest extends TestCase
         $this->post('/login', [
             'email' => 'linked@example.com',
             'password' => 'password',
-        ])->assertRedirect(route('rcc.dashboard', absolute: false));
+        ])->assertRedirect(route('cemetery-admin.dashboard', absolute: false));
 
         $this->assertAuthenticatedAs($user);
     }
@@ -187,7 +187,7 @@ class GoogleAuthenticationTest extends TestCase
         ]));
 
         $this->get('/auth/google/callback')
-            ->assertRedirect(route('rcc.dashboard', absolute: false));
+            ->assertRedirect(route('cemetery-admin.dashboard', absolute: false));
 
         $this->assertAuthenticatedAs($user);
 
@@ -218,7 +218,7 @@ class GoogleAuthenticationTest extends TestCase
         ]));
 
         $this->get('/auth/google/callback')
-            ->assertRedirect(route('rcc.dashboard', absolute: false));
+            ->assertRedirect(route('cemetery-admin.dashboard', absolute: false));
 
         $this->assertAuthenticatedAs($user);
         self::assertSame(1, SocialAccount::count());
@@ -255,7 +255,7 @@ class GoogleAuthenticationTest extends TestCase
         ]));
 
         $this->get('/auth/google/callback')
-            ->assertRedirect(route('rcc.dashboard', absolute: false));
+            ->assertRedirect(route('cemetery-admin.dashboard', absolute: false));
 
         $this->assertAuthenticatedAs($user);
         self::assertNotNull($user->fresh()->last_login_at);
@@ -275,7 +275,7 @@ class GoogleAuthenticationTest extends TestCase
         ]));
 
         $this->get('/auth/google/callback')
-            ->assertRedirect(route('rcc.dashboard', absolute: false));
+            ->assertRedirect(route('cemetery-admin.dashboard', absolute: false));
 
         self::assertNotNull($user->fresh()->email_verified_at);
         $this->assertAuthenticatedAs($user);
@@ -295,7 +295,7 @@ class GoogleAuthenticationTest extends TestCase
         ]));
 
         $this->get('/auth/google/callback')
-            ->assertRedirect(route('rcc.dashboard', absolute: false));
+            ->assertRedirect(route('cemetery-admin.dashboard', absolute: false));
 
         $this->assertAuthenticatedAs($user);
         self::assertSame(1, SocialAccount::count());
@@ -387,20 +387,20 @@ class GoogleAuthenticationTest extends TestCase
         $this->assertAuthenticatedAs($user);
     }
 
-    public function test_google_login_redirects_rcc_staff_to_the_rcc_dashboard(): void
+    public function test_google_login_redirects_cemetery_admin_staff_to_the_cemetery_admin_dashboard(): void
     {
         $user = User::factory()->create([
-            'email' => 'rcc.google@example.com',
-            'role' => User::ROLE_RCC,
+            'email' => 'cemetery-admin.google@example.com',
+            'role' => User::ROLE_CEMETERY_ADMIN,
         ]);
 
         Socialite::fake('google', $this->googleProfile([
-            'sub' => 'google-uid-rcc',
-            'email' => 'rcc.google@example.com',
+            'sub' => 'google-uid-cemetery-admin',
+            'email' => 'cemetery-admin.google@example.com',
         ]));
 
         $this->get('/auth/google/callback')
-            ->assertRedirect(route('rcc.dashboard', absolute: false));
+            ->assertRedirect(route('cemetery-admin.dashboard', absolute: false));
 
         $this->assertAuthenticatedAs($user);
     }
@@ -418,8 +418,8 @@ class GoogleAuthenticationTest extends TestCase
         ]));
 
         // A deep link captured while logged out must not override the role
-        // home — this is the "engineer lands on /rcc/map" regression.
-        $this->withSession(['url.intended' => route('rcc.map')])
+        // home — this is the "engineer lands on /cemetery-admin/map" regression.
+        $this->withSession(['url.intended' => route('cemetery-admin.map')])
             ->get('/auth/google/callback')
             ->assertRedirect(route('engineer.home', absolute: false));
 
@@ -429,16 +429,16 @@ class GoogleAuthenticationTest extends TestCase
     public function test_google_login_honors_an_intended_url_inside_the_users_role(): void
     {
         $user = User::factory()->create([
-            'email' => 'rcc.deep.link@example.com',
-            'role' => User::ROLE_RCC,
+            'email' => 'cemetery-admin.deep.link@example.com',
+            'role' => User::ROLE_CEMETERY_ADMIN,
         ]);
 
         Socialite::fake('google', $this->googleProfile([
             'sub' => 'google-uid-deep-link',
-            'email' => 'rcc.deep.link@example.com',
+            'email' => 'cemetery-admin.deep.link@example.com',
         ]));
 
-        $intended = route('rcc.contracts');
+        $intended = route('cemetery-admin.contracts');
 
         $this->withSession(['url.intended' => $intended])
             ->get('/auth/google/callback')

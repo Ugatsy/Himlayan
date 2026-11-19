@@ -18,7 +18,7 @@ import faqSource from '@content/landing-faq.json';
  *
  * On the *workflow*: nothing on this page lets a visitor choose or reserve a
  * specific lot. Clients request a burial and state how many lots they need; the
- * RCC Memorial Clerk reviews the request and assigns an available lot. Copy that
+ * Cemetery Admin reviews the request and assigns an available lot. Copy that
  * read as "pick your lot" was removed when the lot-type gallery was retired —
  * keep it that way when editing the strings below.
  */
@@ -46,7 +46,7 @@ export const FEATURE_CARDS: FeatureCard[] = [
         icon: FileText,
         title: 'Digital Public Inquiry',
         description:
-            'Submit an inquiry about a burial request, or a general question, directly to the RCC Memorial Clerks.',
+            'Submit an inquiry about a burial request, or a general question, directly to the Cemetery Admins.',
     },
     {
         icon: Users,
@@ -58,13 +58,13 @@ export const FEATURE_CARDS: FeatureCard[] = [
         icon: ClipboardList,
         title: 'Contracts & Payments',
         description:
-            'Role-based workflows for RCC Clerks to raise contracts, record payments against them, and issue receipts.',
+            'Role-based workflows for Cemetery Admins to raise contracts, record payments against them, and issue receipts.',
     },
     {
         icon: ShieldCheck,
         title: 'Role-Based Access Control',
         description:
-            'Strict authorization levels for Super Admins, RCC Clerks, and Engineers — enforced on the server, not just in the interface.',
+            'Strict authorization levels for Super Admins, Cemetery Admins, and Engineers — enforced on the server, not just in the interface.',
     },
 ];
 
@@ -87,7 +87,7 @@ export const STEP_CARDS: StepCard[] = [
         step: '02',
         title: 'Submit the Inquirer Form',
         description:
-            'Tell the office how many lots you need and which cemetery you prefer. The form computes the ordinance fee live. Submit it, then bring the Death Certificate and payment to the office, where the RCC Memorial Clerk reviews your request and assigns an available lot.',
+            'Tell the office how many lots you need and which cemetery you prefer. The form computes the ordinance fee live. Submit it, then bring the Death Certificate and payment to the office, where the Cemetery Admin reviews your request and assigns an available lot.',
         icon: FileText,
     },
     {

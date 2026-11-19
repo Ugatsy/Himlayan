@@ -15,14 +15,14 @@ class ContractRenewalEmailPayloadTest extends TestCase
 {
     use RefreshDatabase;
 
-    private function rccUser(): User
+    private function cemeteryAdminUser(): User
     {
         return User::create([
-            'id' => 'test-rcc-renewal-email',
-            'name' => 'Test RCC Clerk',
-            'email' => 'test-rcc-renewal-email@himlayan.gov.ph',
+            'id' => 'test-cemetery-admin-renewal-email',
+            'name' => 'Test Cemetery Admin Clerk',
+            'email' => 'test-cemetery-admin-renewal-email@himlayan.gov.ph',
             'password' => 'Admin@123',
-            'role' => 'rcc',
+            'role' => 'cemetery_admin',
             'is_active' => true,
         ]);
     }
@@ -85,7 +85,7 @@ class ContractRenewalEmailPayloadTest extends TestCase
 
     private function payloadFor(Contract $contract): ?array
     {
-        $response = $this->actingAs($this->rccUser())
+        $response = $this->actingAs($this->cemeteryAdminUser())
             ->getJson('/api/contracts?per_page=100')
             ->assertOk();
 

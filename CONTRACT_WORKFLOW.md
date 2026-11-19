@@ -125,10 +125,10 @@ This is where you fill in all contract details. Clicking **"Complete Contract"**
 | Amount Paid | Number | `contracts.amount_paid` | |
 | Balance | Display (auto) | `contracts.balance_remaining` | |
 
-### Section: RCC Details
+### Section: Cemetery Admin Details
 | Field | Input Type | Database Column |
 |-------|-----------|----------------|
-| Preparer | Select (from `rccStaff`) | `contracts.prepared_by` |
+| Preparer | Select (from `cemeteryAdminStaff`) | `contracts.prepared_by` |
 | Preparer Name | Text (auto-filled) | `contracts.prepared_by_name` |
 | Title | Text | `contracts.prepared_by_title` |
 
@@ -457,7 +457,7 @@ released
 
 | Button | Location | Handler | API Call | Effect |
 |--------|----------|---------|----------|--------|
-| **Complete Contract** | Next Action Card | `router.get(/rcc/contracts/{id}/edit)` | — | Navigates to edit page |
+| **Complete Contract** | Next Action Card | `router.get(/cemetery-admin/contracts/{id}/edit)` | — | Navigates to edit page |
 | **Assign Plot** | Plot Section / Next Action | `handleAssignPlot(plotId)` | `POST /api/assign-plot/{id}/assign` | Sets plot_id, transitions status |
 | **Change Plot** | Plot Section | Opens PlotPickerModal | Same as above | Replaces plot assignment |
 | **Record Payment** | Payment Section / Next Action | Opens RecordPaymentModal | `POST /api/payments` | Creates payment, updates totals |
@@ -471,7 +471,7 @@ released
 | **Delete Fee** | Additional Fees | `handleDeleteFee(id)` | `DELETE /api/contracts/{id}/fees/{id}` | Removes fee, recalculates |
 | **Delete Contract** | Footer | `handleDelete()` | `DELETE /api/contracts/{id}` | Soft-deletes contract |
 | **Renew** | Next Action Card | Opens Renew modal | `POST /api/contracts/{id}/renew` | Extends term 10 years; only after `contract_date` + 10 years (else 422) |
-| **Edit** | Under Client Info | `router.get(/rcc/contracts/{id}/edit)` | — | Navigates to edit page |
+| **Edit** | Under Client Info | `router.get(/cemetery-admin/contracts/{id}/edit)` | — | Navigates to edit page |
 
 ---
 

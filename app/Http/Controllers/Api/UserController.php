@@ -86,13 +86,13 @@ class UserController extends Controller
     }
 
     /**
-     * Lightweight RCC staff directory for preparer pickers on RCC-facing
-     * forms (the full users index stays super-admin only).
+     * Lightweight Cemetery Admin staff directory for preparer pickers on
+     * Cemetery Admin-facing forms (the full users index stays super-admin only).
      */
-    public function rccStaff(): JsonResponse
+    public function cemeteryAdminStaff(): JsonResponse
     {
         $staff = User::query()
-            ->whereIn('role', [User::ROLE_RCC, User::ROLE_SUPER_ADMIN])
+            ->whereIn('role', [User::ROLE_CEMETERY_ADMIN, User::ROLE_SUPER_ADMIN])
             ->where('is_active', true)
             ->orderBy('name')
             ->get(['id', 'name', 'role', 'title']);
@@ -112,7 +112,7 @@ class UserController extends Controller
             'name' => ['required_without:full_name', 'string'],
             'full_name' => ['required_without:name', 'string'],
             'title' => ['nullable', 'string'],
-            'role' => ['required', 'string', 'in:super_admin,rcc,engineer'],
+            'role' => ['required', 'string', 'in:super_admin,cemetery_admin,engineer'],
             'auth_method' => ['required', 'in:google,password,both'],
             'department' => ['nullable', 'string'],
             'phone' => ['nullable', 'string'],
@@ -199,7 +199,7 @@ class UserController extends Controller
             'name' => ['required_without:full_name', 'string'],
             'full_name' => ['required_without:name', 'string'],
             'title' => ['nullable', 'string'],
-            'role' => ['required', 'string', 'in:super_admin,rcc,engineer'],
+            'role' => ['required', 'string', 'in:super_admin,cemetery_admin,engineer'],
             'department' => ['nullable', 'string'],
             'phone' => ['nullable', 'string'],
         ]);

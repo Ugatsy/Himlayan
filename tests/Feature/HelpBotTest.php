@@ -59,19 +59,19 @@ class HelpBotTest extends TestCase
 
     public function test_plain_text_preserves_internal_links_but_strips_external(): void
     {
-        Http::fake(['api.openai.com/*' => Http::response(self::completion('See [Contracts](/rcc/contracts) and [Google](https://google.com)'))]);
+        Http::fake(['api.openai.com/*' => Http::response(self::completion('See [Contracts](/cemetery-admin/contracts) and [Google](https://google.com)'))]);
 
-        $this->actingAs($this->userWithRole('rcc'))
+        $this->actingAs($this->userWithRole('cemetery_admin'))
             ->postJson('/api/help-bot', ['message' => 'How do I create a contract?'])
             ->assertOk()
-            ->assertJsonPath('data.reply', 'See [Contracts](/rcc/contracts) and Google');
+            ->assertJsonPath('data.reply', 'See [Contracts](/cemetery-admin/contracts) and Google');
     }
 
     public function test_system_prompt_includes_route_list(): void
     {
         Http::fake(['api.openai.com/*' => Http::response(self::completion('ok'))]);
 
-        $this->actingAs($this->userWithRole('rcc'))
+        $this->actingAs($this->userWithRole('cemetery_admin'))
             ->postJson('/api/help-bot', ['message' => 'How do I create a contract?'])
             ->assertOk();
 
@@ -80,7 +80,7 @@ class HelpBotTest extends TestCase
             $system = (string) ($messages[0]['content'] ?? '');
 
             return str_contains($system, 'Valid internal routes:')
-                && str_contains($system, '/rcc/contracts')
+                && str_contains($system, '/cemetery-admin/contracts')
                 && str_contains($system, '/admin/users');
         });
     }
@@ -92,7 +92,7 @@ class HelpBotTest extends TestCase
         // the first role's reply.
         Http::fake(['api.openai.com/*' => Http::response(self::completion('ok'))]);
 
-        foreach (['rcc', 'engineer', 'super_admin'] as $role) {
+        foreach (['cemetery_admin', 'engineer', 'super_admin'] as $role) {
             $this->actingAs($this->userWithRole($role))
                 ->postJson('/api/help-bot', ['message' => 'How do I create a contract?'])
                 ->assertOk()
@@ -117,7 +117,7 @@ class HelpBotTest extends TestCase
     {
         Http::fake(['api.openai.com/*' => Http::response(self::completion('ok'))]);
 
-        $this->actingAs($this->userWithRole('rcc'))
+        $this->actingAs($this->userWithRole('cemetery_admin'))
             ->postJson('/api/help-bot', [
                 'message' => 'What can I do?',
                 // Client-writable and ignored: the session is the only role source.
@@ -128,13 +128,13 @@ class HelpBotTest extends TestCase
         Http::assertSent(function ($request): bool {
             $system = (string) ($request->data()['messages'][0]['content'] ?? '');
 
-            return str_contains($system, "The user's role is rcc");
+            return str_contains($system, "The user's role is cemetery_admin");
         });
     }
 
     public function test_the_help_bot_requires_a_message(): void
     {
-        $this->actingAs($this->userWithRole('rcc'))
+        $this->actingAs($this->userWithRole('cemetery_admin'))
             ->postJson('/api/help-bot', [])
             ->assertStatus(422)
             ->assertJsonValidationErrors(['message']);
@@ -172,7 +172,7 @@ class HelpBotTest extends TestCase
     {
         config(['helpbot.openai.key' => null, 'helpbot.openrouter.key' => null]);
 
-        $this->actingAs($this->userWithRole('rcc'))
+        $this->actingAs($this->userWithRole('cemetery_admin'))
             ->postJson('/api/help-bot', ['message' => 'How do I print a permit?'])
             ->assertStatus(503)
             ->assertJsonPath('success', false)
@@ -183,7 +183,7 @@ class HelpBotTest extends TestCase
     {
         Http::fake(['api.openai.com/*' => Http::response('upstream exploded', 500)]);
 
-        $this->actingAs($this->userWithRole('rcc'))
+        $this->actingAs($this->userWithRole('cemetery_admin'))
             ->postJson('/api/help-bot', ['message' => 'How do I print a permit?'])
             ->assertStatus(200)
             ->assertJsonPath('success', true)
@@ -197,7 +197,7 @@ class HelpBotTest extends TestCase
         Http::fake(['api.openai.com/*' => Http::response('upstream exploded', 500)]);
 
         // Ask something completely unrelated to the guide to force the 502.
-        $this->actingAs($this->userWithRole('rcc'))
+        $this->actingAs($this->userWithRole('cemetery_admin'))
             ->postJson('/api/help-bot', ['message' => 'xyzzy gibberish nonsense'])
             ->assertStatus(502)
             ->assertJsonPath('success', false)
@@ -214,7 +214,7 @@ class HelpBotTest extends TestCase
             "### Steps\n1. Open the **Contracts** page.\n2. Click `Create Contract`.\n> Note: see [the guide](/guide) first."
         ))]);
 
-        $this->actingAs($this->userWithRole('rcc'))
+        $this->actingAs($this->userWithRole('cemetery_admin'))
             ->postJson('/api/help-bot', ['message' => 'How do I assign a plot?'])
             ->assertOk()
             ->assertJsonPath(
@@ -237,7 +237,7 @@ class HelpBotTest extends TestCase
 
     // ── Live database results + RBAC ───────────────────────────────────
 
-    public function test_rcc_gets_live_contract_balance_data_in_the_prompt(): void
+    public function test_cemetery_admin_gets_live_contract_balance_data_in_the_prompt(): void
     {
         Http::fake(['api.openai.com/*' => Http::response(self::completion('The balance on that contract is PHP 15,250.00.'))]);
 
@@ -249,10 +249,10 @@ class HelpBotTest extends TestCase
             'balance_remaining' => 15250,
         ]);
 
-        $this->actingAs($this->userWithRole('rcc'))
+        $this->actingAs($this->userWithRole('cemetery_admin'))
             ->postJson('/api/help-bot', ['message' => 'What is the balance on contract HMC-2026-4242?'])
             ->assertOk()
-            ->assertJsonPath('data.reply', "The balance on that contract is PHP 15,250.00.\n\n[View contract](/rcc/contracts)");
+            ->assertJsonPath('data.reply', "The balance on that contract is PHP 15,250.00.\n\n[View contract](/cemetery-admin/contracts)");
 
         // The reply is canned — what matters is that the real record, with
         // its real amounts, reached the model under the agreed heading.
@@ -354,7 +354,7 @@ class HelpBotTest extends TestCase
         $this->assertStringContainsString('- Status: available', $geometry);
         $this->assertStringNotContainsString('2,000.00', $geometry, 'The price must be stripped from an engineer lot lookup.');
         $this->assertStringNotContainsString('1,800.00', $geometry, 'The ordinance price must be stripped too.');
-        $this->assertStringNotContainsString("Permission: the user's role", $geometry, 'The allowed-role verdict line belongs to rcc/super_admin blocks only.');
+        $this->assertStringNotContainsString("Permission: the user's role", $geometry, 'The allowed-role verdict line belongs to cemetery_admin/super_admin blocks only.');
         $this->assertStringNotContainsString('Access Denied. The user is an Engineer', $geometry, 'A plain lot lookup is allowed — no denial wall belongs here.');
 
         $priced = (string) ($sent[1] ?? '');
@@ -383,11 +383,11 @@ class HelpBotTest extends TestCase
         });
     }
 
-    public function test_rcc_financial_question_without_a_number_asks_for_the_identifier(): void
+    public function test_cemetery_admin_financial_question_without_a_number_asks_for_the_identifier(): void
     {
         Http::fake(['api.openai.com/*' => Http::response(self::completion('ok'))]);
 
-        $this->actingAs($this->userWithRole('rcc'))
+        $this->actingAs($this->userWithRole('cemetery_admin'))
             ->postJson('/api/help-bot', ['message' => 'What is the balance on the Barrientos contract?'])
             ->assertOk()
             ->assertJsonPath('data.reply', 'ok');
@@ -418,7 +418,7 @@ class HelpBotTest extends TestCase
         return $plot;
     }
 
-    public function test_rcc_gets_real_plot_counts_in_the_prompt(): void
+    public function test_cemetery_admin_gets_real_plot_counts_in_the_prompt(): void
     {
         Http::fake(['api.openai.com/*' => Http::response(self::completion('There are 3 available plots.'))]);
 
@@ -426,7 +426,7 @@ class HelpBotTest extends TestCase
         $this->occupiedPlot();
         $this->occupiedPlot();
 
-        $this->actingAs($this->userWithRole('rcc'))
+        $this->actingAs($this->userWithRole('cemetery_admin'))
             ->postJson('/api/help-bot', ['message' => 'How many available plots are there?'])
             ->assertOk()
             ->assertJsonPath('data.reply', 'There are 3 available plots.');
@@ -466,14 +466,14 @@ class HelpBotTest extends TestCase
         });
     }
 
-    public function test_rcc_generic_contract_counts_break_down_by_status(): void
+    public function test_cemetery_admin_generic_contract_counts_break_down_by_status(): void
     {
         Http::fake(['api.openai.com/*' => Http::response(self::completion('ok'))]);
 
         Contract::factory()->count(2)->create(['status' => Contract::STATUS_PENDING_APPROVAL]);
         Contract::factory()->count(3)->create(['status' => Contract::STATUS_APPROVED]);
 
-        $this->actingAs($this->userWithRole('rcc'))
+        $this->actingAs($this->userWithRole('cemetery_admin'))
             ->postJson('/api/help-bot', ['message' => 'How many contracts are there in total?'])
             ->assertOk()
             ->assertJsonPath('data.reply', 'ok');
@@ -520,7 +520,7 @@ class HelpBotTest extends TestCase
 
         Setting::set('cemetery_name', 'St. Peter Memorial Park');
 
-        $this->actingAs($this->userWithRole('rcc'))
+        $this->actingAs($this->userWithRole('cemetery_admin'))
             ->postJson('/api/help-bot', ['message' => 'How do I create a contract?'])
             ->assertOk()
             ->assertJsonPath('data.reply', 'ok');
@@ -538,7 +538,7 @@ class HelpBotTest extends TestCase
         Http::fake(['api.openai.com/*' => Http::response(self::completion('ok'))]);
 
         // No cemetery_name row: the bot must not invent one.
-        $this->actingAs($this->userWithRole('rcc'))
+        $this->actingAs($this->userWithRole('cemetery_admin'))
             ->postJson('/api/help-bot', ['message' => 'How do I create a contract?'])
             ->assertOk()
             ->assertJsonPath('data.reply', 'ok');
@@ -562,7 +562,7 @@ class HelpBotTest extends TestCase
         // An out-of-guide question exercises the fallback rule rather than
         // the guide corpus, so the role-specific contact is the thing that
         // varies across the three prompts.
-        foreach (['engineer', 'rcc', 'super_admin'] as $role) {
+        foreach (['engineer', 'cemetery_admin', 'super_admin'] as $role) {
             $this->actingAs($this->userWithRole($role))
                 ->postJson('/api/help-bot', ['message' => 'How do I defragment the flux capacitor?'])
                 ->assertOk()
@@ -570,9 +570,9 @@ class HelpBotTest extends TestCase
         }
 
         $this->assertStringContainsString('the Engineering Lead or the System Administrator', $sent[0]);
-        $this->assertStringNotContainsString('the RCC memorial clerk', $sent[0]);
-        $this->assertStringNotContainsString('the RCC Supervisor', $sent[0]);
-        $this->assertStringContainsString('the RCC Supervisor', $sent[1]);
+        $this->assertStringNotContainsString('the Cemetery Admin memorial clerk', $sent[0]);
+        $this->assertStringNotContainsString('the Cemetery Admin Supervisor', $sent[0]);
+        $this->assertStringContainsString('the Cemetery Admin Supervisor', $sent[1]);
         $this->assertStringContainsString('IT Support', $sent[2]);
         // The synonym rule ships in every prompt.
         $this->assertStringContainsString('"design", "draw", "create" and "edit" as synonyms', $sent[0]);

@@ -21,7 +21,7 @@ interface ContractEditFormProps {
   contract: Contract;
   plots: Plot[];
   cemeteryMaps: { id: string; name: string; cemetery_id: string | null }[];
-  rccStaff: { id: string; name: string; title: string | null }[];
+  cemeteryAdminStaff: { id: string; name: string; title: string | null }[];
   ordinanceFees: {
     individual_rates?: OrdinanceRateRow[];
     family_rates?: OrdinanceRateRow[];
@@ -89,7 +89,7 @@ export default function ContractEditForm({
   contract: initialContract,
   plots: initialPlots,
   cemeteryMaps: initialCemeteryMaps,
-  rccStaff: initialRccStaff,
+  cemeteryAdminStaff: initialCemeteryAdminStaff,
   ordinanceFees: initialOrdinanceFees,
 }: ContractEditFormProps) {
   const toastTimer = useRef<number | null>(null);
@@ -97,7 +97,7 @@ export default function ContractEditForm({
   // ── External data (fetched on mount) ──
   const [plots, setPlots] = useState<Plot[]>(initialPlots);
   const [cemeteryMaps, setCemeteryMaps] = useState(initialCemeteryMaps);
-  const [rccStaff, setRccStaff] = useState(initialRccStaff);
+  const [cemeteryAdminStaff, setCemeteryAdminStaff] = useState(initialCemeteryAdminStaff);
   const [individualRates, setIndividualRates] = useState<OrdinanceRateRow[]>(initialOrdinanceFees.individual_rates ?? []);
   const [familyRates, setFamilyRates] = useState<OrdinanceRateRow[]>(initialOrdinanceFees.family_rates ?? []);
   const [familyLotRate, setFamilyLotRate] = useState(initialOrdinanceFees.family_lot_rate ?? 80);
@@ -431,7 +431,7 @@ export default function ContractEditForm({
         const [plotsRes, mapsRes, staffRes, ordRes] = await Promise.all([
           window.axios.get('/api/plots'),
           window.axios.get('/api/inquirer/cemeteries'),
-          window.axios.get('/api/users/rcc-staff'),
+          window.axios.get('/api/users/cemetery-admin-staff'),
           window.axios.get('/api/ordinance'),
         ]);
 
@@ -439,7 +439,7 @@ export default function ContractEditForm({
 
         if (plotsRes.data?.success) setPlots(plotsRes.data.data);
         if (mapsRes.data?.success && Array.isArray(mapsRes.data.data)) setCemeteryMaps(mapsRes.data.data);
-        if (staffRes.data?.success && Array.isArray(staffRes.data.data)) setRccStaff(staffRes.data.data);
+        if (staffRes.data?.success && Array.isArray(staffRes.data.data)) setCemeteryAdminStaff(staffRes.data.data);
         if (ordRes.data?.success) {
           const d = ordRes.data.data;
           if (d?.new_lot_fee != null) setNewLotFee(Number(d.new_lot_fee));
@@ -595,7 +595,7 @@ export default function ContractEditForm({
 
       if (res.data?.success) {
         showToast('success', 'Contract updated successfully.');
-        router.visit('/rcc/contracts');
+        router.visit('/cemetery-admin/contracts');
       }
     } catch (err) {
       console.error('Error updating contract:', err);
@@ -620,7 +620,7 @@ export default function ContractEditForm({
         {/* ── Page header ── */}
         <div className="border-b border-border pb-4 mb-5">
           <a
-            href="/rcc/contracts"
+            href="/cemetery-admin/contracts"
             className="inline-flex items-center gap-1.5 text-xs font-bold text-muted-fg hover:text-foreground mb-3"
           >
             <ArrowLeft className="w-3.5 h-3.5" />
@@ -844,7 +844,7 @@ export default function ContractEditForm({
                   </p>
                 )}
 
-                {/* RCC Details */}
+                {/* Cemetery Admin Details */}
                 <div className="grid grid-cols-2 gap-3">
                   <div>
                     <label className="block text-[10px] font-bold text-muted-fg mb-1">
@@ -855,7 +855,7 @@ export default function ContractEditForm({
                       onChange={(e) => {
                         setEditPreparerChoice(e.target.value);
                         if (e.target.value !== '__manual__') {
-                          const staff = rccStaff.find((s) => s.id === e.target.value);
+                          const staff = cemeteryAdminStaff.find((s) => s.id === e.target.value);
                           setEditPreparerName(staff?.name ?? '');
                           setEditPreparerTitle(staff?.title ?? '');
                         } else {
@@ -866,7 +866,7 @@ export default function ContractEditForm({
                       className="w-full bg-card border border-border rounded-md px-3 py-2 text-xs text-foreground cursor-pointer focus:outline-none"
                     >
                       <option value="__manual__">Other (type manually)</option>
-                      {rccStaff.map((s) => (
+                      {cemeteryAdminStaff.map((s) => (
                         <option key={s.id} value={s.id}>
                           {s.name}
                         </option>
@@ -881,10 +881,10 @@ export default function ContractEditForm({
                       value={
                         editPreparerChoice === '__manual__'
                           ? editPreparerName
-                          : (rccStaff.find((s) => s.id === editPreparerChoice)?.name ?? editPreparerName)
+                          : (cemeteryAdminStaff.find((s) => s.id === editPreparerChoice)?.name ?? editPreparerName)
                       }
                       onChange={(e) => setEditPreparerName(e.target.value)}
-                      placeholder="Cashier / RCC name"
+                      placeholder="Cashier / Cemetery Admin name"
                       className="w-full bg-card border border-border rounded-md px-3 py-2 text-xs focus:outline-none"
                     />
                   </div>
@@ -897,7 +897,7 @@ export default function ContractEditForm({
                       value={
                         editPreparerChoice === '__manual__'
                           ? editPreparerTitle
-                          : (rccStaff.find((s) => s.id === editPreparerChoice)?.title ?? editPreparerTitle)
+                          : (cemeteryAdminStaff.find((s) => s.id === editPreparerChoice)?.title ?? editPreparerTitle)
                       }
                       onChange={(e) => setEditPreparerTitle(e.target.value)}
                       placeholder="Position / Title"
@@ -1242,7 +1242,7 @@ export default function ContractEditForm({
               <div className="flex gap-2.5 pt-2">
                 <button
                   type="button"
-                  onClick={() => router.visit('/rcc/contracts')}
+                  onClick={() => router.visit('/cemetery-admin/contracts')}
                   className="w-1/3 bg-muted hover:bg-border text-foreground font-bold py-2.5 rounded-md text-center"
                 >
                   Cancel
@@ -1349,15 +1349,15 @@ export default function ContractEditForm({
                   <p className="text-[10px] font-bold text-muted-fg uppercase tracking-wide">Prepared by</p>
                   <p className="mt-0.5 text-xs font-bold text-foreground">
                     {editPreparerChoice !== '__manual__'
-                      ? (rccStaff.find((s) => s.id === editPreparerChoice)?.name ?? editPreparerName)
+                      ? (cemeteryAdminStaff.find((s) => s.id === editPreparerChoice)?.name ?? editPreparerName)
                       : editPreparerName}
                   </p>
                   {(editPreparerChoice !== '__manual__'
-                    ? (rccStaff.find((s) => s.id === editPreparerChoice)?.title ?? editPreparerTitle)
+                    ? (cemeteryAdminStaff.find((s) => s.id === editPreparerChoice)?.title ?? editPreparerTitle)
                     : editPreparerTitle) && (
                     <p className="text-[10px] text-muted-fg">
                       {editPreparerChoice !== '__manual__'
-                        ? (rccStaff.find((s) => s.id === editPreparerChoice)?.title ?? editPreparerTitle)
+                        ? (cemeteryAdminStaff.find((s) => s.id === editPreparerChoice)?.title ?? editPreparerTitle)
                         : editPreparerTitle}
                     </p>
                   )}

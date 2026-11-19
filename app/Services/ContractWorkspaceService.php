@@ -46,6 +46,16 @@ class ContractWorkspaceService
 
         $money = $contract->balanceSummary();
 
+        // Renewal chain: the history table, and the newer cycle to resume
+        // when this workspace is no longer the latest one.
+        $renewals = app(ContractRenewalService::class);
+        $latest = $renewals->latestActive($renewals->chain($contract));
+        $newerCycle = $latest !== null && $latest->id !== $contract->id ? $latest : null;
+        if ($newerCycle !== null && ($nextAction['key'] ?? null) === 'open_newer_cycle') {
+            $nextAction['contract_id'] = $newerCycle->id;
+            $nextAction['description'] = "Cycle {$newerCycle->contract_number} continues this contract.";
+        }
+
         return [
             'stages'        => $stages,
             'nextAction'    => $nextAction,
@@ -70,6 +80,19 @@ class ContractWorkspaceService
             'can_renew'     => $this->canRenew($contract),
             // Earliest renewal date (contract_date + 10y); null = no anchor (legacy).
             'renewal_available_at' => $contract->renewalAvailableAt()?->toDateString(),
+            'renewal' => [
+                'kind' => $contract->renewal_kind,
+                'renewed_from_contract_id' => $contract->renewed_from_contract_id,
+                'gross_rental' => $contract->gross_rental,
+                'prepaid_credit_years' => (int) $contract->prepaid_credit_years,
+                'prepaid_credit_amount' => (float) $contract->prepaid_credit_amount,
+                'newer_cycle' => $newerCycle === null ? null : [
+                    'id' => $newerCycle->id,
+                    'contract_number' => $newerCycle->contract_number,
+                    'in_progress' => $newerCycle->status !== Contract::STATUS_RELEASED,
+                ],
+                'history' => $renewals->history($contract, $this),
+            ],
             // Latest contract-document email outcome — the workspace surfaces a
             // non-blocking warning when it failed or when no client email exists.
             'document_email' => $this->documentEmailState($contract),
@@ -103,21 +126,15 @@ class ContractWorkspaceService
      * Renewal eligibility:
      * - current workflow cycle: approved or released
      * - historical imported cycle: plot assigned (legacy record ready to renew)
-     * - in both cases: 10 years must have passed since the contract date
-     *   (Contract::isRenewalUnlocked; gate re-applies after each renewal
-     *   because renew() resets contract_date).
+     * - only the latest cycle of a chain: once a newer (non-cancelled) cycle
+     *   exists, the older contract can no longer start another renewal
+     * No date gate: a Renew Only (advance payment) is allowed anytime after
+     * release. Renew + New Deceased additionally waits 10 years from the
+     * last actual interment — enforced by ContractRenewalService::quote().
      */
     public function canRenew(Contract $c): bool
     {
-        if (! $c->isRenewalUnlocked()) {
-            return false;
-        }
-
-        if ($c->isHistoricalImportCycle()) {
-            return $c->plot_id !== null;
-        }
-
-        return in_array($c->status, [Contract::STATUS_APPROVED, Contract::STATUS_RELEASED], true);
+        return app(ContractRenewalService::class)->isReleasedCycle($c) && ! $c->hasActiveSuccessor();
     }
 
     /**
@@ -402,6 +419,17 @@ class ContractWorkspaceService
                 'description' => 'Create burial record and release to client.',
                 'icon'        => 'CheckCircle2',
                 'color'       => 'emerald',
+            ];
+        }
+
+        // A newer cycle already continues this contract: resume that one.
+        if ($c->hasActiveSuccessor()) {
+            return [
+                'key'         => 'open_newer_cycle',
+                'label'       => 'Open Renewal Cycle',
+                'description' => 'A newer cycle continues this contract.',
+                'icon'        => 'RefreshCw',
+                'color'       => 'slate',
             ];
         }
 

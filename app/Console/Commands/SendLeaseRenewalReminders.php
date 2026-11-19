@@ -62,7 +62,7 @@ class SendLeaseRenewalReminders extends Command
 
         /** @var Collection<int, User> $staffUsers */
         $staffUsers = User::where('is_active', true)
-            ->whereIn('role', ['rcc', 'super_admin'])
+            ->whereIn('role', ['cemetery_admin', 'super_admin'])
             ->get();
 
         $stats = [

@@ -31,7 +31,7 @@ class SeoController extends Controller
     private const DISALLOWED_PREFIXES = [
         '/api/',
         '/admin',
-        '/rcc',
+        '/cemetery-admin',
         '/engineer',
         '/dashboard',
         '/profile',

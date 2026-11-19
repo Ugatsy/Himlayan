@@ -48,7 +48,7 @@
 | --- | --- | --- |
 | **8 000 ms** `COLLAB_POLL_INTERVAL_MS` | `resources/js/constants/geo.ts:55`, driven by `EngineerWorkspacePage.tsx:5597-5714` | Pulls 6 map endpoints and merges them with `mergeServerPlots` / `replaceCemeteryConnections`. Paused during drag and when `document.hidden`. **This is the data-sync layer — not presence.** |
 | **45 000 ms** | `resources/js/Components/Engineer/Navbar.tsx:261-268` | `POST /api/invites/presence` + re-fetches `GET /api/invites`. This is the **presence heartbeat**. |
-| **60 000 ms** | `Navbar.tsx:84`, also `AdminLayout.tsx:73`, `RccLayout.tsx:76`, `AuthenticatedLayout.tsx:75` | Unread notification polling. |
+| **60 000 ms** | `Navbar.tsx:84`, also `AdminLayout.tsx:73`, `CemeteryAdminLayout.tsx:76`, `AuthenticatedLayout.tsx:75` | Unread notification polling. |
 
 Plus same-browser cross-tab sync (not network realtime): `CustomEvent('himlayan_plots_updated')`
 + `localStorage['himlayan_plots_updated_at']` — constant `PLOTS_UPDATED_STORAGE_KEY`
@@ -587,7 +587,7 @@ These are gaps in the **current** system that realtime work must not inherit or 
    `cemetery_collaborators` has an `accepted` row for `(cemetery_id, user_id)`, **or**
    `$user->role` is `engineer`/`super_admin`.
 2. **`/api/invites*` has no `role:` and no `feature:` middleware**
-   (`routes/web.php:372-377`). Any authenticated account — including `rcc` — can list,
+   (`routes/web.php:372-377`). Any authenticated account — including `cemetery_admin` — can list,
    create, accept and revoke invites for **any `cemetery_id` it names**. Realtime must
    not copy that pattern.
 3. **`InviteController::destroy()` performs no ownership check**
@@ -606,7 +606,7 @@ These are gaps in the **current** system that realtime work must not inherit or 
    it were already enforced elsewhere.
 6. **Role mismatch on invite acceptance.** `accept()` requires only `auth`
    (`InviteController.php:112-114`), but `/engineer/workspace` requires
-   `role:engineer,silent`. An `rcc` account can accept an invite and then get 403 on the
+   `role:engineer,silent`. An `cemetery_admin` account can accept an invite and then get 403 on the
    workspace. Realtime join must apply the same rule as the page.
 7. **Presence leaks PII to any authenticated caller.** `GET /api/invites` returns names,
    emails, avatars and `is_online` for a cemetery the caller need not be a member of.

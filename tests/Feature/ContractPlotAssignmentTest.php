@@ -19,18 +19,18 @@ class ContractPlotAssignmentTest extends TestCase
         parent::setUp();
 
         $this->seed(DatabaseSeeder::class);
-        $this->rccUser();
+        $this->cemeteryAdminUser();
     }
 
-    private function rccUser()
+    private function cemeteryAdminUser()
     {
         return \App\Models\User::query()->firstOrCreate(
-            ['email' => 'rcc-picker@himlayan.gov.ph'],
+            ['email' => 'cemetery-admin-picker@himlayan.gov.ph'],
             [
-                'id' => 'test-rcc-picker',
-                'name' => 'Test RCC Clerk',
+                'id' => 'test-cemetery-admin-picker',
+                'name' => 'Test Cemetery Admin Clerk',
                 'password' => 'Admin@123',
-                'role' => 'rcc',
+                'role' => 'cemetery_admin',
                 'is_active' => true,
             ],
         );
@@ -63,7 +63,7 @@ class ContractPlotAssignmentTest extends TestCase
 
     public function test_store_reserves_available_plot_on_save(): void
     {
-        $this->actingAs($this->rccUser());
+        $this->actingAs($this->cemeteryAdminUser());
         $plot = $this->createPlot();
         $client = $this->createClient();
 
@@ -82,7 +82,7 @@ class ContractPlotAssignmentTest extends TestCase
 
     public function test_store_rejects_full_plot(): void
     {
-        $this->actingAs($this->rccUser());
+        $this->actingAs($this->cemeteryAdminUser());
         // The plot is at full capacity (capacity=1, one active contract already).
         $plot = $this->createPlot(['capacity' => 1]);
         $client = $this->createClient();
@@ -112,7 +112,7 @@ class ContractPlotAssignmentTest extends TestCase
 
     public function test_update_swap_releases_previous_and_reserves_replacement(): void
     {
-        $this->actingAs($this->rccUser());
+        $this->actingAs($this->cemeteryAdminUser());
         $client = $this->createClient();
 
         $old = $this->createPlot(['plot_number' => 'OLD-1']);
@@ -139,7 +139,7 @@ class ContractPlotAssignmentTest extends TestCase
 
     public function test_update_rejects_unavailable_replacement_plot(): void
     {
-        $this->actingAs($this->rccUser());
+        $this->actingAs($this->cemeteryAdminUser());
         $client = $this->createClient();
 
         $old = $this->createPlot();
@@ -169,7 +169,7 @@ class ContractPlotAssignmentTest extends TestCase
 
     public function test_update_amount_paid_recomputes_balance(): void
     {
-        $this->actingAs($this->rccUser());
+        $this->actingAs($this->cemeteryAdminUser());
         $client = $this->createClient();
 
         $contract = $this->postJson('/api/contracts', [
@@ -188,7 +188,7 @@ class ContractPlotAssignmentTest extends TestCase
 
     public function test_update_accepts_preparer_and_date_paid(): void
     {
-        $this->actingAs($this->rccUser());
+        $this->actingAs($this->cemeteryAdminUser());
         $client = $this->createClient();
 
         $contract = $this->postJson('/api/contracts', [
@@ -208,24 +208,24 @@ class ContractPlotAssignmentTest extends TestCase
         // Selecting a staff account supersedes the manual name. The response
         // may serialize prepared_by as either the raw id or the loaded
         // preparedBy relation (Laravel snake_cases relation keys).
-        $rcc = $this->rccUser();
+        $cemeteryAdmin = $this->cemeteryAdminUser();
         $updated2 = $this->putJson("/api/contracts/{$contract['id']}", [
-            'prepared_by' => $rcc->id,
+            'prepared_by' => $cemeteryAdmin->id,
         ])->assertOk()->json('data');
 
         $preparedBy = $updated2['prepared_by'];
         $resolvedId = is_array($preparedBy) ? ($preparedBy['id'] ?? null) : $preparedBy;
-        $this->assertSame($rcc->id, $resolvedId);
+        $this->assertSame($cemeteryAdmin->id, $resolvedId);
         $this->assertNull($updated2['prepared_by_name']);
 
-        $staff = $this->getJson('/api/users/rcc-staff')->assertOk()->json('data');
+        $staff = $this->getJson('/api/users/cemetery-admin-staff')->assertOk()->json('data');
         $this->assertNotEmpty($staff);
         $this->assertArrayHasKey('name', $staff[0]);
     }
 
     public function test_store_with_deceased_record_id_links_existing_record_without_duplicate(): void
     {
-        $this->actingAs($this->rccUser());
+        $this->actingAs($this->cemeteryAdminUser());
         // Capacity 1, already "full" via this very deceased record sitting
         // directly on the plot (no contract). Backfilling a contract for
         // that same person must not be rejected as PLOT_UNAVAILABLE.
@@ -256,7 +256,7 @@ class ContractPlotAssignmentTest extends TestCase
 
     public function test_store_rejects_already_linked_deceased_record_id(): void
     {
-        $this->actingAs($this->rccUser());
+        $this->actingAs($this->cemeteryAdminUser());
         $plot = $this->createPlot();
         $client = $this->createClient();
 

@@ -39,7 +39,7 @@
 | Command | `app/Console/Commands/SendLeaseRenewalReminders.php` (`reminders:renewal`) | `app/Console/Commands/SendContractTermReminders.php` (`reminders:contract-term`) |
 | Schedule (`routes/console.php:7`) | `monthlyOn(1, '08:30')` — 1st of each month | `dailyAt('09:00')` |
 | Trigger window | plots with `lease_expires_at ≤ now + 60 days` (incl. overdue) | contracts with `expiration_date ≤ now + 5 months` **and** `≥ now − 1 year` |
-| Audience built | staff `rcc`+`super_admin` in-app (`UserNotification`) + one `SentClientNotification` per plot/contract **if** the client has contact/email | same pattern; recipient resolved as `inquiry->email ?? client->email` |
+| Audience built | staff `cemetery_admin`+`super_admin` in-app (`UserNotification`) + one `SentClientNotification` per plot/contract **if** the client has contact/email | same pattern; recipient resolved as `inquiry->email ?? client->email` |
 | Money shown | renewal fee from `RentalComputationService::computeDecadeRenewal($lotType, $area)` (₱, 10-year ordinance term) | none (pure expiry notice) |
 | Email sent? | **No** | **No** |
 | Logs | none (`email_logs`/`activity_logs` untouched) | none |
@@ -344,7 +344,7 @@ Carried over from `EMAIL_SMTP.md` §12 — not blocking for dev:
 - [ ] Client without email → `RENEWAL_REMINDER_NO_EMAIL` activity, run
       continues.
 - [ ] New tests (pattern: `tests/Feature/QueuedEmailNotificationTest.php`
-      + `RccModuleApiTest:136` style):
+      + `CemeteryAdminModuleApiTest:136` style):
       - command sends notification to eligible client (assert sent once),
       - cooldown suppresses the second run,
       - no-email client is skipped + activity recorded,

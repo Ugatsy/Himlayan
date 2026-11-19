@@ -1,6 +1,6 @@
-# RCC Contract and Plot Management Flow
+# Cemetery Admin Contract and Plot Management Flow
 
-> **Purpose:** This document provides a complete reference for the RCC (Records, Contracts & Cemetery) workflow in the Himlayan Cemetery Management System. It describes the current implementation to support future UI/UX improvements and workflow reorganization.
+> **Purpose:** This document provides a complete reference for the Cemetery Admin (Records, Contracts & Cemetery) workflow in the Himlayan Cemetery Management System. It describes the current implementation to support future UI/UX improvements and workflow reorganization.
 >
 > **Last Updated:** September 2026
 
@@ -8,9 +8,9 @@
 
 ## 1. Purpose
 
-This documentation serves as a system flow reference for future AI-assisted development. It exposes the actual end-to-end flow of the RCC side of the cemetery management system, including:
+This documentation serves as a system flow reference for future AI-assisted development. It exposes the actual end-to-end flow of the Cemetery Admin side of the cemetery management system, including:
 
-- RCC Dashboard
+- Cemetery Admin Dashboard
 - Contracts management
 - Contract creation (walk-in and from inquiry)
 - Approval workflow
@@ -24,27 +24,27 @@ This documentation serves as a system flow reference for future AI-assisted deve
 
 ---
 
-## 2. RCC Modules
+## 2. Cemetery Admin Modules
 
 ### Navigation Structure
 
 ```
-RCC (/rcc)
-├── Dashboard (/rcc/dashboard)
-├── Records (/rcc/records) — Deceased Records
-├── Contracts (/rcc/contracts)
-├── Assign Plot (/rcc/assign-plot)
-├── Documents (/rcc/documents)
-├── Burials (/rcc/burials)
-├── Reports (/rcc/reports)
-└── Ordinance (/rcc/ordinance)
+Cemetery Admin (/cemetery-admin)
+├── Dashboard (/cemetery-admin/dashboard)
+├── Records (/cemetery-admin/records) — Deceased Records
+├── Contracts (/cemetery-admin/contracts)
+├── Assign Plot (/cemetery-admin/assign-plot)
+├── Documents (/cemetery-admin/documents)
+├── Burials (/cemetery-admin/burials)
+├── Reports (/cemetery-admin/reports)
+└── Ordinance (/cemetery-admin/ordinance)
 ```
 
 ### Module Purposes
 
 | Module | Purpose | Key Data Displayed | Actions Available |
 |--------|---------|-------------------|-------------------|
-| **Dashboard** | Overview of RCC operations | Scheduled burials, pending inquiries, active contracts, total collections | Quick links to other modules |
+| **Dashboard** | Overview of Cemetery Admin operations | Scheduled burials, pending inquiries, active contracts, total collections | Quick links to other modules |
 | **Records** | Municipal burial ledger | Deceased persons, burial dates, plot info, payment details | CRUD burial records, CSV import, AF-58 printing |
 | **Inquiries** | Public inquiries queue | Inquirer info, deceased info, plot requests, status | View, approve, reject, create contract from inquiry |
 | **Contracts** | Contract lifecycle management | Contract status, client info, plot, financials, approvals | Create, edit, approve (treasurer/mayor), generate, release, print, renew |
@@ -87,7 +87,7 @@ RCC (/rcc)
 | DeceasedRecordsContent | `resources/js/Components/Admin/DeceasedRecordsContent.tsx` | Municipal burial ledger (rendered in ContractsPage) |
 | (retired) | � | Inquiries page removed; the Contracts module picks up inquiries |
 | ReportsPage | `resources/js/Pages/Admin/ReportsPage.tsx` | Analytics and reports |
-| RccDashboardPage | `resources/js/Pages/RCC/RccDashboardPage.tsx` | RCC workspace dashboard |
+| CemeteryAdminDashboardPage | `resources/js/Pages/CemeteryAdmin/CemeteryAdminDashboardPage.tsx` | Cemetery Admin workspace dashboard |
 | PlotPickerModal | `resources/js/Components/Admin/PlotPickerModal.tsx` | Plot selection modal |
 | MiniCemeteryMap | `resources/js/Components/Admin/MiniCemeteryMap.tsx` | Mini map for plot selection |
 
@@ -117,7 +117,7 @@ RCC (/rcc)
 ├─────────────────────────────────────────────────────────────────────────┤
 │  Path A: Public Inquirer Form (/inquirer-form)                         │
 │  Path B: Public Inquiry Form (/inquiry)                                │
-│  Path C: RCC Walk-in (Contracts → Create Contract)                     │
+│  Path C: Cemetery Admin Walk-in (Contracts → Create Contract)                     │
 │  Path D: CSV Import (Contracts → Import)                               │
 └─────────────────────────────────────────────────────────────────────────┘
                               │
@@ -125,7 +125,7 @@ RCC (/rcc)
 ┌─────────────────────────────────────────────────────────────────────────┐
 │                         INQUIRY QUEUE                                   │
 │  (if Path A or B)                                                       │
-│  - RCC reviews inquiry in Inquiries page                               │
+│  - Cemetery Admin reviews inquiry in Inquiries page                               │
 │  - Can approve → creates contract                                      │
 │  - Can reject or close                                                  │
 └─────────────────────────────────────────────────────────────────────────┘
@@ -159,7 +159,7 @@ RCC (/rcc)
                               ▼
 ┌─────────────────────────────────────────────────────────────────────────┐
 │                 GENERATE CONTRACT                                       │
-│  - RCC clicks "Generate Contract" in contract preview                  │
+│  - Cemetery Admin clicks "Generate Contract" in contract preview                  │
 │  - Copies AF-51 and payment data to contract                           │
 │  - Status: paid → pending_approval                                      │
 │  - Enables printing                                                    │
@@ -179,7 +179,7 @@ RCC (/rcc)
 │  1. Informant signs printed contract                                    │
 │  2. Treasurer verifies payment and signs                                │
 │  3. Mayor reviews and signs                                             │
-│  4. RCC records signatures in system:                                  │
+│  4. Cemetery Admin records signatures in system:                                  │
 │     - Approve Treasurer → approved_by_treasurer_at                      │
 │     - Approve Mayor → approved_by_mayor_at + status → approved          │
 └─────────────────────────────────────────────────────────────────────────┘
@@ -187,7 +187,7 @@ RCC (/rcc)
                               ▼
 ┌─────────────────────────────────────────────────────────────────────────┐
 │                   FINALIZE / RELEASE                                    │
-│  - RCC clicks "Finalize" (creates Burial record in Deceased Records)   │
+│  - Cemetery Admin clicks "Finalize" (creates Burial record in Deceased Records)   │
 │  - Status: approved → released                                          │
 │  - Plot status: occupied/full                                           │
 │  - Client notified                                                      │
@@ -210,7 +210,7 @@ CSV Import → Status: for_plot_assignment
                     │
                     ▼
             Assign Plot Page
-            (RCC selects plot)
+            (Cemetery Admin selects plot)
                     │
                     ▼
             Status → approved
@@ -223,20 +223,20 @@ CSV Import → Status: for_plot_assignment
 
 ### 5.1 Walk-in (Path C)
 
-**Entry Point:** RCC → Contracts → "Create Contract" button → `/rcc/contracts/create`
+**Entry Point:** Cemetery Admin → Contracts → "Create Contract" button → `/cemetery-admin/contracts/create`
 
 **Page:** `ContractCreatePage.tsx`
 
 **Flow:**
 
-1. RCC navigates to `/rcc/contracts/create`
+1. Cemetery Admin navigates to `/cemetery-admin/contracts/create`
 2. Form opens with sections:
    - **Client Selection:** Dropdown of existing clients OR inline "New Client" form
    - **Plot Selection:** PlotPickerModal with MiniCemeteryMap (shows available plots)
    - **Contract Details:** Contract type (new/renewal), contract date, lot type, lot count, location
    - **Deceased Information:** New deceased name, dates; Old deceased (for renewals)
    - **Rental Period:** Commencement date, expiration date (default: +10 years)
-   - **RCC Details:** Ordinance period, lot area, dimension
+   - **Cemetery Admin Details:** Ordinance period, lot area, dimension
    - **Payment Information:** Total amount, payment type, amount paid, OR number, date paid
    - **Government Documents:** Death certificate number, AF-51 number/date
 
@@ -257,22 +257,22 @@ CSV Import → Status: for_plot_assignment
 
 ### 5.2 From Inquiry (Path A/B)
 
-**Entry Point:** RCC → Inquiries → Review inquiry → "Create Contract" button
+**Entry Point:** Cemetery Admin → Inquiries → Review inquiry → "Create Contract" button
 
 **Flow:**
 
 1. Public submits inquiry via `/inquiry` or `/inquirer-form`
 2. Inquiry appears in the Contracts inquiry picker (`ContractsPage.tsx`)
-3. RCC reviews inquiry details
-4. RCC clicks "Create Contract" button (CheckCircle2 icon)
-   - Navigates to `/rcc/contracts/create?inquiry_id=<id>`
+3. Cemetery Admin reviews inquiry details
+4. Cemetery Admin clicks "Create Contract" button (CheckCircle2 icon)
+   - Navigates to `/cemetery-admin/contracts/create?inquiry_id=<id>`
 5. ContractCreatePage loads with pre-filled data from inquiry:
    - Client info
    - Deceased info
    - Cemetery/location
    - Lot type/count
    - Quoted price
-6. RCC selects plot, completes remaining fields
+6. Cemetery Admin selects plot, completes remaining fields
 7. On submit:
    - API: `POST /api/contracts` with `inquiry_id`
    - Controller creates Contract
@@ -281,7 +281,7 @@ CSV Import → Status: for_plot_assignment
    - Inquiry now has a linked contract (excluded from inquiry queue)
 
 **Inquiry Status Flow:**
-- `pending` → `contacted` (after RCC reaches out)
+- `pending` → `contacted` (after Cemetery Admin reaches out)
 - `pending`/`contacted` → `approved` (triggers contract creation)
 - `pending`/`contacted` → `rejected` / `closed`
 
@@ -292,7 +292,7 @@ CSV Import → Status: for_plot_assignment
 **Entry Point:** Contracts page → Import button
 
 **Flow:**
-1. RCC uploads CSV file
+1. Cemetery Admin uploads CSV file
 2. System processes each row:
    - Creates or matches client
    - Creates contract with all mapped fields
@@ -437,7 +437,7 @@ CANCELLED can be set from any status
 | `born_on_new` | date | No | Form | Date of birth (new) |
 | `status` | enum | Yes | System | Contract lifecycle status |
 | `term_status` | string | Auto | System | `active`, `expiring_soon`, `expired`, `renewed` |
-| `prepared_by` | string (FK) | No | Form | RCC staff user ID |
+| `prepared_by` | string (FK) | No | Form | Cemetery Admin staff user ID |
 | `prepared_by_name` | string | No | Form | Free-text preparer name |
 | `prepared_by_title` | string | No | Form | Preparer title |
 | `approved_by_superadmin_at` | datetime | No | System | Super admin approval timestamp |
@@ -450,7 +450,7 @@ CANCELLED can be set from any status
 | `balance_remaining` | decimal(12,2) | Auto | System | total_amount - amount_paid |
 | `or_number` | string | No | Form | Official Receipt number |
 | `date_paid` | date | No | Form | Date of payment |
-| `collected_by` | string | No | Form | Cashier/RCC name |
+| `collected_by` | string | No | Form | Cashier/Cemetery Admin name |
 
 ### Important Relationships
 
@@ -477,7 +477,7 @@ Contract
 Contract (status: rental_computed or paid or pending_approval)
         │
         ▼
-Payments Page (RCC → Payments)
+Payments Page (Cemetery Admin → Payments)
         │
         ▼
 Record Payment
@@ -512,7 +512,7 @@ Contract updated
 | `payment_method` | string | Form | `cash` or `installment` |
 | `receipt_number` | string | Form | OR number, format: `OR-2026-{random}` |
 | `af_51_number` | string | No | AF-51 form number |
-| `collected_by` | string (FK) | Auto | RCC user who recorded payment |
+| `collected_by` | string (FK) | Auto | Cemetery Admin user who recorded payment |
 | `notes` | text | No | Additional notes |
 
 ### Installment Allocation Logic
@@ -593,7 +593,7 @@ if ($now->gt($expiresAt->copy()->addYear())) {
 
 ### Assign Plot Page
 
-**Entry Point:** RCC → Assign Plot (`/rcc/assign-plot`)
+**Entry Point:** Cemetery Admin → Assign Plot (`/cemetery-admin/assign-plot`)
 
 **Purpose:** Assign plots to imported legacy contracts that have `plot_id = null`
 
@@ -606,17 +606,17 @@ if ($now->gt($expiresAt->copy()->addYear())) {
    - Controller: `AssignPlotController::index`
    - Query: `Contract::whereNull('plot_id')`
 
-2. RCC searches/filters contracts by:
+2. Cemetery Admin searches/filters contracts by:
    - Contract number
    - OR number
    - Location
    - Deceased name
    - Client name
 
-3. RCC clicks "Assign Plot" button on a contract
+3. Cemetery Admin clicks "Assign Plot" button on a contract
    - Opens PlotPickerModal with available plots
 
-4. RCC selects a plot from the map
+4. Cemetery Admin selects a plot from the map
    - API: `POST /api/assign-plot/{contract_id}/assign`
    - Controller: `AssignPlotController::assign`
 
@@ -632,7 +632,7 @@ if ($now->gt($expiresAt->copy()->addYear())) {
 
 ### Plot Selection in Contract Creation
 
-When creating/editing a contract, RCC can select a plot via:
+When creating/editing a contract, Cemetery Admin can select a plot via:
 
 1. Click "Select Plot" button
 2. PlotPickerModal opens with MiniCemeteryMap
@@ -893,24 +893,24 @@ foreach ($siblingContracts as $sibling) {
 The approval is a **physical paper-based process** recorded in the system:
 
 ```
-1. RCC generates and prints contract (MTO.F.004)
+1. Cemetery Admin generates and prints contract (MTO.F.004)
 2. Informant signs printed contract
 3. Treasurer verifies payment and signs
 4. Mayor reviews and signs
-5. RCC records signatures in system
+5. Cemetery Admin records signatures in system
 ```
 
 ### Recording Approvals
 
 **Step 1: Treasurer Approval**
-- Action: RCC clicks "Verify Treasurer" button
+- Action: Cemetery Admin clicks "Verify Treasurer" button
 - API: `POST /api/contracts/{id}/approve-treasurer`
 - Effect: Sets `approved_by_treasurer_at` timestamp
 - Notification: Client notified (`ContractApproved` with 'treasurer')
 - No status change (can be recorded at any lifecycle stage)
 
 **Step 2: Mayor Approval**
-- Action: RCC clicks "Verify Mayor" button
+- Action: Cemetery Admin clicks "Verify Mayor" button
 - API: `POST /api/contracts/{id}/approve-mayor`
 - Prerequisite: Treasurer must be verified first
 - Effect: Sets `approved_by_mayor_at` timestamp
@@ -941,7 +941,7 @@ The system allows recording approval timestamps even if the contract hasn't reac
 
 ```php
 // From ContractController::approveTreasurer()
-// The RCC physically carries the printed contract to the Treasurer's office;
+// The Cemetery Admin physically carries the printed contract to the Treasurer's office;
 // this records that the wet signature was seen, from any lifecycle status.
 $contract->update(['approved_by_treasurer_at' => now()]);
 ```
@@ -955,7 +955,7 @@ $contract->update(['approved_by_treasurer_at' => now()]);
 ```
 Contract (status: pending_approval or later)
     │
-    │ RCC clicks "Print Preview"
+    │ Cemetery Admin clicks "Print Preview"
     ▼
 GET /api/contracts/{id}/preview
     │
@@ -963,7 +963,7 @@ GET /api/contracts/{id}/preview
     ▼
 Browser opens print preview
     │
-    │ RCC clicks "Print" button
+    │ Cemetery Admin clicks "Print" button
     ▼
 window.print() → PDF/Physical print
 ```
@@ -1026,7 +1026,7 @@ return $pdf->download("MTO.F.004-{$contract->contract_number}.pdf");
 ```
 Contract (status: approved or released)
     │
-    │ RCC clicks "Renew" button
+    │ Cemetery Admin clicks "Renew" button
     ▼
 Renewal Modal opens
     │
@@ -1148,7 +1148,7 @@ $contract->term_status = 'active';
 
 ### Inquiry Row Actions
 
-- **Create Contract:** Navigates to `/rcc/contracts/create?inquiry_id={id}`
+- **Create Contract:** Navigates to `/cemetery-admin/contracts/create?inquiry_id={id}`
 - **Delete:** Removes inquiry
 
 ---
@@ -1207,7 +1207,7 @@ Uses `PlotPickerModal` component:
 
 ### Reports Page
 
-**Entry Point:** RCC → Reports (`/rcc/reports`)
+**Entry Point:** Cemetery Admin → Reports (`/cemetery-admin/reports`)
 
 **API:** `GET /api/dashboard`
 
@@ -1395,9 +1395,9 @@ ContractController::finalize()
 
 #### Step 1: Inquiry/Walk-in
 
-**UI:** RCC clicks "Create Contract" on Contracts page
+**UI:** Cemetery Admin clicks "Create Contract" on Contracts page
 
-**Action:** Navigate to `/rcc/contracts/create`
+**Action:** Navigate to `/cemetery-admin/contracts/create`
 
 **Backend:** `ContractCreateController::index` renders form with clients, plots, cemetery maps
 
@@ -1409,7 +1409,7 @@ ContractController::finalize()
 
 #### Step 2: Contract Creation
 
-**UI:** RCC fills form:
+**UI:** Cemetery Admin fills form:
 - Client: Juan Dela Cruz (new or existing)
 - Plot: A-001 (selected from map)
 - Contract Type: new
@@ -1435,7 +1435,7 @@ ContractController::finalize()
 
 #### Step 3: Payment
 
-**UI:** RCC navigates to Payments page, records payment
+**UI:** Cemetery Admin navigates to Payments page, records payment
 
 **Action:** `POST /api/payments`
 
@@ -1456,7 +1456,7 @@ ContractController::finalize()
 
 #### Step 4: Generate Contract
 
-**UI:** RCC opens contract preview, clicks "Generate Contract"
+**UI:** Cemetery Admin opens contract preview, clicks "Generate Contract"
 
 **Action:** `POST /api/contracts/{id}/generate`
 
@@ -1475,7 +1475,7 @@ ContractController::finalize()
 
 #### Step 5: Print Contract
 
-**UI:** RCC clicks "Print Preview"
+**UI:** Cemetery Admin clicks "Print Preview"
 
 **Action:** `GET /api/contracts/{id}/preview`
 
@@ -1492,7 +1492,7 @@ ContractController::finalize()
 
 #### Step 6: Treasurer Approval
 
-**UI:** RCC clicks "Verify Treasurer" button
+**UI:** Cemetery Admin clicks "Verify Treasurer" button
 
 **Action:** `POST /api/contracts/{id}/approve-treasurer`
 
@@ -1509,7 +1509,7 @@ ContractController::finalize()
 
 #### Step 7: Mayor Approval
 
-**UI:** RCC clicks "Verify Mayor" button (enabled after Treasurer)
+**UI:** Cemetery Admin clicks "Verify Mayor" button (enabled after Treasurer)
 
 **Action:** `POST /api/contracts/{id}/approve-mayor`
 
@@ -1528,7 +1528,7 @@ ContractController::finalize()
 
 #### Step 8: Finalize/Release
 
-**UI:** RCC clicks "Finalize" button
+**UI:** Cemetery Admin clicks "Finalize" button
 
 **Action:** `POST /api/contracts/{id}/finalize`
 
@@ -1560,7 +1560,7 @@ ContractController::finalize()
 
 #### Step 10: Renewal
 
-**UI:** RCC clicks "Renew" button on released contract
+**UI:** Cemetery Admin clicks "Renew" button on released contract
 
 **Action:** `POST /api/contracts/{id}/renew`
 
@@ -1601,7 +1601,7 @@ ContractController::finalize()
 ### Problem 1: Contract Creation Split Across Multiple Pages
 
 **Current Location:** 
-- `/rcc/contracts/create` (ContractCreatePage)
+- `/cemetery-admin/contracts/create` (ContractCreatePage)
 - ContractsPage modal (editing)
 
 **Current Behavior:**
@@ -1773,7 +1773,7 @@ Pages show blank when no data:
 
 ---
 
-## 25. Proposed Future RCC Workflow
+## 25. Proposed Future Cemetery Admin Workflow
 
 ### Logical Workflow Model
 
@@ -1817,7 +1817,7 @@ Pages show blank when no data:
 │ - Informant signs                                                       │
 │ - Treasurer verifies and signs                                          │
 │ - Mayor reviews and signs                                               │
-│ - RCC records all signatures in system                                  │
+│ - Cemetery Admin records all signatures in system                                  │
 └─────────────────────────────────────────────────────────────────────────┘
                               │
                               ▼
@@ -1840,7 +1840,7 @@ Pages show blank when no data:
 
 ---
 
-## 26. Recommended RCC User Journey
+## 26. Recommended Cemetery Admin User Journey
 
 ### "I have a customer in front of me. What do I do?"
 
@@ -1939,13 +1939,13 @@ The `for_plot_assignment` status was added via migration but its exact trigger c
 
 ### Issue 2: Documents Page (resolved)
 
-`/rcc/documents` now redirects to the Reports Center contract report
+`/cemetery-admin/documents` now redirects to the Reports Center contract report
 (`routes/web.php:149`); the former `Admin/DocumentsPage` render was removed.
 
 ```php
-// Former route, since replaced by a redirect to rcc.reports:
+// Former route, since replaced by a redirect to cemetery-admin.reports:
 Route::get('/documents', fn () => Inertia::render('Admin/DocumentsPage'))
-    ->middleware('feature_for_role:contracts')->name('rcc.documents');
+    ->middleware('feature_for_role:contracts')->name('cemetery-admin.documents');
 ```
 
 ### Issue 3: Lot Ledger Controller — RESOLVED (removed)
@@ -1997,7 +1997,7 @@ There are two systems for deceased information:
 | Burial Scheduling | (retired — contract finalization writes the burial record) | — |
 | Deceased Records | `resources/js/Pages/Admin/ContractsPage.tsx` | `DeceasedRecordsContent` |
 | Reports | `resources/js/Pages/Admin/ReportsPage.tsx` | — |
-| RCC Dashboard | `resources/js/Pages/RCC/RccDashboardPage.tsx` | — |
+| Cemetery Admin Dashboard | `resources/js/Pages/CemeteryAdmin/CemeteryAdminDashboardPage.tsx` | — |
 | Print Template | — | `resources/views/contracts/print/individual.blade.php` |
 
 ### API Endpoints

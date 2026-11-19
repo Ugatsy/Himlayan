@@ -56,7 +56,7 @@ export default function AuditPage() {
     const requestSeq = useRef(0);
 
     // Filter changes jump back to page 1 in the same batch, so the fetch that
-    // follows already carries the new page (same as the RCC table pages).
+    // follows already carries the new page (same as the Cemetery Admin table pages).
     const handleSearchChange = (value: string) => {
         setSearch(value);
         setPage(1);
@@ -130,7 +130,7 @@ export default function AuditPage() {
                 <AdminPageHeader
                     eyebrow="Security &amp; Authentication Audit"
                     title="System Audit Trail Logs"
-                    description="Real-time activity and access monitoring for Super Admin, RCC Clerk and Cemetery Engineer accounts."
+                    description="Real-time activity and access monitoring for Super Admin, Cemetery Admin and Cemetery Engineer accounts."
                     actions={
                         <button
                             type="button"
@@ -145,7 +145,7 @@ export default function AuditPage() {
                     }
                 />
 
-                {/* Filters — same card, chips and record count as the RCC tables */}
+                {/* Filters — same card, chips and record count as the Cemetery Admin tables */}
                 <div className="bg-card border border-border/80 rounded-md p-4 shadow-sm space-y-3">
                     <div className="flex flex-wrap items-end gap-3">
                         <div className="flex-1 min-w-[180px]">

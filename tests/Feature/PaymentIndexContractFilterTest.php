@@ -18,16 +18,16 @@ class PaymentIndexContractFilterTest extends TestCase
 {
     use RefreshDatabase;
 
-    private ?User $rcc = null;
+    private ?User $cemeteryAdmin = null;
 
-    private function rcc(): User
+    private function cemeteryAdmin(): User
     {
-        return $this->rcc ??= User::create([
-            'id' => 'test-rcc-payment-index',
-            'name' => 'Payment Index RCC',
-            'email' => 'payment-index-rcc@himlayan.gov.ph',
+        return $this->cemeteryAdmin ??= User::create([
+            'id' => 'test-cemetery-admin-payment-index',
+            'name' => 'Payment Index Cemetery Admin',
+            'email' => 'payment-index-cemetery-admin@himlayan.gov.ph',
             'password' => 'Admin@123',
-            'role' => 'rcc',
+            'role' => 'cemetery_admin',
             'is_active' => true,
         ]);
     }
@@ -80,7 +80,7 @@ class PaymentIndexContractFilterTest extends TestCase
         $this->makePayment('b', $one);
         $this->makePayment('c', $two);
 
-        $res = $this->actingAs($this->rcc())->getJson('/api/payments')->assertOk();
+        $res = $this->actingAs($this->cemeteryAdmin())->getJson('/api/payments')->assertOk();
 
         $this->assertTrue($res->json('success'));
         $this->assertCount(3, $res->json('data'));
@@ -94,7 +94,7 @@ class PaymentIndexContractFilterTest extends TestCase
         $this->makePayment('b', $one);
         $this->makePayment('c', $two);
 
-        $res = $this->actingAs($this->rcc())
+        $res = $this->actingAs($this->cemeteryAdmin())
             ->getJson('/api/payments?contract_id='.$one->id)
             ->assertOk();
 
@@ -104,7 +104,7 @@ class PaymentIndexContractFilterTest extends TestCase
             array_column($res->json('data'), 'contract_id'),
         );
 
-        $empty = $this->actingAs($this->rcc())
+        $empty = $this->actingAs($this->cemeteryAdmin())
             ->getJson('/api/payments?contract_id=ctr-pay-missing')
             ->assertOk();
         $this->assertCount(0, $empty->json('data'));

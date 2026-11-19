@@ -37,31 +37,19 @@ class PlotOccupancyService
 {
     /**
      * A contract counts toward occupancy when it is any non-draft/cancelled/
-     * for_plot_assignment status, OR — Task 1, revised in the second
-     * follow-up session — when it is a `draft` **imported** contract that is
-     * BOTH explicitly flagged `historical_occupancy_confirmed` AND has a
-     * confirmed (resolved, past) date of death.
+     * for_plot_assignment status, OR when it is a `draft` **imported**
+     * contract flagged `historical_occupancy_confirmed`.
      *
-     * A past date of death alone is deliberately NOT sufficient (the first
-     * pass of this rule used only import_batch_id + date_of_death, which the
-     * user correctly rejected): an ordinary contract/rental ledger row can
-     * carry an incidental death date for reasons unrelated to burial
-     * location — it proves the person died, not that they are buried in
-     * *this* plot. `historical_occupancy_confirmed` is the explicit,
-     * auditable signal that the import source itself was declared a
-     * verified historical grave-occupancy register (set only via an
-     * explicit request flag at import time — see
-     * ImportController::storeContracts()'s `historical_occupancy_register`
-     * input — never inferred from the death date or any other row content).
+     * The automatic matchers (LegacyPlotMatcher/PlotMatchingService) leave a
+     * matched imported contract in `draft` (they never auto-advance
+     * payment/approval/release), so without this carve-out a historical
+     * grave would display "available" purely because nobody has re-approved
+     * its paperwork. The importer sets the flag on every row that names a
+     * deceased (ImportController::insertChunk()); a payment-only row, a
+     * manually created draft and a reservation never carry it.
      *
-     * The automatic matchers (LegacyPlotMatcher/PlotMatchingService)
-     * deliberately leave a matched imported contract in `draft` forever
-     * (never auto-advance payment/approval/release), so without this
-     * carve-out a *genuinely confirmed* historical grave would display
-     * "available" purely because nobody has since re-approved its
-     * paperwork — but an *unconfirmed* one must not be promoted to occupied
-     * just because it has some death date on file. See
-     * docs/automatic-plot-matching-implementation.md Task 1.
+     * A date of death is NOT required: historical registers routinely lack
+     * one, and a missing date stays null rather than blocking occupancy.
      *
      * Applied identically wherever a Contract query builder exists
      * (Plot::occupyingContracts() relation, recomputeCachedStatus()) via
@@ -72,36 +60,19 @@ class PlotOccupancyService
      */
     public static function applyOccupyingContractScope($query): void
     {
-        $deathDateSql = self::contractEffectiveDeathDateSql();
-
-        $query->where(function ($q) use ($deathDateSql) {
+        // A renewal cycle is a new contract on the SAME burial space as its
+        // predecessor: the chain is one allocation unit, carried by its root.
+        $query->whereNull('renewed_from_contract_id')->where(function ($q) {
             $q->whereNotIn('status', [
                 Contract::STATUS_DRAFT,
                 Contract::STATUS_CANCELLED,
                 Contract::STATUS_FOR_PLOT_ASSIGNMENT,
-            ])->orWhere(function ($q2) use ($deathDateSql) {
+            ])->orWhere(function ($q2) {
                 $q2->where('status', Contract::STATUS_DRAFT)
                     ->whereNotNull('import_batch_id')
-                    ->where('historical_occupancy_confirmed', true)
-                    ->whereRaw("{$deathDateSql} <= ?", [now()->toDateString()]);
+                    ->where('historical_occupancy_confirmed', true);
             });
         });
-    }
-
-    /**
-     * SQL fragment (not a bound query): a contract's effective date of
-     * death — its linked deceased record's date_of_death if present
-     * (the most recent by sort_order, mirroring Contract::deceasedRecord()),
-     * else the contract's own legacy died_on_new/died_on_old columns.
-     * Correlates against `contracts` in the enclosing query/subquery.
-     */
-    private static function contractEffectiveDeathDateSql(): string
-    {
-        return 'COALESCE('
-            .'(SELECT dr.date_of_death FROM deceased_records dr WHERE dr.contract_id = contracts.id ORDER BY dr.sort_order DESC LIMIT 1), '
-            .'contracts.died_on_new, '
-            .'contracts.died_on_old'
-            .')';
     }
 
     /**
@@ -112,14 +83,12 @@ class PlotOccupancyService
      */
     public static function activeContractCountSql(): string
     {
-        $deathDateSql = self::contractEffectiveDeathDateSql();
-
-        return '(SELECT COUNT(*) FROM contracts WHERE contracts.plot_id = plots.id AND ('
+        return '(SELECT COUNT(*) FROM contracts WHERE contracts.plot_id = plots.id'
+            .' AND contracts.renewed_from_contract_id IS NULL AND ('
             .'contracts.status NOT IN (\''.Contract::STATUS_DRAFT.'\', \''
             .Contract::STATUS_CANCELLED.'\', \''.Contract::STATUS_FOR_PLOT_ASSIGNMENT.'\')'
             .' OR (contracts.status = \''.Contract::STATUS_DRAFT.'\' AND contracts.import_batch_id IS NOT NULL'
-            .' AND contracts.historical_occupancy_confirmed = '.self::sqlTrue()
-            ." AND {$deathDateSql} <= CURRENT_DATE)"
+            .' AND contracts.historical_occupancy_confirmed = '.self::sqlTrue().')'
             .'))';
     }
 
@@ -141,12 +110,9 @@ class PlotOccupancyService
      */
     public static function historicallyConfirmedDraftCountSql(): string
     {
-        $deathDateSql = self::contractEffectiveDeathDateSql();
-
         return '(SELECT COUNT(*) FROM contracts WHERE contracts.plot_id = plots.id'
             .' AND contracts.status = \''.Contract::STATUS_DRAFT.'\' AND contracts.import_batch_id IS NOT NULL'
-            .' AND contracts.historical_occupancy_confirmed = '.self::sqlTrue()
-            ." AND {$deathDateSql} <= CURRENT_DATE)";
+            .' AND contracts.historical_occupancy_confirmed = '.self::sqlTrue().')';
     }
 
     /**
@@ -156,7 +122,7 @@ class PlotOccupancyService
      *
      * Task 1, fourth follow-up session: mirrors the contract-side rule. A
      * MANUALLY created direct record (import_batch_id NULL — an authorized
-     * RCC user affirmatively recording a burial via DeceasedRecordController)
+     * Cemetery Admin user affirmatively recording a burial via DeceasedRecordController)
      * is unconditionally trusted. An IMPORTED standalone deceased row
      * (record_type: 'deceased_only') additionally requires
      * `historical_occupancy_confirmed` — an arbitrary imported name and
@@ -293,7 +259,7 @@ class PlotOccupancyService
 
     /**
      * Structured occupancy summary for a single plot, for UI consumption
-     * (Engineer relationship panel, RCC/Admin tables). Distinguishes
+     * (Engineer relationship panel, Cemetery Admin/Admin tables). Distinguishes
      * physical/legal concepts per the business rules: a deceased person is
      * never double-counted when linked through both a contract and a direct
      * plot_id, and a held-but-not-yet-occupying contract (draft) is reported
@@ -309,14 +275,12 @@ class PlotOccupancyService
 
         // Auditable breakdown: how many of the qualifying contracts above are
         // only counted because of the historical-draft carve-out (an
-        // imported contract still sitting in `draft` with a confirmed past
-        // date of death), as opposed to an ordinarily-advanced contract.
+        // imported contract still sitting in `draft`), as opposed to an ordinarily-advanced contract.
         $historicallyConfirmedDraftCount = Contract::query()
             ->where('plot_id', $plot->id)
             ->where('status', Contract::STATUS_DRAFT)
             ->whereNotNull('import_batch_id')
             ->where('historical_occupancy_confirmed', true)
-            ->whereRaw(self::contractEffectiveDeathDateSql().' <= ?', [now()->toDateString()])
             ->count();
 
         $heldContractCount = $plot->heldContracts()->count();

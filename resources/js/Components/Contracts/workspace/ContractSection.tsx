@@ -130,7 +130,7 @@ export default function ContractSection({
         )}
 
         <div className="bg-muted p-3.5 rounded-md border border-border">
-          <span className="text-[9px] uppercase tracking-wider font-bold text-muted-fg block mb-2">RCC Details</span>
+          <span className="text-[9px] uppercase tracking-wider font-bold text-muted-fg block mb-2">Cemetery Admin Details</span>
           <div className="space-y-1.5">
             <WorkspaceField label="Prepared By" value={contract.preparedBy?.full_name || contract.prepared_by_name} icon={User} />
             <WorkspaceField label="Title" value={contract.prepared_by_title} />

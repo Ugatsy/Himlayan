@@ -66,4 +66,4 @@ what `contract-print.blade.php` in this folder does.
 - You get real print-CSS control (`@page`, exact margins for 8.5×13)
   instead of relying on Excel's print-area/print-scaling quirks.
 - One template, driven by your `contracts` table, replaces both the
-  Excel file and the manual RCC transcription step.
+  Excel file and the manual Cemetery Admin transcription step.

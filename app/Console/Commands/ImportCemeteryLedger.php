@@ -20,10 +20,10 @@ class ImportCemeteryLedger extends Command
                             {--dry-run : Parse and report without writing}
                             {--skip-clients : Do not create clients from informants}';
 
-    protected $description = 'Import the RCC lot-rental Excel ledger into the burials registry (best-effort with skip report).';
+    protected $description = 'Import the Cemetery Admin lot-rental Excel ledger into the burials registry (best-effort with skip report).';
 
     /**
-     * Per-sheet column layouts (0-based) for the RCC workbook. These were
+     * Per-sheet column layouts (0-based) for the Cemetery Admin workbook. These were
      * verified against the actual file; sheet names are matched by keyword.
      */
     private const SHEET_LAYOUTS = [
@@ -470,7 +470,7 @@ class ImportCemeteryLedger extends Command
         $died = $this->parseDate($get('died'));
         $datePaid = $this->parseDate($get('date_paid'));
 
-        // The RCC ledger carries a second ("new") name/death beside the old one.
+        // The Cemetery Admin ledger carries a second ("new") name/death beside the old one.
         // In every verified sheet layout it sits exactly one column to the right
         // of the old name / old death date.
         $nameNew = $get('name', 1);
@@ -503,7 +503,7 @@ class ImportCemeteryLedger extends Command
             'informant_name' => $get('informant') !== '' ? $get('informant') : null,
             'informant_address' => $address !== '' ? $address : null,
             'remarks' => null,
-            'notes' => 'Imported from RCC lot-rental ledger.',
+            'notes' => 'Imported from Cemetery Admin lot-rental ledger.',
             'created_at' => now(),
             'updated_at' => now(),
         ];
@@ -535,7 +535,7 @@ class ImportCemeteryLedger extends Command
             return null;
         }
 
-        // m/d/yyyy | m/d/yy (the RCC ledger uses US month/day order)
+        // m/d/yyyy | m/d/yy (the Cemetery Admin ledger uses US month/day order)
         if (preg_match('/^(\d{1,2})[-\\/](\d{1,2})[-\\/](\d{2,4})$/', $value, $m)) {
             $month = (int) $m[1];
             $day = (int) $m[2];

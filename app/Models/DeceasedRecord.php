@@ -22,6 +22,7 @@ class DeceasedRecord extends Model
         'gender',
         'date_of_birth',
         'date_of_death',
+        'interment_date',
         'contract_id',
         'plot_id',
         'legacy_plot_location',
@@ -41,6 +42,7 @@ class DeceasedRecord extends Model
         return [
             'date_of_birth' => 'date',
             'date_of_death' => 'date',
+            'interment_date' => 'date',
             'is_verified' => 'boolean',
             'historical_occupancy_confirmed' => 'boolean',
             'verified_at' => 'datetime',

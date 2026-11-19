@@ -15,6 +15,8 @@ export interface WorkspaceNextAction {
   description: string;
   icon: string;
   color: string;
+  /** Present on `open_newer_cycle`: the cycle to open instead. */
+  contract_id?: string;
 }
 
 /** Outcome of the automatic contract-document email, returned by generate/release/finalize/renew. */
@@ -30,6 +32,75 @@ export interface DocumentEmailState {
   latest_type: string | null;
   latest_status: string | null;
   latest_at: string | null;
+}
+
+/** One cycle in a contract's renewal chain (Contract & Renewal History). */
+export interface RenewalHistoryRow {
+  id: string;
+  contract_number: string | null;
+  cycle_type: 'original' | 'renew_only' | 'renew_new_deceased';
+  is_historical_import: boolean;
+  term_begin: string | null;
+  term_end: string | null;
+  amount_paid: number;
+  prepaid_credit: number;
+  or_number: string | null;
+  status: string;
+  /** Server-built, e.g. "Paid · Print next" or "Released · Historical". */
+  status_label: string;
+  is_current: boolean;
+}
+
+export interface WorkspaceRenewalState {
+  kind: 'renew_only' | 'renew_new_deceased' | null;
+  renewed_from_contract_id: string | null;
+  gross_rental: number | null;
+  prepaid_credit_years: number;
+  prepaid_credit_amount: number;
+  /** Set when this workspace is no longer the latest cycle of its chain. */
+  newer_cycle: { id: string; contract_number: string | null; in_progress: boolean } | null;
+  /** Whole chain, newest first — identical from every cycle's workspace. */
+  history: RenewalHistoryRow[];
+}
+
+export type RenewalFact = 'paid_through_date' | 'last_interment_date' | 'annual_rate';
+
+/** A fact the server needs the Cemetery Admin to verify before it will price a renewal. */
+export interface RenewalVerificationNeed {
+  fact: RenewalFact;
+  label: string;
+  contract_id: string;
+  contract_number: string | null;
+}
+
+export interface RenewalFeeLine {
+  fee_type: 'penalty' | 'surcharge' | 'adjustment' | 'permit_to_construct' | 'other';
+  amount: number;
+  description: string | null;
+}
+
+/** Server-calculated renewal preview — the modal never derives term or money itself. */
+export interface RenewalQuote {
+  kind: 'renew_only' | 'renew_new_deceased';
+  ready: boolean;
+  blockers: { code: string; message: string; contract_id?: string }[];
+  needs_verification: RenewalVerificationNeed[];
+  term_years: number;
+  term: { begin: string | null; end: string | null };
+  paid_through: string | null;
+  last_interment: string | null;
+  earliest_interment: string | null;
+  annual_rate: number;
+  gross_rental: number;
+  credit_years: number;
+  credit: number;
+  credit_capped: boolean;
+  carried_years: number;
+  rental_due: number;
+  fees: RenewalFeeLine[];
+  fees_total: number;
+  total_due: number;
+  breakdown: string;
 }
 
 export interface ContractWorkspaceData {
@@ -62,6 +133,8 @@ export interface ContractWorkspaceData {
   can_renew: boolean;
   /** Earliest renewal date (contract_date + 10 years); null = no anchor (legacy row). */
   renewal_available_at: string | null;
+  /** Renewal chain: this cycle's credit, any newer cycle, and the history table. */
+  renewal: WorkspaceRenewalState;
   /** Automatic client document-email state (failed delivery / missing client email). */
   document_email: DocumentEmailState;
 }

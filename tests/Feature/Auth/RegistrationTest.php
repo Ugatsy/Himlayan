@@ -47,14 +47,14 @@ class RegistrationTest extends TestCase
 
     public function test_non_super_admins_cannot_create_users(): void
     {
-        $rcc = User::factory()->create(['role' => 'rcc']);
+        $cemeteryAdmin = User::factory()->create(['role' => 'cemetery_admin']);
 
-        $this->actingAs($rcc)
+        $this->actingAs($cemeteryAdmin)
             ->postJson('/api/users', [
-                'full_name' => 'RCC Attempt',
-                'email' => 'rcc.attempt@example.com',
-                'role' => 'rcc',
-                'password' => 'rcc-password',
+                'full_name' => 'Cemetery Admin Attempt',
+                'email' => 'cemetery-admin.attempt@example.com',
+                'role' => 'cemetery_admin',
+                'password' => 'cemetery-admin-password',
             ])
             ->assertForbidden();
 
@@ -69,7 +69,7 @@ class RegistrationTest extends TestCase
             ->postJson('/api/users', [
                 'full_name' => 'Provisioned Staff',
                 'email' => 'provisioned@example.com',
-                'role' => 'rcc',
+                'role' => 'cemetery_admin',
                 'auth_method' => 'google',
             ])
             ->assertCreated()
@@ -81,7 +81,7 @@ class RegistrationTest extends TestCase
 
         $this->assertDatabaseHas('users', [
             'email' => 'provisioned@example.com',
-            'role' => 'rcc',
+            'role' => 'cemetery_admin',
             'password' => null,
             'must_set_password' => false,
             'authorized_by_user_id' => $admin->id,
@@ -135,7 +135,7 @@ class RegistrationTest extends TestCase
             ->postJson('/api/users', [
                 'full_name' => 'No Auth Method',
                 'email' => 'noauthmethod@example.com',
-                'role' => 'rcc',
+                'role' => 'cemetery_admin',
             ])
             ->assertJsonValidationErrors(['auth_method']);
 
@@ -146,10 +146,10 @@ class RegistrationTest extends TestCase
     {
         $admin = User::factory()->create(['role' => 'super_admin']);
         $staff = User::factory()->create([
-            'role' => 'rcc',
+            'role' => 'cemetery_admin',
             'email' => 'profile.fields@example.com',
             'title' => 'Recorder',
-            'department' => 'RCC',
+            'department' => 'Cemetery Admin',
             'phone' => '09171234567',
         ]);
 
@@ -188,7 +188,7 @@ class RegistrationTest extends TestCase
     {
         $admin = User::factory()->create(['role' => 'super_admin']);
         $staff = User::factory()->create([
-            'role' => 'rcc',
+            'role' => 'cemetery_admin',
             'email' => 'profile.change@example.com',
             'password' => 'OriginalPass1!',
         ]);
@@ -210,7 +210,7 @@ class RegistrationTest extends TestCase
     {
         $admin = User::factory()->create(['role' => 'super_admin']);
         $staff = User::factory()->create([
-            'role' => 'rcc',
+            'role' => 'cemetery_admin',
             'email' => 'old.address@example.com',
         ]);
         $staff->forceFill(['email_verified_at' => now(), 'must_set_password' => false])->save();
@@ -262,26 +262,26 @@ class RegistrationTest extends TestCase
     public function test_suspend_and_reactivate_are_audited_and_revoke_sessions(): void
     {
         $admin = User::factory()->create(['role' => 'super_admin']);
-        $rcc = User::factory()->create(['role' => 'rcc', 'email' => 'suspend.audit@example.com']);
+        $cemeteryAdmin = User::factory()->create(['role' => 'cemetery_admin', 'email' => 'suspend.audit@example.com']);
 
         $this->actingAs($admin)
-            ->postJson('/api/users/'.$rcc->id.'/suspend')
+            ->postJson('/api/users/'.$cemeteryAdmin->id.'/suspend')
             ->assertOk();
 
-        $this->assertDatabaseHas('users', ['id' => $rcc->id, 'is_active' => false]);
+        $this->assertDatabaseHas('users', ['id' => $cemeteryAdmin->id, 'is_active' => false]);
         $this->assertDatabaseHas('activity_logs', [
             'action' => 'ACCOUNT_SUSPENDED',
-            'description' => 'Super Admin suspended account suspend.audit@example.com (rcc)',
+            'description' => 'Super Admin suspended account suspend.audit@example.com (cemetery_admin)',
         ]);
 
         // The suspended user's open session row is gone.
-        self::assertSame(0, \Illuminate\Support\Facades\DB::table('sessions')->where('user_id', $rcc->id)->count());
+        self::assertSame(0, \Illuminate\Support\Facades\DB::table('sessions')->where('user_id', $cemeteryAdmin->id)->count());
 
         $this->actingAs($admin)
-            ->postJson('/api/users/'.$rcc->id.'/reactivate')
+            ->postJson('/api/users/'.$cemeteryAdmin->id.'/reactivate')
             ->assertOk();
 
-        $this->assertDatabaseHas('users', ['id' => $rcc->id, 'is_active' => true]);
+        $this->assertDatabaseHas('users', ['id' => $cemeteryAdmin->id, 'is_active' => true]);
         $this->assertDatabaseHas('activity_logs', ['action' => 'ACCOUNT_REACTIVATED']);
 
         // No OAuth tokens or secrets ever land in the audit trail.

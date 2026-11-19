@@ -185,7 +185,7 @@ if (! function_exists('imgDataUri')) { function imgDataUri(string $r):string{$p=
     $preparedByName = $contract->preparedBy?->full_name
         ?? $contract->prepared_by_name
         ?? '';
-    $preparedByPosition = $contract->prepared_by_title ?? $contract->preparedBy?->title ?? 'RCC';
+    $preparedByPosition = $contract->prepared_by_title ?? $contract->preparedBy?->title ?? 'Cemetery Admin';
     $addressParts = array_map('trim', explode(',', $contract->client?->address ?? ''));
     $barangay = $addressParts[0] ?? '';
     $municipality = $addressParts[1] ?? '';

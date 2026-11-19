@@ -68,7 +68,7 @@ const REPLAYED_TURNS = 10;
  * The Help Bot conversation window.
  *
  * Self-contained: it owns the thread, the draft and the request state, so
- * both launchers (the floating widget in the RCC/Admin shells and the navbar
+ * both launchers (the floating widget in the Cemetery Admin/Admin shells and the navbar
  * button in the Engineer header) render it without duplicating any logic.
  *
  * It stays mounted while closed — the thread survives open/close, matching
@@ -86,7 +86,7 @@ export default function HelpBotPanel({ open, onClose, className = '', style }: H
 
     const { props } = usePage();
     const user = (props as { auth?: { user?: { role?: string } | null } })?.auth?.user;
-    const isGuest = !user || !['super_admin', 'rcc', 'engineer'].includes(user.role ?? '');
+    const isGuest = !user || !['super_admin', 'cemetery_admin', 'engineer'].includes(user.role ?? '');
 
     // Follow the conversation as it grows — a new message and the typing
     // indicator both change the list height.

@@ -52,7 +52,7 @@ export default tseslint.config(
       'prefer-const': 'off',
       'no-useless-escape': 'off',
       'react-hooks/exhaustive-deps': 'off',
-      // The audit pages share the RCC table shell, so they get the same
+      // The audit pages share the Cemetery Admin table shell, so they get the same
       // relaxed set; the geometry guard below must not apply to them.
     },
   },

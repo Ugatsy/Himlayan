@@ -1,13 +1,13 @@
-# RCC Staff ↔ Client — End-to-End Process
+# Cemetery Admin ↔ Client — End-to-End Process
 
-This document describes how an RCC (Records & Cemetery Clerk) works with a client from first contact to a completed burial, using the Himlayan Memorial Park system.
+This document describes how a Cemetery Admin works with a client from first contact to a completed burial, using the Himlayan Memorial Park system.
 
 ## Roles involved
 
 | Role | Access |
 | --- | --- |
 | **Public visitor / client** | Public website (`/map`, `/inquiry`, `/inquirer-form`) |
-| **RCC Clerk** | Admin portal — Dashboard, Deceased Records, Contracts (incl. payments), Burial Permits, Reports, Map, Ordinance |
+| **Cemetery Admin** | Admin portal — Dashboard, Deceased Records, Contracts (incl. payments), Burial Permits, Reports, Map, Ordinance |
 | **Super Admin** | Everything, including User Accounts and Audit Logs |
 | **Engineer** | GIS / map editor workspace only |
 
@@ -17,12 +17,12 @@ This document describes how an RCC (Records & Cemetery Clerk) works with a clien
 2. A visitor submits a general **inquiry** at `/inquiry`, or the structured **Inquirer Form** at `/inquirer-form` (cemetery, personal + deceased details, Certificate of Death).
 
 > Notes:
-> - Public submissions create an `inquiries` row with `status = pending` and notify the RCC role.
-> - `id_number` is set to `PENDING` until the RCC confirms the client's identity.
+> - Public submissions create an `inquiries` row with `status = pending` and notify the Cemetery Admin role.
+> - `id_number` is set to `PENDING` until the Cemetery Admin confirms the client's identity.
 
-## 2. RCC intake — reviewing inquiries
+## 2. Cemetery Admin intake — reviewing inquiries
 
-1. Log in to the admin portal. The **Dashboard** (RCC Clerk Workspace) shows contract queues and outstanding balances.
+1. Log in to the admin portal. The **Dashboard** (Cemetery Admin Workspace) shows contract queues and outstanding balances.
 2. Open **Contracts** to pick up the inquiry as a contract draft — the inquiry picker there lists unconverted inquiries, and converting one links `contracts.inquiry_id` and creates the matching `deceased_records` row.
 
 ## 3. Contract registration & approval (the core flow)
@@ -33,7 +33,7 @@ In **Contracts**:
    - a memorial **lot** (`plot_id`),
    - an originating **inquiry** (`inquiry_id`),
    - or **no plot** for a plain service contract.
-2. Fill the RCC details:
+2. Fill the Cemetery Admin details:
    - contract type (`new` / `renewal`),
    - ordinance period (`pre_2002` / `2002_2013` / `2013_present`),
    - lot type (`individual` / `family`), lot area (sqm), dimension,
@@ -56,7 +56,7 @@ In **Payments**:
 2. For installment contracts, the payment is **auto-allocated** across the oldest unpaid schedules first (marked `paid` / `partial` with `paid_at`). The clerk sees the installment schedule and remaining balance before saving.
 3. Each payment **notifies the client** (`PaymentReceived`) and refreshes the contract totals.
 
-> Automated follow-up: `reminders:installment` (daily 08:00) notifies RCC/staff/super admin users via the bell and the client via `InstallmentReminder` when an installment is **due in 3 days**.
+> Automated follow-up: `reminders:installment` (daily 08:00) notifies Cemetery Admin/staff/super admin users via the bell and the client via `InstallmentReminder` when an installment is **due in 3 days**.
 
 ## 5. Burial record creation
 
@@ -68,7 +68,7 @@ In **Burial Permits**:
 
 1. **Issue a permit** against a contract: deceased, date of birth/death, death certificate number, permit fee, notes. The system assigns an `AF58-XXXXXX` permit number and records the issuer.
    - The client is notified with **BurialPermitIssued**.
-2. **Compute rental** for renewals using the RCC rental computation (new-lot fee vs. ordinance-period renewal rates) before finalizing.
+2. **Compute rental** for renewals using the Cemetery Admin rental computation (new-lot fee vs. ordinance-period renewal rates) before finalizing.
 3. **Print** the official AF-58 form (view & print modal).
 4. Track the lifecycle: `issued` → `used` / `cancelled`.
 
@@ -80,18 +80,18 @@ In **Client Notifications**:
 
 **Staff notification bell** (top-right of every admin page):
 
-- Polls the RCC's own notifications (`/api/user-notifications`).
+- Polls the Cemetery Admin's own notifications (`/api/user-notifications`).
 - Clicking an unread item marks it read and jumps to the linked page (e.g. `/admin/contracts`).
 
 ## 8. Recording client feedback
 
 In **Client Feedback**:
 
-- Record feedback against a contract: rating (1–5) and comments. Useful for the RCC to log a client's experience for reports.
+- Record feedback against a contract: rating (1–5) and comments. Useful for the Cemetery Admin to log a client's experience for reports.
 
 ## 9. Reports
 
-In **Reports**, the RCC views summary reports for the memorial services operation.
+In **Reports**, the Cemetery Admin views summary reports for the memorial services operation.
 
 ---
 
@@ -115,7 +115,7 @@ In **Reports**, the RCC views summary reports for the memorial services operatio
 
 ---
 
-## Quick reference — key API endpoints (RCC workflows)
+## Quick reference — key API endpoints (Cemetery Admin workflows)
 
 | Action | Endpoint |
 | --- | --- |
@@ -127,4 +127,4 @@ In **Reports**, the RCC views summary reports for the memorial services operatio
 | Convert an inquiry to a contract | `POST /api/contracts` with `inquiry_id` |
 | List / drop unconverted inquiries | `GET /api/inquiries`, `DELETE /api/inquiries/{id}` |
 | Issue burial permit | `POST /api/contracts/{contract}/burial-permit` |
-| RCC notifications (bell) | `GET /api/user-notifications`, `POST .../{id}/read`, `POST .../read-all` |
+| Cemetery Admin notifications (bell) | `GET /api/user-notifications`, `POST .../{id}/read`, `POST .../read-all` |

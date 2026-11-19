@@ -51,11 +51,11 @@ class AdminPresenceChannelTest extends TestCase
         self::assertSame((string) $admin->id, $channelData['user_id']);
     }
 
-    public function test_rcc_user_may_authorize_the_admin_presence_channel(): void
+    public function test_cemetery_admin_user_may_authorize_the_admin_presence_channel(): void
     {
-        $rcc = User::factory()->create(['role' => User::ROLE_RCC]);
+        $cemeteryAdmin = User::factory()->create(['role' => User::ROLE_CEMETERY_ADMIN]);
 
-        $response = $this->actingAs($rcc)->postJson('/broadcasting/auth', [
+        $response = $this->actingAs($cemeteryAdmin)->postJson('/broadcasting/auth', [
             'socket_id' => '123.456',
             'channel_name' => 'presence-admin.presence',
         ]);
@@ -64,7 +64,7 @@ class AdminPresenceChannelTest extends TestCase
 
         $channelData = json_decode((string) $response->json('channel_data'), true);
 
-        self::assertSame((string) $rcc->id, $channelData['user_id']);
+        self::assertSame((string) $cemeteryAdmin->id, $channelData['user_id']);
     }
 
     public function test_engineer_may_authorize_the_admin_presence_channel(): void

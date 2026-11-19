@@ -12,7 +12,7 @@ use Illuminate\Http\RedirectResponse;
  *
  * The role home always wins when the session holds no deep link. A stored
  * "intended" URL is honored only when it points inside an area the user's own
- * role may reach — otherwise a stale deep link (e.g. /rcc/map opened while
+ * role may reach — otherwise a stale deep link (e.g. /cemetery-admin/map opened while
  * logged out) would override the role decision and bounce any user into a
  * 403 regardless of who they are.
  */
@@ -35,7 +35,7 @@ class PostLoginRedirector
 
     /**
      * The role home destination — no session (intended URL) involved.
-     * engineer → /engineer, rcc → /rcc/dashboard, everyone else → /dashboard
+     * engineer → /engineer, cemetery_admin → /cemetery-admin/dashboard, everyone else → /dashboard
      * (which itself role-dispatches to /admin/dashboard).
      */
     public function homeFor(User $user): string
@@ -44,15 +44,15 @@ class PostLoginRedirector
             return route('engineer.home', absolute: false);
         }
 
-        if ($user->isRcc()) {
-            return route('rcc.dashboard', absolute: false);
+        if ($user->isCemeteryAdmin()) {
+            return route('cemetery-admin.dashboard', absolute: false);
         }
 
         return route('dashboard', absolute: false);
     }
 
     /**
-     * Role-namespaced areas (/engineer, /rcc, /admin) are private to their
+     * Role-namespaced areas (/engineer, /cemetery-admin, /admin) are private to their
      * role; everything else (shared pages such as /dashboard or /profile,
      * legacy paths, public pages) stays reachable for any signed-in user.
      */
@@ -68,8 +68,8 @@ class PostLoginRedirector
             return $user->isEngineer();
         }
 
-        if ($this->within($path, '/rcc')) {
-            return $user->isRcc();
+        if ($this->within($path, '/cemetery-admin')) {
+            return $user->isCemeteryAdmin();
         }
 
         if ($this->within($path, '/admin')) {

@@ -10,7 +10,7 @@ use Symfony\Component\HttpFoundation\Response;
 class EnsureUserRole
 {
     /**
-     * Usage: `role:rcc,super_admin` logs denials as HIGH-risk security events.
+     * Usage: `role:cemetery_admin,super_admin` logs denials as HIGH-risk security events.
      * Append the special token `silent` (e.g. `role:engineer,silent`) to deny
      * WITHOUT writing an activity-log entry — used for areas like the
      * engineer workspace where staff pokes are not security-relevant.

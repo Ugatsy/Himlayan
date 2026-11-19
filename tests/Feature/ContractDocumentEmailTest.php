@@ -26,19 +26,20 @@ use Tests\TestCase;
 class ContractDocumentEmailTest extends TestCase
 {
     use RefreshDatabase;
+    use \Tests\Support\RenewsContracts;
 
-    private User $rccUser;
+    private User $cemeteryAdminUser;
 
     protected function setUp(): void
     {
         parent::setUp();
 
-        $this->rccUser = User::create([
-            'id' => 'test-rcc-docmail',
-            'name' => 'Test RCC DocMail',
-            'email' => 'rcc-docmail@himlayan.gov.ph',
+        $this->cemeteryAdminUser = User::create([
+            'id' => 'test-cemetery-admin-docmail',
+            'name' => 'Test Cemetery Admin DocMail',
+            'email' => 'cemetery-admin-docmail@himlayan.gov.ph',
             'password' => 'Admin@123',
-            'role' => 'rcc',
+            'role' => 'cemetery_admin',
             'is_active' => true,
         ]);
     }
@@ -119,7 +120,7 @@ class ContractDocumentEmailTest extends TestCase
         $client = $this->makeClient();
         $contract = $this->makePaidContract($client);
 
-        $this->actingAs($this->rccUser)
+        $this->actingAs($this->cemeteryAdminUser)
             ->postJson("/api/contracts/{$contract->id}/generate")
             ->assertOk()
             ->assertJsonPath('document_email.status', 'sent')
@@ -157,7 +158,7 @@ class ContractDocumentEmailTest extends TestCase
         $client = $this->makeClient();
         $contract = $this->makeApprovedContract($client);
 
-        $this->actingAs($this->rccUser)
+        $this->actingAs($this->cemeteryAdminUser)
             ->postJson("/api/contracts/{$contract->id}/release")
             ->assertOk()
             ->assertJsonPath('data.status', Contract::STATUS_RELEASED)
@@ -183,34 +184,34 @@ class ContractDocumentEmailTest extends TestCase
         Mail::fake();
         $client = $this->makeClient();
         $contract = $this->makeApprovedContract($client, [
+            'status' => Contract::STATUS_RELEASED,
             'contract_date' => now()->subYears(10)->toDateString(),
+            'commencement_date' => now()->subYears(10)->toDateString(),
+            'expiration_date' => now()->toDateString(),
         ]);
 
-        $this->actingAs($this->rccUser)
-            ->postJson("/api/contracts/{$contract->id}/renew", [
-                'add_deceased' => false,
-                'payment_amount' => 15000,
-                'payment_date' => now()->toDateString(),
-                'receipt_number' => 'OR-REN-'.random_int(1000, 9999),
-                'payment_method' => 'cash',
-            ])
+        $response = $this->postRenewal($this->cemeteryAdminUser, $contract)
             ->assertOk()
             ->assertJsonPath('document_email.status', 'sent')
             ->assertJsonPath('document_email.email_type', 'CONTRACT_DOCUMENT_RENEWED');
 
-        Mail::assertSent(ContractDocumentMail::class, function (ContractDocumentMail $mail) use ($contract): bool {
+        // The renewal is its own contract: that cycle's document is what gets emailed.
+        $renewal = Contract::findOrFail($response->json('data.id'));
+
+        Mail::assertSent(ContractDocumentMail::class, function (ContractDocumentMail $mail) use ($renewal): bool {
             return $mail->hasTo('client.docmail@example.com')
                 && $mail->emailType === 'CONTRACT_DOCUMENT_RENEWED'
                 && str_starts_with($mail->subjectLine, 'Your Renewed Himlayan Cemetery Contract')
-                && $mail->contract->is($contract);
+                && $mail->contract->is($renewal);
         });
 
         $this->assertDatabaseHas('email_logs', [
             'email_type' => 'CONTRACT_DOCUMENT_RENEWED',
             'status' => 'sent',
-            'related_id' => $contract->id,
+            'related_id' => $renewal->id,
         ]);
-        $this->assertSame(Contract::STATUS_PAID, $contract->fresh()->status);
+        $this->assertSame(Contract::STATUS_PAID, $renewal->status);
+        $this->assertSame(Contract::STATUS_RELEASED, $contract->fresh()->status);
     }
 
     public function test_email_failure_does_not_roll_back_the_release(): void
@@ -226,7 +227,7 @@ class ContractDocumentEmailTest extends TestCase
             'mail.mailers.smtp.timeout' => 1,
         ]);
 
-        $this->actingAs($this->rccUser)
+        $this->actingAs($this->cemeteryAdminUser)
             ->postJson("/api/contracts/{$contract->id}/finalize")
             ->assertOk()
             ->assertJsonPath('data.contract.status', Contract::STATUS_RELEASED)
@@ -252,7 +253,7 @@ class ContractDocumentEmailTest extends TestCase
         $client = $this->makeClient(null);
         $contract = $this->makeApprovedContract($client);
 
-        $this->actingAs($this->rccUser)
+        $this->actingAs($this->cemeteryAdminUser)
             ->postJson("/api/contracts/{$contract->id}/finalize")
             ->assertOk()
             ->assertJsonPath('data.contract.status', Contract::STATUS_RELEASED)
@@ -304,11 +305,11 @@ class ContractDocumentEmailTest extends TestCase
         $client = $this->makeClient();
         $contract = $this->makeApprovedContract($client);
 
-        $this->actingAs($this->rccUser)
+        $this->actingAs($this->cemeteryAdminUser)
             ->postJson("/api/contracts/{$contract->id}/release")
             ->assertOk();
 
-        $this->actingAs($this->rccUser)
+        $this->actingAs($this->cemeteryAdminUser)
             ->getJson("/api/contracts/{$contract->id}/workspace")
             ->assertOk()
             ->assertJsonPath('data.document_email.has_client_email', true)

@@ -170,7 +170,7 @@ class Plot extends Model
      * A contract-linked record also gets plot_id derived server-side so the
      * two links stay in sync, but only a record with no contract counts as a
      * "direct" plot occupant. Otherwise every contract record would be listed
-     * twice in the RCC panel.
+     * twice in the Cemetery Admin panel.
      */
     public function deceasedRecords(): HasMany
     {
@@ -280,6 +280,7 @@ class Plot extends Model
     public function heldContracts(): HasMany
     {
         return $this->contracts()
+            ->whereNull('renewed_from_contract_id')
             ->whereNotIn('status', [
                 Contract::STATUS_CANCELLED,
                 Contract::STATUS_FOR_PLOT_ASSIGNMENT,
@@ -378,7 +379,7 @@ class Plot extends Model
 
     /**
      * Contracts that are NOT occupying a slot (draft / cancelled /
-     * for_plot_assignment). Used by the RCC map UI to distinguish a
+     * for_plot_assignment). Used by the Cemetery Admin map UI to distinguish a
      * plot with no contracts at all from one that only has held/draft
      * contracts (which cannot yet carry deceased records).
      */
@@ -421,7 +422,7 @@ class Plot extends Model
     }
 
     /**
-     * Directly linked deceased records for the RCC sidebar. Contract-linked
+     * Directly linked deceased records for the Cemetery Admin sidebar. Contract-linked
      * records are exposed through occupying_contracts instead.
      *
      * @return array<int, array{id: string, full_name: string|null, first_name: string|null, last_name: string|null, date_of_birth: string|null, date_of_death: string|null, data_status: string|null, is_verified: bool, section?: string|null}>

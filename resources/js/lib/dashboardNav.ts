@@ -29,7 +29,7 @@ export interface DashboardNavItem {
  * instead of hardcoding one set of links. A user on /profile can always get
  * back to the workspace they came from.
  *
- * NOTE: AdminLayout and RccLayout still declare their own arrays — they own
+ * NOTE: AdminLayout and CemeteryAdminLayout still declare their own arrays — they own
  * the two role shells and were deliberately left untouched in this pass. This
  * module is the natural consolidation point if they are ever merged.
  */
@@ -42,12 +42,12 @@ const adminNav: DashboardNavItem[] = [
     { name: 'Help & Guide', path: '/guide', icon: BookOpen },
 ];
 
-const rccNav: DashboardNavItem[] = [
-    { name: 'Dashboard', path: '/rcc/dashboard', icon: LayoutDashboard, module: 'dashboard' },
-    { name: 'Contracts', path: '/rcc/contracts', icon: FileText, module: 'contracts' },
-    { name: 'Map', path: '/rcc/map', icon: MapPin, module: 'map' },
-    { name: 'Reports', path: '/rcc/reports', icon: Briefcase, module: 'reports' },
-    { name: 'Ordinance', path: '/rcc/ordinance', icon: Scale, module: 'ordinance' },
+const cemeteryAdminNav: DashboardNavItem[] = [
+    { name: 'Dashboard', path: '/cemetery-admin/dashboard', icon: LayoutDashboard, module: 'dashboard' },
+    { name: 'Contracts', path: '/cemetery-admin/contracts', icon: FileText, module: 'contracts' },
+    { name: 'Map', path: '/cemetery-admin/map', icon: MapPin, module: 'map' },
+    { name: 'Reports', path: '/cemetery-admin/reports', icon: Briefcase, module: 'reports' },
+    { name: 'Ordinance', path: '/cemetery-admin/ordinance', icon: Scale, module: 'ordinance' },
     { name: 'Help & Guide', path: '/guide', icon: BookOpen },
 ];
 
@@ -71,8 +71,8 @@ export function navItemsForRole(role: UserRole | undefined | null): DashboardNav
     switch (role) {
         case 'super_admin':
             return adminNav;
-        case 'rcc':
-            return rccNav;
+        case 'cemetery_admin':
+            return cemeteryAdminNav;
         case 'engineer':
             return engineerNav;
         default:
@@ -97,10 +97,10 @@ export function filterNavByFeatures(
     return items.filter((item) => {
         if (!item.module) return true;
         // super_admin short-circuits FeatureService::roleCan() to true for
-        // every module, so only rcc has a meaningful matrix to read.
-        if (role !== 'rcc') return true;
+        // every module, so only cemetery_admin has a meaningful matrix to read.
+        if (role !== 'cemetery_admin') return true;
 
-        const roles = features.roles?.rcc;
+        const roles = features.roles?.cemetery_admin;
         const entry = roles?.[item.module as keyof typeof roles];
         if (!(entry?.enabled ?? true)) return false;
 
@@ -119,8 +119,8 @@ export function roleContextFor(role: UserRole | undefined | null): string {
     switch (role) {
         case 'super_admin':
             return 'System Administration';
-        case 'rcc':
-            return 'RCC Staff Workspace';
+        case 'cemetery_admin':
+            return 'Cemetery Admin Workspace';
         case 'engineer':
             return 'Engineer Workspace';
         default:

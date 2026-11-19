@@ -22,7 +22,7 @@ class ReferenceImageController extends Controller
     {
         $query = ReferenceImage::query();
 
-        if ($request->boolean('public_map') || ! in_array($request->user()?->role, ['engineer', 'super_admin', 'rcc'], true)) {
+        if ($request->boolean('public_map') || ! in_array($request->user()?->role, ['engineer', 'super_admin', 'cemetery_admin'], true)) {
             $query->where('public_visible', true);
         }
 

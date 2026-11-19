@@ -19,11 +19,11 @@ Accounts in this system are created through **four live paths**: a public `/regi
 password sign-up, the newly added Google OAuth callback that auto-provisions users, the
 super-admin panel (`POST /api/users`), and the seeders (which ship the published password
 `Admin@123` for `admin@himlayan.gov.ph` plus two staff accounts). The two **self-service
-paths assign no role explicitly, so new users inherit the database default of `rcc`** —
-and with the seeded feature flags, `rcc` unlocks the entire operational surface (clients,
+paths assign no role explicitly, so new users inherit the database default of `cemetery_admin`** —
+and with the seeded feature flags, `cemetery_admin` unlocks the entire operational surface (clients,
 contracts, payments, burials, inquiries, map editing, and even the audit log). The single
 biggest risk today is that **any person on Earth with a Gmail account — or even no Google
-account at all, via `/register` — can grant themselves a fully active `rcc` account with
+account at all, via `/register` — can grant themselves a fully active `cemetery_admin` account with
 no allowlist, no approval, and no enforced email verification.** A secondary existential
 risk sits in `deploy/entrypoint.sh:94`, which runs `migrate:fresh` (database wipe) plus a
 reseed of the known admin password on every container start.
@@ -47,9 +47,9 @@ reseed of the known admin password on every container start.
   - `Auth::login($user)` at **:48** — logged in immediately, then redirected to the
     role-aware `/dashboard`
 - **Conditions to trigger:** any unauthenticated visitor with a valid email format.
-- **Default role:** **`rcc`** — no `role` value is passed, so the column default applies
+- **Default role:** **`cemetery_admin`** — no `role` value is passed, so the column default applies
   (`database/migrations/0001_01_01_000000_create_users_table.php:16`
-  → `enum('role', ['super_admin','rcc','engineer'])->default('rcc')`).
+  → `enum('role', ['super_admin','cemetery_admin','engineer'])->default('cemetery_admin')`).
 - **`is_active`:** column default `true` (same migration, :17) → **active instantly**.
 - **Email verification:** **NO (not enforced).** See weakness #3 — the `verified`
   middleware is a no-op for this model.
@@ -72,7 +72,7 @@ reseed of the known admin password on every container start.
 - **Conditions:** a Google account with any email address (Gmail, Google Workspace,
   school accounts — all pass). **No domain check, no invitation, no admin approval, no
   provisioned-account audit log entry.**
-- **Default role:** **`rcc`** (same column default; the in-memory model is refreshed at
+- **Default role:** **`cemetery_admin`** (same column default; the in-memory model is refreshed at
   :170 so the default is picked up).
 - **Email verification:** auto-set when Google asserts `email_verified=true`
   (effectively always for Google accounts) — but again not enforced anywhere.
@@ -83,7 +83,7 @@ reseed of the known admin password on every container start.
 - **Routes:** `POST /api/users`, `PUT`, `DELETE`, `POST .../suspend`, `.../reactivate`
   — `routes/web.php:221-228`, all gated `role:super_admin` inside the `auth` group.
 - **Controller:** `app/Http/Controllers/Api/UserController.php`
-  - `store()` at **:39-68** — role validated `in:super_admin,rcc,engineer` (:46),
+  - `store()` at **:39-68** — role validated `in:super_admin,cemetery_admin,engineer` (:46),
     password optional
   - **:57 — `'password' => Hash::make($data['password'] ?? 'Admin@123')`** → an admin
     who leaves the password blank creates an account with the well-known demo password
@@ -101,9 +101,9 @@ reseed of the known admin password on every container start.
   |----|-------|------|----------|----------|
   | `usr-1` | `admin@himlayan.gov.ph` | `super_admin` | `Admin@123` (:25) | yes (:32) |
   | … | `jameson@example.com` | `engineer` | `Admin@123` | no |
-  | … | `jose@example.com` | `rcc` | `Admin@123` | no |
+  | … | `jose@example.com` | `cemetery_admin` | `Admin@123` | no |
 - `database/seeders/DatabaseSeeder.php:16-22` calls `UserSeeder` first, then
-  `SettingSeeder` (which turns **on every `role.rcc.*` module** — see Roles section).
+  `SettingSeeder` (which turns **on every `role.cemetery_admin.*` module** — see Roles section).
 - **Deployment multiplier:** `deploy/entrypoint.sh:94` runs
   `php artisan migrate:fresh --force` on **every container start**, and **:97
   unconditionally reseeds `UserSeeder`** — a restart = full wipe + fresh `Admin@123`
@@ -125,23 +125,23 @@ reseed of the known admin password on every container start.
 
 ## 👥 Roles & Permissions
 
-The role enum has exactly **three** values (`super_admin`, `rcc`, `engineer`) — there is
+The role enum has exactly **three** values (`super_admin`, `cemetery_admin`, `engineer`) — there is
 no generic `admin` or `staff` role despite older docs mentioning them.
 
 | Role | How Assigned | What They Can Access |
 |------|--------------|----------------------|
-| `super_admin` | Seeder (`usr-1`); admin panel (`in:super_admin,rcc,engineer`) | Everything. Bypasses all feature flags (`FeatureService::roleCan()` at `app/Services/FeatureService.php:147-149`). `/admin/*` pages: users CRUD, settings, feature control panel, audit log (`routes/web.php:113-126`); API: `/api/users*`, `/api/settings*`, `/api/features*` (`routes/web.php:221-238`) |
-| `rcc` | **DB default for every self-created account**; admin panel | `/rcc/*` pages (`routes/web.php:129-161`) + API gated by `feature_for_role:*`. **All `role.rcc.*` flags default ON** (`SettingSeeder`): `audit`, `burials`, `contracts`, `dashboard`, `inquiries`, `map`, `map_editor`, `ordinance`, `pathways`, `payments`, `plots`, `records`, `reports` → can create/modify clients, contracts, payments, burials, inquiries, **edit the cemetery map**, and **read the audit log** (`GET /api/audit`, `routes/web.php:218`) |
+| `super_admin` | Seeder (`usr-1`); admin panel (`in:super_admin,cemetery_admin,engineer`) | Everything. Bypasses all feature flags (`FeatureService::roleCan()` at `app/Services/FeatureService.php:147-149`). `/admin/*` pages: users CRUD, settings, feature control panel, audit log (`routes/web.php:113-126`); API: `/api/users*`, `/api/settings*`, `/api/features*` (`routes/web.php:221-238`) |
+| `cemetery_admin` | **DB default for every self-created account**; admin panel | `/cemetery-admin/*` pages (`routes/web.php:129-161`) + API gated by `feature_for_role:*`. **All `role.cemetery_admin.*` flags default ON** (`SettingSeeder`): `audit`, `burials`, `contracts`, `dashboard`, `inquiries`, `map`, `map_editor`, `ordinance`, `pathways`, `payments`, `plots`, `records`, `reports` → can create/modify clients, contracts, payments, burials, inquiries, **edit the cemetery map**, and **read the audit log** (`GET /api/audit`, `routes/web.php:218`) |
 | `engineer` | Admin panel | `/engineer/*` workspace (`routes/web.php:164-168`, `role:engineer,silent`) — GIS map editing tools |
 
 - **Enforcement:** `app/Http/Middleware/EnsureUserRole.php:18-45` — server-side;
   mismatch → **403 + `ACCESS_DENIED` high-risk activity log entry** (:29). A second
   layer, `EnsureFeatureForRole`, gates each API module and also logs denials.
-- **A brand-new Google (or `/register`) user lands as `rcc`** → after login is redirected
-  to `/rcc/dashboard` and can immediately use every `role.rcc.*` module listed above.
+- **A brand-new Google (or `/register`) user lands as `cemetery_admin`** → after login is redirected
+  to `/cemetery-admin/dashboard` and can immediately use every `role.cemetery_admin.*` module listed above.
   They **cannot** reach `/admin/*` or user management (`role:super_admin` at
   `routes/web.php:113`).
-- **Roles are never auto-assigned above `rcc`** on any self-service path, and
+- **Roles are never auto-assigned above `cemetery_admin`** on any self-service path, and
   `ProfileController::update` (`app/Http/Controllers/Api/ProfileController.php:33-46`)
   validates a field allowlist that **does not include `role`** → no self-privilege
   escalation via profile updates.
@@ -182,7 +182,7 @@ no generic `admin` or `staff` role despite older docs mentioning them.
 - **OAuth `state` parameter enforced** (Socialite session state, `InvalidStateException`
   handled) → no CSRF login-forgery on the callback.
 - **No self-service privilege escalation:** `role` never mass-assignable from profile;
-  admin API validates `in:super_admin,rcc,engineer`; suspension cannot target
+  admin API validates `in:super_admin,cemetery_admin,engineer`; suspension cannot target
   `super_admin` or yourself.
 - **Credential hygiene basics:** `password`/`remember_token` hidden from JSON via
   `#[Hidden]` (`User.php:15`), bcrypt via `hashed` cast, `BCRYPT_ROUNDS=12`,
@@ -196,8 +196,8 @@ no generic `admin` or `staff` role despite older docs mentioning them.
 
 | # | Weakness | Severity | Exploit Scenario | Business Impact |
 |---|----------|----------|------------------|-----------------|
-| 1 | **Open Google SSO auto-provisioning** — any Google account becomes an active `rcc` user (`GoogleAuthController.php:157`) | **CRITICAL** | Attacker clicks "Sign in with Google" with `attacker@gmail.com` → instantly `rcc` | Full RCC surface: client/contract/payment/burial PII, create & mutate financial records, edit the cemetery map, read audit logs |
-| 2 | **Public `/register` is open** and grants the same `rcc` powers with zero friction (`routes/auth.php:16-19`) | **CRITICAL** | `POST /register` with any email + 8-char password → logged straight into `/rcc/dashboard` | Same as #1, no Google account needed; also scriptable for bulk account/DB pollution |
+| 1 | **Open Google SSO auto-provisioning** — any Google account becomes an active `cemetery_admin` user (`GoogleAuthController.php:157`) | **CRITICAL** | Attacker clicks "Sign in with Google" with `attacker@gmail.com` → instantly `cemetery_admin` | Full Cemetery Admin surface: client/contract/payment/burial PII, create & mutate financial records, edit the cemetery map, read audit logs |
+| 2 | **Public `/register` is open** and grants the same `cemetery_admin` powers with zero friction (`routes/auth.php:16-19`) | **CRITICAL** | `POST /register` with any email + 8-char password → logged straight into `/cemetery-admin/dashboard` | Same as #1, no Google account needed; also scriptable for bulk account/DB pollution |
 | 3 | **Email verification is never enforced** — `App\Models\User` does **not** implement `MustVerifyEmail` (interface commented out at `User.php:5`), so the `verified` middleware on every guarded route passes unconditionally (`EnsureEmailIsVerified` only blocks `MustVerifyEmail` instances) | **HIGH** | Register/SSO with someone else's address (e.g. `director@himlayan.gov.ph`); the UI then displays an official-looking email in dashboards/audit rows | Impersonation inside the system, poisoned audit trails, false attribution of actions |
 | 4 | **Known default passwords** — seeder ships `Admin@123` (`UserSeeder.php:25`, published in README/DEPLOYMENT docs) and admin-created blank passwords silently default to `Admin@123` (`UserController.php:57`) | **HIGH** | If prod credentials were never rotated: log in as `admin@himlayan.gov.ph` → full `super_admin` (users, settings, feature flags) | Total system compromise; per DEPLOYMENT_READINESS, rotation is unverified |
 | 5 | **`deploy/entrypoint.sh:94` runs `migrate:fresh --force` on every container start** + unconditional `UserSeeder` at **:97** | **HIGH** | Any container/VPS restart wipes production data and reinstalls the known-password admin | Catastrophic data loss **and** re-exposure of default credentials — this is a data-integrity issue with an account-security payoff |
@@ -347,7 +347,7 @@ Remaining material gaps: **#3 (email verification not enforced)**, **#9 (no logi
 2. **Should new accounts require admin approval before activation**, or is an
    allowlisted domain alone sufficient?
 3. **Should roles ever be auto-assigned?** Today every self-service account silently
-   becomes `rcc` with full contracts/payments/map powers — should self-service users get
+   becomes `cemetery_admin` with full contracts/payments/map powers — should self-service users get
    a new read-only role instead?
 4. **Is public password registration still desired at all**, or should `/register` be
    removed and accounts be admin-created/invite-only?

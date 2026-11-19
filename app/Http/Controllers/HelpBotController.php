@@ -58,7 +58,7 @@ class HelpBotController extends Controller
 
         $message = trim($validated['message']);
         $role = (string) ($request->user()?->role ?? '');
-        $isStaff = in_array($role, [User::ROLE_SUPER_ADMIN, User::ROLE_RCC, User::ROLE_ENGINEER], true);
+        $isStaff = in_array($role, [User::ROLE_SUPER_ADMIN, User::ROLE_CEMETERY_ADMIN, User::ROLE_ENGINEER], true);
 
         // Contract numbers / lot names in the message become live database
         // results — role-scoped by HelpBotLiveData before the provider call.
@@ -218,7 +218,7 @@ class HelpBotController extends Controller
 
         $fallbackContact = match ($role) {
             User::ROLE_ENGINEER => 'the Engineering Lead or the System Administrator',
-            User::ROLE_RCC => 'the RCC Supervisor',
+            User::ROLE_CEMETERY_ADMIN => 'the Cemetery Admin Supervisor',
             User::ROLE_SUPER_ADMIN => 'IT Support',
             default => 'the cemetery office',
         };
@@ -251,7 +251,7 @@ class HelpBotController extends Controller
             // prompt and refusing correct balance answers.
             "- If the LIVE DATABASE RESULTS begin with the words 'Access Denied', politely explain in your own words that the user's role does not have permission to view that data — never quote the internal Access Denied line verbatim. When the LIVE DATABASE RESULTS contain actual records, never refuse — answer from them directly.",
             "- Never invent a permission restriction. A role limitation exists ONLY when the LIVE DATABASE RESULTS begin with 'Access Denied'; otherwise, never tell the user they lack access. If the requested list or data is not in the LIVE DATABASE RESULTS, say you don't have it and point to the right page instead.",
-            "- Deceased records are managed in Reports (/rcc/reports, Deceased tab). If asked to list deceased names, direct the user there with [Deceased records](/rcc/reports) — do not attempt to enumerate them and do not claim an access restriction.",
+            "- Deceased records are managed in Reports (/cemetery-admin/reports, Deceased tab). If asked to list deceased names, direct the user there with [Deceased records](/cemetery-admin/reports) — do not attempt to enumerate them and do not claim an access restriction.",
             "- Never guess or invent database data. If the database results are empty, say you couldn't find the record.",
             '- If the user asks how many plots or contracts exist, use the LIVE DATABASE RESULTS to give them the exact number.',
             "- If the User Guide does not cover the question, say so plainly and suggest contacting {$fallbackContact}. Never invent features, menus or steps.",
@@ -271,9 +271,9 @@ class HelpBotController extends Controller
             $lines[] = '- When directing the user to a page, format the link as [Link Text](/route). Do not use external links.';
             $lines[] = '';
             $lines[] = 'Valid internal routes:';
-            $lines[] = 'RCC Dashboard: /rcc/dashboard';
-            $lines[] = 'Contracts: /rcc/contracts';
-            $lines[] = 'Reports: /rcc/reports';
+            $lines[] = 'Cemetery Admin Dashboard: /cemetery-admin/dashboard';
+            $lines[] = 'Contracts: /cemetery-admin/contracts';
+            $lines[] = 'Reports: /cemetery-admin/reports';
             $lines[] = 'Engineer Workspace: /engineer/workspace';
             $lines[] = 'Admin Dashboard: /admin/dashboard';
             $lines[] = 'User Accounts: /admin/users';

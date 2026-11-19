@@ -16,7 +16,7 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
 
 /**
- * Covers POST /api/import/contracts — the RCC "Import Deed Contracts" flow.
+ * Covers POST /api/import/contracts — the Cemetery Admin "Import Deed Contracts" flow.
  *
  * These paths had no direct coverage at all, which is how a 5000-row import
  * reached production and died on the 512MB / 120s limits without a failing
@@ -28,14 +28,14 @@ class ContractImportTest extends TestCase
 {
     use RefreshDatabase;
 
-    private function rccUser(): User
+    private function cemeteryAdminUser(): User
     {
         return User::create([
-            'id' => 'test-rcc-import',
-            'name' => 'Test RCC Clerk',
-            'email' => 'test-rcc-import@himlayan.gov.ph',
+            'id' => 'test-cemetery-admin-import',
+            'name' => 'Test Cemetery Admin Clerk',
+            'email' => 'test-cemetery-admin-import@himlayan.gov.ph',
             'password' => 'Admin@123',
-            'role' => 'rcc',
+            'role' => 'cemetery_admin',
             'is_active' => true,
         ]);
     }
@@ -55,9 +55,9 @@ class ContractImportTest extends TestCase
     }
 
     #[DataProvider('integrationJourneys')]
-    public function test_engineer_rcc_public_matching_journey(string $reference, bool $plotFirst, bool $standalone): void
+    public function test_engineer_cemetery_admin_public_matching_journey(string $reference, bool $plotFirst, bool $standalone): void
     {
-        $rcc = $this->rccUser();
+        $cemeteryAdmin = $this->cemeteryAdminUser();
         $engineer = User::factory()->create(['role' => 'engineer', 'is_active' => true]);
         $createPlot = function () use ($engineer, $reference): string {
             $response = $this->actingAs($engineer)->postJson('/api/plots', [
@@ -74,7 +74,7 @@ class ContractImportTest extends TestCase
         if ($standalone) {
             $row['record_type'] = 'deceased_only';
         }
-        $import = $this->actingAs($rcc)->postJson('/api/import/contracts', [
+        $import = $this->actingAs($cemeteryAdmin)->postJson('/api/import/contracts', [
             'rows' => [$row], 'historical_occupancy_register' => true,
         ])->assertOk()->assertJsonPath('created', 1);
         if (! $plotFirst) {
@@ -91,7 +91,7 @@ class ContractImportTest extends TestCase
         $this->actingAs($engineer)->getJson('/api/plots/'.$plotId)->assertOk()
             ->assertJsonPath('data.occupancy_summary.used_capacity', 1)
             ->assertJsonPath('data.occupancy_summary.remaining_capacity', 0);
-        $this->actingAs($rcc)->postJson('/api/reconciliation/confirm')->assertOk()
+        $this->actingAs($cemeteryAdmin)->postJson('/api/reconciliation/confirm')->assertOk()
             ->assertJsonPath('summary.total_candidates', 0);
         $this->app['auth']->forgetGuards();
         $this->getJson('/api/plots/search-deceased?q=integration memorial')->assertOk()
@@ -147,7 +147,7 @@ class ContractImportTest extends TestCase
 
     public function test_imports_contract_rows_and_links_them_to_one_batch(): void
     {
-        $user = $this->rccUser();
+        $user = $this->cemeteryAdminUser();
 
         $response = $this->actingAs($user)->postJson('/api/import/contracts', [
             'rows' => [$this->row(), $this->row(['client_name' => 'Peter Parker', 'deceased_name' => 'May Parker'])],
@@ -179,7 +179,7 @@ class ContractImportTest extends TestCase
 
     public function test_imported_contract_stores_normalized_values(): void
     {
-        $user = $this->rccUser();
+        $user = $this->cemeteryAdminUser();
 
         $response = $this->actingAs($user)->postJson('/api/import/contracts', [
             'rows' => [$this->row()],
@@ -206,7 +206,7 @@ class ContractImportTest extends TestCase
 
     public function test_row_without_client_name_is_skipped_with_an_actionable_reason(): void
     {
-        $user = $this->rccUser();
+        $user = $this->cemeteryAdminUser();
 
         $response = $this->actingAs($user)->postJson('/api/import/contracts', [
             'rows' => [
@@ -230,27 +230,26 @@ class ContractImportTest extends TestCase
         $this->assertSame('partial', ImportBatch::findOrFail($response->json('batch_id'))->status);
     }
 
-    public function test_unparseable_date_skips_only_that_row(): void
+    public function test_unreadable_date_is_left_blank_and_the_row_is_still_imported(): void
     {
-        $user = $this->rccUser();
+        $user = $this->cemeteryAdminUser();
 
         $response = $this->actingAs($user)->postJson('/api/import/contracts', [
-            'rows' => [$this->row(['date_paid' => 'not-a-date']), $this->row()],
+            'rows' => [$this->row(['date_of_death' => 'not-a-date'])],
             'source_file' => 'legacy-ledger.xlsx',
         ]);
 
         $response->assertOk()
             ->assertJsonPath('created', 1)
-            ->assertJsonPath('skipped', 1);
+            ->assertJsonPath('skipped', 0);
 
-        $errors = $response->json('errors');
-        $this->assertStringContainsString('unparseable date_paid', $errors[0]['error']);
-        $this->assertSame(1, Contract::count());
+        $this->assertStringContainsString('Unreadable date_of_death', $response->json('warnings')[0]['warning']);
+        $this->assertNull(DeceasedRecord::sole()->date_of_death);
     }
 
     public function test_non_enum_contract_and_payment_types_fall_back_to_defaults(): void
     {
-        $user = $this->rccUser();
+        $user = $this->cemeteryAdminUser();
 
         $response = $this->actingAs($user)->postJson('/api/import/contracts', [
             'rows' => [$this->row(['contract_type' => 'wholesale', 'payment_type' => 'cheque'])],
@@ -266,7 +265,7 @@ class ContractImportTest extends TestCase
 
     public function test_amount_columns_tolerate_ledger_formatting(): void
     {
-        $user = $this->rccUser();
+        $user = $this->cemeteryAdminUser();
 
         $response = $this->actingAs($user)->postJson('/api/import/contracts', [
             'rows' => [$this->row(['total_amount' => '15,000.00', 'amount_paid' => 'P 7,500'])],
@@ -286,7 +285,7 @@ class ContractImportTest extends TestCase
 
     public function test_contract_numbers_are_unique_across_a_large_import(): void
     {
-        $user = $this->rccUser();
+        $user = $this->cemeteryAdminUser();
 
         // 400 rows used to draw from only 9000 random_int(1000,9999) values with
         // no uniqueness check — duplicates were a matter of time on real ledgers.
@@ -307,7 +306,7 @@ class ContractImportTest extends TestCase
 
     public function test_import_accepts_a_spreadsheet_contract_number_when_provided(): void
     {
-        $user = $this->rccUser();
+        $user = $this->cemeteryAdminUser();
 
         $response = $this->actingAs($user)->postJson('/api/import/contracts', [
             'rows' => [$this->row(['contract_number' => 'HMC-2016-0001'])],
@@ -320,7 +319,7 @@ class ContractImportTest extends TestCase
 
     public function test_legacy_placeholders_are_not_kept_as_a_plot_location(): void
     {
-        $user = $this->rccUser();
+        $user = $this->cemeteryAdminUser();
 
         $response = $this->actingAs($user)->postJson('/api/import/contracts', [
             'rows' => [$this->row(['loc' => 'n/a', 'tomb' => 'undefined'])],
@@ -333,7 +332,7 @@ class ContractImportTest extends TestCase
 
     public function test_row_without_amount_paid_falls_back_to_total_amount(): void
     {
-        $user = $this->rccUser();
+        $user = $this->cemeteryAdminUser();
 
         $response = $this->actingAs($user)->postJson('/api/import/contracts', [
             'rows' => [$this->row(['amount_paid' => null])],
@@ -350,7 +349,7 @@ class ContractImportTest extends TestCase
 
     public function test_row_without_any_amount_creates_no_payment(): void
     {
-        $user = $this->rccUser();
+        $user = $this->cemeteryAdminUser();
 
         $response = $this->actingAs($user)->postJson('/api/import/contracts', [
             'rows' => [$this->row(['total_amount' => null, 'amount_paid' => null])],
@@ -366,7 +365,7 @@ class ContractImportTest extends TestCase
 
     public function test_row_without_a_deceased_name_creates_no_deceased_record(): void
     {
-        $user = $this->rccUser();
+        $user = $this->cemeteryAdminUser();
 
         $response = $this->actingAs($user)->postJson('/api/import/contracts', [
             'rows' => [$this->row(['deceased_name' => null])],
@@ -386,7 +385,7 @@ class ContractImportTest extends TestCase
      */
     public function test_rows_sharing_or_number_lot_and_informant_merge_into_one_contract(): void
     {
-        $user = $this->rccUser();
+        $user = $this->cemeteryAdminUser();
 
         $response = $this->actingAs($user)->postJson('/api/import/contracts', [
             'rows' => [
@@ -414,7 +413,7 @@ class ContractImportTest extends TestCase
 
     public function test_rows_sharing_or_number_but_different_lot_are_not_merged(): void
     {
-        $user = $this->rccUser();
+        $user = $this->cemeteryAdminUser();
 
         $response = $this->actingAs($user)->postJson('/api/import/contracts', [
             'rows' => [
@@ -432,7 +431,7 @@ class ContractImportTest extends TestCase
 
     public function test_rows_sharing_lot_and_informant_without_an_or_number_are_not_merged(): void
     {
-        $user = $this->rccUser();
+        $user = $this->cemeteryAdminUser();
 
         $response = $this->actingAs($user)->postJson('/api/import/contracts', [
             'rows' => [
@@ -455,7 +454,7 @@ class ContractImportTest extends TestCase
      */
     public function test_same_deceased_and_lot_with_a_different_or_number_is_flagged_not_merged(): void
     {
-        $user = $this->rccUser();
+        $user = $this->cemeteryAdminUser();
 
         $response = $this->actingAs($user)->postJson('/api/import/contracts', [
             'rows' => [
@@ -476,7 +475,7 @@ class ContractImportTest extends TestCase
 
     public function test_same_deceased_and_lot_with_the_same_or_number_is_not_flagged_as_a_collision(): void
     {
-        $user = $this->rccUser();
+        $user = $this->cemeteryAdminUser();
 
         $response = $this->actingAs($user)->postJson('/api/import/contracts', [
             'rows' => [
@@ -499,7 +498,7 @@ class ContractImportTest extends TestCase
      */
     public function test_large_import_completes_in_one_request(): void
     {
-        $user = $this->rccUser();
+        $user = $this->cemeteryAdminUser();
 
         $rows = $this->distinctRows(3000);
 
@@ -531,7 +530,7 @@ class ContractImportTest extends TestCase
 
     public function test_batch_never_remains_stuck_in_processing_state(): void
     {
-        $user = $this->rccUser();
+        $user = $this->cemeteryAdminUser();
 
         $response = $this->actingAs($user)->postJson('/api/import/contracts', [
             'rows' => [$this->row(), $this->row(['client_name' => ''])],
@@ -547,7 +546,7 @@ class ContractImportTest extends TestCase
 
     public function test_rejects_an_empty_row_set(): void
     {
-        $user = $this->rccUser();
+        $user = $this->cemeteryAdminUser();
 
         $this->actingAs($user)
             ->postJson('/api/import/contracts', ['rows' => [], 'source_file' => 'legacy-ledger.xlsx'])
@@ -559,7 +558,7 @@ class ContractImportTest extends TestCase
 
     public function test_rejects_a_non_array_row(): void
     {
-        $user = $this->rccUser();
+        $user = $this->cemeteryAdminUser();
 
         $this->actingAs($user)
             ->postJson('/api/import/contracts', ['rows' => ['not an object'], 'source_file' => 'x.xlsx'])
@@ -577,7 +576,7 @@ class ContractImportTest extends TestCase
 
     public function test_import_history_lists_and_shows_the_batch(): void
     {
-        $user = $this->rccUser();
+        $user = $this->cemeteryAdminUser();
 
         $response = $this->actingAs($user)->postJson('/api/import/contracts', [
             'rows' => [$this->row()],
@@ -601,7 +600,7 @@ class ContractImportTest extends TestCase
 
     public function test_deleting_a_batch_removes_every_entity_it_created(): void
     {
-        $user = $this->rccUser();
+        $user = $this->cemeteryAdminUser();
 
         $response = $this->actingAs($user)->postJson('/api/import/contracts', [
             'rows' => $this->distinctRows(2),
@@ -628,7 +627,7 @@ class ContractImportTest extends TestCase
 
     public function test_duplicate_row_within_the_same_file_is_rejected(): void
     {
-        $user = $this->rccUser();
+        $user = $this->cemeteryAdminUser();
 
         $response = $this->actingAs($user)->postJson('/api/import/contracts', [
             'rows' => [$this->row(), $this->row()],
@@ -652,7 +651,7 @@ class ContractImportTest extends TestCase
 
     public function test_duplicate_row_already_in_the_database_is_rejected_on_reimport(): void
     {
-        $user = $this->rccUser();
+        $user = $this->cemeteryAdminUser();
 
         // First import seeds the database with one contract.
         $first = $this->actingAs($user)->postJson('/api/import/contracts', [
@@ -685,7 +684,7 @@ class ContractImportTest extends TestCase
 
     public function test_reimporting_a_file_imports_only_the_new_rows(): void
     {
-        $user = $this->rccUser();
+        $user = $this->cemeteryAdminUser();
 
         $firstFile = $this->distinctRows(3);
         $this->actingAs($user)->postJson('/api/import/contracts', [
@@ -712,7 +711,7 @@ class ContractImportTest extends TestCase
 
     public function test_duplicate_detection_ignores_case_and_whitespace(): void
     {
-        $user = $this->rccUser();
+        $user = $this->cemeteryAdminUser();
 
         $this->actingAs($user)->postJson('/api/import/contracts', [
             'rows' => [$this->row()],
@@ -736,7 +735,7 @@ class ContractImportTest extends TestCase
 
     public function test_rows_differing_only_in_amount_are_not_duplicates(): void
     {
-        $user = $this->rccUser();
+        $user = $this->cemeteryAdminUser();
 
         // Different lots too (not just amount) — same client/deceased/OR/lot
         // is exactly the shared-receipt pattern groupSharedReceiptRows()
@@ -760,7 +759,7 @@ class ContractImportTest extends TestCase
 
     public function test_rows_differing_only_in_or_number_are_not_duplicates(): void
     {
-        $user = $this->rccUser();
+        $user = $this->cemeteryAdminUser();
 
         $response = $this->actingAs($user)->postJson('/api/import/contracts', [
             'rows' => [
@@ -777,7 +776,7 @@ class ContractImportTest extends TestCase
 
     public function test_duplicate_rows_are_reported_per_row_not_as_a_whole_file_failure(): void
     {
-        $user = $this->rccUser();
+        $user = $this->cemeteryAdminUser();
 
         // One good row, one exact duplicate of it, one more good row.
         $response = $this->actingAs($user)->postJson('/api/import/contracts', [
@@ -799,7 +798,7 @@ class ContractImportTest extends TestCase
 
     public function test_import_of_a_completely_new_file_is_unaffected_by_duplicate_guard(): void
     {
-        $user = $this->rccUser();
+        $user = $this->cemeteryAdminUser();
 
         // Seed the DB with unrelated contracts first.
         $this->actingAs($user)->postJson('/api/import/contracts', [
@@ -847,7 +846,7 @@ class ContractImportTest extends TestCase
 
     public function test_import_auto_matches_a_contract_to_an_existing_plot(): void
     {
-        $user = $this->rccUser();
+        $user = $this->cemeteryAdminUser();
         $plot = $this->createPlot(['plot_number' => 'PLOT-FIRST-1']);
 
         $response = $this->actingAs($user)->postJson('/api/import/contracts', [
@@ -870,7 +869,7 @@ class ContractImportTest extends TestCase
         // Workflow B: import first, draw the grave later — the matched count
         // is 0 and the contract keeps its legacy_plot_location for the
         // Engineer save-trigger to pick up once the grave is drawn.
-        $user = $this->rccUser();
+        $user = $this->cemeteryAdminUser();
 
         $response = $this->actingAs($user)->postJson('/api/import/contracts', [
             'rows' => [$this->row(['loc' => 'NOT-DRAWN-YET'])],
@@ -887,7 +886,7 @@ class ContractImportTest extends TestCase
 
     public function test_import_does_not_guess_an_ambiguous_plot_number(): void
     {
-        $user = $this->rccUser();
+        $user = $this->cemeteryAdminUser();
         $this->createPlot(['plot_number' => 'DUP-IMP']);
         $this->createPlot(['plot_number' => 'DUP-IMP']);
 
@@ -904,7 +903,7 @@ class ContractImportTest extends TestCase
 
     public function test_standalone_deceased_row_is_created_without_a_contract(): void
     {
-        $user = $this->rccUser();
+        $user = $this->cemeteryAdminUser();
 
         $response = $this->actingAs($user)->postJson('/api/import/contracts', [
             'rows' => [[
@@ -931,33 +930,34 @@ class ContractImportTest extends TestCase
         $this->assertSame('Historical Only Deceased', $record->full_name);
     }
 
-    public function test_standalone_deceased_row_without_a_lot_reference_is_rejected(): void
+    public function test_standalone_deceased_row_without_a_lot_reference_is_kept_unlinked(): void
     {
-        $user = $this->rccUser();
+        $user = $this->cemeteryAdminUser();
+        $rows = [['record_type' => 'deceased_only', 'deceased_name' => 'No Reference Deceased']];
+
+        $this->actingAs($user)->postJson('/api/import/contracts/preview', ['rows' => $rows])
+            ->assertOk()->assertJsonPath('summary.rows_rejected', 0);
 
         $response = $this->actingAs($user)->postJson('/api/import/contracts', [
-            'rows' => [[
-                'record_type' => 'deceased_only',
-                'deceased_name' => 'No Reference Deceased',
-            ]],
+            'rows' => $rows,
             'source_file' => 'deceased-ledger.xlsx',
         ]);
 
         $response->assertOk()
-            ->assertJsonPath('created', 0)
-            ->assertJsonPath('skipped', 1);
+            ->assertJsonPath('created', 1)
+            ->assertJsonPath('skipped', 0);
 
-        $this->assertStringContainsString('lot/location reference', $response->json('errors')[0]['error']);
-        $this->assertSame(0, DeceasedRecord::count());
+        $this->assertStringContainsString('No Tomb/Lot No.', $response->json('warnings')[0]['warning']);
+        $record = DeceasedRecord::sole();
+        $this->assertNull($record->plot_id);
+        $this->assertNull($record->legacy_plot_location);
     }
 
     public function test_standalone_deceased_row_auto_matches_an_existing_plot(): void
     {
-        // Task 1 (fourth follow-up session): matching still succeeds without
-        // the historical-register flag — only occupancy-counting requires
-        // it. See test_confirmed_standalone_deceased_import_makes_a_matched_grave_full()
-        // for the confirmed case.
-        $user = $this->rccUser();
+        // An imported burial-register row occupies its plot as soon as it
+        // is matched — there is no separate confirmation step.
+        $user = $this->cemeteryAdminUser();
         $plot = $this->createPlot(['plot_number' => 'HIST-MATCH-1', 'capacity' => 1]);
 
         $response = $this->actingAs($user)->postJson('/api/import/contracts', [
@@ -973,19 +973,15 @@ class ContractImportTest extends TestCase
 
         $record = DeceasedRecord::where('import_batch_id', $response->json('batch_id'))->firstOrFail();
         $this->assertSame($plot->id, $record->plot_id);
-        $this->assertFalse((bool) $record->historical_occupancy_confirmed);
+        $this->assertTrue((bool) $record->historical_occupancy_confirmed);
 
         $plot->refresh();
-        $this->assertSame(
-            'available',
-            $plot->computed_status,
-            'An unconfirmed imported standalone deceased record must not count as physical occupancy',
-        );
+        $this->assertSame('full', $plot->computed_status);
     }
 
     public function test_confirmed_standalone_deceased_import_makes_a_matched_grave_full(): void
     {
-        $user = $this->rccUser();
+        $user = $this->cemeteryAdminUser();
         $plot = $this->createPlot(['plot_number' => 'HIST-MATCH-2', 'capacity' => 1]);
 
         $response = $this->actingAs($user)->postJson('/api/import/contracts', [
@@ -1010,7 +1006,7 @@ class ContractImportTest extends TestCase
     public function test_manually_created_direct_deceased_record_counts_unconditionally(): void
     {
         // Task 1 (fourth follow-up session): a MANUALLY created direct
-        // deceased record (no import_batch_id — an authorized RCC action
+        // deceased record (no import_batch_id — an authorized Cemetery Admin action
         // via DeceasedRecordController) is unconditionally trusted,
         // regardless of historical_occupancy_confirmed. Only an IMPORTED
         // standalone record needs the explicit flag.
@@ -1029,7 +1025,7 @@ class ContractImportTest extends TestCase
 
     public function test_reimporting_standalone_deceased_rows_is_idempotent(): void
     {
-        $user = $this->rccUser();
+        $user = $this->cemeteryAdminUser();
         $row = [
             'record_type' => 'deceased_only',
             'deceased_name' => 'Repeat Import Deceased',
@@ -1059,7 +1055,7 @@ class ContractImportTest extends TestCase
 
     public function test_preview_never_mutates_the_database(): void
     {
-        $user = $this->rccUser();
+        $user = $this->cemeteryAdminUser();
         $this->createPlot(['plot_number' => 'PREVIEW-1']);
 
         $response = $this->actingAs($user)->postJson('/api/import/contracts/preview', [
@@ -1076,7 +1072,7 @@ class ContractImportTest extends TestCase
 
     public function test_preview_classifies_a_unique_match(): void
     {
-        $user = $this->rccUser();
+        $user = $this->cemeteryAdminUser();
         $plot = $this->createPlot(['plot_number' => 'PREVIEW-MATCH']);
 
         $response = $this->actingAs($user)->postJson('/api/import/contracts/preview', [
@@ -1092,7 +1088,7 @@ class ContractImportTest extends TestCase
 
     public function test_preview_classifies_ambiguous_and_unmatched_rows(): void
     {
-        $user = $this->rccUser();
+        $user = $this->cemeteryAdminUser();
         $this->createPlot(['plot_number' => 'PREVIEW-DUP']);
         $this->createPlot(['plot_number' => 'PREVIEW-DUP']);
 
@@ -1112,7 +1108,7 @@ class ContractImportTest extends TestCase
 
     public function test_preview_flags_the_same_rejected_rows_as_confirmation_would(): void
     {
-        $user = $this->rccUser();
+        $user = $this->cemeteryAdminUser();
 
         $response = $this->actingAs($user)->postJson('/api/import/contracts/preview', [
             'rows' => [$this->row(), $this->row(['client_name' => ''])],
@@ -1129,7 +1125,7 @@ class ContractImportTest extends TestCase
 
     public function test_mixed_contract_and_standalone_deceased_row_cannot_both_claim_the_same_slot(): void
     {
-        $user = $this->rccUser();
+        $user = $this->cemeteryAdminUser();
         $this->createPlot(['plot_number' => 'MIX-1', 'capacity' => 1]);
 
         $response = $this->actingAs($user)->postJson('/api/import/contracts', [
@@ -1160,7 +1156,7 @@ class ContractImportTest extends TestCase
 
     public function test_preview_shows_the_same_mixed_batch_conflict_confirmation_would_produce(): void
     {
-        $user = $this->rccUser();
+        $user = $this->cemeteryAdminUser();
         $this->createPlot(['plot_number' => 'MIX-PREVIEW', 'capacity' => 1]);
 
         $response = $this->actingAs($user)->postJson('/api/import/contracts/preview', [
@@ -1190,7 +1186,7 @@ class ContractImportTest extends TestCase
         // gate previously only counted contracts, never existing direct
         // deceased records — so it could overfill a plot that was already
         // full purely from a prior direct deceased record.
-        $user = $this->rccUser();
+        $user = $this->cemeteryAdminUser();
         $plot = $this->createPlot(['plot_number' => 'DIRECT-FULL', 'capacity' => 1]);
         DeceasedRecord::create([
             'id' => 'dr-existing-direct',
@@ -1212,23 +1208,27 @@ class ContractImportTest extends TestCase
 
     // ── Task 1 (second follow-up session): historical_occupancy_register ──
 
-    public function test_ordinary_import_never_sets_historical_occupancy_confirmed(): void
+    public function test_import_marks_a_row_as_a_burial_only_when_it_names_a_deceased(): void
     {
-        $user = $this->rccUser();
+        $user = $this->cemeteryAdminUser();
 
         $response = $this->actingAs($user)->postJson('/api/import/contracts', [
-            'rows' => [$this->row()],
+            'rows' => [
+                $this->row(['or_number' => 'OR-BURIAL']),
+                $this->row(['client_name' => 'Payment Only', 'deceased_name' => null, 'or_number' => 'OR-PAYMENT']),
+            ],
             'source_file' => 'legacy-ledger.xlsx',
         ]);
 
-        $response->assertOk();
-        $contract = Contract::where('import_batch_id', $response->json('batch_id'))->firstOrFail();
-        $this->assertFalse((bool) $contract->historical_occupancy_confirmed);
+        $response->assertOk()->assertJsonPath('created', 2);
+        $contracts = Contract::where('import_batch_id', $response->json('batch_id'))->get()->keyBy('or_number');
+        $this->assertTrue((bool) $contracts['OR-BURIAL']->historical_occupancy_confirmed);
+        $this->assertFalse((bool) $contracts['OR-PAYMENT']->historical_occupancy_confirmed);
     }
 
     public function test_historical_occupancy_register_flag_marks_every_contract_row_in_the_batch(): void
     {
-        $user = $this->rccUser();
+        $user = $this->cemeteryAdminUser();
 
         $response = $this->actingAs($user)->postJson('/api/import/contracts', [
             'rows' => [
@@ -1250,7 +1250,7 @@ class ContractImportTest extends TestCase
 
     public function test_historical_occupancy_register_import_makes_a_matched_grave_full(): void
     {
-        $user = $this->rccUser();
+        $user = $this->cemeteryAdminUser();
         $plot = $this->createPlot(['plot_number' => 'REGISTER-1', 'capacity' => 1]);
 
         $response = $this->actingAs($user)->postJson('/api/import/contracts', [
@@ -1275,7 +1275,7 @@ class ContractImportTest extends TestCase
 
     public function test_tomb_lot_number_wins_over_loc_when_both_present(): void
     {
-        $user = $this->rccUser();
+        $user = $this->cemeteryAdminUser();
 
         $response = $this->actingAs($user)->postJson('/api/import/contracts', [
             'rows' => [$this->row(['tomb' => 'NMC-NORTH-1', 'loc' => 'Block 1 Lot 2'])],
@@ -1289,7 +1289,7 @@ class ContractImportTest extends TestCase
 
     public function test_loc_is_used_only_when_tomb_is_absent(): void
     {
-        $user = $this->rccUser();
+        $user = $this->cemeteryAdminUser();
 
         $response = $this->actingAs($user)->postJson('/api/import/contracts', [
             'rows' => [$this->row(['tomb' => null, 'loc' => 'Block 1 Lot 2'])],
@@ -1303,7 +1303,7 @@ class ContractImportTest extends TestCase
 
     public function test_tomb_lot_suffixes_stay_distinct_lots(): void
     {
-        $user = $this->rccUser();
+        $user = $this->cemeteryAdminUser();
         $plotA = $this->createPlot(['plot_number' => 'NMC-MLT-NICHES-1A']);
         $plotB = $this->createPlot(['plot_number' => 'NMC-MLT-NICHES-1B']);
 
@@ -1326,7 +1326,7 @@ class ContractImportTest extends TestCase
 
     public function test_conflicting_tomb_and_loc_is_reported_not_silently_resolved(): void
     {
-        $user = $this->rccUser();
+        $user = $this->cemeteryAdminUser();
         $plot = $this->createPlot(['plot_number' => 'NMC-SOUTH-12']);
 
         $response = $this->actingAs($user)->postJson('/api/import/contracts', [
@@ -1349,7 +1349,7 @@ class ContractImportTest extends TestCase
 
     public function test_preview_surfaces_the_same_lot_reference_warning(): void
     {
-        $user = $this->rccUser();
+        $user = $this->cemeteryAdminUser();
 
         $response = $this->actingAs($user)->postJson('/api/import/contracts/preview', [
             'rows' => [$this->row(['tomb' => 'NMC-LOT-5', 'loc' => 'NMC-LOT-9'])],
@@ -1363,7 +1363,7 @@ class ContractImportTest extends TestCase
 
     public function test_standalone_deceased_tomb_priority_applies_too(): void
     {
-        $user = $this->rccUser();
+        $user = $this->cemeteryAdminUser();
         $plot = $this->createPlot(['plot_number' => 'NMC-LOT-5']);
 
         $response = $this->actingAs($user)->postJson('/api/import/contracts', [

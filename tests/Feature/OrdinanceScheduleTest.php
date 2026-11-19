@@ -19,17 +19,17 @@ class OrdinanceScheduleTest extends TestCase
 {
     use RefreshDatabase, SeedsOrdinanceSchedule;
 
-    private User $rcc;
+    private User $cemeteryAdmin;
 
     protected function setUp(): void
     {
         parent::setUp();
         $this->seedOrdinanceSchedule();
-        $this->rcc = User::create([
+        $this->cemeteryAdmin = User::create([
             'name' => 'Ordinance Clerk',
             'email' => 'ordinance-clerk@himlayan.gov.ph',
             'password' => 'Admin@123',
-            'role' => 'rcc',
+            'role' => 'cemetery_admin',
             'is_active' => true,
         ]);
     }
@@ -52,7 +52,7 @@ class OrdinanceScheduleTest extends TestCase
     /** @param  array<int, array<string, mixed>>  $periods */
     private function save(array $periods): \Illuminate\Testing\TestResponse
     {
-        return $this->actingAs($this->rcc)->putJson('/api/ordinance', ['periods' => $periods]);
+        return $this->actingAs($this->cemeteryAdmin)->putJson('/api/ordinance', ['periods' => $periods]);
     }
 
     public function test_enacting_a_new_ordinance_closes_the_old_row_instead_of_overwriting_it(): void

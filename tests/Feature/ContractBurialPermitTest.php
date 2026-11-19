@@ -22,15 +22,15 @@ class ContractBurialPermitTest extends TestCase
         $this->seed(DatabaseSeeder::class);
     }
 
-    private function rccUser()
+    private function cemeteryAdminUser()
     {
         return \App\Models\User::query()->firstOrCreate(
-            ['email' => 'rcc-permit@himlayan.gov.ph'],
+            ['email' => 'cemetery-admin-permit@himlayan.gov.ph'],
             [
-                'id' => 'test-rcc-permit',
-                'name' => 'Test RCC Clerk',
+                'id' => 'test-cemetery-admin-permit',
+                'name' => 'Test Cemetery Admin Clerk',
                 'password' => 'Admin@123',
-                'role' => 'rcc',
+                'role' => 'cemetery_admin',
                 'is_active' => true,
             ],
         );
@@ -38,7 +38,7 @@ class ContractBurialPermitTest extends TestCase
 
     private function createDraftContract(): Contract
     {
-        $this->actingAs($this->rccUser());
+        $this->actingAs($this->cemeteryAdminUser());
 
         $client = Client::create([
             'id' => 'cli-'.Str::random(8),

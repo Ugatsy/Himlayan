@@ -17,7 +17,7 @@ import {
 } from 'lucide-react';
 import { router } from '@inertiajs/react';
 import type { ReactNode } from 'react';
-import RccLayout from '@/Layouts/RccLayout';
+import CemeteryAdminLayout from '@/Layouts/CemeteryAdminLayout';
 import NextActionBadge from '@/Components/Contracts/NextActionBadge';
 import { formatPeso } from '@/lib/money';
 
@@ -41,7 +41,7 @@ interface QueueContract {
     next_action: NextAction | null;
 }
 
-interface RccQueue {
+interface CemeteryAdminQueue {
     key: string;
     label: string;
     description: string;
@@ -50,7 +50,7 @@ interface RccQueue {
     contracts: QueueContract[];
 }
 
-interface RccSummary {
+interface CemeteryAdminSummary {
     needsAction: number;
     awaitingPlot: number;
     awaitingPayment: number;
@@ -79,9 +79,9 @@ interface ActivityRow {
     created_at: string | null;
 }
 
-interface RccDashboardPayload {
-    summary: RccSummary;
-    queues: RccQueue[];
+interface CemeteryAdminDashboardPayload {
+    summary: CemeteryAdminSummary;
+    queues: CemeteryAdminQueue[];
     mostUrgent: QueueContract[];
     recentActivity: ActivityRow[];
 }
@@ -102,14 +102,14 @@ const dateTime = (value: string | null): string => {
     return parsed ? parsed.toLocaleString('en-PH', { dateStyle: 'medium', timeStyle: 'short' }) : '—';
 };
 
-const severityClass = (severity: RccQueue['severity']): string => {
+const severityClass = (severity: CemeteryAdminQueue['severity']): string => {
     if (severity === 'urgent') return 'bg-destructive/10 text-destructive';
     if (severity === 'today') return 'bg-secondary/20 text-secondary-fg';
     return 'bg-muted text-muted-fg';
 };
 
-export default function RccDashboardPage() {
-    const [data, setData] = useState<RccDashboardPayload | null>(null);
+export default function CemeteryAdminDashboardPage() {
+    const [data, setData] = useState<CemeteryAdminDashboardPayload | null>(null);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState<string | null>(null);
     const [expandedQueue, setExpandedQueue] = useState<string | null>(null);
@@ -121,10 +121,10 @@ export default function RccDashboardPage() {
             setLoading(true);
             setError(null);
             try {
-                const res = await window.axios.get('/api/rcc/dashboard');
+                const res = await window.axios.get('/api/cemetery-admin/dashboard');
                 if (cancelled) return;
                 if (res.data?.success) {
-                    setData(res.data.data as RccDashboardPayload);
+                    setData(res.data.data as CemeteryAdminDashboardPayload);
                 } else {
                     setError('The dashboard service returned an unexpected response.');
                 }
@@ -229,15 +229,15 @@ export default function RccDashboardPage() {
     ];
 
 const quickActions = [
-    { label: 'New Contract', to: '/rcc/contracts/create', icon: FilePlus2, primary: true },
-    { label: 'Contracts', to: '/rcc/contracts', icon: FileCheck2 },
-    { label: 'Reports', to: '/rcc/reports', icon: Briefcase },
-    { label: 'Map', to: '/rcc/map', icon: MapPinned },
-    { label: 'Ordinance', to: '/rcc/ordinance', icon: Scale },
-    { label: 'Deceased Records', to: '/rcc/records', icon: ClipboardCheck },
+    { label: 'New Contract', to: '/cemetery-admin/contracts/create', icon: FilePlus2, primary: true },
+    { label: 'Contracts', to: '/cemetery-admin/contracts', icon: FileCheck2 },
+    { label: 'Reports', to: '/cemetery-admin/reports', icon: Briefcase },
+    { label: 'Map', to: '/cemetery-admin/map', icon: MapPinned },
+    { label: 'Ordinance', to: '/cemetery-admin/ordinance', icon: Scale },
+    { label: 'Deceased Records', to: '/cemetery-admin/records', icon: ClipboardCheck },
     ];
 
-    const openContract = (id: string) => router.visit(`/rcc/contracts?contract=${id}`);
+    const openContract = (id: string) => router.visit(`/cemetery-admin/contracts?contract=${id}`);
 
     return (
         <div className="space-y-6">
@@ -248,7 +248,7 @@ const quickActions = [
                         Today&rsquo;s processing desk
                     </span>
                     <h1 className="font-display text-2xl font-bold text-foreground mt-1">
-                        RCC Dashboard
+                        Cemetery Admin Dashboard
                     </h1>
                     <p className="text-xs text-muted-fg mt-1 max-w-2xl">
                         Prioritised contracts and outstanding balances — queue counts come from
@@ -403,7 +403,7 @@ const quickActions = [
                                                     ))
                                                 )}
                                                 <button
-                                                    onClick={() => router.visit('/rcc/contracts')}
+                                                    onClick={() => router.visit('/cemetery-admin/contracts')}
                                                     className="text-[11px] font-semibold text-primary hover:underline cursor-pointer"
                                                 >
                                                     Open all contracts
@@ -472,7 +472,7 @@ const quickActions = [
                         </p>
                     </div>
                     <button
-                        onClick={() => router.visit('/rcc/contracts')}
+                        onClick={() => router.visit('/cemetery-admin/contracts')}
                         className="px-3 py-1.5 rounded-md border border-border text-xs font-semibold text-primary hover:bg-muted cursor-pointer inline-flex items-center gap-1"
                     >
                         View all <ArrowUpRight className="w-3.5 h-3.5" />
@@ -578,7 +578,7 @@ const quickActions = [
                         mapped ({summary.occupancyRate}% utilised)
                     </p>
                     <button
-                        onClick={() => router.visit('/rcc/reports?report=occupancy')}
+                        onClick={() => router.visit('/cemetery-admin/reports?report=occupancy')}
                         className="mt-3 text-[11px] font-semibold text-primary hover:underline cursor-pointer"
                     >
                         Occupancy report
@@ -627,4 +627,4 @@ const quickActions = [
     );
 }
 
-RccDashboardPage.layout = (page: ReactNode) => <RccLayout>{page}</RccLayout>;
+CemeteryAdminDashboardPage.layout = (page: ReactNode) => <CemeteryAdminLayout>{page}</CemeteryAdminLayout>;

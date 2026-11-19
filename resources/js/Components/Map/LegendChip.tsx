@@ -14,7 +14,7 @@ interface LegendChipProps {
      *
      * The popover has to be a child of the same positioned element as the chip
      * for `top-full` to mean anything, so position is the caller's decision: the
-     * public map pins the chip to the bottom-left corner of the map and the RCC
+     * public map pins the chip to the bottom-left corner of the map and the Cemetery Admin
      * embed keeps it under its own cemetery navigator. A class that positions
      * the wrapper (`absolute`, in other words) is also what gives the popover
      * something to anchor to — which is why this component never adds

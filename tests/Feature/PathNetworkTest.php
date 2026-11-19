@@ -1769,7 +1769,7 @@ class PathNetworkTest extends TestCase
         $this->seedChain(self::CEMETERY, 'a');
         $this->seedChain(self::OTHER_CEMETERY, 'b');
 
-        // Admin, reporting and RCC screens intentionally need a cross-cemetery
+        // Admin, reporting and Cemetery Admin screens intentionally need a cross-cemetery
         // view, so requiring a scope here would break them.
         $this->getJson('/api/plots?limit=10000')->assertOk();
         $this->getJson('/api/border-nodes')->assertOk();

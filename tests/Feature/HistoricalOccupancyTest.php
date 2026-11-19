@@ -100,23 +100,6 @@ class HistoricalOccupancyTest extends TestCase
         $this->assertSame('available', $plot->refresh()->status);
     }
 
-    public function test_cached_status_tracks_contract_death_record_without_a_direct_plot_link(): void
-    {
-        $plot = $this->createPlot(['capacity' => 1]);
-        $contract = $this->createDraftImportedContract($plot, ['historical_occupancy_confirmed' => true]);
-        $record = DeceasedRecord::create([
-            'id' => 'dr-death-cache', 'full_name' => 'Historical Contract Record',
-            'contract_id' => $contract->id, 'date_of_death' => '2000-01-01',
-        ]);
-        $this->assertSame('full', $plot->refresh()->status);
-        $record->update(['date_of_death' => now()->addYear()->toDateString()]);
-        $this->assertSame('available', $plot->refresh()->status);
-        $record->update(['date_of_death' => '2000-01-01']);
-        $this->assertSame('full', $plot->refresh()->status);
-        $record->delete();
-        $this->assertSame('available', $plot->refresh()->status);
-    }
-
     public function test_confirmed_register_contract_with_past_death_date_is_full(): void
     {
         $plot = $this->createPlot(['capacity' => 1]);
@@ -209,34 +192,17 @@ class HistoricalOccupancyTest extends TestCase
         $this->assertSame(0, $plot->occupant_count);
     }
 
-    public function test_confirmed_register_contract_with_no_death_date_never_counts(): void
+    public function test_confirmed_register_contract_with_no_death_date_counts(): void
     {
-        // A pre-need/future record, or simply incomplete data — not proof
-        // of physical interment even when the source is a confirmed register.
+        // Historical registers routinely lack a date of death; a missing
+        // date stays null and does not block occupancy.
         $plot = $this->createPlot(['capacity' => 1]);
         $this->createDraftImportedContract($plot, ['historical_occupancy_confirmed' => true]);
 
         $plot->refresh();
 
-        $this->assertSame('available', $plot->computed_status);
-        $this->assertSame(0, $plot->occupant_count);
-    }
-
-    public function test_confirmed_register_contract_with_future_death_date_never_counts(): void
-    {
-        // Defensive: a future date_of_death should never happen in real
-        // data, but must not be treated as a confirmed historical burial
-        // if it ever does.
-        $plot = $this->createPlot(['capacity' => 1]);
-        $this->createDraftImportedContract($plot, [
-            'historical_occupancy_confirmed' => true,
-            'died_on_old' => now()->addYear()->toDateString(),
-        ]);
-
-        $plot->refresh();
-
-        $this->assertSame('available', $plot->computed_status);
-        $this->assertSame(0, $plot->occupant_count);
+        $this->assertSame('full', $plot->computed_status);
+        $this->assertSame(1, $plot->occupant_count);
     }
 
     public function test_cancelled_confirmed_register_contract_never_counts(): void

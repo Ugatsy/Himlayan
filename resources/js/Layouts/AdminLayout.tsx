@@ -52,8 +52,8 @@ export default function AdminLayout({ children }: AdminLayoutProps) {
         switch (user?.role) {
             case 'super_admin':
                 return 'System Administration';
-            case 'rcc':
-                return 'RCC Workspace';
+            case 'cemetery_admin':
+                return 'Cemetery Admin Workspace';
             case 'engineer':
                 return 'Engineer Workspace';
             default:
@@ -117,7 +117,7 @@ export default function AdminLayout({ children }: AdminLayoutProps) {
         { name: 'Control Panel', path: '/admin/control-panel', icon: LayoutDashboard },
         { name: 'Settings', path: '/admin/settings', icon: Settings },
         // The guide is staff-wide, not admin-only — role:super_admin above
-        // gates the workspace rows, while /guide also admits rcc and engineer.
+        // gates the workspace rows, while /guide also admits cemetery_admin and engineer.
         { name: 'Help & Guide', path: '/guide', icon: BookOpen },
     ];
 
@@ -338,7 +338,7 @@ export default function AdminLayout({ children }: AdminLayoutProps) {
                 {/* Columns are counted, not hardcoded: a fixed `grid-cols-5`
                     wrapped the sixth item into a second row (a taller bar
                     under the `pb-24` the shell reserves) as soon as Help &
-                    Guide was added. Same approach RccLayout already uses. */}
+                    Guide was added. Same approach CemeteryAdminLayout already uses. */}
                 <div
                     className="grid"
                     style={{ gridTemplateColumns: `repeat(${navItems.length}, minmax(0, 1fr))` }}

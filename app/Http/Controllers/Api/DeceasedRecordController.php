@@ -202,7 +202,7 @@ class DeceasedRecordController extends Controller
         $referenceRequested = $request->exists('legacy_plot_location');
         $effectiveContractId = array_key_exists('contract_id', $data) ? $data['contract_id'] : $record->contract_id;
         if ($referenceRequested) {
-            abort_unless(in_array($request->user()?->role, ['rcc', 'super_admin'], true), 403);
+            abort_unless(in_array($request->user()?->role, ['cemetery_admin', 'super_admin'], true), 403);
             $referenceData = $request->validate(['legacy_plot_location' => ['nullable', 'string', 'max:255']]);
             if ($effectiveContractId !== null) {
                 throw \Illuminate\Validation\ValidationException::withMessages([
@@ -211,7 +211,7 @@ class DeceasedRecordController extends Controller
             }
             $data['legacy_plot_location'] = filled($referenceData['legacy_plot_location'] ?? null)
                 ? trim($referenceData['legacy_plot_location']) : null;
-            // Reference matching owns the link when an RCC edits Tomb/Lot No.
+            // Reference matching owns the link when a Cemetery Admin edits Tomb/Lot No.
             unset($data['plot_id']);
         }
 

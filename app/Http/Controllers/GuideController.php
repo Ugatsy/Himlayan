@@ -18,7 +18,7 @@ class GuideController extends Controller
     /**
      * Render the end-user guide for the staff-only /guide page.
      *
-     * Gated by `role:rcc,engineer,super_admin` on the route because the
+     * Gated by `role:cemetery_admin,engineer,super_admin` on the route because the
      * embedded screenshots (public/images/guide/*.png) show real client and
      * deceased records.
      *

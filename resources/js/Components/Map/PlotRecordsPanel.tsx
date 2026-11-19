@@ -36,7 +36,7 @@ interface PlotRecordsPanelProps {
 }
 
 /**
- * Read-only "records inside this plot" card for the RCC memorial map sidebar.
+ * Read-only "records inside this plot" card for the Cemetery Admin memorial map sidebar.
  * Data comes from GET /api/plots (occupying_contracts) + /api/burials joined by plot_id.
  */
 export default function PlotRecordsPanel({ plot, burials = [], onRefresh }: PlotRecordsPanelProps) {

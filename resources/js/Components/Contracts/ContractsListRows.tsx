@@ -84,7 +84,7 @@ export function ContractsDesktopRows({ rows, onOpenContract, onDeleteInquiry }: 
               </td>
               <td className="p-4 text-right pr-6 space-x-1.5 whitespace-nowrap">
                 <button
-                  onClick={() => router.get('/rcc/contracts/create', { inquiry_id: inq.id })}
+                  onClick={() => router.get('/cemetery-admin/contracts/create', { inquiry_id: inq.id })}
                   className="p-1.5 bg-primary hover:bg-primary text-white rounded-md cursor-pointer inline-flex shadow-sm"
                   title="Create Contract from Inquiry"
                 >
@@ -186,7 +186,7 @@ export function ContractsMobileCards({ rows, onOpenContract }: Omit<RowsProps, '
                 </div>
               </div>
               <div className="flex gap-2">
-                <button onClick={() => router.get('/rcc/contracts/create', { inquiry_id: inq.id })} className="bg-primary hover:bg-primary text-white font-bold px-3 py-1.5 rounded-md text-[11px]">Create Contract</button>
+                <button onClick={() => router.get('/cemetery-admin/contracts/create', { inquiry_id: inq.id })} className="bg-primary hover:bg-primary text-white font-bold px-3 py-1.5 rounded-md text-[11px]">Create Contract</button>
               </div>
             </div>
           );

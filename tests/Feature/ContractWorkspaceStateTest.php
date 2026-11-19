@@ -16,7 +16,7 @@ class ContractWorkspaceStateTest extends TestCase
 {
     use RefreshDatabase;
 
-    private User $rccUser;
+    private User $cemeteryAdminUser;
 
     protected function setUp(): void
     {
@@ -24,13 +24,13 @@ class ContractWorkspaceStateTest extends TestCase
         $this->seed(DatabaseSeeder::class);
         FeatureService::forget();
 
-        $this->rccUser = User::query()->firstOrCreate(
-            ['email' => 'rcc-workspace@himlayan.gov.ph'],
+        $this->cemeteryAdminUser = User::query()->firstOrCreate(
+            ['email' => 'cemetery-admin-workspace@himlayan.gov.ph'],
             [
-                'id' => 'test-rcc-workspace',
-                'name' => 'Test RCC Workspace',
+                'id' => 'test-cemetery-admin-workspace',
+                'name' => 'Test Cemetery Admin Workspace',
                 'password' => 'Admin@123',
-                'role' => 'rcc',
+                'role' => 'cemetery_admin',
                 'is_active' => true,
             ],
         );
@@ -83,7 +83,7 @@ class ContractWorkspaceStateTest extends TestCase
 
     private function getWorkspace(string $contractId): array
     {
-        $res = $this->actingAs($this->rccUser)
+        $res = $this->actingAs($this->cemeteryAdminUser)
             ->getJson("/api/contracts/{$contractId}/workspace");
 
         $res->assertOk()->assertJson(['success' => true]);

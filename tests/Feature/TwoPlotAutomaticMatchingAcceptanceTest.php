@@ -51,7 +51,7 @@ class TwoPlotAutomaticMatchingAcceptanceTest extends TestCase
 
     private function seedContext(): void
     {
-        foreach (['rcc', 'engineer'] as $role) {
+        foreach (['cemetery_admin', 'engineer'] as $role) {
             User::factory()->create([
                 'id' => 'user-acceptance-'.$role, 'name' => 'TEST '.strtoupper($role),
                 'email' => $role.'@two-plot.invalid', 'role' => $role, 'is_active' => true,
@@ -214,7 +214,7 @@ class TwoPlotAutomaticMatchingAcceptanceTest extends TestCase
     {
         $payload = $this->fixture('AUTO-MATCH-001');
         $this->assertReferenceUnused('NMC-NORTH-901', 'TEST NORTH PERSON');
-        $this->signIn('rcc');
+        $this->signIn('cemetery_admin');
         $preview = $this->postJson('/api/import/contracts/preview', $payload)->assertOk()
             ->assertJsonPath('rows.0.result', 'UNMATCHED')
             ->assertJsonPath('rows.0.original_lot_reference', 'NMC-NORTH-901')
@@ -251,7 +251,7 @@ class TwoPlotAutomaticMatchingAcceptanceTest extends TestCase
         $this->assertSame([], $created['auto_matched']);
         $this->getJson('/api/plots/'.$id)->assertOk()->assertJsonPath('data.computed_status', 'available')
             ->assertJsonPath('data.occupant_count', 0)->assertJsonPath('data.remaining_capacity', 2);
-        $this->signIn('rcc');
+        $this->signIn('cemetery_admin');
         $preview = $this->postJson('/api/import/contracts/preview', $payload)->assertOk()
             ->assertJsonPath('rows.0.result', 'MATCHED')->assertJsonPath('rows.0.original_lot_reference', 'NMC-SOUTH-901')
             ->assertJsonPath('rows.0.matched_plot_number', 'NMC-SOUTH-901')

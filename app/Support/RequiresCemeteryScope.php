@@ -23,7 +23,7 @@ use Illuminate\Http\Request;
  *
  * Organisation-wide endpoints (`/api/plots`, `/api/blocks`, `/api/border-nodes`,
  * `/api/plot-connections`, `/api/reference-images`) intentionally stay unscoped
- * — admin, reporting and RCC screens legitimately need a cross-cemetery view —
+ * — admin, reporting and Cemetery Admin screens legitimately need a cross-cemetery view —
  * so this is only applied where the answer would otherwise be ambiguous.
  */
 trait RequiresCemeteryScope

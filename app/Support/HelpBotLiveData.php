@@ -14,7 +14,7 @@ use App\Models\User;
  * what the asking user's role is allowed to see. The RBAC decision happens
  * here, server-side, before anything is sent to the AI provider:
  *
- *   - rcc / super_admin: full contract and lot records (client, status,
+ *   - cemetery_admin / super_admin: full contract and lot records (client, status,
  *     amounts, assignment).
  *   - engineer: contract/financial questions never touch the database —
  *     the prompt receives an "Access Denied" line instead; lot lookups are
@@ -114,7 +114,7 @@ class HelpBotLiveData
      */
     public static function for(?User $user, string $message): ?string
     {
-        $canSeeRecords = in_array((string) $user?->role, [User::ROLE_RCC, User::ROLE_SUPER_ADMIN], true);
+        $canSeeRecords = in_array((string) $user?->role, [User::ROLE_CEMETERY_ADMIN, User::ROLE_SUPER_ADMIN], true);
         $contractNumbers = self::contractNumbers($message);
         $lotNames = self::lotNames($message);
         $asksFinancially = self::asksForFinancialData($message);
@@ -168,7 +168,7 @@ class HelpBotLiveData
         }
 
         if ($lines === []) {
-            // rcc/super_admin asking about money without naming a record:
+            // cemetery_admin/super_admin asking about money without naming a record:
             // tell the model to ask for the identifier instead of guessing.
             $lines[] = 'No contract number or lot name was found in the message. Records can only be looked up by contract number (for example HMC-2026-1234) or by lot name.';
         }
@@ -415,13 +415,13 @@ class HelpBotLiveData
             $lines[] = '- Additional fees: '.self::money($contract->additional_fees_total);
         }
 
-        $lines[] = '- Full details: [View contract](/rcc/contracts)';
+        $lines[] = '- Full details: [View contract](/cemetery-admin/contracts)';
 
         return implode("\n", $lines);
     }
 
     /**
-     * List deceased names (capped) for RCC/super_admin, with a link to the
+     * List deceased names (capped) for Cemetery Admin/super_admin, with a link to the
      * full Deceased records report.
      */
     private static function deceasedListResult(): string
@@ -444,7 +444,7 @@ class HelpBotLiveData
             $lines[] = '- First '.min($names->count(), 20).': '.$names->implode(', ').'.';
         }
 
-        $lines[] = '- Full list: [Deceased records](/rcc/reports)';
+        $lines[] = '- Full list: [Deceased records](/cemetery-admin/reports)';
 
         return implode("\n", $lines);
     }

@@ -25,7 +25,7 @@ use App\Http\Controllers\Api\PlotConnectionController;
 use App\Http\Controllers\Api\PlotController;
 use App\Http\Controllers\Api\ProfileController as ApiProfileController;
 use App\Http\Controllers\Api\ReferenceImageController;
-use App\Http\Controllers\Api\RccDashboardController;
+use App\Http\Controllers\Api\CemeteryAdminDashboardController;
 use App\Http\Controllers\Api\SecureAccountController;
 use App\Http\Controllers\Api\SettingsController;
 use App\Http\Controllers\Api\UserController;
@@ -84,20 +84,20 @@ Route::get('/dashboard', function () {
     if ($user && $user->role === \App\Models\User::ROLE_ENGINEER) {
         return redirect()->route('engineer.home');
     }
-    if ($user && $user->role === \App\Models\User::ROLE_RCC) {
-        return redirect()->route('rcc.dashboard');
+    if ($user && $user->role === \App\Models\User::ROLE_CEMETERY_ADMIN) {
+        return redirect()->route('cemetery-admin.dashboard');
     }
 
     return redirect()->route('admin.dashboard');
 })->middleware(['auth', 'verified'])->name('dashboard');
 
 // Legacy unprefixed admin paths (/records, /contracts, ...) — forward them
-// into the guarded /rcc area instead of falling through to a bare 404.
+// into the guarded /cemetery-admin area instead of falling through to a bare 404.
 // (/dashboard is handled separately above with role-aware redirecting.)
 foreach ([
     'records', 'contracts', 'documents', 'reports', 'ordinance',
-] as $rccSlug) {
-    Route::get('/'.$rccSlug, fn () => redirect()->route("rcc.{$rccSlug}"))
+] as $cemeteryAdminSlug) {
+    Route::get('/'.$cemeteryAdminSlug, fn () => redirect()->route("cemetery-admin.{$cemeteryAdminSlug}"))
         ->middleware(['auth', 'verified']);
 }
 foreach ([
@@ -123,31 +123,31 @@ Route::prefix('admin')->middleware(['auth', 'verified', 'role:super_admin'])->gr
         ->name('admin.settings');
 });
 
-// RCC area — rcc role only (cemetery operations)
-Route::prefix('rcc')->middleware(['auth', 'verified', 'role:rcc'])->group(function () {
-    Route::get('/', fn () => redirect()->route('rcc.dashboard'))->name('rcc');
-    Route::get('/dashboard', fn () => Inertia::render('RCC/RccDashboardPage'))
-        ->name('rcc.dashboard');
+// Cemetery Admin area — cemetery_admin role only (cemetery operations)
+Route::prefix('cemetery-admin')->middleware(['auth', 'verified', 'role:cemetery_admin'])->group(function () {
+    Route::get('/', fn () => redirect()->route('cemetery-admin.dashboard'))->name('cemetery-admin');
+    Route::get('/dashboard', fn () => Inertia::render('CemeteryAdmin/CemeteryAdminDashboardPage'))
+        ->name('cemetery-admin.dashboard');
 
-    // --- RCC operational tabs ---
+    // --- Cemetery Admin operational tabs ---
     // Legacy Records/Documents destinations → single Reports Center.
-    Route::get('/records', fn () => redirect()->route('rcc.reports', ['tab' => 'reports', 'report' => 'deceased']))
-        ->middleware('feature_for_role:reports')->name('rcc.records');
+    Route::get('/records', fn () => redirect()->route('cemetery-admin.reports', ['tab' => 'reports', 'report' => 'deceased']))
+        ->middleware('feature_for_role:reports')->name('cemetery-admin.records');
     Route::get('/contracts', fn () => Inertia::render('Admin/ContractsPage'))
-        ->middleware('feature_for_role:contracts')->name('rcc.contracts');
+        ->middleware('feature_for_role:contracts')->name('cemetery-admin.contracts');
     Route::get('/contracts/create', [\App\Http\Controllers\ContractCreateController::class, 'index'])
-        ->middleware('feature_for_role:contracts')->name('rcc.contracts.create');
+        ->middleware('feature_for_role:contracts')->name('cemetery-admin.contracts.create');
     Route::get('/contracts/{id}/edit', [\App\Http\Controllers\ContractEditController::class, 'index'])
-        ->middleware('feature_for_role:contracts')->name('rcc.contracts.edit');
-    Route::get('/documents', fn () => redirect()->route('rcc.reports', ['tab' => 'reports', 'report' => 'contracts']))
-        ->middleware('feature_for_role:reports')->name('rcc.documents');
+        ->middleware('feature_for_role:contracts')->name('cemetery-admin.contracts.edit');
+    Route::get('/documents', fn () => redirect()->route('cemetery-admin.reports', ['tab' => 'reports', 'report' => 'contracts']))
+        ->middleware('feature_for_role:reports')->name('cemetery-admin.documents');
     Route::get('/reports', fn () => Inertia::render('Admin/ReportsPage'))
-        ->middleware('feature_for_role:reports')->name('rcc.reports');
-    // View-only memorial map for RCC (no map editor mutations).
-    Route::get('/map', fn () => Inertia::render('Admin/RccMapPage'))
-        ->middleware(['feature:map', 'feature_for_role:map'])->name('rcc.map');
+        ->middleware('feature_for_role:reports')->name('cemetery-admin.reports');
+    // View-only memorial map for Cemetery Admin (no map editor mutations).
+    Route::get('/map', fn () => Inertia::render('Admin/CemeteryAdminMapPage'))
+        ->middleware(['feature:map', 'feature_for_role:map'])->name('cemetery-admin.map');
     Route::get('/ordinance', fn () => Inertia::render('Admin/OrdinancePage'))
-        ->middleware('feature_for_role:ordinance')->name('rcc.ordinance');
+        ->middleware('feature_for_role:ordinance')->name('cemetery-admin.ordinance');
 });
 
 Route::get('/engineer', fn () => Inertia::render('Engineer/EngineerHomeScreen'))
@@ -162,7 +162,7 @@ Route::get('/engineer/workspace', fn () => Inertia::render('Engineer/EngineerWor
 // /images/guide/*.png screenshots, which show real client and deceased
 // records, so it must never be reachable by guests.
 Route::get('/guide', [\App\Http\Controllers\GuideController::class, 'show'])
-    ->middleware(['auth', 'verified', 'role:rcc,engineer,super_admin'])
+    ->middleware(['auth', 'verified', 'role:cemetery_admin,engineer,super_admin'])
     ->name('guide');
 
 // Fallback for `/storage/{path}` on hosts where `public/storage` is not a
@@ -250,33 +250,33 @@ Route::prefix('api')->middleware(['web', 'throttle:api'])->group(function () {
     Route::get('inquirer/municipalities', [InquiryController::class, 'municipalities']);
     Route::get('inquirer/barangays', [InquiryController::class, 'barangays']);
 
-    // AI Help Bot — staff only (rcc, engineer, super_admin). Disabled for
+    // AI Help Bot — staff only (cemetery_admin, engineer, super_admin). Disabled for
     // public visitors to avoid overwhelming the (billable) provider. Public
     // pages no longer mount the widget.
     Route::post('help-bot', [\App\Http\Controllers\HelpBotController::class, 'chat'])
-        ->middleware(['auth', 'role:rcc,engineer,super_admin', 'throttle:help-bot', 'throttle:5,1']);
+        ->middleware(['auth', 'role:cemetery_admin,engineer,super_admin', 'throttle:help-bot', 'throttle:5,1']);
 
     // Authenticated endpoints
     Route::middleware('auth')->group(function () {
         // Role-separated dashboard payloads. Authorization is enforced here,
         // server-side: Admin figures (revenue, accounts, audit, config) are
-        // unreachable from an RCC session and vice versa.
+        // unreachable from a Cemetery Admin session and vice versa.
         //
-        // The RCC endpoint keeps feature_for_role:dashboard on top of the role
+        // The Cemetery Admin endpoint keeps feature_for_role:dashboard on top of the role
         // gate so the Control Panel's "Dashboard" module toggle still switches
         // it off — but the hard role check is what actually stops cross-role
         // access. feature_for_role alone was never sufficient: it resolves to
         // Setting::get('role.{role}.dashboard', '1'), which defaults to enabled
         // and is unseeded/unwritable for the engineer role.
         Route::get('admin/dashboard', [AdminDashboardController::class, 'show'])->middleware('role:super_admin');
-        Route::get('rcc/dashboard', [RccDashboardController::class, 'show'])
-            ->middleware(['role:rcc', 'feature_for_role:dashboard']);
+        Route::get('cemetery-admin/dashboard', [CemeteryAdminDashboardController::class, 'show'])
+            ->middleware(['role:cemetery_admin', 'feature_for_role:dashboard']);
 
         // Legacy combined payload — kept only so existing consumers do not
         // 404 mid-deploy. Explicitly gated to the two dashboard roles; it
         // previously relied on a fail-open feature flag that let engineer
         // sessions read organisation-wide revenue and audit rows.
-        Route::get('dashboard', [DashboardController::class, 'show'])->middleware('role:super_admin,rcc');
+        Route::get('dashboard', [DashboardController::class, 'show'])->middleware('role:super_admin,cemetery_admin');
 
         Route::get('audit', [AuditController::class, 'index'])->middleware('feature_for_role:audit');
         Route::get('cemetery-sections', [CemeterySectionController::class, 'index'])->middleware('feature_for_role:records');
@@ -298,7 +298,7 @@ Route::prefix('api')->middleware(['web', 'throttle:api'])->group(function () {
         Route::get('reports/occupancy', [\App\Http\Controllers\Api\ReportController::class, 'occupancy'])->middleware('feature_for_role:reports');
 
         Route::get('users', [UserController::class, 'index'])->middleware('role:super_admin');
-        Route::get('users/rcc-staff', [UserController::class, 'rccStaff'])->middleware('role:rcc,super_admin');
+        Route::get('users/cemetery-admin-staff', [UserController::class, 'cemeteryAdminStaff'])->middleware('role:cemetery_admin,super_admin');
         Route::post('users', [UserController::class, 'store'])->middleware('role:super_admin');
         Route::get('users/{user}', [UserController::class, 'show'])->middleware('role:super_admin');
         Route::put('users/{user}', [UserController::class, 'update'])->middleware('role:super_admin');
@@ -337,7 +337,9 @@ Route::prefix('api')->middleware(['web', 'throttle:api'])->group(function () {
         Route::get('contracts/{contract}/preview', [ContractController::class, 'previewContract'])->middleware('feature_for_role:contracts')->where('contract', '[^/]+');
         Route::post('contracts/{contract}/release', [ContractController::class, 'release'])->middleware('feature_for_role:contracts')->where('contract', '[^/]+');
         Route::post('contracts/{contract}/finalize', [ContractController::class, 'finalize'])->middleware('feature_for_role:contracts')->where('contract', '[^/]+');
-        Route::post('contracts/{contract}/renew', [ContractController::class, 'renew'])->middleware('feature_for_role:contracts')->where('contract', '[^/]+');
+        Route::post('contracts/{contract}/renew', [\App\Http\Controllers\Api\ContractRenewalController::class, 'renew'])->middleware('feature_for_role:contracts')->where('contract', '[^/]+');
+        Route::post('contracts/{contract}/renewal-quote', [\App\Http\Controllers\Api\ContractRenewalController::class, 'quote'])->middleware('feature_for_role:contracts')->where('contract', '[^/]+');
+        Route::put('contracts/{contract}/verified-facts', [\App\Http\Controllers\Api\ContractRenewalController::class, 'verifyFact'])->middleware('feature_for_role:contracts')->where('contract', '[^/]+');
 Route::get('contracts/{contract}/renewal-preview', [ContractController::class, 'renewalPreview'])->middleware('feature_for_role:contracts')->where('contract', '[^/]+');
 Route::post('contracts/{contract}/renewal-reminder', [ContractController::class, 'sendRenewalReminder'])->middleware('feature_for_role:contracts')->where('contract', '[^/]+');
         Route::post('contracts/{contract}/fees', [ContractController::class, 'storeFee'])->middleware('feature_for_role:contracts')->where('contract', '[^/]+');
@@ -345,10 +347,10 @@ Route::post('contracts/{contract}/renewal-reminder', [ContractController::class,
         Route::delete('contracts/{contract}/fees/{fee}', [ContractController::class, 'destroyFee'])->middleware('feature_for_role:contracts')->where('contract', '[^/]+')->where('fee', '[^/]+');
 
         // Contracts → Balances tab (amounts owed per informant + reminder email).
-        Route::get('balances', [BalanceController::class, 'index'])->middleware(['role:rcc,super_admin', 'feature_for_role:contracts']);
-        Route::post('balances/remind', [BalanceController::class, 'remind'])->middleware(['role:rcc,super_admin', 'feature_for_role:contracts']);
+        Route::get('balances', [BalanceController::class, 'index'])->middleware(['role:cemetery_admin,super_admin', 'feature_for_role:contracts']);
+        Route::post('balances/remind', [BalanceController::class, 'remind'])->middleware(['role:cemetery_admin,super_admin', 'feature_for_role:contracts']);
 
-        Route::middleware('role:rcc,super_admin')->group(function () {
+        Route::middleware('role:cemetery_admin,super_admin')->group(function () {
             Route::post('import/contracts/preview', [ImportController::class, 'previewContracts'])->middleware('feature_for_role:contracts');
             Route::post('import/contracts', [ImportController::class, 'storeContracts'])->middleware('feature_for_role:contracts');
             Route::get('import-batches', [ImportController::class, 'index'])->middleware('feature_for_role:contracts');

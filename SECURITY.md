@@ -9,10 +9,10 @@ All file/line references verified against the codebase on 26 September 2026._
 ## 1. Why auto-provisioning was removed
 
 The original Google OAuth integration **auto-provisioned** any Google account as an
-active `rcc` user on first sign-in, and a public `POST /register` granted the same
+active `cemetery_admin` user on first sign-in, and a public `POST /register` granted the same
 powers. Both are documented as CRITICAL findings #1 and #2 in
 `ACCOUNT_SECURITY_AUDIT.md` — any person with a Gmail address could grant themselves
-the full RCC surface (client/contract/payment/burial PII, financial records, audit logs).
+the full Cemetery Admin surface (client/contract/payment/burial PII, financial records, audit logs).
 
 Both paths are gone:
 

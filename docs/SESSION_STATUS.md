@@ -40,7 +40,7 @@ tests and added 1).
 ## 3. Constraints in force for this line of work
 
 1. **Do not run npm validation commands** (`npm run typecheck`, `npm run lint`, `npm run build`).
-2. **Do not touch Public / Admin / RCC pages or the map.**
+2. **Do not touch Public / Admin / Cemetery Admin pages or the map.**
 3. **Do not commit / stage / push** unless explicitly asked.
 4. Run `php artisan test` and report the result at the end of every task.
 5. The **cemetery invitation removal** was already done in a previous session — do not redo it.
@@ -137,7 +137,7 @@ php artisan test         → 572 passed (3164 assertions), 0 failed
 
 ### 4.3 Test file `tests/Feature/WorkspacePresenceTest.php` (8 tests now)
 
-Kept: engineer allowed, **super_admin allowed (new)**, rcc denied, unknown cemetery denied,
+Kept: engineer allowed, **super_admin allowed (new)**, cemetery_admin denied, unknown cemetery denied,
 unauthenticated rejected, default-himlayan allowed, presence payload never leaks email/role,
 profile colour stable. Deleted: the 8 session-lifecycle tests, 3 broadcast-failure tests,
 the cleanup test, and both helpers (`makeBroadcastingThrowAndCaptureReported`,

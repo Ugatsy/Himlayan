@@ -23,17 +23,17 @@ class PlotMatchingServiceStandaloneDeceasedTest extends TestCase
 {
     use RefreshDatabase;
 
-    private User $rccUser;
+    private User $cemeteryAdminUser;
 
     protected function setUp(): void
     {
         parent::setUp();
 
-        $this->rccUser = User::query()->firstOrCreate(
-            ['email' => 'rcc-standalone-match@himlayan.gov.ph'],
+        $this->cemeteryAdminUser = User::query()->firstOrCreate(
+            ['email' => 'cemetery-admin-standalone-match@himlayan.gov.ph'],
             [
-                'id' => 'test-rcc-standalone-match',
-                'name' => 'Test RCC Standalone Match',
+                'id' => 'test-cemetery-admin-standalone-match',
+                'name' => 'Test Cemetery Admin Standalone Match',
                 'password' => 'Admin@123',
                 'role' => 'engineer',
                 'is_active' => true,
@@ -57,7 +57,7 @@ class PlotMatchingServiceStandaloneDeceasedTest extends TestCase
 
     public function test_plot_creation_matches_an_unassigned_standalone_deceased_record(): void
     {
-        $this->actingAs($this->rccUser);
+        $this->actingAs($this->cemeteryAdminUser);
 
         $record = DeceasedRecord::create([
             'id' => 'dr-sdm-create',
@@ -87,7 +87,7 @@ class PlotMatchingServiceStandaloneDeceasedTest extends TestCase
 
     public function test_plot_number_change_matches_a_standalone_deceased_record(): void
     {
-        $this->actingAs($this->rccUser);
+        $this->actingAs($this->cemeteryAdminUser);
 
         $record = DeceasedRecord::create([
             'id' => 'dr-sdm-rename',
@@ -109,7 +109,7 @@ class PlotMatchingServiceStandaloneDeceasedTest extends TestCase
 
     public function test_cemetery_id_change_matches_a_standalone_deceased_record(): void
     {
-        $this->actingAs($this->rccUser);
+        $this->actingAs($this->cemeteryAdminUser);
 
         $record = DeceasedRecord::create([
             'id' => 'dr-sdm-cem',
@@ -131,7 +131,7 @@ class PlotMatchingServiceStandaloneDeceasedTest extends TestCase
 
     public function test_block_id_change_matches_a_standalone_deceased_record(): void
     {
-        $this->actingAs($this->rccUser);
+        $this->actingAs($this->cemeteryAdminUser);
 
         $record = DeceasedRecord::create([
             'id' => 'dr-sdm-blk',
@@ -162,7 +162,7 @@ class PlotMatchingServiceStandaloneDeceasedTest extends TestCase
 
     public function test_geometry_only_change_does_not_trigger_standalone_matching(): void
     {
-        $this->actingAs($this->rccUser);
+        $this->actingAs($this->cemeteryAdminUser);
 
         $record = DeceasedRecord::create([
             'id' => 'dr-sdm-geo',
@@ -185,7 +185,7 @@ class PlotMatchingServiceStandaloneDeceasedTest extends TestCase
 
     public function test_renaming_a_plot_preserves_its_existing_standalone_relationship(): void
     {
-        $this->actingAs($this->rccUser);
+        $this->actingAs($this->cemeteryAdminUser);
 
         $plot = $this->createPlot(['plot_number' => 'SDM-KEEP-OLD']);
         $existing = DeceasedRecord::create([
@@ -204,7 +204,7 @@ class PlotMatchingServiceStandaloneDeceasedTest extends TestCase
 
     public function test_ambiguous_plot_number_does_not_guess_for_standalone_deceased(): void
     {
-        $this->actingAs($this->rccUser);
+        $this->actingAs($this->cemeteryAdminUser);
 
         DeceasedRecord::create([
             'id' => 'dr-sdm-amb',

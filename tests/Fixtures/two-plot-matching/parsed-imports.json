@@ -1,9 +1,9 @@
 {
-  "parser_sha256": "18544b3e84c82836fbdc108a38c1b645af185cb999a6d0e6430eccd89207c357",
+  "parser_sha256": "b9a6af7569eaef99d9fce9e65041ac4a520291ce2f6cf63e80d7bea2495fb7fc",
   "fixtures": [
     {
       "test_id": "AUTO-MATCH-001",
-      "filename": "TEST_RCC_IMPORT_BEFORE_PLOT.xlsx",
+      "filename": "TEST_CEMETERY_ADMIN_IMPORT_BEFORE_PLOT.xlsx",
       "sha256": "6ce9577afc9b917e4215a954e02f21d42e89e3dadf11be5656081b2b07c33df0",
       "payload": {
         "rows": [
@@ -16,13 +16,12 @@
             "tomb": "NMC-NORTH-901"
           }
         ],
-        "source_file": "TEST_RCC_IMPORT_BEFORE_PLOT.xlsx",
-        "historical_occupancy_register": true
+        "source_file": "TEST_CEMETERY_ADMIN_IMPORT_BEFORE_PLOT.xlsx"
       }
     },
     {
       "test_id": "AUTO-MATCH-002",
-      "filename": "TEST_RCC_IMPORT_AFTER_PLOT.xlsx",
+      "filename": "TEST_CEMETERY_ADMIN_IMPORT_AFTER_PLOT.xlsx",
       "sha256": "4a9ccf0c06c7d7b83f1a20d2ce40b3038a531a61b10d49e418e10c9859be0419",
       "payload": {
         "rows": [
@@ -35,8 +34,7 @@
             "tomb": "NMC-SOUTH-901"
           }
         ],
-        "source_file": "TEST_RCC_IMPORT_AFTER_PLOT.xlsx",
-        "historical_occupancy_register": true
+        "source_file": "TEST_CEMETERY_ADMIN_IMPORT_AFTER_PLOT.xlsx"
       }
     }
   ]

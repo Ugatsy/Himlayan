@@ -37,7 +37,7 @@ function primaryContractNumber(plot: Plot): string | null {
 }
 
 /**
- * RCC embed toolbar: plot / deceased / contract search
+ * Cemetery Admin embed toolbar: plot / deceased / contract search
  * (replaces the public "Find a loved one" search). Navigation between
  * cemeteries, blocks, and the map lives in the cemetery list itself.
  */

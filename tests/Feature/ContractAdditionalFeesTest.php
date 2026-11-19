@@ -26,15 +26,15 @@ class ContractAdditionalFeesTest extends TestCase
         FeatureService::forget();
     }
 
-    private function rccUser(): User
+    private function cemeteryAdminUser(): User
     {
         return User::query()->firstOrCreate(
-            ['email' => 'test-rcc-fee@himlayan.gov.ph'],
+            ['email' => 'test-cemetery-admin-fee@himlayan.gov.ph'],
             [
-                'id' => 'test-rcc-fee',
-                'name' => 'Test RCC Fee Clerk',
+                'id' => 'test-cemetery-admin-fee',
+                'name' => 'Test Cemetery Admin Fee Clerk',
                 'password' => 'Admin@123',
-                'role' => 'rcc',
+                'role' => 'cemetery_admin',
                 'is_active' => true,
             ],
         );
@@ -107,7 +107,7 @@ class ContractAdditionalFeesTest extends TestCase
 
     public function test_adding_fee_to_paid_contract_creates_balance_and_reverts_status(): void
     {
-        $user = $this->rccUser();
+        $user = $this->cemeteryAdminUser();
         $contract = $this->createContractWithImportBatch();
 
         $this->assertSame(Contract::STATUS_PAID, $contract->status);
@@ -132,7 +132,7 @@ class ContractAdditionalFeesTest extends TestCase
 
     public function test_adding_fee_to_approved_contract_reverts_to_rental_computed(): void
     {
-        $user = $this->rccUser();
+        $user = $this->cemeteryAdminUser();
         $contract = $this->createContractWithImportBatch([
             'status' => Contract::STATUS_APPROVED,
             'approved_by_treasurer_at' => now(),
@@ -163,7 +163,7 @@ class ContractAdditionalFeesTest extends TestCase
 
     public function test_adding_fee_to_released_contract_reverts_to_rental_computed(): void
     {
-        $user = $this->rccUser();
+        $user = $this->cemeteryAdminUser();
         $contract = $this->createContractWithImportBatch([
             'status' => Contract::STATUS_RELEASED,
             'approved_by_treasurer_at' => now(),
@@ -191,7 +191,7 @@ class ContractAdditionalFeesTest extends TestCase
 
     public function test_reapproval_timestamps_populated_without_touching_originals(): void
     {
-        $user = $this->rccUser();
+        $user = $this->cemeteryAdminUser();
         $originalTreasurerTime = now()->subDays(5);
         $originalMayorTime = now()->subDays(4);
 
@@ -261,7 +261,7 @@ class ContractAdditionalFeesTest extends TestCase
 
     public function test_phase2_does_not_auto_skip_to_paid(): void
     {
-        $user = $this->rccUser();
+        $user = $this->cemeteryAdminUser();
         $client = $this->createClient();
         $plot = $this->createPlot();
 
@@ -305,7 +305,7 @@ class ContractAdditionalFeesTest extends TestCase
 
     public function test_payment_auto_mark_paid_accounts_for_fees(): void
     {
-        $user = $this->rccUser();
+        $user = $this->cemeteryAdminUser();
         $client = $this->createClient();
         $plot = $this->createPlot();
 
@@ -343,7 +343,7 @@ class ContractAdditionalFeesTest extends TestCase
 
     public function test_payment_directly_against_approved_contract_is_rejected(): void
     {
-        $user = $this->rccUser();
+        $user = $this->cemeteryAdminUser();
         $contract = $this->createContractWithImportBatch([
             'status' => Contract::STATUS_APPROVED,
             'approved_by_treasurer_at' => now(),
@@ -364,7 +364,7 @@ class ContractAdditionalFeesTest extends TestCase
 
     public function test_payment_directly_against_released_contract_is_rejected(): void
     {
-        $user = $this->rccUser();
+        $user = $this->cemeteryAdminUser();
         $contract = $this->createContractWithImportBatch([
             'status' => Contract::STATUS_RELEASED,
             'approved_by_treasurer_at' => now(),
@@ -384,7 +384,7 @@ class ContractAdditionalFeesTest extends TestCase
 
     public function test_add_fee_creates_record_and_updates_total(): void
     {
-        $user = $this->rccUser();
+        $user = $this->cemeteryAdminUser();
         $contract = $this->createContractWithImportBatch();
 
         $response = $this->actingAs($user)
@@ -410,7 +410,7 @@ class ContractAdditionalFeesTest extends TestCase
 
     public function test_delete_fee_updates_total(): void
     {
-        $user = $this->rccUser();
+        $user = $this->cemeteryAdminUser();
         $contract = $this->createContractWithImportBatch();
 
         // Add two fees
@@ -444,7 +444,7 @@ class ContractAdditionalFeesTest extends TestCase
 
     public function test_fee_does_not_revert_status_when_contract_already_has_balance(): void
     {
-        $user = $this->rccUser();
+        $user = $this->cemeteryAdminUser();
         $contract = $this->createContractWithImportBatch([
             'status' => Contract::STATUS_RENTAL_COMPUTED,
             'amount_paid' => 0,

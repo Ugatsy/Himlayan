@@ -130,7 +130,7 @@ $province     = $addressParts[2] ?? '';
 | Blade line | Field | Source |
 |---|---|---|
 | 104 | Preparer name (uppercase) | `$preparedByName` — from `$contract->preparedBy->full_name` (User relationship) |
-| 105 | Preparer position | `$preparedByPosition` — from `$contract->preparedBy->department` (default `'RCC'`) |
+| 105 | Preparer position | `$preparedByPosition` — from `$contract->preparedBy->department` (default `'Cemetery Admin'`) |
 
 ### 2.11 Collection (Payment Receipt)
 
@@ -223,7 +223,7 @@ From `create_contracts_table` + additional migrations:
 | Field | Used in print |
 |---|---|
 | `full_name` | Preparer name (line 104) |
-| `department` | Preparer position (line 105, default `'RCC'`) |
+| `department` | Preparer position (line 105, default `'Cemetery Admin'`) |
 
 ### Plot (`plots` table, via `plot` relationship)
 Loaded but not directly used in print template (lot info stored on contract).

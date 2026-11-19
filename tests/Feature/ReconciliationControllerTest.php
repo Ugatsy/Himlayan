@@ -21,14 +21,14 @@ class ReconciliationControllerTest extends TestCase
 {
     use RefreshDatabase;
 
-    private function rccUser(): User
+    private function cemeteryAdminUser(): User
     {
         return User::create([
-            'id' => 'test-rcc-reconcile',
-            'name' => 'Test RCC Reconcile',
-            'email' => 'test-rcc-reconcile@himlayan.gov.ph',
+            'id' => 'test-cemetery-admin-reconcile',
+            'name' => 'Test Cemetery Admin Reconcile',
+            'email' => 'test-cemetery-admin-reconcile@himlayan.gov.ph',
             'password' => 'Admin@123',
-            'role' => 'rcc',
+            'role' => 'cemetery_admin',
             'is_active' => true,
         ]);
     }
@@ -76,7 +76,7 @@ class ReconciliationControllerTest extends TestCase
         $plot = $this->createPlot(['plot_number' => 'RECON-1']);
         $contract = $this->createPendingContract(['legacy_plot_location' => 'RECON-1']);
 
-        $res = $this->actingAs($this->rccUser())->postJson('/api/reconciliation/preview');
+        $res = $this->actingAs($this->cemeteryAdminUser())->postJson('/api/reconciliation/preview');
 
         $res->assertOk()
             ->assertJsonPath('preview', true)
@@ -99,7 +99,7 @@ class ReconciliationControllerTest extends TestCase
         ]);
         $plot2 = $this->createPlot(['plot_number' => 'RECON-2-ALT']);
 
-        $res = $this->actingAs($this->rccUser())->postJson('/api/reconciliation/confirm');
+        $res = $this->actingAs($this->cemeteryAdminUser())->postJson('/api/reconciliation/confirm');
 
         $res->assertOk()
             ->assertJsonPath('preview', false)
@@ -115,7 +115,7 @@ class ReconciliationControllerTest extends TestCase
         $this->createPlot(['plot_number' => 'RECON-3']);
         $contract = $this->createPendingContract(['legacy_plot_location' => 'RECON-3']);
 
-        $user = $this->rccUser();
+        $user = $this->cemeteryAdminUser();
 
         $first = $this->actingAs($user)->postJson('/api/reconciliation/confirm');
         $first->assertOk()->assertJsonPath('summary.matched_contracts', 1);
@@ -139,7 +139,7 @@ class ReconciliationControllerTest extends TestCase
         $this->createPlot(['plot_number' => 'RECON-DUP']);
         $this->createPendingContract(['legacy_plot_location' => 'RECON-DUP']);
 
-        $res = $this->actingAs($this->rccUser())->postJson('/api/reconciliation/preview');
+        $res = $this->actingAs($this->cemeteryAdminUser())->postJson('/api/reconciliation/preview');
 
         $res->assertOk()
             ->assertJsonPath('summary.unmatched', 1)
@@ -159,7 +159,7 @@ class ReconciliationControllerTest extends TestCase
             'status' => Contract::STATUS_APPROVED,
         ]);
 
-        $res = $this->actingAs($this->rccUser())->postJson('/api/reconciliation/confirm');
+        $res = $this->actingAs($this->cemeteryAdminUser())->postJson('/api/reconciliation/confirm');
 
         $res->assertOk()->assertJsonPath('summary.total_candidates', 0);
         $this->assertSame($plot->id, $contract->refresh()->plot_id);
@@ -172,7 +172,7 @@ class ReconciliationControllerTest extends TestCase
         $this->createPendingContract(['id' => 'ctr-recon-cap-1', 'legacy_plot_location' => 'RECON-CAP']);
         $this->createPendingContract(['id' => 'ctr-recon-cap-2', 'legacy_plot_location' => 'RECON-CAP']);
 
-        $res = $this->actingAs($this->rccUser())->postJson('/api/reconciliation/confirm');
+        $res = $this->actingAs($this->cemeteryAdminUser())->postJson('/api/reconciliation/confirm');
 
         $res->assertOk()
             ->assertJsonPath('summary.matched_contracts', 1)
@@ -195,10 +195,10 @@ class ReconciliationControllerTest extends TestCase
         $this->getJson('/api/import-batches')->assertForbidden();
     }
 
-    public function test_disabled_contract_permission_blocks_rcc_but_admin_can_reconcile(): void
+    public function test_disabled_contract_permission_blocks_cemetery_admin_but_admin_can_reconcile(): void
     {
-        \App\Models\Setting::set('role.rcc.contracts', '0');
-        $this->actingAs($this->rccUser())->postJson('/api/reconciliation/preview')->assertForbidden();
+        \App\Models\Setting::set('role.cemetery_admin.contracts', '0');
+        $this->actingAs($this->cemeteryAdminUser())->postJson('/api/reconciliation/preview')->assertForbidden();
         $admin = User::factory()->create(['role' => 'super_admin', 'is_active' => true]);
         $this->actingAs($admin)->postJson('/api/reconciliation/preview')->assertOk();
         $this->postJson('/api/reconciliation/confirm')->assertOk();
@@ -213,7 +213,7 @@ class ReconciliationControllerTest extends TestCase
         $contract = $this->createPendingContract(['legacy_plot_location' => 'RECON-SOFT']);
         $plot->delete();
 
-        $preview = $this->actingAs($this->rccUser())->postJson('/api/reconciliation/preview');
+        $preview = $this->actingAs($this->cemeteryAdminUser())->postJson('/api/reconciliation/preview');
         $preview->assertOk()->assertJsonPath('summary.unmatched', 1);
 
         $confirm = $this->postJson('/api/reconciliation/confirm');
@@ -231,7 +231,7 @@ class ReconciliationControllerTest extends TestCase
         $plot = $this->createPlot(['plot_number' => 'RECON-STALE', 'capacity' => 1]);
         $contract = $this->createPendingContract(['legacy_plot_location' => 'RECON-STALE']);
 
-        $preview = $this->actingAs($this->rccUser())->postJson('/api/reconciliation/preview');
+        $preview = $this->actingAs($this->cemeteryAdminUser())->postJson('/api/reconciliation/preview');
         $preview->assertOk()->assertJsonPath('summary.matched_contracts', 1);
 
         // A different action fills the plot in the meantime (e.g. a manual

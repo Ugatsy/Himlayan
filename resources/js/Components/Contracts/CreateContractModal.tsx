@@ -23,12 +23,12 @@ export default function CreateContractModal({ inquiries, onClose, onCreated }: C
   });
 
   const handleWalkIn = () => {
-    router.visit('/rcc/contracts/create');
+    router.visit('/cemetery-admin/contracts/create');
   };
 
   const handleFromInquiry = () => {
     if (selectedInquiry) {
-      router.visit(`/rcc/contracts/create?inquiry_id=${selectedInquiry.id}`);
+      router.visit(`/cemetery-admin/contracts/create?inquiry_id=${selectedInquiry.id}`);
     }
   };
 

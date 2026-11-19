@@ -717,39 +717,39 @@ class GisMarkerSplitTest extends TestCase
             $this->assertStringStartsWith('GET /admin/', (string) $log->attempted_url);
         });
 
-        // RCC's own tabs (under /rcc) stay accessible to her.
-        $rcc = User::create([
-            'name' => 'Rccy',
-            'email' => 'rcc-rbac@test.local',
+        // Cemetery Admin's own tabs (under /cemetery-admin) stay accessible to her.
+        $cemeteryAdmin = User::create([
+            'name' => 'Cemetery Admin User',
+            'email' => 'cemetery-admin-rbac@test.local',
             'password' => bcrypt('password'),
-            'role' => 'rcc',
+            'role' => 'cemetery_admin',
             'email_verified_at' => now(),
         ]);
-        $this->actingAs($rcc)->get('/rcc/dashboard')->assertOk();
-        $this->actingAs($rcc)->followingRedirects()->get('/rcc/records')->assertOk();
+        $this->actingAs($cemeteryAdmin)->get('/cemetery-admin/dashboard')->assertOk();
+        $this->actingAs($cemeteryAdmin)->followingRedirects()->get('/cemetery-admin/records')->assertOk();
 
         $admin = $this->superAdmin();
         $this->actingAs($admin)->get('/admin/dashboard')->assertOk();
     }
 
-    public function test_rcc_cannot_access_engineer_routes_and_is_logged_as_risk(): void
+    public function test_cemetery_admin_cannot_access_engineer_routes_and_is_logged_as_risk(): void
     {
-        // Engineer area is engineer-only: RCC and even super_admin are shown
+        // Engineer area is engineer-only: Cemetery Admin and even super_admin are shown
         // the warning page WITHOUT writing any activity-log entry.
-        $rcc = User::create([
-            'name' => 'Rcc Probe',
-            'email' => 'rcc-probe@test.local',
+        $cemeteryAdmin = User::create([
+            'name' => 'Cemetery Admin Probe',
+            'email' => 'cemetery-admin-probe@test.local',
             'password' => bcrypt('password'),
-            'role' => 'rcc',
+            'role' => 'cemetery_admin',
             'email_verified_at' => now(),
         ]);
 
         foreach (['/engineer', '/engineer/workspace'] as $path) {
-            $res = $this->actingAs($rcc)->get($path);
+            $res = $this->actingAs($cemeteryAdmin)->get($path);
             $this->assertSame(
                 403,
                 $res->status(),
-                "RCC must be blocked from {$path}, got {$res->status()}"
+                "Cemetery Admin must be blocked from {$path}, got {$res->status()}"
             );
         }
 
@@ -757,7 +757,7 @@ class GisMarkerSplitTest extends TestCase
         $this->assertSame(
             0,
             ActivityLog::where('action', 'ACCESS_DENIED')
-                ->where('user_email', 'rcc-probe@test.local')
+                ->where('user_email', 'cemetery-admin-probe@test.local')
                 ->where('attempted_url', 'like', 'GET /engineer%')
                 ->count()
         );
@@ -767,15 +767,15 @@ class GisMarkerSplitTest extends TestCase
             ->get('/engineer/workspace')
             ->assertStatus(403);
 
-        // RCC's own tabs (under /rcc) remain fully accessible — no risk
+        // Cemetery Admin's own tabs (under /cemetery-admin) remain fully accessible — no risk
         // entries.
-        $this->actingAs($rcc)->get('/rcc/dashboard')->assertOk();
-        $this->actingAs($rcc)->get('/rcc/reports')->assertOk();
+        $this->actingAs($cemeteryAdmin)->get('/cemetery-admin/dashboard')->assertOk();
+        $this->actingAs($cemeteryAdmin)->get('/cemetery-admin/reports')->assertOk();
         $this->assertSame(
             0,
             ActivityLog::where('action', 'ACCESS_DENIED')
-                ->where('user_email', 'rcc-probe@test.local')
-                ->where('attempted_url', 'like', 'GET /rcc%')
+                ->where('user_email', 'cemetery-admin-probe@test.local')
+                ->where('attempted_url', 'like', 'GET /cemetery-admin%')
                 ->count()
         );
     }
@@ -783,18 +783,18 @@ class GisMarkerSplitTest extends TestCase
     public function test_suspended_users_cannot_login_and_sessions_are_killed(): void
     {
         $admin = $this->superAdmin();
-        $rcc = User::create([
+        $cemeteryAdmin = User::create([
             'name' => 'Susp Target',
             'email' => 'suspend-me@test.local',
             'password' => bcrypt('password'),
-            'role' => 'rcc',
+            'role' => 'cemetery_admin',
             'is_active' => true,
             'email_verified_at' => now(),
         ]);
 
         // Admin suspends the account.
         $this->actingAs($admin)
-            ->postJson('/api/users/'.$rcc->id.'/suspend')
+            ->postJson('/api/users/'.$cemeteryAdmin->id.'/suspend')
             ->assertOk();
 
         // Drop the admin impersonation so /login behaves like a fresh visit.
@@ -813,13 +813,13 @@ class GisMarkerSplitTest extends TestCase
         $this->assertGuest();
 
         // An already-open session is terminated on the next request.
-        $this->actingAs($rcc)->get('/admin/dashboard');
+        $this->actingAs($cemeteryAdmin)->get('/admin/dashboard');
         $res = $this->get('/dashboard');
         $this->assertTrue(in_array($res->status(), [302, 403], true), 'Expected redirect away or denial for suspended session');
 
         // Reactivation restores sign-in ability.
         $this->actingAs($admin)
-            ->postJson('/api/users/'.$rcc->id.'/reactivate')
+            ->postJson('/api/users/'.$cemeteryAdmin->id.'/reactivate')
             ->assertOk();
 
         $this->app['auth']->forgetGuards();
@@ -827,7 +827,7 @@ class GisMarkerSplitTest extends TestCase
         $this->post('/login', [
             'email' => 'suspend-me@test.local',
             'password' => 'password',
-        ])->assertRedirect(route('rcc.dashboard', absolute: false));
+        ])->assertRedirect(route('cemetery-admin.dashboard', absolute: false));
     }
 
     public function test_deceased_records_lookup_aggregates_known_names(): void

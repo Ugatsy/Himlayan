@@ -22,14 +22,14 @@ class ContractRenewalWorkflowTest extends TestCase
 {
     use RefreshDatabase;
 
-    private function rccUser(): User
+    private function cemeteryAdminUser(): User
     {
         return User::create([
-            'id' => 'test-rcc-renewal-workflow',
-            'name' => 'Test RCC Clerk',
-            'email' => 'test-rcc-renewal-workflow@himlayan.gov.ph',
+            'id' => 'test-cemetery-admin-renewal-workflow',
+            'name' => 'Test Cemetery Admin Clerk',
+            'email' => 'test-cemetery-admin-renewal-workflow@himlayan.gov.ph',
             'password' => 'Admin@123',
-            'role' => 'rcc',
+            'role' => 'cemetery_admin',
             'is_active' => true,
         ]);
     }
@@ -97,7 +97,7 @@ class ContractRenewalWorkflowTest extends TestCase
 
     private function indexRowFor(Contract $contract): array
     {
-        $response = $this->actingAs($this->rccUser())
+        $response = $this->actingAs($this->cemeteryAdminUser())
             ->getJson('/api/contracts?per_page=100')
             ->assertOk();
 
@@ -126,7 +126,8 @@ class ContractRenewalWorkflowTest extends TestCase
         );
     }
 
-    public function test_index_marks_date_locked_contracts_ineligible_until_the_gate(): void
+    /** A Renew Only (advance payment) is allowed anytime; the date only marks when renewal is due. */
+    public function test_index_keeps_young_contracts_renewable_and_reports_the_due_date(): void
     {
         $contract = $this->createContract('2', ['contract_date' => now()]);
         $row = $this->indexRowFor($contract);
@@ -136,7 +137,7 @@ class ContractRenewalWorkflowTest extends TestCase
             $row['renewal_available_at'],
         );
         $this->assertGreaterThan(now()->toDateString(), $row['renewal_available_at']);
-        $this->assertFalse($row['can_renew']);
+        $this->assertTrue($row['can_renew']);
     }
 
     public function test_renewal_preview_composes_fee_term_and_reminders_newest_first(): void
@@ -145,7 +146,7 @@ class ContractRenewalWorkflowTest extends TestCase
         $this->recordRenewalNotice($contract, 'renewal', 10);
         $this->recordRenewalNotice($contract, 'renewal_overdue', 1);
 
-        $response = $this->actingAs($this->rccUser())
+        $response = $this->actingAs($this->cemeteryAdminUser())
             ->getJson('/api/contracts/'.$contract->id.'/renewal-preview')
             ->assertOk();
 
@@ -169,7 +170,7 @@ class ContractRenewalWorkflowTest extends TestCase
     {
         $contract = $this->createContract('4');
 
-        $response = $this->actingAs($this->rccUser())
+        $response = $this->actingAs($this->cemeteryAdminUser())
             ->postJson('/api/contracts/'.$contract->id.'/renewal-reminder')
             ->assertOk();
 
@@ -194,7 +195,7 @@ class ContractRenewalWorkflowTest extends TestCase
     {
         $contract = $this->createContract('5', ['lease_expires_at' => now()->addDays(10)]);
 
-        $response = $this->actingAs($this->rccUser())
+        $response = $this->actingAs($this->cemeteryAdminUser())
             ->postJson('/api/contracts/'.$contract->id.'/renewal-reminder')
             ->assertOk();
 
@@ -211,7 +212,7 @@ class ContractRenewalWorkflowTest extends TestCase
         $contract = $this->createContract('6');
         $this->recordRenewalNotice($contract, 'renewal_overdue', 0);
 
-        $response = $this->actingAs($this->rccUser())
+        $response = $this->actingAs($this->cemeteryAdminUser())
             ->postJson('/api/contracts/'.$contract->id.'/renewal-reminder')
             ->assertStatus(422);
 
@@ -225,7 +226,7 @@ class ContractRenewalWorkflowTest extends TestCase
     {
         $contract = $this->createContract('7', ['email' => null]);
 
-        $response = $this->actingAs($this->rccUser())
+        $response = $this->actingAs($this->cemeteryAdminUser())
             ->postJson('/api/contracts/'.$contract->id.'/renewal-reminder')
             ->assertStatus(422);
 
@@ -239,7 +240,7 @@ class ContractRenewalWorkflowTest extends TestCase
     {
         $contract = $this->createContract('8', ['lease_expires_at' => null]);
 
-        $response = $this->actingAs($this->rccUser())
+        $response = $this->actingAs($this->cemeteryAdminUser())
             ->postJson('/api/contracts/'.$contract->id.'/renewal-reminder')
             ->assertStatus(422);
 

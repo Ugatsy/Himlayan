@@ -16,17 +16,17 @@ class LegacyPlotAutoMatchTest extends TestCase
 {
     use RefreshDatabase;
 
-    private User $rccUser;
+    private User $cemeteryAdminUser;
 
     protected function setUp(): void
     {
         parent::setUp();
 
-        $this->rccUser = User::query()->firstOrCreate(
-            ['email' => 'rcc-automatch@himlayan.gov.ph'],
+        $this->cemeteryAdminUser = User::query()->firstOrCreate(
+            ['email' => 'cemetery-admin-automatch@himlayan.gov.ph'],
             [
-                'id' => 'test-rcc-automatch',
-                'name' => 'Test RCC AutoMatch',
+                'id' => 'test-cemetery-admin-automatch',
+                'name' => 'Test Cemetery Admin AutoMatch',
                 'password' => 'Admin@123',
                 'role' => 'engineer',
                 'is_active' => true,
@@ -125,7 +125,7 @@ class LegacyPlotAutoMatchTest extends TestCase
 
     public function test_manual_assignment_transitions_to_draft(): void
     {
-        $this->actingAs($this->rccUser);
+        $this->actingAs($this->cemeteryAdminUser);
         $plot = $this->createPlot();
         $contract = $this->createImportedContract([
             'legacy_plot_location' => 'A-027',
@@ -149,7 +149,7 @@ class LegacyPlotAutoMatchTest extends TestCase
 
     public function test_manual_assignment_preserves_legacy_plot_location(): void
     {
-        $this->actingAs($this->rccUser);
+        $this->actingAs($this->cemeteryAdminUser);
         $plot = $this->createPlot();
         $contract = $this->createImportedContract([
             'legacy_plot_location' => 'A-027',
@@ -348,7 +348,7 @@ class LegacyPlotAutoMatchTest extends TestCase
 
     public function test_auto_match_does_not_reassign_existing_contract(): void
     {
-        $this->actingAs($this->rccUser);
+        $this->actingAs($this->cemeteryAdminUser);
 
         $plot1 = $this->createPlot(['plot_number' => 'D-001']);
         $plot2 = $this->createPlot(['plot_number' => 'D-002']);
@@ -453,7 +453,7 @@ class LegacyPlotAutoMatchTest extends TestCase
 
     public function test_unassign_reverts_to_for_plot_assignment(): void
     {
-        $this->actingAs($this->rccUser);
+        $this->actingAs($this->cemeteryAdminUser);
         $plot = $this->createPlot();
         $contract = $this->createImportedContract();
 
@@ -474,7 +474,7 @@ class LegacyPlotAutoMatchTest extends TestCase
 
     public function test_reassign_after_unassign(): void
     {
-        $this->actingAs($this->rccUser);
+        $this->actingAs($this->cemeteryAdminUser);
         $plot1 = $this->createPlot(['plot_number' => 'R-1']);
         $plot2 = $this->createPlot(['plot_number' => 'R-2']);
         $contract = $this->createImportedContract();
@@ -507,7 +507,7 @@ class LegacyPlotAutoMatchTest extends TestCase
             'legacy_plot_location' => 'A-027',
         ]);
 
-        $this->actingAs($this->rccUser);
+        $this->actingAs($this->cemeteryAdminUser);
 
         $res = $this->postJson('/api/plots', [
             'plot_number' => 'A-027',
@@ -537,7 +537,7 @@ class LegacyPlotAutoMatchTest extends TestCase
 
         $plot = $this->createPlot(['plot_number' => 'OLD-001']);
 
-        $this->actingAs($this->rccUser);
+        $this->actingAs($this->cemeteryAdminUser);
 
         $res = $this->putJson("/api/plots/{$plot->id}", [
             'plot_number' => 'NEW-001',
@@ -560,7 +560,7 @@ class LegacyPlotAutoMatchTest extends TestCase
 
         $plot = $this->createPlot(['plot_number' => 'A-027']);
 
-        $this->actingAs($this->rccUser);
+        $this->actingAs($this->cemeteryAdminUser);
 
         // A capacity *increase* is its own matching trigger (see
         // PlotCapacityEditingTest::test_increasing_capacity_from_five_to_ten_links_the_two_blocked_records),
@@ -583,7 +583,7 @@ class LegacyPlotAutoMatchTest extends TestCase
 
     public function test_manual_assign_rejects_full_plot(): void
     {
-        $this->actingAs($this->rccUser);
+        $this->actingAs($this->cemeteryAdminUser);
         $plot = $this->createPlot(['capacity' => 1]);
         $c1 = $this->createImportedContract(['id' => 'ctr-full-1']);
         $c2 = $this->createImportedContract(['id' => 'ctr-full-2']);
@@ -602,7 +602,7 @@ class LegacyPlotAutoMatchTest extends TestCase
 
     public function test_imported_complete_auto_match_transitions_to_draft(): void
     {
-        $this->actingAs($this->rccUser);
+        $this->actingAs($this->cemeteryAdminUser);
         $plot = $this->createPlot(['plot_number' => 'S-IMP']);
 
         $contract = $this->createImportedContract([

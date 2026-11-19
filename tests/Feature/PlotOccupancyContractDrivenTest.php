@@ -65,18 +65,18 @@ class PlotOccupancyContractDrivenTest extends TestCase
         return $contract;
     }
 
-    private function actingAsRcc(): User
+    private function actingAsCemeteryAdmin(): User
     {
         $this->seed(DatabaseSeeder::class);
         FeatureService::forget();
 
         $user = User::query()->firstOrCreate(
-            ['email' => 'rcc-occ@himlayan.gov.ph'],
+            ['email' => 'cemetery-admin-occ@himlayan.gov.ph'],
             [
-                'id' => 'test-rcc-occ',
-                'name' => 'Test RCC Occupancy',
+                'id' => 'test-cemetery-admin-occ',
+                'name' => 'Test Cemetery Admin Occupancy',
                 'password' => 'Admin@123',
-                'role' => 'rcc',
+                'role' => 'cemetery_admin',
                 'is_active' => true,
             ],
         );
@@ -243,7 +243,7 @@ class PlotOccupancyContractDrivenTest extends TestCase
 
     public function test_contract_store_rejects_full_plot(): void
     {
-        $this->actingAsRcc();
+        $this->actingAsCemeteryAdmin();
 
         $plot = $this->createPlot(['capacity' => 1]);
         $this->createContract($plot, ['status' => 'approved']);
@@ -260,7 +260,7 @@ class PlotOccupancyContractDrivenTest extends TestCase
 
     public function test_contract_update_rejects_full_replacement_plot(): void
     {
-        $this->actingAsRcc();
+        $this->actingAsCemeteryAdmin();
 
         $plot1 = $this->createPlot(['plot_number' => 'SRC-1', 'capacity' => 1]);
         $plot2 = $this->createPlot(['plot_number' => 'DST-1', 'capacity' => 1]);
@@ -280,7 +280,7 @@ class PlotOccupancyContractDrivenTest extends TestCase
 
     public function test_contract_store_cannot_overbook_a_direct_historical_interment(): void
     {
-        $this->actingAsRcc();
+        $this->actingAsCemeteryAdmin();
         $plot = $this->createPlot(['capacity' => 1]);
         DeceasedRecord::create(['id' => 'dr-direct-store-capacity', 'full_name' => 'Existing Interment', 'plot_id' => $plot->id]);
         $this->assertSame(0, $plot->free_slots);
@@ -292,7 +292,7 @@ class PlotOccupancyContractDrivenTest extends TestCase
 
     public function test_contract_reassignment_cannot_overbook_an_unconfirmed_direct_import(): void
     {
-        $this->actingAsRcc();
+        $this->actingAsCemeteryAdmin();
         $source = $this->createPlot();
         $target = $this->createPlot(['capacity' => 1]);
         $contract = $this->createContract($source);

@@ -19,12 +19,12 @@ import AccountMenu from '@/Components/AccountMenu';
 import solanoLguSealImg from '@/assets/images/solano_lgu_seal.jpg';
 import { HimlayanMark } from '@/Components/Brand/HimlayanMark';
 
-interface RccLayoutProps {
+interface CemeteryAdminLayoutProps {
     children: React.ReactNode;
 }
 
 /**
- * RCC (Records & Cemetery Clerk) shell.
+ * Cemetery Admin shell.
  *
  * Calm by design: no width/movement animation on the sidebar, no hover scale
  * on the seal or logo, no transitions on account controls, and no automatic
@@ -38,7 +38,7 @@ interface RccLayoutProps {
  * `filteredNavItems.length` instead of a fixed column count. At `lg` and above
  * the sidebar is the only navigation and the bottom bar is not rendered.
  */
-export default function RccLayout({ children }: RccLayoutProps) {
+export default function CemeteryAdminLayout({ children }: CemeteryAdminLayoutProps) {
     const { url, props } = usePage();
     const user = props.auth.user as AuthUser | null;
     const [collapsed, setCollapsed] = useState(false);
@@ -52,8 +52,8 @@ export default function RccLayout({ children }: RccLayoutProps) {
     // shell never mislabels the person signed in.
     const roleContext = useMemo(() => {
         switch (user?.role) {
-            case 'rcc':
-                return 'RCC Staff Workspace';
+            case 'cemetery_admin':
+                return 'Cemetery Admin Workspace';
             case 'super_admin':
                 return 'System Administration';
             case 'engineer':
@@ -113,11 +113,11 @@ export default function RccLayout({ children }: RccLayoutProps) {
     };
 
     const navItems = [
-        { name: 'Dashboard', path: '/rcc/dashboard', icon: LayoutDashboard, module: 'dashboard' },
-        { name: 'Contracts', path: '/rcc/contracts', icon: FileText, module: 'contracts' },
-        { name: 'Map', path: '/rcc/map', icon: MapPin, module: 'map' },
-        { name: 'Reports', path: '/rcc/reports', icon: Briefcase, module: 'reports' },
-        { name: 'Ordinance', path: '/rcc/ordinance', icon: Scale, module: 'ordinance' },
+        { name: 'Dashboard', path: '/cemetery-admin/dashboard', icon: LayoutDashboard, module: 'dashboard' },
+        { name: 'Contracts', path: '/cemetery-admin/contracts', icon: FileText, module: 'contracts' },
+        { name: 'Map', path: '/cemetery-admin/map', icon: MapPin, module: 'map' },
+        { name: 'Reports', path: '/cemetery-admin/reports', icon: Briefcase, module: 'reports' },
+        { name: 'Ordinance', path: '/cemetery-admin/ordinance', icon: Scale, module: 'ordinance' },
         // No `module`: /guide is the manual for every role and is never
         // flag-gated, so it survives moduleEnabled() and the bottom bar's
         // count-driven grid sizes itself around the extra item.
@@ -129,9 +129,9 @@ export default function RccLayout({ children }: RccLayoutProps) {
     const moduleEnabled = (item: (typeof navItems)[number]) => {
         if (!item.module) return true;
         // A super_admin can technically reach roleCan() == true for every
-        // module, but /rcc/* is behind a strict role:rcc gate, so treat the
+        // module, but /cemetery-admin/* is behind a strict role:cemetery_admin gate, so treat the
         // session's own role as the only source of truth here.
-        const role = user?.role === 'rcc' ? 'rcc' : user?.role === 'engineer' ? 'engineer' : null;
+        const role = user?.role === 'cemetery_admin' ? 'cemetery_admin' : user?.role === 'engineer' ? 'engineer' : null;
         if (!role) return false;
         const roles = props.features?.roles?.[role];
         // `?? true` mirrors FeatureService::isEnabled(), which treats a
@@ -346,7 +346,7 @@ export default function RccLayout({ children }: RccLayoutProps) {
                 No profile block, no collapse button, no branding: the header
                 already shows the signed-in user on small screens. */}
             <nav
-                aria-label="RCC sections"
+                aria-label="Cemetery Admin sections"
                 style={{ paddingBottom: 'env(safe-area-inset-bottom)' }}
                 className="lg:hidden fixed inset-x-0 bottom-0 z-40 bg-primary border-t border-primary-dark shadow-[0_-2px_10px_rgba(4,17,38,0.30)]"
             >

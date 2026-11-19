@@ -20,7 +20,7 @@ class ImportRelationalLedger extends Command
                             {--sheet=* : Restrict to specific sheet names}
                             {--dry-run : Parse and report without writing}';
 
-    protected $description = 'Import the RCC cemetery ledger into clients, contracts, and deceased_records (relational).';
+    protected $description = 'Import the Cemetery Admin cemetery ledger into clients, contracts, and deceased_records (relational).';
 
     /**
      * Corrected column mapping based on the actual XLS layout.

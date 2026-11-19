@@ -91,7 +91,7 @@ The reference template hardcodes `ATTY. PHILIP A. DACAYO` (mayor) and
 `ROGELIO A. BALANGATAN` (treasurer) directly in markup — this matches
 the legacy Excel file, but bakes in whoever currently holds those
 offices. Since `preparerName`/`preparerPosition` are already resolved
-dynamically for the RCC preparer, do the same here:
+dynamically for the Cemetery Admin preparer, do the same here:
 - Pull mayor name/treasurer name from a config value, settings table,
   or `.env` entry rather than a literal string in the Blade file.
 - If a proper settings mechanism doesn't exist yet, at minimum put
@@ -204,7 +204,7 @@ Only proceed with this task after Tasks 1–2 are verified against
 11. **Address** — parse into 3 comma-separated parts (barangay,
     municipality, province) instead of one raw string.
 12. **Prepared-by position** — use `contract.preparedBy?.department`
-    with `'RCC'` fallback, not hardcoded `'RCCI'`.
+    with `'Cemetery Admin'` fallback — match that string exactly, not a typo'd variant.
 13. **Amount format** — drop the ₱ symbol, use
     `toLocaleString('en-PH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })`.
 14. **Date formats** — add an `fmtShort` helper producing `m/d/Y`,

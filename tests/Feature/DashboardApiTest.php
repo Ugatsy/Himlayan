@@ -18,7 +18,7 @@ use Tests\TestCase;
  *
  *   1. every metric is a real aggregate over seeded records (and a genuine
  *      zero stays zero rather than becoming a placeholder);
- *   2. the RCC payload carries no organisation-wide admin data;
+ *   2. the Cemetery Admin payload carries no organisation-wide admin data;
  *   3. neither endpoint is reachable by the wrong role — authorization is
  *      server-side, not a hidden menu item.
  */
@@ -39,14 +39,14 @@ class DashboardApiTest extends TestCase
         ]);
     }
 
-    private function rcc(): User
+    private function cemeteryAdmin(): User
     {
         return User::create([
-            'id' => 'test-dash-rcc',
+            'id' => 'test-dash-cemetery-admin',
             'name' => 'Dashboard Clerk',
-            'email' => 'dash-rcc@himlayan.gov.ph',
+            'email' => 'dash-cemetery-admin@himlayan.gov.ph',
             'password' => 'Admin@123',
-            'role' => User::ROLE_RCC,
+            'role' => User::ROLE_CEMETERY_ADMIN,
             'is_active' => true,
         ]);
     }
@@ -70,9 +70,9 @@ class DashboardApiTest extends TestCase
         $this->getJson('/api/admin/dashboard')->assertUnauthorized();
     }
 
-    public function test_admin_dashboard_is_forbidden_for_rcc_and_engineer(): void
+    public function test_admin_dashboard_is_forbidden_for_cemetery_admin_and_engineer(): void
     {
-        $this->actingAs($this->rcc())
+        $this->actingAs($this->cemeteryAdmin())
             ->getJson('/api/admin/dashboard')
             ->assertForbidden();
 
@@ -240,7 +240,7 @@ class DashboardApiTest extends TestCase
     public function test_admin_dashboard_counts_accounts_from_the_users_table(): void
     {
         $admin = $this->admin();
-        $this->rcc();
+        $this->cemeteryAdmin();
         $suspended = $this->engineer();
         $suspended->forceFill(['is_active' => false])->save();
 
@@ -304,28 +304,28 @@ class DashboardApiTest extends TestCase
         $this->assertIsArray($config['disabledFlags']);
     }
 
-    // ── RCC dashboard ──────────────────────────────────────────────────
+    // ── Cemetery Admin dashboard ──────────────────────────────────────────────────
 
-    public function test_rcc_dashboard_requires_authentication(): void
+    public function test_cemetery_admin_dashboard_requires_authentication(): void
     {
-        $this->getJson('/api/rcc/dashboard')->assertUnauthorized();
+        $this->getJson('/api/cemetery-admin/dashboard')->assertUnauthorized();
     }
 
-    public function test_rcc_dashboard_is_forbidden_for_admin_and_engineer(): void
+    public function test_cemetery_admin_dashboard_is_forbidden_for_admin_and_engineer(): void
     {
         $this->actingAs($this->admin())
-            ->getJson('/api/rcc/dashboard')
+            ->getJson('/api/cemetery-admin/dashboard')
             ->assertForbidden();
 
         $this->actingAs($this->engineer())
-            ->getJson('/api/rcc/dashboard')
+            ->getJson('/api/cemetery-admin/dashboard')
             ->assertForbidden();
     }
 
-    public function test_rcc_dashboard_never_exposes_admin_only_data(): void
+    public function test_cemetery_admin_dashboard_never_exposes_admin_only_data(): void
     {
-        $response = $this->actingAs($this->rcc())
-            ->getJson('/api/rcc/dashboard')
+        $response = $this->actingAs($this->cemeteryAdmin())
+            ->getJson('/api/cemetery-admin/dashboard')
             ->assertOk();
 
         $data = $response->json('data');
@@ -340,7 +340,7 @@ class DashboardApiTest extends TestCase
         $this->assertArrayNotHasKey('totalAuditEvents', $summary);
     }
 
-    public function test_rcc_dashboard_reports_real_contract_queues(): void
+    public function test_cemetery_admin_dashboard_reports_real_contract_queues(): void
     {
         $client = Client::factory()->create();
 
@@ -368,8 +368,8 @@ class DashboardApiTest extends TestCase
             'status' => Contract::STATUS_RELEASED,
         ]);
 
-        $response = $this->actingAs($this->rcc())
-            ->getJson('/api/rcc/dashboard')
+        $response = $this->actingAs($this->cemeteryAdmin())
+            ->getJson('/api/cemetery-admin/dashboard')
             ->assertOk();
 
         $summary = $response->json('data.summary');
@@ -385,7 +385,7 @@ class DashboardApiTest extends TestCase
         $this->assertSame(1, $queues['finalize_release']['count']);
         $this->assertSame(0, $queues['renew']['count']);
     }
-    public function test_rcc_dashboard_counts_contracts_awaiting_payment(): void
+    public function test_cemetery_admin_dashboard_counts_contracts_awaiting_payment(): void
     {
         $client = Client::factory()->create();
         Contract::factory()->create([
@@ -395,17 +395,17 @@ class DashboardApiTest extends TestCase
             'balance_remaining' => 15000,
         ]);
 
-        $summary = $this->actingAs($this->rcc())
-            ->getJson('/api/rcc/dashboard')
+        $summary = $this->actingAs($this->cemeteryAdmin())
+            ->getJson('/api/cemetery-admin/dashboard')
             ->assertOk()
             ->json('data.summary');
 
         $this->assertSame(1, $summary['awaitingPayment']);
     }
-    public function test_rcc_dashboard_keeps_genuine_zeroes_as_zero(): void
+    public function test_cemetery_admin_dashboard_keeps_genuine_zeroes_as_zero(): void
     {
-        $summary = $this->actingAs($this->rcc())
-            ->getJson('/api/rcc/dashboard')
+        $summary = $this->actingAs($this->cemeteryAdmin())
+            ->getJson('/api/cemetery-admin/dashboard')
             ->assertOk()
             ->json('data.summary');
 
@@ -419,15 +419,15 @@ class DashboardApiTest extends TestCase
 
     // ── Legacy endpoint hardening ──────────────────────────────────────
 
-    public function test_rcc_dashboard_respects_the_dashboard_module_flag(): void
+    public function test_cemetery_admin_dashboard_respects_the_dashboard_module_flag(): void
     {
-        // feature_for_role:dashboard resolves to Setting::get('role.rcc.dashboard', '1'),
-        // so an explicit '0' must still switch the RCC payload off. The role gate
+        // feature_for_role:dashboard resolves to Setting::get('role.cemetery_admin.dashboard', '1'),
+        // so an explicit '0' must still switch the Cemetery Admin payload off. The role gate
         // is what stops cross-role access; this flag is the module kill-switch.
-        Setting::set('role.rcc.dashboard', '0');
+        Setting::set('role.cemetery_admin.dashboard', '0');
 
-        $this->actingAs($this->rcc())
-            ->getJson('/api/rcc/dashboard')
+        $this->actingAs($this->cemeteryAdmin())
+            ->getJson('/api/cemetery-admin/dashboard')
             ->assertForbidden();
 
         // Admin is unaffected — super_admin short-circuits roleCan().
@@ -449,6 +449,6 @@ class DashboardApiTest extends TestCase
     public function test_legacy_dashboard_endpoint_still_serves_both_dashboard_roles(): void
     {
         $this->actingAs($this->admin())->getJson('/api/dashboard')->assertOk();
-        $this->actingAs($this->rcc())->getJson('/api/dashboard')->assertOk();
+        $this->actingAs($this->cemeteryAdmin())->getJson('/api/dashboard')->assertOk();
     }
 }

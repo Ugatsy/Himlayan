@@ -15,10 +15,10 @@ use Illuminate\Http\JsonResponse;
  *
  * Superseded by the role-separated endpoints:
  *   GET /api/admin/dashboard  (role:super_admin)
- *   GET /api/rcc/dashboard    (role:rcc)
+ *   GET /api/cemetery-admin/dashboard    (role:cemetery_admin)
  *
  * Retained only so existing consumers do not 404 mid-deploy. The route now
- * carries an explicit `role:super_admin,rcc` gate. Previously it was gated by
+ * carries an explicit `role:super_admin,cemetery_admin` gate. Previously it was gated by
  * `feature_for_role:dashboard` alone, which resolved to
  * Setting::get('role.{role}.dashboard', '1') — a fail-open default that is
  * unseeded and unwritable for the engineer role, so any engineer session

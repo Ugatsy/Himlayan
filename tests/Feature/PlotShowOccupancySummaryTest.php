@@ -21,14 +21,14 @@ class PlotShowOccupancySummaryTest extends TestCase
 {
     use RefreshDatabase;
 
-    private function rccUser(): User
+    private function cemeteryAdminUser(): User
     {
         return User::create([
-            'id' => 'test-rcc-show-summary',
-            'name' => 'Test RCC Show Summary',
-            'email' => 'test-rcc-show-summary@himlayan.gov.ph',
+            'id' => 'test-cemetery-admin-show-summary',
+            'name' => 'Test Cemetery Admin Show Summary',
+            'email' => 'test-cemetery-admin-show-summary@himlayan.gov.ph',
             'password' => 'Admin@123',
-            'role' => 'rcc',
+            'role' => 'cemetery_admin',
             'is_active' => true,
         ]);
     }
@@ -57,7 +57,7 @@ class PlotShowOccupancySummaryTest extends TestCase
             'contract_id' => null,
         ]);
 
-        $res = $this->actingAs($this->rccUser())->getJson("/api/plots/{$plot->id}");
+        $res = $this->actingAs($this->cemeteryAdminUser())->getJson("/api/plots/{$plot->id}");
 
         $res->assertOk();
         $summary = $res->json('data.occupancy_summary');
@@ -82,7 +82,7 @@ class PlotShowOccupancySummaryTest extends TestCase
     {
         $this->createPlot();
 
-        $res = $this->actingAs($this->rccUser())->getJson('/api/plots');
+        $res = $this->actingAs($this->cemeteryAdminUser())->getJson('/api/plots');
 
         $res->assertOk();
         foreach ($res->json('data') as $row) {

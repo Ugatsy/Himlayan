@@ -18,11 +18,11 @@ const COLOR_SWATCHES: Partial<Record<MapVisibilityKey, string>> = {
 export const PLOT_COLOR_FLAGS: MapVisibilityKey[] = ['available', 'occupied'];
 
 const ROLE_LABELS: Record<string, string> = {
-    rcc: 'RCC',
+    cemetery_admin: 'Cemetery Admin',
 };
 
 const ROLE_DESCRIPTIONS: Record<string, string> = {
-    rcc: 'Records, Contracts & Payments officer',
+    cemetery_admin: 'Records, Contracts & Payments officer',
 };
 
 /** Diagram glyphs for each engineer tool, recoloured onto dashboard tokens. */

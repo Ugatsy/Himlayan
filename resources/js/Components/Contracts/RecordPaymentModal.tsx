@@ -242,7 +242,7 @@ export default function RecordPaymentModal({ contract, onClose, onRecorded }: Re
                   <label className="text-[10px] font-bold text-muted-fg uppercase">Fee Type</label>
                   <select value={feeType} onChange={(e) => setFeeType(e.target.value)}
                     className="w-full mt-1 px-3 py-2 bg-card border border-border rounded-md text-xs focus:outline-none focus:border-secondary">
-                    <option value="penalty">Penalty</option><option value="surcharge">Surcharge</option><option value="adjustment">Adjustment</option><option value="other">Other</option>
+                    <option value="penalty">Penalty</option><option value="surcharge">Surcharge</option><option value="adjustment">Adjustment</option><option value="permit_to_construct">Permit to Construct</option><option value="other">Other</option>
                   </select>
                 </div>
                 <div>

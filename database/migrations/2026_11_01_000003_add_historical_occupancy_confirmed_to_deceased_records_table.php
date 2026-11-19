@@ -11,7 +11,7 @@ use Illuminate\Support\Facades\Schema;
  * by itself, proof of physical interment — only an import source
  * explicitly declared a verified historical grave-occupancy register
  * earns that. A MANUALLY created direct deceased record (import_batch_id
- * NULL — an authorized RCC user affirmatively recording a burial) is
+ * NULL — an authorized Cemetery Admin user affirmatively recording a burial) is
  * unconditionally trusted regardless of this column; see
  * PlotOccupancyService's updated direct-deceased-count logic. See
  * docs/automatic-plot-matching-implementation.md Task 1 (fourth follow-up

@@ -222,7 +222,7 @@ export const InquirerFormPage: React.FC = () => {
                     </h1>
                     <p className="text-ink-muted text-xs sm:text-sm mt-2 max-w-2xl mx-auto">
                         For families requesting a memorial lot, fill in your details and submit.
-                        You will be given a reference ID. Our RCC will review it and assign the
+                        You will be given a reference ID. Our Cemetery Admin will review it and assign the
                         cemetery and the next available lot.
                     </p>
                 </div>
@@ -253,7 +253,7 @@ export const InquirerFormPage: React.FC = () => {
                                     <span className="font-bold text-slate-900">{deceasedLastName}, {deceasedFirstName}{formatMiddleName(deceasedMiddleInitial) ? ` ${formatMiddleName(deceasedMiddleInitial)}` : ''}</span>
                                 </>
                             )}
-                            . Our RCC will contact you via {contactNumbers[0]?.trim() || ''}.
+                            . Our Cemetery Admin will contact you via {contactNumbers[0]?.trim() || ''}.
                         </p>
                         <div className="mx-auto max-w-md bg-amber-50 border-2 border-amber-300 rounded-xl px-4 py-3.5 flex items-start gap-2.5 text-left">
                             <AlertTriangle className="w-5 h-5 text-amber-600 shrink-0 mt-0.5" />
@@ -261,7 +261,7 @@ export const InquirerFormPage: React.FC = () => {
                                 Heads up: please visit the {officeName} carrying the{' '}
                                 <span className="font-bold">Death Certificate</span> and payment for your chosen{' '}
                                 <span className="font-bold">{lotChoiceLabel}{lotPriceLabel}</span> for approval. Your
-                                actual lot will be assigned by the RCC.
+                                actual lot will be assigned by the Cemetery Admin.
                             </p>
                         </div>
                         <div className="pt-4 flex justify-center gap-3">
@@ -570,7 +570,7 @@ export const InquirerFormPage: React.FC = () => {
 
                             <p className="mt-3 flex items-start gap-1.5 text-[10px] font-medium text-slate-500 leading-relaxed">
                                 <Info className="w-3.5 h-3.5 shrink-0 mt-px text-slate-400" />
-                                The next available lot will be assigned by the RCC based on availability.
+                                The next available lot will be assigned by the Cemetery Admin based on availability.
                             </p>
 
                             <div className="mt-2 bg-amber-50 border border-amber-200 rounded-xl px-3.5 py-2.5 flex items-start gap-2">
@@ -579,7 +579,7 @@ export const InquirerFormPage: React.FC = () => {
                                     Heads up: after submitting this form, please proceed to the {officeName} carrying
                                     the <span className="font-bold">Death Certificate</span> and payment for your chosen{' '}
                                     <span className="font-bold">{lotChoiceLabel}{lotPriceLabel}</span>. These are required
-                                    before your request can be reviewed and approved by the RCC.
+                                    before your request can be reviewed and approved by the Cemetery Admin.
                                 </p>
                             </div>
                         </div>
@@ -621,10 +621,10 @@ export const InquirerFormPage: React.FC = () => {
                             the <span className="font-bold text-amber-700">Death Certificate</span> and payment for your
                             chosen{' '}
                             <span className="font-bold text-amber-700">{lotChoiceLabel}{lotPriceLabel}</span>. These are
-                            required before your request can be reviewed and approved by the RCC.
+                            required before your request can be reviewed and approved by the Cemetery Admin.
                         </p>
                         <p className="text-[11px] font-semibold text-slate-500">
-                            The next available lot will be assigned by the RCC based on availability.
+                            The next available lot will be assigned by the Cemetery Admin based on availability.
                         </p>
                         <button
                             type="button"

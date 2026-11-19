@@ -33,7 +33,7 @@ interface ContractFormProps {
   inquiry?: Inquiry | null;
   inquiries?: Inquiry[];
   onSelectInquiry?: (inq: Inquiry | null) => void;
-  rccStaff: { id: string; name: string; title: string | null }[];
+  cemeteryAdminStaff: { id: string; name: string; title: string | null }[];
   ordinanceFees: {
     individual_rates?: OrdinanceRateRow[];
     family_rates?: OrdinanceRateRow[];
@@ -49,7 +49,7 @@ export default function ContractForm({
   inquiry,
   inquiries = [],
   onSelectInquiry,
-  rccStaff,
+  cemeteryAdminStaff,
   deceasedRecord,
 }: ContractFormProps) {
 
@@ -89,7 +89,7 @@ export default function ContractForm({
   const [bornOnNew, setBornOnNew] = useState('');
   const [diedOnNew, setDiedOnNew] = useState('');
 
-  // ── RCC State ──
+  // ── Cemetery Admin State ──
   const [preparerChoice, setPreparerChoice] = useState('__manual__');
   const [preparerName, setPreparerName] = useState('');
   const [preparerTitle, setPreparerTitle] = useState('');
@@ -293,7 +293,7 @@ export default function ContractForm({
         window.dispatchEvent(new CustomEvent('himlayan_plots_updated'));
         localStorage.setItem('himlayan_plots_updated_at', Date.now().toString());
         showToast('success', 'Contract created successfully.');
-        router.visit(`/rcc/contracts?workspace=${res.data.data.id}`);
+        router.visit(`/cemetery-admin/contracts?workspace=${res.data.data.id}`);
       }
     } catch (err) {
       const axiosErr = err as { response?: { status?: number; data?: { error?: string; code?: string } } };
@@ -543,33 +543,33 @@ export default function ContractForm({
           </div>
         </ContractFormSection>
 
-        {/* ── SECTION 3: RCC Details ── */}
-        <ContractFormSection title="RCC Details" description="Preparer and collection information">
+        {/* ── SECTION 3: Cemetery Admin Details ── */}
+        <ContractFormSection title="Cemetery Admin Details" description="Preparer and collection information">
           <div className="grid grid-cols-2 gap-3">
             <div>
               <label className="block text-[10px] font-bold text-muted-fg mb-1">Preparer - Staff</label>
-              <select value={preparerChoice} onChange={(e) => { setPreparerChoice(e.target.value); if (e.target.value !== '__manual__') { const staff = rccStaff.find((s) => s.id === e.target.value); setPreparerName(staff?.name ?? ''); setPreparerTitle(staff?.title ?? ''); } else { setPreparerName(''); setPreparerTitle(''); } }} className="w-full bg-card border border-border rounded-md px-3 py-2 text-xs text-foreground cursor-pointer focus:outline-none">
+              <select value={preparerChoice} onChange={(e) => { setPreparerChoice(e.target.value); if (e.target.value !== '__manual__') { const staff = cemeteryAdminStaff.find((s) => s.id === e.target.value); setPreparerName(staff?.name ?? ''); setPreparerTitle(staff?.title ?? ''); } else { setPreparerName(''); setPreparerTitle(''); } }} className="w-full bg-card border border-border rounded-md px-3 py-2 text-xs text-foreground cursor-pointer focus:outline-none">
                 <option value="__manual__">Other (type manually)</option>
-                {rccStaff.map((s) => (
+                {cemeteryAdminStaff.map((s) => (
                   <option key={s.id} value={s.id}>{s.name}</option>
                 ))}
               </select>
             </div>
             <div>
               <label className="block text-[10px] font-bold text-muted-fg mb-1">Preparer Name</label>
-              <input type="text" value={preparerChoice === '__manual__' ? preparerName : (rccStaff.find((s) => s.id === preparerChoice)?.name ?? preparerName)} onChange={(e) => setPreparerName(e.target.value)} placeholder="Cashier / RCC name" className="w-full bg-card border border-border rounded-md px-3 py-2 text-xs focus:outline-none" />
+              <input type="text" value={preparerChoice === '__manual__' ? preparerName : (cemeteryAdminStaff.find((s) => s.id === preparerChoice)?.name ?? preparerName)} onChange={(e) => setPreparerName(e.target.value)} placeholder="Cashier / Cemetery Admin name" className="w-full bg-card border border-border rounded-md px-3 py-2 text-xs focus:outline-none" />
             </div>
           </div>
           <div className="grid grid-cols-2 gap-3 mt-3">
             <div>
               <label className="block text-[10px] font-bold text-muted-fg mb-1">Title</label>
-              <input type="text" value={preparerChoice === '__manual__' ? preparerTitle : (rccStaff.find((s) => s.id === preparerChoice)?.title ?? preparerTitle)} onChange={(e) => setPreparerTitle(e.target.value)} placeholder="Position / Title" className="w-full bg-card border border-border rounded-md px-3 py-2 text-xs focus:outline-none" />
+              <input type="text" value={preparerChoice === '__manual__' ? preparerTitle : (cemeteryAdminStaff.find((s) => s.id === preparerChoice)?.title ?? preparerTitle)} onChange={(e) => setPreparerTitle(e.target.value)} placeholder="Position / Title" className="w-full bg-card border border-border rounded-md px-3 py-2 text-xs focus:outline-none" />
             </div>
           </div>
         </ContractFormSection>
 
         <div className="flex gap-2.5 pt-2">
-          <button type="button" onClick={() => router.visit('/rcc/contracts')} className="w-1/3 bg-muted hover:bg-border text-foreground font-bold py-2.5 rounded-md text-center cursor-pointer">
+          <button type="button" onClick={() => router.visit('/cemetery-admin/contracts')} className="w-1/3 bg-muted hover:bg-border text-foreground font-bold py-2.5 rounded-md text-center cursor-pointer">
             Cancel
           </button>
           <button type="submit" disabled={submitting} className="flex-1 bg-primary hover:bg-primary text-white font-bold py-2.5 rounded-md shadow-sm disabled:opacity-50">

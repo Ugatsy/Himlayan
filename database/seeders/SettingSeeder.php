@@ -23,12 +23,12 @@ class SettingSeeder extends Seeder
             'map.show_prices' => '1',
             'map_usage_count' => '0',
 
-            // RCC role permissions
-            'role.rcc.contracts' => '1',
-            'role.rcc.dashboard' => '1',
-            'role.rcc.map' => '1',
-            'role.rcc.ordinance' => '1',
-            'role.rcc.reports' => '1',
+            // Cemetery Admin role permissions
+            'role.cemetery_admin.contracts' => '1',
+            'role.cemetery_admin.dashboard' => '1',
+            'role.cemetery_admin.map' => '1',
+            'role.cemetery_admin.ordinance' => '1',
+            'role.cemetery_admin.reports' => '1',
 
             // Engineer tools
             'tool.engineer.apartment' => '1',

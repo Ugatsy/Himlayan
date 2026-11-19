@@ -39,14 +39,14 @@ class HimlayanApiTest extends TestCase
         return User::where('email', 'admin@himlayan.gov.ph')->firstOrFail();
     }
 
-    private function rccUser(): User
+    private function cemeteryAdminUser(): User
     {
         return User::create([
-            'id' => 'test-rcc-1',
-            'name' => 'Test RCC Clerk',
-            'email' => 'test-rcc@himlayan.gov.ph',
+            'id' => 'test-cemetery-admin-1',
+            'name' => 'Test Cemetery Admin Clerk',
+            'email' => 'test-cemetery-admin@himlayan.gov.ph',
             'password' => 'Admin@123',
-            'role' => 'rcc',
+            'role' => 'cemetery_admin',
             'is_active' => true,
         ]);
     }
@@ -273,7 +273,7 @@ class HimlayanApiTest extends TestCase
     {
         $client = \App\Models\Client::factory()->create();
         $plot = Plot::factory()->create(['capacity' => 1]);
-        $user = $this->rccUser();
+        $user = $this->cemeteryAdminUser();
 
         $this->actingAs($user)
             ->postJson('/api/contracts', [
@@ -300,7 +300,7 @@ class HimlayanApiTest extends TestCase
     public function test_contract_from_inquiry_holds_plot_without_flipping_status(): void
     {
         $plot = Plot::factory()->create(['capacity' => 1]);
-        $user = $this->rccUser();
+        $user = $this->cemeteryAdminUser();
 
         $client = \App\Models\Client::factory()->create();
         $inquiry = \App\Models\Inquiry::create([
@@ -388,7 +388,7 @@ class HimlayanApiTest extends TestCase
 
     public function test_settings_geocode_requires_super_admin(): void
     {
-        $staff = $this->rccUser();
+        $staff = $this->cemeteryAdminUser();
 
         $this->actingAs($staff)
             ->getJson('/api/settings/geocode?q=Solano')
@@ -424,7 +424,7 @@ class HimlayanApiTest extends TestCase
 
     public function test_updated_user_address_is_forced_from_settings(): void
     {
-        $staff = $this->rccUser();
+        $staff = $this->cemeteryAdminUser();
 
         $this->actingAs($this->admin())
             ->putJson('/api/settings', [
@@ -450,7 +450,7 @@ class HimlayanApiTest extends TestCase
 
     public function test_profile_address_is_forced_from_settings(): void
     {
-        $staff = $this->rccUser();
+        $staff = $this->cemeteryAdminUser();
 
         $this->actingAs($this->admin())
             ->putJson('/api/settings', [
@@ -470,7 +470,7 @@ class HimlayanApiTest extends TestCase
 
     public function test_profile_update_ignores_password_fields(): void
     {
-        $staff = $this->rccUser();
+        $staff = $this->cemeteryAdminUser();
         $before = $staff->password;
 
         $this->actingAs($staff)
@@ -491,7 +491,7 @@ class HimlayanApiTest extends TestCase
 
     public function test_profile_show_reports_has_password(): void
     {
-        $staff = $this->rccUser();
+        $staff = $this->cemeteryAdminUser();
 
         $this->actingAs($staff)
             ->getJson('/api/profile')
@@ -523,7 +523,7 @@ class HimlayanApiTest extends TestCase
 
     public function test_profile_department_is_forced_from_settings(): void
     {
-        $staff = $this->rccUser();
+        $staff = $this->cemeteryAdminUser();
 
         $this->actingAs($this->admin())
             ->putJson('/api/settings', [

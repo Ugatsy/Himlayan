@@ -55,7 +55,7 @@ export default function DeceasedRecordsContent() {
   const { rows, meta, loading, summary, reload } = useReportRows<DeceasedRecord, DeceasedSummary>(URL, params);
 
   const handleCreateContract = (recordId: string) => {
-    router.visit(`/rcc/contracts/create?deceased_record_id=${recordId}`);
+    router.visit(`/cemetery-admin/contracts/create?deceased_record_id=${recordId}`);
   };
 
   const stats = summary ?? { total: 0, with_contract: 0, male: 0, female: 0 };

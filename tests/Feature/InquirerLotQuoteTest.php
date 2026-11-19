@@ -104,7 +104,7 @@ class InquirerLotQuoteTest extends TestCase
 
     public function test_store_inquirer_persists_lot_selection_and_quoted_price(): void
     {
-        // No cemetery is sent: the RCC assigns it with the lot.
+        // No cemetery is sent: the Cemetery Admin assigns it with the lot.
         $payload = [
             'inquirer_first_name' => 'Juanita',
             'inquirer_last_name' => 'Reyes',

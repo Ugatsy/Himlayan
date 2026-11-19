@@ -99,7 +99,7 @@ interface AdminDashboardPayload {
 
 const roleLabels: Record<string, string> = {
     super_admin: 'Super Admin',
-    rcc: 'RCC Staff',
+    cemetery_admin: 'Cemetery Admin',
     engineer: 'Engineer',
 };
 

@@ -71,7 +71,7 @@ class SendContractTermReminders extends Command
 
             // Staff notification
             $staffUsers = User::where('is_active', true)
-                ->whereIn('role', ['rcc', 'super_admin'])
+                ->whereIn('role', ['cemetery_admin', 'super_admin'])
                 ->get();
 
             foreach ($staffUsers as $user) {

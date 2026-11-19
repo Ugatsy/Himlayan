@@ -29,6 +29,8 @@ interface ContractWorkspaceProps {
   onClose: () => void;
   onContractUpdated: (contract: Contract) => void;
   onContractDeleted: (id: string) => void;
+  /** Switch the workspace to another contract (a different cycle of the same chain). */
+  onOpenContract: (id: string) => void;
 }
 
 /**
@@ -40,6 +42,7 @@ export default function ContractWorkspace({
   onClose,
   onContractUpdated,
   onContractDeleted,
+  onOpenContract,
 }: ContractWorkspaceProps) {
   const [contract, setContract] = useState<Contract>(initialContract);
   const [workspace, setWorkspace] = useState<ContractWorkspaceData | null>(null);
@@ -110,7 +113,7 @@ export default function ContractWorkspace({
   }, [fetchWorkspace, fetchPayments, fetchAdditionalFees]);
 
   const handleEditContract = useCallback(() => {
-    router.get(`/rcc/contracts/${contract.id}/edit`);
+    router.get(`/cemetery-admin/contracts/${contract.id}/edit`);
   }, [contract.id]);
 
   const handleActionComplete = useCallback(async (successMessage?: string, documentEmail?: DocumentEmailResult) => {
@@ -164,9 +167,12 @@ export default function ContractWorkspace({
     }
   };
 
-  const handleRenewed = async (message: string, documentEmail?: DocumentEmailResult) => {
+  // A renewal is its own contract: refresh this (now superseded) cycle, then
+  // open the NEW cycle so the clerk continues at its Print step.
+  const handleRenewed = async (message: string, documentEmail: DocumentEmailResult | undefined, newContractId: string) => {
     setShowRenewModal(false);
     await handleActionComplete(message, documentEmail);
+    onOpenContract(newContractId);
   };
 
   const handleDeleteFee = async (feeId: string) => {
@@ -222,6 +228,11 @@ export default function ContractWorkspace({
       case 'approve_mayor': await handleApprove('mayor'); break;
       case 'finalize_release': await handleFinalize(); break;
       case 'renew': setShowRenewModal(true); break;
+      case 'open_newer_cycle': {
+        const newerId = workspace?.nextAction?.contract_id ?? workspace?.renewal.newer_cycle?.id;
+        if (newerId) onOpenContract(newerId);
+        break;
+      }
       case 'edit_contract': handleEditContract(); break;
     }
   };
@@ -271,7 +282,7 @@ export default function ContractWorkspace({
             <p className="text-[10px] font-bold text-primary uppercase tracking-wider">
               {isHistoricalCycle ? 'Legacy Import' : 'Legacy Import · Current Renewal Cycle'}
             </p>
-            {workspace?.import_source && <p className="text-[11px] text-primary mt-1">Source: {workspace.import_source}</p>}
+            <p className="text-[11px] text-primary mt-1">Source: {workspace?.import_source || 'Details unavailable'}</p>
             {workspace?.imported_by && <p className="text-[10px] text-primary mt-0.5">Imported by: {workspace.imported_by}</p>}
           </div>
         )}
@@ -326,7 +337,7 @@ export default function ContractWorkspace({
             <ApprovalSection contract={contract} stageState={stages.approval} importSource={workspace?.import_source ?? null} onApproved={(updated) => { setContract(updated); void handleActionComplete(); }} />
           )}
           <ReleaseSection contract={contract} stageState={stages?.release ?? 'waiting'} onFinalize={handleFinalize} />
-          <RenewalSection contract={contract} workspace={workspace} canRenew={workspace?.can_renew ?? false} onRenew={() => setShowRenewModal(true)} />
+          <RenewalSection contract={contract} workspace={workspace} canRenew={workspace?.can_renew ?? false} onRenew={() => setShowRenewModal(true)} onOpenContract={onOpenContract} />
         </div>
 
         <div className="sticky bottom-0 bg-card border-t border-border px-6 py-3 flex items-center justify-between">

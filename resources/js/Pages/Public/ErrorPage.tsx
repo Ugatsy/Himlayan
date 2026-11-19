@@ -11,7 +11,7 @@ interface ErrorPageProps {
 const MESSAGES: Record<number, { title: string; blurb: string }> = {
     403: {
         title: 'Admin Access Only',
-        blurb: 'This area is restricted to cemetery staff (RCC / Super Admin). If you believe you should have access, please contact the administrator.',
+        blurb: 'This area is restricted to cemetery staff (Cemetery Admin / Super Admin). If you believe you should have access, please contact the administrator.',
     },
     404: {
         title: 'Page Not Found',
@@ -80,7 +80,7 @@ export default function ErrorPage({ status }: ErrorPageProps) {
 
                     {user && user.role !== 'engineer' && (
                         <Link
-                            href={user.role === 'rcc' ? '/rcc/dashboard' : '/admin/dashboard'}
+                            href={user.role === 'cemetery_admin' ? '/cemetery-admin/dashboard' : '/admin/dashboard'}
                             className="flex-1 inline-flex items-center justify-center gap-1.5 py-2.5 px-4 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold transition-colors cursor-pointer"
                         >
                             <LayoutDashboard className="w-3.5 h-3.5" />

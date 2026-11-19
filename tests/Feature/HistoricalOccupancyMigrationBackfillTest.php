@@ -101,7 +101,7 @@ class HistoricalOccupancyMigrationBackfillTest extends TestCase
             ],
             [
                 // Plot-linked, no contract, but NEVER imported (manually
-                // created by an RCC user) — already unconditionally trusted
+                // created by a Cemetery Admin user) — already unconditionally trusted
                 // via import_batch_id IS NULL, so the backfill must leave it
                 // alone (it has no reason to need the flag at all).
                 'id' => 'dr-bf-manual',

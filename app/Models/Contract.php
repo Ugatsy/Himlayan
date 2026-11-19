@@ -56,6 +56,16 @@ class Contract extends Model
         'inquiry_id',
         'contract_date',
         'contract_type',
+        'renewed_from_contract_id',
+        'renewal_kind',
+        'term_years',
+        'rental_annual_rate',
+        'gross_rental',
+        'prepaid_credit_years',
+        'prepaid_credit_amount',
+        'prepaid_credit_sources',
+        'coverage_periods',
+        'renewal_request_key',
         'commencement_date',
         'original_commencement_date',
         'original_expiration_date',
@@ -108,6 +118,13 @@ class Contract extends Model
         return [
             'historical_occupancy_confirmed' => 'boolean',
             'contract_date' => 'date',
+            'term_years' => 'integer',
+            'rental_annual_rate' => 'float',
+            'gross_rental' => 'float',
+            'prepaid_credit_years' => 'integer',
+            'prepaid_credit_amount' => 'float',
+            'prepaid_credit_sources' => 'array',
+            'coverage_periods' => 'array',
             'commencement_date' => 'date',
             'original_commencement_date' => 'date',
             'original_expiration_date' => 'date',
@@ -201,6 +218,43 @@ class Contract extends Model
     public function additionalFees(): HasMany
     {
         return $this->hasMany(ContractAdditionalFee::class);
+    }
+
+    /** The contract this one renews (null = root of its renewal chain). */
+    public function predecessor(): BelongsTo
+    {
+        return $this->belongsTo(self::class, 'renewed_from_contract_id');
+    }
+
+    /** Renewal cycles started from this contract. */
+    public function successors(): HasMany
+    {
+        return $this->hasMany(self::class, 'renewed_from_contract_id');
+    }
+
+    public function verifiedFacts(): HasMany
+    {
+        return $this->hasMany(ContractVerifiedFact::class);
+    }
+
+    /**
+     * True when a newer, non-cancelled cycle already renews this contract —
+     * it can then no longer be renewed itself. Reads the
+     * `active_successor_count` withCount column when a list query loaded it.
+     */
+    public function hasActiveSuccessor(): bool
+    {
+        if (array_key_exists('active_successor_count', $this->attributes)) {
+            return (int) $this->attributes['active_successor_count'] > 0;
+        }
+
+        return $this->successors()->where('status', '!=', self::STATUS_CANCELLED)->exists();
+    }
+
+    /** A renewal cycle rides on its chain's burial space; only the root occupies it. */
+    public function isRenewalCycle(): bool
+    {
+        return $this->renewed_from_contract_id !== null;
     }
 
     /**
@@ -330,7 +384,7 @@ class Contract extends Model
      *
      * Updates the fees total and refreshes payment totals. If the contract
      * was settled (paid / approved / released), the new balance reverts it
-     * to rental_computed so the RCC can collect the outstanding amount;
+     * to rental_computed so the Cemetery Admin can collect the outstanding amount;
      * approval timestamps are preserved.
      */
     public function addFee(string $feeType, float $amount, ?string $description, ?string $addedBy): ContractAdditionalFee
@@ -475,9 +529,12 @@ class Contract extends Model
         return $this->contract_date?->copy()->addYears(self::RENEWAL_YEARS);
     }
 
+
     /**
-     * Renewal gate: only allowed once 10 years have passed since the
-     * contract was made. Rows without a contract_date (legacy) are not blocked.
+     * "Due for renewal": 10 years have passed since the contract was made.
+     * Drives the dashboard count, Renewals filters and the next-action
+     * suggestion — NOT permission: a Renew Only is allowed anytime.
+     * Rows without a contract_date (legacy) are not blocked.
      */
     public function isRenewalUnlocked(): bool
     {
@@ -520,6 +577,8 @@ class Contract extends Model
     {
         $query->renewalUnlocked()
             ->whereNotIn('status', [self::STATUS_CANCELLED])
+            // Only the latest cycle of a chain can be renewed.
+            ->whereDoesntHave('successors', fn ($s) => $s->where('status', '!=', self::STATUS_CANCELLED))
             ->where(function ($q) {
                 $q->where(function ($historical) {
                     $historical->whereNotNull('import_batch_id')
@@ -529,7 +588,7 @@ class Contract extends Model
                     $current->where(function ($cycle) {
                         $cycle->whereNull('import_batch_id')
                             ->orWhereNotNull('workflow_reset_at');
-                    })->whereIn('status', [self::STATUS_APPROVED, self::STATUS_RELEASED]);
+                    })->where('status', self::STATUS_RELEASED);
                 });
             });
     }

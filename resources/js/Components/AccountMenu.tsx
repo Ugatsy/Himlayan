@@ -4,7 +4,7 @@ import { LogOut, ShieldCheck, User } from 'lucide-react';
 import type { AuthUser } from '@/types/inertia';
 
 /**
- * Account entry point shared by the Admin, RCC and profile shells.
+ * Account entry point shared by the Admin, Cemetery Admin and profile shells.
  *
  * Replaces the "My Profile" sidebar row: the avatar itself is the only
  * account affordance, and it opens this menu.
@@ -39,7 +39,7 @@ export interface AccountMenuProps {
 
 const roleLabels: Record<string, string> = {
     super_admin: 'Super Admin',
-    rcc: 'RCC Staff',
+    cemetery_admin: 'Cemetery Admin',
     engineer: 'Engineer',
 };
 

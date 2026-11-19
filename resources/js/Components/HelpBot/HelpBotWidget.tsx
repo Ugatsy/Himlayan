@@ -5,7 +5,7 @@ import { X } from 'lucide-react';
 import HelpBotPanel from '@/Components/HelpBot/HelpBotPanel';
 
 /**
- * Floating Help Bot launcher for the RCC and Admin shells.
+ * Floating Help Bot launcher for the Cemetery Admin and Admin shells.
  *
  * The mascot is draggable (Framer Motion) so a user can park it out of the
  * way of whatever they are working on; the chat panel repositions itself to
@@ -37,7 +37,7 @@ export default function HelpBotWidget() {
 
     const { props } = usePage();
     const user = (props as { auth?: { user?: { role?: string } | null } })?.auth?.user;
-    const isGuest = !user || !['super_admin', 'rcc', 'engineer'].includes(user.role ?? '');
+    const isGuest = !user || !['super_admin', 'cemetery_admin', 'engineer'].includes(user.role ?? '');
 
     const wrapperRef = useRef<HTMLDivElement>(null);
     const constraintsRef = useRef<HTMLDivElement>(null);

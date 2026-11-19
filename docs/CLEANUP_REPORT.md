@@ -85,7 +85,7 @@ php artisan schedule:work       # keep running (reminders + installments)
 ## 6. Known leftovers / follow-ups (out of approved scope)
 
 **Not decided / not touched (audit "NEEDS MY DECISION" items):**
-- Repo bloat: root `CemeteryLotApplicationnewupdated.xls` (4 MB), duplicate `public/fonts` vs `storage/fonts` (4.13 MB), `print_layout/` tree incl. **letterhead name-rotation anomaly** (possible swapped logos in contract PDFs — verify visually first), superseded prototypes (`page_layout/` etc.), root doc sprawl (`CONTRACT_WORKFLOW.md`, `CONTRACT_PRINT_IMPLEMENTATION.md`, `ENGINEER_WORKSPACE*`, `DEPLOYMENT_READINESS.md` staleness, `docs/FINAL_REPORT.md`, `docs/rcc-client-process.md`).
+- Repo bloat: root `CemeteryLotApplicationnewupdated.xls` (4 MB), duplicate `public/fonts` vs `storage/fonts` (4.13 MB), `print_layout/` tree incl. **letterhead name-rotation anomaly** (possible swapped logos in contract PDFs — verify visually first), superseded prototypes (`page_layout/` etc.), root doc sprawl (`CONTRACT_WORKFLOW.md`, `CONTRACT_PRINT_IMPLEMENTATION.md`, `ENGINEER_WORKSPACE*`, `DEPLOYMENT_READINESS.md` staleness, `docs/FINAL_REPORT.md`, `docs/cemetery-admin-client-process.md`).
 - Deploy-path overlap: `deploy.yml` (Hostinger, fires on push to master) vs wired Render stack.
 - CDN self-hosting candidates: Google Fonts, Leaflet marker icons, generated offline-map CDN refs, `api.qrserver.com` QR API (privacy).
 - `LEGACY_SSO_CUTOFF_DATE`, `MUNICIPAL_*`, `ADMIN_*` env vars → still missing from `.env.example` (audit "MOVE" items).

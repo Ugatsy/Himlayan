@@ -549,8 +549,8 @@ const computeCemeteryBounds = (
 export const MemorialMapPage: React.FC = () => {
     const { url, props } = usePage();
     const searchParams = useMemo(() => new URL(url, window.location.origin).searchParams, [url]);
-    /** Staff embed (/rcc/map): no public Navbar, fill layout content area. */
-    const isEmbedded = url.startsWith('/rcc');
+    /** Staff embed (/cemetery-admin/map): no public Navbar, fill layout content area. */
+    const isEmbedded = url.startsWith('/cemetery-admin');
 
     /**
      * Which navigator layout is in play, and whether the fixed public bottom tab
@@ -603,7 +603,7 @@ export const MemorialMapPage: React.FC = () => {
     /**
      * Fetch one plot's full public-safe detail by id (`GET /api/plots/{id}`
      * — `presentPublicDetail()` for a guest, the untouched authenticated
-     * shape for the RCC embed), cached by id and de-duped against an
+     * shape for the Cemetery Admin embed), cached by id and de-duped against an
      * in-flight request for the same id. Returns `null` on any failure
      * (network error or a 404 — the grave was deleted/reassigned since
      * whatever pointed here was built), never throws, so every caller can
@@ -634,7 +634,7 @@ export const MemorialMapPage: React.FC = () => {
     }, []);
 
     // Enrich a guest's selection with full detail once it lands. Skipped
-    // entirely for the RCC embed — an authenticated list response already
+    // entirely for the Cemetery Admin embed — an authenticated list response already
     // carries occupying_contracts/direct_deceased_records on every row
     // (untouched by Phase 10), so there is nothing to fetch. The presence
     // of `occupying_contracts` (even as `[]`) is itself the "already have
@@ -740,7 +740,7 @@ export const MemorialMapPage: React.FC = () => {
         setDebouncedSearchQuery(value);
     }, []);
 
-    // RCC embed: plot search + cemetery/block navigation state
+    // Cemetery Admin embed: plot search + cemetery/block navigation state
     const [blocks, setBlocks] = useState<MapBlockRow[]>([]);
     const [cemeteries, setCemeteries] = useState<CemeteryMap[]>([]);
     const [selectedBlockId, setSelectedBlockId] = useState<string | null>(null);
@@ -785,7 +785,7 @@ export const MemorialMapPage: React.FC = () => {
      * its green walkway, its lot-adjacency dashes, gates, plots and border —
      * has to stay on screen, and holding the scope is also what keeps the
      * walkway network loaded, so the next search does not refetch and flash.
-     * The RCC embed keeps releasing it, because there the key is the embed's own
+     * The Cemetery Admin embed keeps releasing it, because there the key is the embed's own
      * navigation state rather than a side effect of the last search.
      */
     const selectPlotInCemetery = useCallback(
@@ -805,7 +805,7 @@ export const MemorialMapPage: React.FC = () => {
     // the person, and the record's own cemetery_id decides what is drawn.
     //
     // The explicit `selectedCemeteryKey` is only a fallback for when no plot is
-    // selected — that is the RCC embed's own cemetery navigation. Either way it
+    // selected — that is the Cemetery Admin embed's own cemetery navigation. Either way it
     // resolves to one cemetery or null; it never widens to "every cemetery".
     const activeCemeteryId = useMemo(
         () => resolveActiveCemetery(selectedPlot) ?? selectedCemeteryKey,
@@ -1166,7 +1166,7 @@ const handleSelectSuggestion = (suggestion: {
         [blocks, selectedBlockId],
     );
 
-    /** Plots after optional block filter (RCC Blocks tab). */
+    /** Plots after optional block filter (Cemetery Admin Blocks tab). */
     const blockFilteredPlots = useMemo(() => {
         if (!selectedBlockId || !selectedBlock) return plots;
         const label = (selectedBlock.label || selectedBlock.section || '').trim().toLowerCase();
@@ -1422,10 +1422,10 @@ const handleSelectSuggestion = (suggestion: {
         [mapBottomInsetPx, hasBottomTabBar, isDesktop],
     );
 
-    // RCC embed: the shell's bottom nav is `lg:hidden`, so on mobile it covers
+    // Cemetery Admin embed: the shell's bottom nav is `lg:hidden`, so on mobile it covers
     // the bottom of the map. Lift Leaflet's bottom controls above it even
     // though the records panel itself is not a bottom sheet.
-    const rccBottomInset = isEmbedded && !isDesktop ? NAV_BOTTOM_BAR_PX : 0;
+    const cemeteryAdminBottomInset = isEmbedded && !isDesktop ? NAV_BOTTOM_BAR_PX : 0;
 
     /** Reserved space above the route, under the search bar and legend chip. */
     const routeFitInset = useMemo(
@@ -1636,7 +1636,7 @@ const handleSelectSuggestion = (suggestion: {
                      * Open on the cemetery, not on the raw coordinate default.
                      *
                      * The public map used to start at DEFAULT_MAP_CENTER, a fixed
-                     * literal pair, and only the RCC embed framed the actual
+                     * literal pair, and only the Cemetery Admin embed framed the actual
                      * premises. On the public map that meant the view could open
                      * on empty ground while the cemetery sat off-screen, and the
                      * visitor had to search before seeing where they were. This
@@ -1980,7 +1980,7 @@ const handleSelectSuggestion = (suggestion: {
                 // browser is the viewport with the toolbar hidden, so the map
                 // was taller than what the visitor could see and the sheet's
                 // full snap point rendered under the browser chrome.
-                // Embedded: the RCC layout already owns the height.
+                // Embedded: the Cemetery Admin layout already owns the height.
                 isEmbedded ? 'h-full' : 'h-[100dvh] pt-16'
             }`}
         >
@@ -2022,7 +2022,7 @@ const handleSelectSuggestion = (suggestion: {
                         isEmbedded ? 'map-with-sheet' : 'map-with-sheet'
                     }`}
                     style={
-                        ({ '--map-bottom-inset': `${isEmbedded ? rccBottomInset : mapBottomInset}px` } as React.CSSProperties)
+                        ({ '--map-bottom-inset': `${isEmbedded ? cemeteryAdminBottomInset : mapBottomInset}px` } as React.CSSProperties)
                     }
                 >
                     {/* Public "Find a loved one" search, pinned to the top of the map.
@@ -2087,7 +2087,7 @@ const handleSelectSuggestion = (suggestion: {
                             <RefImageOverlay key={img.id} image={img} />
                         ))}
 
-                        {/* Block polygons (RCC embed — cemetery + blocks views) */}
+                        {/* Block polygons (Cemetery Admin embed — cemetery + blocks views) */}
                         {isEmbedded &&
                             blocks
                                 .filter((b) => {
@@ -2432,7 +2432,7 @@ const handleSelectSuggestion = (suggestion: {
                         )}
                     </MapContainer>
 
-                    {/* Top-left dock — RCC embed only. The embed is a records
+                    {/* Top-left dock — Cemetery Admin embed only. The embed is a records
                         browser, so its cemetery/block navigator and its
                         label-only legend stay in the corner they have always
                         used. The public map has no navigator, and its legend
@@ -2578,7 +2578,7 @@ const handleSelectSuggestion = (suggestion: {
                     />
                 )}
 
-                {/* The RCC embed's own panel. Deliberately unchanged: staff use this map as a
+                {/* The Cemetery Admin embed's own panel. Deliberately unchanged: staff use this map as a
                     records browser, not a wayfinding tool, and the public
                     navigator above replaces it only for visitors. */}
                 {isEmbedded && showSidebar && !isSidebarCollapsed && (
@@ -2697,7 +2697,7 @@ const handleSelectSuggestion = (suggestion: {
                                 </div>
                             </div>
 
-                            {/* Plot records (RCC embed): contracts, deceased, burials inside this plot */}
+                            {/* Plot records (Cemetery Admin embed): contracts, deceased, burials inside this plot */}
                             {isEmbedded && selectedPlot && (
                                 <PlotRecordsPanel
                                     plot={selectedPlot}

@@ -19,16 +19,16 @@ class InquiryTicketLifecycleTest extends TestCase
 
         $this->seed(DatabaseSeeder::class);
         \App\Models\User::query()->firstOrCreate(
-            ['email' => 'rcc-ticket@himlayan.gov.ph'],
+            ['email' => 'cemetery-admin-ticket@himlayan.gov.ph'],
             [
-                'id' => 'test-rcc-ticket',
-                'name' => 'Test RCC Clerk',
+                'id' => 'test-cemetery-admin-ticket',
+                'name' => 'Test Cemetery Admin Clerk',
                 'password' => 'Admin@123',
-                'role' => 'rcc',
+                'role' => 'cemetery_admin',
                 'is_active' => true,
             ],
         );
-        $this->actingAs(\App\Models\User::where('email', 'rcc-ticket@himlayan.gov.ph')->firstOrFail());
+        $this->actingAs(\App\Models\User::where('email', 'cemetery-admin-ticket@himlayan.gov.ph')->firstOrFail());
     }
 
     private function createInquiry(): Inquiry

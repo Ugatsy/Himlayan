@@ -21,16 +21,16 @@ class ReportRegistersTest extends TestCase
 {
     use RefreshDatabase;
 
-    private ?User $rcc = null;
+    private ?User $cemeteryAdmin = null;
 
-    private function rccUser(): User
+    private function cemeteryAdminUser(): User
     {
-        return $this->rcc ??= User::create([
-            'id' => 'test-rcc-report-registers',
-            'name' => 'Test RCC Reports',
-            'email' => 'test-rcc-report-registers@himlayan.gov.ph',
+        return $this->cemeteryAdmin ??= User::create([
+            'id' => 'test-cemetery-admin-report-registers',
+            'name' => 'Test Cemetery Admin Reports',
+            'email' => 'test-cemetery-admin-report-registers@himlayan.gov.ph',
             'password' => 'Admin@123',
-            'role' => 'rcc',
+            'role' => 'cemetery_admin',
             'is_active' => true,
         ]);
     }
@@ -114,13 +114,13 @@ class ReportRegistersTest extends TestCase
 
     public function test_registers_obey_the_reports_role_module_flag(): void
     {
-        // feature_for_role:reports resolves to Setting::get('role.rcc.reports', '1').
-        Setting::set('role.rcc.reports', '0');
+        // feature_for_role:reports resolves to Setting::get('role.cemetery_admin.reports', '1').
+        Setting::set('role.cemetery_admin.reports', '0');
 
-        $this->actingAs($this->rccUser())->getJson('/api/reports/contracts')->assertForbidden();
-        $this->actingAs($this->rccUser())->getJson('/api/reports/burials')->assertForbidden();
-        $this->actingAs($this->rccUser())->getJson('/api/reports/deceased')->assertForbidden();
-        $this->actingAs($this->rccUser())->getJson('/api/reports/occupancy')->assertForbidden();
+        $this->actingAs($this->cemeteryAdminUser())->getJson('/api/reports/contracts')->assertForbidden();
+        $this->actingAs($this->cemeteryAdminUser())->getJson('/api/reports/burials')->assertForbidden();
+        $this->actingAs($this->cemeteryAdminUser())->getJson('/api/reports/deceased')->assertForbidden();
+        $this->actingAs($this->cemeteryAdminUser())->getJson('/api/reports/occupancy')->assertForbidden();
     }
 
     // ── Contracts register ──────────────────────────────────────────────
@@ -131,7 +131,7 @@ class ReportRegistersTest extends TestCase
             $this->makeContract(str_pad((string) $i, 2, '0', STR_PAD_LEFT));
         }
 
-        $res = $this->actingAs($this->rccUser())->getJson('/api/reports/contracts')->assertOk();
+        $res = $this->actingAs($this->cemeteryAdminUser())->getJson('/api/reports/contracts')->assertOk();
 
         $this->assertTrue($res->json('success'));
         $this->assertCount(25, $res->json('data'));
@@ -151,7 +151,7 @@ class ReportRegistersTest extends TestCase
             $this->makeContract(str_pad((string) $i, 2, '0', STR_PAD_LEFT));
         }
 
-        $res = $this->actingAs($this->rccUser())->getJson('/api/reports/contracts?per_page=all')->assertOk();
+        $res = $this->actingAs($this->cemeteryAdminUser())->getJson('/api/reports/contracts?per_page=all')->assertOk();
 
         $this->assertCount(30, $res->json('data'));
         $this->assertSame(1, $res->json('meta.last_page'));
@@ -163,7 +163,7 @@ class ReportRegistersTest extends TestCase
         $this->makeContract('one', ['total_amount' => 15000, 'amount_paid' => 15000, 'balance_remaining' => 0]);
         $this->makeContract('two', ['total_amount' => 10000, 'amount_paid' => 4000, 'balance_remaining' => 6000]);
 
-        $summary = $this->actingAs($this->rccUser())
+        $summary = $this->actingAs($this->cemeteryAdminUser())
             ->getJson('/api/reports/contracts')
             ->assertOk()
             ->json('summary');
@@ -182,28 +182,28 @@ class ReportRegistersTest extends TestCase
         $this->makeContract('out', ['status' => 'paid', 'amount_paid' => 5000, 'balance_remaining' => 10000]);
         $this->makeContract('unpaid', ['status' => 'paid', 'amount_paid' => 0, 'balance_remaining' => 15000]);
 
-        $released = $this->actingAs($this->rccUser())->getJson('/api/reports/contracts?status=released')->assertOk();
+        $released = $this->actingAs($this->cemeteryAdminUser())->getJson('/api/reports/contracts?status=released')->assertOk();
         $this->assertSame(1, $released->json('meta.total')); // rel only — renew is approved.
         $this->assertSame(
             ['HMC-RPT-rel'],
             array_column($released->json('data'), 'contract_number'),
         );
 
-        $renewal = $this->actingAs($this->rccUser())->getJson('/api/reports/contracts?contract_type=renewal')->assertOk();
+        $renewal = $this->actingAs($this->cemeteryAdminUser())->getJson('/api/reports/contracts?contract_type=renewal')->assertOk();
         $this->assertSame(1, $renewal->json('meta.total'));
         $this->assertSame('HMC-RPT-renew', $renewal->json('data.0.contract_number'));
 
-        $paid = $this->actingAs($this->rccUser())->getJson('/api/reports/contracts?payment=paid')->assertOk();
+        $paid = $this->actingAs($this->cemeteryAdminUser())->getJson('/api/reports/contracts?payment=paid')->assertOk();
         $paidNumbers = array_column($paid->json('data'), 'contract_number');
         sort($paidNumbers);
         // canc keeps the helper's default full payment — the payment filter is
         // orthogonal to status.
         $this->assertSame(['HMC-RPT-canc', 'HMC-RPT-rel', 'HMC-RPT-renew'], $paidNumbers);
 
-        $outstanding = $this->actingAs($this->rccUser())->getJson('/api/reports/contracts?payment=outstanding')->assertOk();
+        $outstanding = $this->actingAs($this->cemeteryAdminUser())->getJson('/api/reports/contracts?payment=outstanding')->assertOk();
         $this->assertSame(['HMC-RPT-out'], array_column($outstanding->json('data'), 'contract_number'));
 
-        $unpaid = $this->actingAs($this->rccUser())->getJson('/api/reports/contracts?payment=unpaid')->assertOk();
+        $unpaid = $this->actingAs($this->cemeteryAdminUser())->getJson('/api/reports/contracts?payment=unpaid')->assertOk();
         $this->assertSame(['HMC-RPT-unpaid'], array_column($unpaid->json('data'), 'contract_number'));
     }
 
@@ -215,18 +215,18 @@ class ReportRegistersTest extends TestCase
             'date_paid' => now()->subDays(3),
         ], 'A');
 
-        $sectionB = $this->actingAs($this->rccUser())->getJson('/api/reports/contracts?section=b')->assertOk();
+        $sectionB = $this->actingAs($this->cemeteryAdminUser())->getJson('/api/reports/contracts?section=b')->assertOk();
         $this->assertSame(['HMC-RPT-in-b'], array_column($sectionB->json('data'), 'contract_number'));
 
-        $plot = $this->actingAs($this->rccUser())->getJson('/api/reports/contracts?plot=rpt-in-a')->assertOk();
+        $plot = $this->actingAs($this->cemeteryAdminUser())->getJson('/api/reports/contracts?plot=rpt-in-a')->assertOk();
         $this->assertSame(['HMC-RPT-in-a'], array_column($plot->json('data'), 'contract_number'));
 
-        $or = $this->actingAs($this->rccUser())->getJson('/api/reports/contracts?or_number=777')->assertOk();
+        $or = $this->actingAs($this->cemeteryAdminUser())->getJson('/api/reports/contracts?or_number=777')->assertOk();
         $this->assertSame(['HMC-RPT-in-a'], array_column($or->json('data'), 'contract_number'));
 
         // Date window uses coalesce(date_paid, contract_date): in-a pays this
         // month, in-b falls back to its contract_date two years ago.
-        $window = $this->actingAs($this->rccUser())
+        $window = $this->actingAs($this->cemeteryAdminUser())
             ->getJson('/api/reports/contracts?date_from='.now()->subMonth()->toDateString())
             ->assertOk();
         $this->assertSame(['HMC-RPT-in-a'], array_column($window->json('data'), 'contract_number'));
@@ -237,14 +237,14 @@ class ReportRegistersTest extends TestCase
         $target = $this->makeContract('find', ['deceased_name_new' => 'Juan Dela Cruz']);
         $this->makeContract('other');
 
-        $byNumber = $this->actingAs($this->rccUser())->getJson('/api/reports/contracts?q=HMC-RPT-find')->assertOk();
+        $byNumber = $this->actingAs($this->cemeteryAdminUser())->getJson('/api/reports/contracts?q=HMC-RPT-find')->assertOk();
         $this->assertSame(1, $byNumber->json('meta.total'));
 
-        $byClient = $this->actingAs($this->rccUser())->getJson('/api/reports/contracts?q=client find')->assertOk();
+        $byClient = $this->actingAs($this->cemeteryAdminUser())->getJson('/api/reports/contracts?q=client find')->assertOk();
         $this->assertSame(1, $byClient->json('meta.total'));
         $this->assertSame($target->id, $byClient->json('data.0.id'));
 
-        $byDeceased = $this->actingAs($this->rccUser())->getJson('/api/reports/contracts?q=dela cruz')->assertOk();
+        $byDeceased = $this->actingAs($this->cemeteryAdminUser())->getJson('/api/reports/contracts?q=dela cruz')->assertOk();
         $this->assertSame(1, $byDeceased->json('meta.total'));
     }
 
@@ -259,7 +259,7 @@ class ReportRegistersTest extends TestCase
             $this->makeBurial('s'.str_pad((string) $i, 2, '0', STR_PAD_LEFT), ['burial_status' => 'scheduled', 'section' => 'B']);
         }
 
-        $res = $this->actingAs($this->rccUser())->getJson('/api/reports/burials')->assertOk();
+        $res = $this->actingAs($this->cemeteryAdminUser())->getJson('/api/reports/burials')->assertOk();
 
         $this->assertCount(25, $res->json('data'));
         $this->assertSame(30, $res->json('meta.total'));
@@ -276,11 +276,11 @@ class ReportRegistersTest extends TestCase
         $this->makeBurial('done', ['burial_status' => 'completed', 'burial_date' => now()->subMonths(2)]);
         $this->makeBurial('plan', ['burial_status' => 'scheduled', 'burial_date' => now()->addMonth()]);
 
-        $completed = $this->actingAs($this->rccUser())->getJson('/api/reports/burials?status=completed')->assertOk();
+        $completed = $this->actingAs($this->cemeteryAdminUser())->getJson('/api/reports/burials?status=completed')->assertOk();
         $this->assertSame(['bur-rpt-done'], array_column($completed->json('data'), 'id'));
 
         // History date window keys on burial_date.
-        $past = $this->actingAs($this->rccUser())
+        $past = $this->actingAs($this->cemeteryAdminUser())
             ->getJson('/api/reports/burials?date_to='.now()->toDateString())
             ->assertOk();
         $this->assertSame(['bur-rpt-done'], array_column($past->json('data'), 'id'));
@@ -295,29 +295,29 @@ class ReportRegistersTest extends TestCase
         ]);
         $this->makeBurial('free', ['amount_paid' => 0, 'date_paid' => null, 'receipt_number' => null]);
 
-        $ledger = $this->actingAs($this->rccUser())->getJson('/api/reports/burials?report=ledger')->assertOk();
+        $ledger = $this->actingAs($this->cemeteryAdminUser())->getJson('/api/reports/burials?report=ledger')->assertOk();
         $summary = $ledger->json('summary');
         $this->assertSame(2, $summary['total']);
         $this->assertSame(1, $summary['with_payment']);
         $this->assertSame(1, $summary['without_payment']);
         $this->assertSame(5000.0, (float) $summary['total_paid']);
 
-        $paid = $this->actingAs($this->rccUser())->getJson('/api/reports/burials?report=ledger&status=paid')->assertOk();
+        $paid = $this->actingAs($this->cemeteryAdminUser())->getJson('/api/reports/burials?report=ledger&status=paid')->assertOk();
         $this->assertSame(['bur-rpt-paid'], array_column($paid->json('data'), 'id'));
 
         // Ledger OR number keys on receipt_number.
-        $or = $this->actingAs($this->rccUser())->getJson('/api/reports/burials?report=ledger&or_number=9001')->assertOk();
+        $or = $this->actingAs($this->cemeteryAdminUser())->getJson('/api/reports/burials?report=ledger&or_number=9001')->assertOk();
         $this->assertSame(['bur-rpt-paid'], array_column($or->json('data'), 'id'));
 
         // Ledger date window uses coalesce(date_paid, burial_date): "free"
         // falls back to burial_date (3 months ago) and stays inside.
-        $window = $this->actingAs($this->rccUser())
+        $window = $this->actingAs($this->cemeteryAdminUser())
             ->getJson('/api/reports/burials?report=ledger&date_from='.now()->subMonths(6)->toDateString())
             ->assertOk();
         $this->assertSame(2, $window->json('meta.total'));
 
         // History dialect ignores the ledger-only OR number.
-        $historyOr = $this->actingAs($this->rccUser())->getJson('/api/reports/burials?report=history&or_number=9001')->assertOk();
+        $historyOr = $this->actingAs($this->cemeteryAdminUser())->getJson('/api/reports/burials?report=history&or_number=9001')->assertOk();
         $this->assertSame(2, $historyOr->json('meta.total'));
     }
 
@@ -335,7 +335,7 @@ class ReportRegistersTest extends TestCase
             ]);
         }
 
-        $res = $this->actingAs($this->rccUser())->getJson('/api/reports/deceased')->assertOk();
+        $res = $this->actingAs($this->cemeteryAdminUser())->getJson('/api/reports/deceased')->assertOk();
 
         $this->assertCount(25, $res->json('data'));
         $this->assertSame(30, $res->json('meta.total'));
@@ -351,22 +351,22 @@ class ReportRegistersTest extends TestCase
         $linked = $this->makeContract('linked');
         $this->makeDeceased('m2', ['gender' => 'male', 'contract_id' => $linked->id]);
 
-        $male = $this->actingAs($this->rccUser())->getJson('/api/reports/deceased?gender=male')->assertOk();
+        $male = $this->actingAs($this->cemeteryAdminUser())->getJson('/api/reports/deceased?gender=male')->assertOk();
         $this->assertSame(2, $male->json('meta.total'));
 
         // f1 died a month ago and m2 has no date_of_death — a 1-week window
         // matches nothing; a 6-month window matches both dated rows.
-        $window = $this->actingAs($this->rccUser())
+        $window = $this->actingAs($this->cemeteryAdminUser())
             ->getJson('/api/reports/deceased?date_from='.now()->subWeek()->toDateString())
             ->assertOk();
         $this->assertSame(0, $window->json('meta.total'));
 
-        $wider = $this->actingAs($this->rccUser())
+        $wider = $this->actingAs($this->cemeteryAdminUser())
             ->getJson('/api/reports/deceased?date_from='.now()->subMonths(6)->toDateString())
             ->assertOk();
         $this->assertSame(2, $wider->json('meta.total'));
 
-        $summary = $this->actingAs($this->rccUser())
+        $summary = $this->actingAs($this->cemeteryAdminUser())
             ->getJson('/api/reports/deceased')
             ->assertOk()
             ->json('summary');
@@ -383,7 +383,7 @@ class ReportRegistersTest extends TestCase
 
         // The name columns alone must satisfy the search — no linked
         // contract or inquiry required.
-        $res = $this->actingAs($this->rccUser())
+        $res = $this->actingAs($this->cemeteryAdminUser())
             ->getJson('/api/reports/deceased?q=solo searchable')
             ->assertOk();
         $this->assertSame(['dec-rpt-solo'], array_column($res->json('data'), 'id'));
@@ -399,11 +399,11 @@ class ReportRegistersTest extends TestCase
         ]);
 
         // Newest date_of_death first.
-        $all = $this->actingAs($this->rccUser())->getJson('/api/reports/deceased')->assertOk();
+        $all = $this->actingAs($this->cemeteryAdminUser())->getJson('/api/reports/deceased')->assertOk();
         $this->assertSame('dec-rpt-new', $all->json('data.0.id'));
 
         // Section travels through contract → plot.
-        $sectionA = $this->actingAs($this->rccUser())->getJson('/api/reports/deceased?section=a')->assertOk();
+        $sectionA = $this->actingAs($this->cemeteryAdminUser())->getJson('/api/reports/deceased?section=a')->assertOk();
         $this->assertSame(['dec-rpt-new'], array_column($sectionA->json('data'), 'id'));
     }
 
@@ -417,7 +417,7 @@ class ReportRegistersTest extends TestCase
         $this->makeContract('on-full', [], 'C', $full);
         $this->makeContract('on-occ', [], 'C', $occupied);
 
-        $res = $this->actingAs($this->rccUser())->getJson('/api/reports/occupancy')->assertOk();
+        $res = $this->actingAs($this->cemeteryAdminUser())->getJson('/api/reports/occupancy')->assertOk();
 
         $this->assertSame(3, $res->json('meta.total'));
         $this->assertSame(25, $res->json('meta.per_page'));
@@ -453,7 +453,7 @@ class ReportRegistersTest extends TestCase
         $fullA = $this->makePlot('afull', 'A');
         $this->makeContract('afull', [], 'A', $fullA);
 
-        $acting = fn (string $query = '') => $this->actingAs($this->rccUser())
+        $acting = fn (string $query = '') => $this->actingAs($this->cemeteryAdminUser())
             ->getJson('/api/reports/occupancy'.$query)
             ->assertOk();
 

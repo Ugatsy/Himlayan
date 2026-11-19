@@ -3,7 +3,7 @@ import { FileText, AlertTriangle, CheckCircle2 } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { usePage } from '@inertiajs/react';
 import { Contract, Inquiry } from '@/types';
-import RccLayout from '@/Layouts/RccLayout';
+import CemeteryAdminLayout from '@/Layouts/CemeteryAdminLayout';
 import DeceasedRecordsContent from '@/Components/Admin/DeceasedRecordsContent';
 import ContractWorkspace from '@/Components/Contracts/ContractWorkspace';
 import CreateContractModal from '@/Components/Contracts/CreateContractModal';
@@ -292,6 +292,7 @@ export default function ContractsPage() {
           onClose={() => setOpenContract(null)}
           onContractUpdated={handleContractUpdated}
           onContractDeleted={handleContractDeleted}
+          onOpenContract={handleOpenContractById}
         />
       )}
 
@@ -304,6 +305,7 @@ export default function ContractsPage() {
             setOpenRenewal(null);
             setOpenContract(c);
           }}
+          onOpenContractById={handleOpenContractById}
           onListRefresh={() => { void fetchList(true); }}
           onToast={showToast}
         />
@@ -333,4 +335,4 @@ export default function ContractsPage() {
   );
 }
 
-ContractsPage.layout = (page: ReactNode) => <RccLayout>{page}</RccLayout>;
+ContractsPage.layout = (page: ReactNode) => <CemeteryAdminLayout>{page}</CemeteryAdminLayout>;

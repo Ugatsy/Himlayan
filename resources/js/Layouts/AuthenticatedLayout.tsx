@@ -34,7 +34,7 @@ function timeAgo(dateStr: string): string {
  * Shell for pages reachable outside a role workspace — currently /profile,
  * which every role can open.
  *
- * Uses the same calm design language as the Admin and RCC dashboards: navy
+ * Uses the same calm design language as the Admin and Cemetery Admin dashboards: navy
  * sidebar, gold active indicator, Manrope/Sora. No width/movement animation,
  * no hover scale on the seal or logo, no transitions on account controls.
  * Navigation resolves from the authenticated role so a user can always get
@@ -66,7 +66,7 @@ export default function AuthenticatedLayout({
      * Header breadcrumb: [workspace home, current page].
      *
      * The home segment reads the *unfiltered* nav, so a flag-disabled module
-     * can never shift it onto another row — an RCC with the dashboard module
+     * can never shift it onto another row — a Cemetery Admin with the dashboard module
      * off would otherwise breadcrumb from "Contracts". `null` means the path
      * is unknown to this shell, and the header then falls back to the plain
      * role context it showed before breadcrumbs existed.

@@ -115,7 +115,7 @@ docs/
 | Role | Description |
 |---|---|
 | `super_admin` | Full access; bypasses the role-feature matrix; manages users, settings, control panel |
-| `rcc` | "Records, Contracts & Payments officer" — main admin operator for the registry workflow |
+| `cemetery_admin` | "Records, Contracts & Payments officer" — main admin operator for the registry workflow |
 | `engineer` | GIS workspace & cemetery mapping (route `role:engineer,super_admin`) |
 
 ### 3.2 Middleware
@@ -133,7 +133,7 @@ docs/
 - **Public tools** (`feature.{key}`, default ON): `map`, `lots`, `plans`, `columbarium`, `reserve`, `inquiry`, `inquirer_form`, `gallery`, `stay_updated`.
 - **Map visibility** (`map.show_{key}`, default ON): `prices`, `deceased_names`, `dates`, `burial_schedule`, `available`, `reserved`, `occupied`.
 - **Engineer tools** (`tool.engineer.{key}`, default ON): `standard`, `apartment`, `ground`, `block`, `entrance`, `point`, `border`, `select`, `pan`.
-- **Admin modules** (`role.{role}.{module}`, default ON): `dashboard`, `records`, `inquiries`, `contracts`, `payments`, `burials`, `reports`, `map` (RCC view-only map), `map_editor`, `plots`, `pathways`, `audit`, `ordinance`. Matrix roles: `rcc` (`super_admin` is implicit-all).
+- **Admin modules** (`role.{role}.{module}`, default ON): `dashboard`, `records`, `inquiries`, `contracts`, `payments`, `burials`, `reports`, `map` (Cemetery Admin view-only map), `map_editor`, `plots`, `pathways`, `audit`, `ordinance`. Matrix roles: `cemetery_admin` (`super_admin` is implicit-all).
 - Values cached under `features.config` for 1 hour; cleared by `FeatureService::forget()` / `setFlag()`.
 - Full config resolved by `FeatureService::all()` → `{ tools, map_visibility, roles, engineer_tools, admin_modules }`, shared to every page via Inertia.
 
@@ -159,7 +159,7 @@ Shared: `Components/Public/Navbar.tsx` (LGU seal + logo, scroll-aware, feature-g
 
 ### 4.3 Inquiry Form (`/inquiry`, `Public/InquiryPage.tsx`) — `feature:inquiry`
 - **API:** `POST /api/inquiries`.
-- Simple contact/inquiry form; an RCC resolves it by converting it into a contract from the Contracts module.
+- Simple contact/inquiry form; a Cemetery Admin resolves it by converting it into a contract from the Contracts module.
 
 ### 4.4 Inquirer Form (`/inquirer-form`, `Public/InquirerFormPage.tsx`) — `feature:inquirer_form`
 - **API:** `GET /api/inquirer/cemeteries`, `POST /api/inquirer-inquiries`.
@@ -174,11 +174,11 @@ Shared: `Components/Public/Navbar.tsx` (LGU seal + logo, scroll-aware, feature-g
 Shared shell `Layouts/AdminLayout.tsx`: off-canvas sidebar (role/module-filtered nav), collapsible sidebar, top header with notifications bell (poll `GET /api/user-notifications?unread_only=true` every 60s, mark-read / mark-all-read), and a profile modal (`PUT /api/profile`, avatar upload).
 
 ### 5.1 Dashboard (`/admin/dashboard`, `Admin/DashboardPage.tsx`)
-- **API:** `GET /api/dashboard`; plus `GET /api/inquiries` + `GET /api/burials` **only when role === `rcc`** (avoids the one-404-breaks-all Promise.all trap).
+- **API:** `GET /api/dashboard`; plus `GET /api/inquiries` + `GET /api/burials` **only when role === `cemetery_admin`** (avoids the one-404-breaks-all Promise.all trap).
 - KPI cards (Scheduled Burials, Pending Inquiries, Active Deeds, Total Collections), recharts charts, tabbed action panels (Upcoming Burials / Client Inquiries / Activity), and an **Audit Logs** table.
 - Dashboard stats payload (`GET /api/dashboard`): totalPlots, available/reserved/occupied, occupancyRate, totalRevenue, pendingInquiries, activeContracts, completedBurials, scheduledBurials, recentActivity.
 
-### 5.2 Deceased Records (retired route — CRUD now renders inside `Admin/ContractsPage` via `DeceasedRecordsContent`; former `Admin/DeceasedRecordsPage.tsx` removed, `/rcc/records` redirects to the Reports Center)
+### 5.2 Deceased Records (retired route — CRUD now renders inside `Admin/ContractsPage` via `DeceasedRecordsContent`; former `Admin/DeceasedRecordsPage.tsx` removed, `/cemetery-admin/records` redirects to the Reports Center)
 - **API:** `GET /api/burials`, `GET /api/plots`, `GET /api/cemetery-sections`; `POST/PUT/DELETE /api/burials`; `POST /api/burials/{id}/approve`.
 - Full municipal ledger CRUD with a wide 22-column table (desktop) / stacked cards (mobile), search + filters, pagination.
 - Fields include ledger_number, deceased_name(+new), dates (born/died/new), section code, tomb/lot no + letter, tomb size, date applied/paid, OR receipt no, amount paid, term begin/end, informant (name + address parts), remarks, death certificate no, AF no/date.
@@ -227,7 +227,7 @@ Shared shell `Layouts/AdminLayout.tsx`: off-canvas sidebar (role/module-filtered
 
 ### 5.15 Control Panel (`/admin/control-panel`, `Admin/ControlPanelPage.tsx`) — `role:super_admin`
 - **API:** `GET/PUT /api/features`.
-- Toggles for: public tools, admin modules, map visibility (with color swatches), role modules (RCC), engineer tools. `FeatureController::update` whitelists known flags.
+- Toggles for: public tools, admin modules, map visibility (with color swatches), role modules (Cemetery Admin), engineer tools. `FeatureController::update` whitelists known flags.
 
 ### 5.16 Auth Pages (`Pages/Auth/`)
 Auth pages that exist today: **Login** (split-screen, show/hide password, **Sign in with Google** button shown only when `GOOGLE_CLIENT_ID` is set; `login` rate limiter), ForgotPassword, ResetPassword, VerifyEmail, ConfirmPassword — plus the invite pages **SetPasswordFromInvite** (`/invite/{token}`) and **InviteInvalid** (used/expired/locked tokens). **There is no Register page** — `/register` was removed (see §2.3); accounts are created by a super admin (§5.11). The signed **Secure Account** email link is handled server-side by `SecureAccountController` (no page — it revokes sessions and redirects to `/login`). Routes in `routes/auth.php` + `routes/web.php`.
@@ -303,7 +303,7 @@ Auto-transitions in controllers:
 - `draft → rental_computed` when `lot_type` + `ordinance_period` + `total_amount` present.
 - `→ paid` when `amount_paid >= total_amount` (payment recorded).
 - `→ pending_approval` via the `generate` endpoint (requires `paid`; backfills `af_51_number/date` from latest payment).
-- Treasurer approval → sets `approved_by_treasurer_at` (requires `pending_approval`); Mayor approval → requires treasurer first, sets `approved_by_mayor_at` + `markApproved()`. Release → `markReleased()` (RCC or super_admin only; notifies client).
+- Treasurer approval → sets `approved_by_treasurer_at` (requires `pending_approval`); Mayor approval → requires treasurer first, sets `approved_by_mayor_at` + `markApproved()`. Release → `markReleased()` (Cemetery Admin or super_admin only; notifies client).
 - Contract numbers: `HMC-2026-{1000+idx}` (index backfill) or `HMC-2026-{random}` (creation). Installment contracts generate 2–60 monthly schedules; contract creation sets the plot to `reserved`.
 
 ### 7.2 Rental Computation (`app/Services/RentalComputationService.php`)
@@ -347,7 +347,7 @@ Applies each payment to the oldest unpaid/partial schedules first (marks `paid`/
 - **Client notifications** (4 queueable classes: ContractApproved, ContractReleased, InstallmentReminder, PaymentReceived) via `SentClientNotificationChannel` (persists to `sent_client_notifications`, channel `database`) + `mail` when the client has an email.
 - **In-app staff notifications** (`UserNotification`, table `notifications`): bell in Admin + Engineer layouts; poll-based.
 - **Scheduled commands** (`routes/console.php`):
-  - `reminders:installment` — daily 08:00; unpaid schedules due in 3 days → notifies all active rcc + super_admin, plus the client.
+  - `reminders:installment` — daily 08:00; unpaid schedules due in 3 days → notifies all active cemetery_admin + super_admin, plus the client.
   - `reminders:renewal --days=60` — monthly 1st 08:30; plots with `lease_expires_at` within window → computes decade renewal fee, notifies staff + queues a client notification.
 
 ### 7.7 Activity Logging (`ActivityLog::record`)
@@ -419,7 +419,7 @@ All under `/api`, `web` middleware (session + CSRF). Public reads are unauthenti
 
 | Model | Table / Key notes | Relationships |
 |---|---|---|
-| `User` | role (`super_admin`/`rcc`/`engineer`), name/email/password, is_active, department, phone, address, avatar | hasMany ActivityLog |
+| `User` | role (`super_admin`/`cemetery_admin`/`engineer`), name/email/password, is_active, department, phone, address, avatar | hasMany ActivityLog |
 | `Client` | full_name, contact_number, email, address, id_number/id_type | hasMany contracts, inquiries |
 | `Plot` | plot_number, name, section, lat/lng, lot_type (`single/family/apartment/path/border/entrance/block`), capacity, current_occupants, status (`available/reserved/occupied/full`), price, width/height/rotation, color, cemetery_id, deceased_names[], burial_date/time, inquirer_name, notes, lease fields | belongsTo nearestPathNode; hasMany contracts/inquiries/burials |
 | `Contract` | contract_number, client_id, plot_id, contract_type (`new/renewal`), lot_type (`individual/family`), lot_area, dimension, ordinance_period, payment_type, total_amount, status (lifecycle), approval timestamps, af_51_number/date, death_certificate_number, inquiry_id | belongsTo client/plot/inquiry; hasMany payments/burials/installmentSchedules; lifecycle state machine |
@@ -455,7 +455,7 @@ All under `/api`, `web` middleware (session + CSRF). Public reads are unauthenti
 - `feature.{map|inquiry|inquirer_form|gallery|stay_updated}`
 - `map.show_{prices|deceased_names|dates|burial_schedule|available|reserved|occupied}`
 - `tool.engineer.{standard|apartment|ground|block|entrance|point|border|select|pan}`
-- `role.rcc.{dashboard|records|contracts|reports|map|map_editor|plots|pathways|audit|ordinance}`
+- `role.cemetery_admin.{dashboard|records|contracts|reports|map|map_editor|plots|pathways|audit|ordinance}`
 
 **Counters:**
 - `map_usage_count`
@@ -467,7 +467,7 @@ All under `/api`, `web` middleware (session + CSRF). Public reads are unauthenti
 1. **404 vs 403:** `feature:*` returns **404** when disabled; `role:` / `feature_for_role:` return **403**.
 2. **Do NOT re-gate `/api/plots*` or `/api/burials`** — they are intentionally ungated (a past bug broke the public map/home when the Lots flag was off), and the `feature:lots` flag itself is now retired.
 3. **Postgres enums:** enum column changes MUST go through `app/Support/Migrations/RebuildsEnumCheck` — raw `->enum()->change()` fails on Postgres. Postgres-specific SQL appears (e.g., `nullif(ledger_number,'')::integer`).
-4. **Docs drift:** `docs/rcc-client-process.md` references endpoints/features that do not exist (`/api/burial-permits`, `/api/client-notifications`, `/api/client-feedback`). `BurialPermit` and `ClientFeedback` tables exist but have no models/controllers.
+4. **Docs drift:** `docs/cemetery-admin-client-process.md` references endpoints/features that do not exist (`/api/burial-permits`, `/api/client-notifications`, `/api/client-feedback`). `BurialPermit` and `ClientFeedback` tables exist but have no models/controllers.
 5. **Printing is client-side:** `barryvdh/laravel-dompdf` is installed but unused; all PDF/print (AF-58 permit, contract deed, receipts, reports) is `window.print()`.
 6. ~~**Sanctum is installed but unused**~~ **RESOLVED**: `laravel/sanctum` was removed in the cleanup — session auth only, no token flow ever existed.
 7. **RESOLVED - dropped columns:** `pre_need_plan_id` / `columbary_niche_id` were never in `Contract::$fillable` (so mass assignment silently dropped them) and were never read. They and their tables are now removed by `2026_10_01_000038_drop_retired_feature_tables.php`.
@@ -498,5 +498,5 @@ docker compose exec -T database psql -U himlayan -d himlayan -c "..."
 
 **Dev login credentials:**
 - `admin@himlayan.gov.ph` / `Admin@123` — super_admin
-- `RCC@Example.com` / `Admin@123` — rcc
+- `Cemetery Admin@Example.com` / `Admin@123` — cemetery_admin
 - `Engineer@Example.com` / `Admin@123` — engineer

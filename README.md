@@ -6,7 +6,7 @@ Cemetery management platform for Himlayan Memorial Park, Solano, Nueva Vizcaya. 
 
 - **Interactive Memorial Map** — Leaflet GIS map with A* pathfinding navigation across the cemetery's path-node graph
 - **Public Portals** — memorial map, inquiry submission, inquirer form
-- **Admin Console** — Role-based (super admin / RCC / engineer / staff)
+- **Admin Console** — Role-based (super admin / Cemetery Admin / engineer / staff)
   - Plots, contracts & installment payments, burial permits
   - Client feedback & notifications
   - Users, settings, audit logs, reports, map/pathway editors

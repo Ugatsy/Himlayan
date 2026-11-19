@@ -29,7 +29,7 @@ function blockPlotCount(block: MapBlockRow, plots: Plot[]): number {
 }
 
 /**
- * Floating cemetery list for the RCC map "Cemetery Map" tab — click to fly to
+ * Floating cemetery list for the Cemetery Admin map "Cemetery Map" tab — click to fly to
  * the border; the selected cemetery expands a nested sub-list of its blocks.
  */
 export default function CemeteriesNavigator({

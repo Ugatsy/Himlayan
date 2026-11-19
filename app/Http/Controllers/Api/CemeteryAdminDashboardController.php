@@ -3,20 +3,20 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
-use App\Services\DashboardMetrics\RccMetrics;
+use App\Services\DashboardMetrics\CemeteryAdminMetrics;
 use Illuminate\Http\JsonResponse;
 
 /**
- * RCC (Records & Cemetery Clerk) dashboard payload.
+ * Cemetery Admin dashboard payload.
  *
- * Route-gated with role:rcc. Deliberately contains no account, audit-volume
+ * Route-gated with role:cemetery_admin. Deliberately contains no account, audit-volume
  * or configuration data — those live behind AdminDashboardController and
- * must not be reachable from an RCC session.
+ * must not be reachable from a Cemetery Admin session.
  */
-class RccDashboardController extends Controller
+class CemeteryAdminDashboardController extends Controller
 {
     public function __construct(
-        private readonly RccMetrics $metrics,
+        private readonly CemeteryAdminMetrics $metrics,
     ) {}
 
     public function show(): JsonResponse

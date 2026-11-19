@@ -20,7 +20,7 @@ class AuditQueryTest extends TestCase
 
     private ?User $admin = null;
 
-    private ?User $rcc = null;
+    private ?User $cemeteryAdmin = null;
 
     private function admin(): User
     {
@@ -34,14 +34,14 @@ class AuditQueryTest extends TestCase
         ]);
     }
 
-    private function rcc(): User
+    private function cemeteryAdmin(): User
     {
-        return $this->rcc ??= User::create([
-            'id' => 'test-rcc-audit-query',
-            'name' => 'Audit Query RCC',
-            'email' => 'audit-rcc@himlayan.gov.ph',
+        return $this->cemeteryAdmin ??= User::create([
+            'id' => 'test-cemetery-admin-audit-query',
+            'name' => 'Audit Query Cemetery Admin',
+            'email' => 'audit-cemetery-admin@himlayan.gov.ph',
             'password' => 'Admin@123',
-            'role' => 'rcc',
+            'role' => 'cemetery_admin',
             'is_active' => true,
         ]);
     }
@@ -83,13 +83,13 @@ class AuditQueryTest extends TestCase
         $this->getJson('/api/audit')->assertUnauthorized();
     }
 
-    public function test_audit_is_closed_to_rcc_even_with_a_stale_enabled_row(): void
+    public function test_audit_is_closed_to_cemetery_admin_even_with_a_stale_enabled_row(): void
     {
-        // `audit` is not in the RCC Control Panel matrix, so roleCan() denies
+        // `audit` is not in the Cemetery Admin Control Panel matrix, so roleCan() denies
         // it regardless of any leftover settings row.
-        Setting::set('role.rcc.audit', '1');
+        Setting::set('role.cemetery_admin.audit', '1');
 
-        $this->actingAs($this->rcc())->getJson('/api/audit')->assertForbidden();
+        $this->actingAs($this->cemeteryAdmin())->getJson('/api/audit')->assertForbidden();
         $this->actingAs($this->admin())->getJson('/api/audit')->assertOk();
     }
 

@@ -3,7 +3,7 @@ import { AlertTriangle, LogIn, Shield, ShieldAlert } from 'lucide-react';
 import type { ActivityLog } from '@/types';
 import { AdminBadge } from '@/Components/Admin/AdminUi';
 
-/** Rows per page — matches the RCC table pages. */
+/** Rows per page — matches the Cemetery Admin table pages. */
 export const AUDIT_PAGE_SIZE = 25;
 
 export const LOGIN_ACTIONS = new Set(['LOGIN_SUCCESS', 'GOOGLE_LOGIN_SUCCESS']);
@@ -68,7 +68,7 @@ export const formatTimestamp = (log: ActivityLog): string => {
 };
 
 /**
- * The active-filter chips above the table, mirroring the RCC report chrome.
+ * The active-filter chips above the table, mirroring the Cemetery Admin report chrome.
  */
 export function auditFilterChips(account: string, action: string): string[] {
     const chips: string[] = [];

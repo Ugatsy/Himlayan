@@ -1,5 +1,5 @@
 /**
- * Pure rules for the RCC Ordinance schedule editor. The server
+ * Pure rules for the Cemetery Admin Ordinance schedule editor. The server
  * (OrdinanceController::assertValidSchedule) is the authority; validate()
  * mirrors it so the clerk sees the problem before typing the confirm word.
  */
