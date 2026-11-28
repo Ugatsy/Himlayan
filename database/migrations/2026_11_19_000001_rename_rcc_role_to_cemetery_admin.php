@@ -1,5 +1,6 @@
 <?php
 
+use App\Services\FeatureService;
 use App\Support\Migrations\RebuildsEnumCheck;
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Support\Facades\DB;
@@ -29,6 +30,8 @@ return new class extends Migration
         $this->changeRoleEnum(['super_admin', self::NEW_ROLE, 'engineer'], self::NEW_ROLE);
 
         $this->renameSettingsPrefix('role.'.self::OLD_ROLE.'.', 'role.'.self::NEW_ROLE.'.');
+
+        FeatureService::forget();
     }
 
     public function down(): void
@@ -40,6 +43,8 @@ return new class extends Migration
         $this->changeRoleEnum(['super_admin', self::OLD_ROLE, 'engineer'], self::OLD_ROLE);
 
         $this->renameSettingsPrefix('role.'.self::NEW_ROLE.'.', 'role.'.self::OLD_ROLE.'.');
+
+        FeatureService::forget();
     }
 
     /**

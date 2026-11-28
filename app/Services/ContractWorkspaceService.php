@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\Contract;
 use App\Models\EmailLog;
+use Illuminate\Support\Carbon;
 
 /**
  * Computes the workspace state for a contract.
@@ -107,7 +108,7 @@ class ContractWorkspaceService
     {
         $contract->loadMissing([
             'client', 'plot', 'deceasedRecords', 'deceasedRecord', 'payments',
-            'importBatch.user',
+            'importBatch.user', 'additionalFees',
         ]);
 
         $stages = [
@@ -219,6 +220,18 @@ class ContractWorkspaceService
         $hasPaid = $paid > 0;
         $hasDatePaid = $c->date_paid !== null;
 
+        // A current-cycle contract still short of its balance needs another
+        // payment even once a partial one exists — otherwise Generate
+        // Contract renders next (hasOr/hasPaid already true) and 422s,
+        // since generate() requires status paid.
+        if ($c->plot_id !== null
+            && ! $c->isHistoricalImportCycle()
+            && in_array($c->status, [Contract::STATUS_DRAFT, Contract::STATUS_PERMIT_ISSUED, Contract::STATUS_RENTAL_COMPUTED], true)
+            && (float) $c->balance_remaining > 0
+        ) {
+            return 'needs_action';
+        }
+
         if ($hasOr || $hasPaid || $hasDatePaid) {
             return 'complete';
         }
@@ -275,8 +288,8 @@ class ContractWorkspaceService
             return $c->plot_id !== null ? 'historical' : 'waiting';
         }
 
-        $treasurerDone = $c->approved_by_treasurer_at !== null;
-        $mayorDone = $c->approved_by_mayor_at !== null;
+        $treasurerDone = $this->treasurerSigned($c);
+        $mayorDone = $this->mayorSigned($c);
 
         if ($treasurerDone && $mayorDone) {
             return 'complete';
@@ -297,6 +310,45 @@ class ContractWorkspaceService
         }
 
         return 'waiting';
+    }
+
+    /**
+     * Timestamp of the most recent fee added to this contract, or null.
+     * A fee added after the last signature means that signature no longer
+     * covers the current total due.
+     */
+    private function latestFeeAt(Contract $c): ?Carbon
+    {
+        return $c->additionalFees->max('created_at');
+    }
+
+    /**
+     * True when the treasurer's signature (original, or a re-approval after
+     * a fee reopened the balance) is not stale against the latest fee.
+     * `reapproved_by_treasurer_at` is reset to null on every balance-reopening
+     * revert (Contract::addFee()) and set again on each fresh signature, so
+     * it alone tracks the current round once any revert has happened; before
+     * the first revert it stays null and the original timestamp applies.
+     */
+    private function treasurerSigned(Contract $c): bool
+    {
+        return $this->signatureCurrent($c->approved_by_treasurer_at, $c->reapproved_by_treasurer_at, $this->latestFeeAt($c));
+    }
+
+    private function mayorSigned(Contract $c): bool
+    {
+        return $this->signatureCurrent($c->approved_by_mayor_at, $c->reapproved_by_mayor_at, $this->latestFeeAt($c));
+    }
+
+    private function signatureCurrent(?Carbon $original, ?Carbon $reapproved, ?Carbon $latestFeeAt): bool
+    {
+        $signedAt = $reapproved ?? $original;
+
+        if ($signedAt === null) {
+            return false;
+        }
+
+        return $latestFeeAt === null || $signedAt->greaterThanOrEqualTo($latestFeeAt);
     }
 
     /**
@@ -391,8 +443,7 @@ class ContractWorkspaceService
 
         // Priority 5: Approval needed
         if ($stages['approval'] === 'needs_action') {
-            $treasurerDone = $c->approved_by_treasurer_at !== null;
-            if (! $treasurerDone) {
+            if (! $this->treasurerSigned($c)) {
                 return [
                     'key'         => 'approve_treasurer',
                     'label'       => 'Treasurer Approval',

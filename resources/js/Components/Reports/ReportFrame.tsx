@@ -24,10 +24,12 @@ interface ReportFrameProps {
   statusLabels?: Record<string, string>;
   resultCount: number;
   loading?: boolean;
+  loadFailed?: boolean;
   summary?: SummaryCard[];
   onClearFilters: () => void;
+  onPrint: () => Promise<void>;
   onExportExcel?: () => void | Promise<void>;
-  onExportCsv?: () => void;
+  onExportCsv?: () => void | Promise<void>;
   filterControls?: React.ReactNode;
   children: React.ReactNode;
   empty?: boolean;
@@ -49,8 +51,10 @@ export default function ReportFrame({
   statusLabels,
   resultCount,
   loading = false,
+  loadFailed = false,
   summary,
   onClearFilters,
+  onPrint,
   onExportExcel,
   onExportCsv,
   filterControls,
@@ -59,19 +63,35 @@ export default function ReportFrame({
 }: ReportFrameProps) {
   const chips = activeFilterChips(filters, statusLabels);
   const noRows = empty || resultCount === 0;
-  const exportDisabled = loading || noRows;
+  const [exporting, setExporting] = React.useState(false);
+  const [exportError, setExportError] = React.useState(false);
+  const hasResult = !loading && !loadFailed;
+  const exportDisabled = !hasResult || noRows || exporting;
+
+  const handleExport = async (exportReport?: () => void | Promise<void>) => {
+    setExporting(true);
+    setExportError(false);
+    try {
+      await exportReport?.();
+    } catch {
+      setExportError(true);
+    } finally {
+      setExporting(false);
+    }
+  };
 
   return (
-    <div className="flex-1 min-h-0 flex flex-col gap-4 print:flex-none print:h-auto">
+    <div data-report-print className="flex-1 min-h-0 flex flex-col gap-4 print:flex-none print:h-auto">
       <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3 shrink-0">
         <div>
           <h2 className="text-lg font-display italic font-bold text-foreground">{title}</h2>
           {description && <p className="text-xs text-muted-fg mt-0.5">{description}</p>}
         </div>
-        <div className="flex flex-wrap items-center gap-2 shrink-0">
+        <div className="flex flex-wrap items-center gap-2 shrink-0 print:hidden">
           <button
             type="button"
-            onClick={() => window.print()}
+            onClick={() => void handleExport(onPrint)}
+            disabled={exportDisabled}
             className="border border-border bg-card hover:bg-muted text-foreground font-bold px-3 py-2 rounded-md text-xs flex items-center gap-1.5 cursor-pointer"
             title="Print current filtered view"
           >
@@ -80,7 +100,7 @@ export default function ReportFrame({
           </button>
           <button
             type="button"
-            onClick={() => onExportCsv?.()}
+            onClick={() => void handleExport(onExportCsv)}
             disabled={exportDisabled || !onExportCsv}
             className="border border-border bg-card hover:bg-muted text-foreground font-bold px-3 py-2 rounded-md text-xs flex items-center gap-1.5 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
             title="Download filtered rows as CSV"
@@ -90,9 +110,7 @@ export default function ReportFrame({
           </button>
           <button
             type="button"
-            onClick={() => {
-              void onExportExcel?.();
-            }}
+            onClick={() => void handleExport(onExportExcel)}
             disabled={exportDisabled || !onExportExcel}
             className="bg-primary hover:bg-primary-dark text-white font-bold px-3 py-2 rounded-md text-xs flex items-center gap-1.5 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
             title="Download filtered rows as Excel (.xlsx)"
@@ -102,6 +120,7 @@ export default function ReportFrame({
           </button>
         </div>
       </div>
+      {exportError && <p role="alert" className="text-xs text-destructive print:hidden">Could not export the report. Please try again.</p>}
 
       <div className="bg-card border border-border/80 rounded-md p-4 shadow-sm space-y-3 shrink-0">
         <div className="flex flex-wrap items-end gap-3">
@@ -149,18 +168,18 @@ export default function ReportFrame({
                 </button>
               </span>
             ))}
-            <span className="ml-auto text-[11px] font-bold text-muted-fg">
+            {hasResult && <span className="ml-auto text-[11px] font-bold text-muted-fg">
               {resultCount.toLocaleString()} record{resultCount === 1 ? '' : 's'}
-            </span>
+            </span>}
           </div>
-        ) : (
+        ) : hasResult && (
           <div className="text-[11px] text-muted-fg font-semibold">
             {resultCount.toLocaleString()} record{resultCount === 1 ? '' : 's'} (no filters)
           </div>
         )}
       </div>
 
-      {summary && summary.length > 0 && (
+      {hasResult && summary && summary.length > 0 && (
         <div className="grid grid-cols-2 md:grid-cols-4 gap-3 shrink-0">
           {summary.map((card) => (
             <div key={card.label} className="bg-card border border-border/80 rounded-md p-4 shadow-sm">
@@ -173,12 +192,14 @@ export default function ReportFrame({
         </div>
       )}
 
-      <div className="bg-card border border-border/80 rounded-md shadow-sm overflow-hidden flex flex-col flex-1 min-h-0 print:flex-none print:h-auto">
+      <div className="bg-card border border-border/80 rounded-md shadow-sm overflow-hidden flex flex-col flex-1 min-h-0 print:block print:h-auto print:overflow-visible">
         {loading ? (
           <div className="p-16 text-center text-muted-fg text-xs">
             <div className="h-8 w-8 rounded-lg bg-muted mx-auto mb-3" />
             <p className="font-semibold text-muted-fg">Loading report…</p>
           </div>
+        ) : loadFailed ? (
+          <p role="alert" className="p-16 text-center text-destructive text-xs">Could not load the report. Please try again.</p>
         ) : noRows ? (
           <div className="p-16 text-center text-muted-fg text-xs space-y-2">
             <Filter className="w-10 h-10 text-muted-fg/40 mx-auto" />

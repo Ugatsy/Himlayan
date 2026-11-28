@@ -48,4 +48,18 @@ describe('MTO ledger export', () => {
       await writeFile(process.env.LEDGER_OUT, Buffer.from(await wb.xlsx.writeBuffer()));
     }
   });
+
+  it('keeps house numbers and remarks as text', async () => {
+    const wb = await buildLedgerWorkbook([{ ...burial, informant_address_no: '0012', remarks: '00123' }]);
+    expect(wb.worksheets[0].getCell('Q6').value).toBe('0012');
+    expect(wb.worksheets[0].getCell('U6').value).toBe('00123');
+  });
+
+  it('keeps a fractional peso amount numeric and formats it as currency', async () => {
+    const wb = await buildLedgerWorkbook([{ ...burial, amount_paid: '700.50' }]);
+    const cell = wb.worksheets[0].getCell('M6');
+    expect(cell.value).toBe(700.5);
+    expect(cell.numFmt).toContain('₱');
+    expect(cell.numFmt).toContain('0.00');
+  });
 });

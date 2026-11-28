@@ -61,7 +61,7 @@ export default function OccupancyReport({ filters, onFiltersChange, onClearFilte
     return p;
   }, [page, deferredSearch, filters.status, filters.lotType, filters.section, filters.plot, filters.dateFrom, filters.dateTo]);
 
-  const { rows, meta, summary, loading, extra } = useReportRows<OccupancyRow, OccupancySummary, { sections?: string[] }>(URL, params);
+  const { rows, meta, summary, loading, loadFailed, extra, printAll } = useReportRows<OccupancyRow, OccupancySummary, { sections?: string[] }>(URL, params);
 
   const sections: string[] = extra?.sections ?? [];
 
@@ -98,7 +98,9 @@ export default function OccupancyReport({ filters, onFiltersChange, onClearFilte
       onFiltersChange={onFiltersChange}
       statusLabels={STATUS_LABELS}
       resultCount={meta.total}
-      loading={loading}
+      loading={loading || deferredSearch !== filters.search}
+      loadFailed={loadFailed}
+      onPrint={printAll}
       summary={summaryCards}
       onClearFilters={onClearFilters}
       filterControls={
@@ -127,7 +129,6 @@ export default function OccupancyReport({ filters, onFiltersChange, onClearFilte
               { value: 'individual', label: 'Individual' },
               { value: 'family', label: 'Family' },
               { value: 'apartment', label: 'Apartment' },
-              { value: 'columbarium', label: 'Columbarium' },
             ]}
           />
           <SelectField

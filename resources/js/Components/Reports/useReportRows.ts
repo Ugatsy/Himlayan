@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 
 export interface ReportMeta {
   current_page: number;
@@ -31,43 +32,52 @@ export function useReportRows<Row, Summary, Extra extends object = Record<string
   meta: ReportMeta;
   summary: Summary | null;
   loading: boolean;
+  loadFailed: boolean;
   extra: (ReportResponse<Row, Summary> & Extra) | null;
   reload: () => void;
+  printAll: () => Promise<void>;
 } {
-  const [rows, setRows] = useState<Row[]>([]);
-  const [meta, setMeta] = useState<ReportMeta>(EMPTY_META);
-  const [summary, setSummary] = useState<Summary | null>(null);
-  const [extra, setExtra] = useState<(ReportResponse<Row, Summary> & Extra) | null>(null);
-  const [loading, setLoading] = useState(true);
-  const seq = useRef(0);
+  const [printData, setPrintData] = useState<ReportResponse<Row, Summary> | null>(null);
   const [revision, setRevision] = useState(0);
   const reload = useCallback(() => setRevision((value) => value + 1), []);
+  const request = useMemo(() => ({ url, params, revision }), [url, params, revision]);
+  const [result, setResult] = useState<{
+    request: typeof request;
+    body: (ReportResponse<Row, Summary> & Extra) | null;
+  } | null>(null);
+  const currentRequest = useRef<AbortController | null>(null);
 
   useEffect(() => {
-    const mine = ++seq.current;
-    setLoading(true);
+    const controller = new AbortController();
+    currentRequest.current = controller;
     window.axios
-      .get(url, { params })
-      .then((res) => {
-        if (mine !== seq.current) return;
-        const body = (res.data ?? {}) as ReportResponse<Row, Summary> & Extra;
-        if (body.success) {
-          setRows(body.data ?? []);
-          setMeta(body.meta ?? EMPTY_META);
-          setSummary(body.summary ?? null);
-          setExtra(body);
+      .get<ReportResponse<Row, Summary> & Extra>(request.url, { params: request.params, signal: controller.signal })
+      .then(({ data }) => {
+        if (!controller.signal.aborted) {
+          setResult({ request, body: data?.success && data.data && data.meta ? data : null });
         }
       })
       .catch((err) => {
-        if (mine !== seq.current) return;
-        console.error(`Error loading ${url}:`, err);
-      })
-      .finally(() => {
-        if (mine === seq.current) setLoading(false);
+        if (!controller.signal.aborted) {
+          console.error(`Error loading ${request.url}:`, err);
+          setResult({ request, body: null });
+        }
       });
-  }, [url, params, revision]);
+    return () => controller.abort();
+  }, [request]);
 
-  return { rows, meta, summary, loading, extra, reload };
+  const current = result?.request === request ? result : null;
+  const body = printData ?? current?.body;
+  return {
+    rows: body?.data ?? [],
+    meta: body?.meta ?? EMPTY_META,
+    summary: body?.summary ?? null,
+    loading: !printData && current === null,
+    loadFailed: current?.body === null,
+    extra: current?.body ?? null,
+    reload,
+    printAll: () => printReport(url, params, setPrintData, currentRequest.current?.signal),
+  };
 }
 
 /**
@@ -78,6 +88,46 @@ export async function fetchReportAll<Row>(
   url: string,
   params: Record<string, string | number>,
 ): Promise<Row[]> {
-  const res = await window.axios.get(url, { params: { ...params, page: 1, per_page: 'all' } });
-  return res.data?.success ? ((res.data.data ?? []) as Row[]) : [];
+  return (await fetchFullReport<Row, never>(url, params)).data ?? [];
+}
+
+async function fetchFullReport<Row, Summary>(
+  url: string,
+  params: Record<string, string | number>,
+  signal?: AbortSignal,
+): Promise<ReportResponse<Row, Summary>> {
+  const res = await window.axios.get<ReportResponse<Row, Summary>>(url, {
+    params: { ...params, page: 1, per_page: 'all' },
+    ...(signal ? { signal } : {}),
+  });
+  if (!res.data?.success || !res.data.meta || !res.data.data || res.data.meta.total !== res.data.data.length) {
+    throw new Error('The full report could not be loaded.');
+  }
+  return res.data;
+}
+
+export async function printReport<Row, Summary>(
+  url: string,
+  params: Record<string, string | number>,
+  show: (report: ReportResponse<Row, Summary> | null) => void,
+  signal?: AbortSignal,
+): Promise<void> {
+  const full = await fetchFullReport<Row, Summary>(url, params, signal);
+  if (signal?.aborted) return;
+  await new Promise<void>((resolve, reject) => {
+    const restore = () => {
+      window.removeEventListener('afterprint', restore);
+      show(null);
+      resolve();
+    };
+    window.addEventListener('afterprint', restore);
+    try {
+      flushSync(() => show(full));
+      window.print();
+    } catch (error) {
+      window.removeEventListener('afterprint', restore);
+      show(null);
+      reject(error);
+    }
+  });
 }

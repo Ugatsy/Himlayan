@@ -408,6 +408,15 @@ class Contract extends Model
             && $this->canTransitionTo(self::STATUS_RENTAL_COMPUTED)
         ) {
             $this->markRentalComputed();
+
+            // The reopened balance needs a fresh Treasurer/Mayor signature.
+            // The ORIGINAL approved_by_*_at stays as permanent audit history;
+            // only the re-approval slate is cleared, so approveTreasurer()/
+            // approveMayor() do not immediately refuse as "already recorded"
+            // on the next round (and a third round works the same way).
+            $this->reapproved_by_treasurer_at = null;
+            $this->reapproved_by_mayor_at = null;
+            $this->save();
         }
 
         return $fee;
@@ -599,8 +608,10 @@ class Contract extends Model
      * Returns one of:
      *   'active'        — within the contract term
      *   'expiring_soon' — within 5 months of expiration_date
-     *   'expired'       — past expiration_date
-     *   'renewed'       — expiration_date is more than 1 year past (already renewed)
+     *   'expired'       — past expiration_date (including long-lapsed; a
+     *                     renewal is a NEW linked contract, so this cycle's
+     *                     own term does not stop being "expired" just
+     *                     because time passed — see AGENTS.md)
      */
     public function computeTermStatus(): string
     {
@@ -611,11 +622,8 @@ class Contract extends Model
         $now = Carbon::now();
         $expiresAt = $this->expiration_date;
         $fiveMonthsFromNow = $now->copy()->addMonths(5);
-        $oneYearAfterExpiry = $expiresAt->copy()->addYear();
 
-        if ($now->gt($oneYearAfterExpiry)) {
-            $status = 'renewed';
-        } elseif ($now->gt($expiresAt)) {
+        if ($now->gt($expiresAt)) {
             $status = 'expired';
         } elseif ($fiveMonthsFromNow->gte($expiresAt)) {
             $status = 'expiring_soon';

@@ -9,11 +9,18 @@ import { fmtDateShort } from './reportFilters';
 import { downloadCsv, downloadXlsx } from '@/lib/reportExport';
 import { useReportRows, fetchReportAll } from './useReportRows';
 
+interface DeceasedPlot {
+  id: string;
+  plot_number: string;
+  section: string;
+  lot_type: string;
+}
+
 interface DeceasedRecordContract {
   id: string;
   contract_number: string | null;
   client?: { id: string; full_name: string | null; contact_number: string | null } | null;
-  plot?: { id: string; plot_number: string; section: string; lot_type: string } | null;
+  plot?: DeceasedPlot | null;
 }
 
 interface DeceasedRecordInquiry {
@@ -34,6 +41,7 @@ export interface DeceasedRecordRow {
   inquiry_id: string | null;
   created_at: string;
   contract?: DeceasedRecordContract | null;
+  plot?: DeceasedPlot | null;
   inquiry?: DeceasedRecordInquiry | null;
 }
 
@@ -46,6 +54,7 @@ interface DeceasedSummary {
 
 const PAGE_SIZE = 25;
 const URL = '/api/reports/deceased';
+const plotOf = (r: DeceasedRecordRow) => r.contract?.plot ?? r.plot;
 
 function composeName(r: DeceasedRecordRow): string {
   if (r.full_name) return r.full_name;
@@ -97,7 +106,7 @@ export default function DeceasedRegisterReport({
     return p;
   }, [page, deferredSearch, filters.gender, filters.dateFrom, filters.dateTo, filters.section, filters.plot]);
 
-  const { rows, meta, summary, loading } = useReportRows<DeceasedRecordRow, DeceasedSummary>(URL, params);
+  const { rows, meta, summary, loading, loadFailed, printAll } = useReportRows<DeceasedRecordRow, DeceasedSummary>(URL, params);
 
   const summaryCards: SummaryCard[] = useMemo(() => {
     if (!summary) return [];
@@ -110,6 +119,7 @@ export default function DeceasedRegisterReport({
   }, [summary]);
 
   const headers = ['No.', 'Full name', 'Gender', 'Date of birth', 'Date of death', 'Contract #', 'Client', 'Section', 'Plot'];
+  const selectedPlot = selected ? plotOf(selected) : null;
   const exportRows = (all: DeceasedRecordRow[]) =>
     all.map((r, i) => [
       i + 1,
@@ -119,8 +129,8 @@ export default function DeceasedRegisterReport({
       r.date_of_death || '',
       r.contract?.contract_number || '',
       formatClientName(r.contract?.client) || '',
-      r.contract?.plot?.section || '',
-      r.contract?.plot?.plot_number || '',
+      plotOf(r)?.section || '',
+      plotOf(r)?.plot_number || '',
     ]);
 
   return (
@@ -131,7 +141,9 @@ export default function DeceasedRegisterReport({
         filters={filters}
         onFiltersChange={onFiltersChange}
         resultCount={meta.total}
-        loading={loading}
+        loading={loading || deferredSearch !== filters.search}
+        loadFailed={loadFailed}
+        onPrint={printAll}
         summary={summaryCards}
         onClearFilters={onClearFilters}
         filterControls={
@@ -223,9 +235,9 @@ export default function DeceasedRegisterReport({
                   <td className="p-3 text-primary font-bold">{r.contract?.contract_number || '—'}</td>
                   <td className="p-3">{formatClientName(r.contract?.client) || '—'}</td>
                   <td className="p-3 whitespace-nowrap">
-                    {r.contract?.plot ? (
+                    {plotOf(r) ? (
                       <span className="px-2 py-0.5 rounded-md bg-success/10 text-success text-[10px] font-extrabold border border-success/25">
-                        Lot #{r.contract.plot.plot_number} (Sec {r.contract.plot.section})
+                        Lot #{plotOf(r)?.plot_number} (Sec {plotOf(r)?.section})
                       </span>
                     ) : (
                       <span className="text-muted-fg">—</span>
@@ -308,20 +320,20 @@ export default function DeceasedRegisterReport({
                       </div>
                     )}
                   </div>
-                  {selected.contract.plot && (
+                </div>
+              )}
+              {selectedPlot && (
                     <div className="pt-2 border-t border-primary/25">
                       <span className="text-muted-fg text-[10px] uppercase tracking-wider block flex items-center gap-1">
                         <MapPin className="w-3 h-3" /> Plot
                       </span>
                       <div className="flex items-center gap-2 mt-1">
                         <span className="px-2 py-0.5 rounded-md bg-primary/10 text-primary text-[10px] font-extrabold">
-                          Lot #{selected.contract.plot.plot_number}
+                          Lot #{selectedPlot.plot_number}
                         </span>
-                        <span className="text-muted-fg font-medium">Section {selected.contract.plot.section}</span>
+                        <span className="text-muted-fg font-medium">Section {selectedPlot.section}</span>
                       </div>
                     </div>
-                  )}
-                </div>
               )}
               {selected.inquiry && (
                 <div className="bg-muted/50 p-3 rounded-md border border-border">

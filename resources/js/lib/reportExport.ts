@@ -4,6 +4,7 @@
  */
 
 export type CellValue = string | number | boolean | null | undefined;
+export const PESO_EXCEL_FORMAT = '"₱"#,##0.00;-"₱"#,##0.00';
 
 function stamp(): { yyyy: string; mm: string; dd: string } {
   const d = new Date();

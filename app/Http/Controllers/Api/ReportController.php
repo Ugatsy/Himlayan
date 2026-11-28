@@ -8,6 +8,7 @@ use App\Models\Contract;
 use App\Models\DeceasedRecord;
 use App\Models\Plot;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Query\Builder as QueryBuilder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -50,7 +51,7 @@ class ReportController extends Controller
         // COUNT/SUM selects that still carry an ORDER BY on bare columns.
         $total = (clone $query)->reorder()->count();
         $summary = (clone $query)->reorder()->selectRaw(
-            'count(*) as total_rows, coalesce(sum(total_amount), 0) as total_due, '
+            'count(*) as total_rows, coalesce(sum(coalesce(total_amount, 0) + coalesce(additional_fees_total, 0)), 0) as total_due, '
             . 'coalesce(sum(amount_paid), 0) as total_paid, coalesce(sum(balance_remaining), 0) as balance'
         )->first();
 
@@ -83,15 +84,19 @@ class ReportController extends Controller
         [$page, $perPage] = $this->pageParams($request);
         $dialect = $request->input('report') === 'ledger' ? 'ledger' : 'history';
 
-        $query = Burial::query()
-            ->with(['plot' => fn ($q) => $q->select(['id', 'plot_number', 'section'])])
+        $query = Burial::query();
+        if ($dialect === 'ledger') {
+            $query->fromSub($this->ledgerEntries(), 'burials');
+        }
+        $query->with(['plot' => fn ($q) => $q->select(['id', 'plot_number', 'section'])])
             ->orderByRaw("coalesce(section, '') asc")
             ->orderByRaw(
                 DB::getDriverName() === 'pgsql'
                     ? "nullif(ledger_number, '')::integer asc"
                     : "CAST(nullif(ledger_number, '') AS UNSIGNED) asc"
             )
-            ->orderBy('created_at');
+            ->orderBy('created_at')
+            ->orderBy('id');
 
         $this->applyBurialFilters($query, $request, $dialect);
 
@@ -103,7 +108,8 @@ class ReportController extends Controller
             : "count(*) as total_rows, "
                 . "sum(case when burial_status = 'completed' then 1 else 0 end) as completed, "
                 . "sum(case when burial_status = 'scheduled' then 1 else 0 end) as scheduled, "
-                . "count(distinct nullif(section, '')) as sections"
+                . "count(distinct nullif(coalesce(nullif(burials.section, ''), "
+                . "(select plots.section from plots where plots.id = burials.plot_id and plots.deleted_at is null)), '')) as sections"
         )->first();
 
         $rows = $this->slice($query, $page, $perPage)
@@ -131,6 +137,45 @@ class ReportController extends Controller
             'meta' => $this->meta($page, $perPage, $total),
             'summary' => $summaryPayload,
         ]);
+    }
+
+    private function ledgerEntries(): QueryBuilder
+    {
+        // A snapshot can supply context for multiple receipts, but never their money.
+        $snapshot = DB::table('burials as snapshot')
+            ->select('snapshot.id')
+            ->whereColumn('snapshot.contract_id', 'contracts.id')
+            ->orderByRaw("case when snapshot.burial_status = 'completed' then 0 else 1 end")
+            ->orderByDesc('snapshot.created_at')->orderByDesc('snapshot.id')->limit(1);
+
+        $context = [
+            'ledger_number', 'burial_date', 'burial_status', 'death_certificate_number',
+            'notes', 'tomb_lot_no', 'tomb_lot_letter', 'tomb_size', 'informant_name',
+            'informant_address_no', 'informant_address_street', 'informant_address_brgy',
+            'informant_address_town', 'remarks', 'section',
+        ];
+        $receipts = DB::table('payments')
+            ->join('contracts', 'contracts.id', '=', 'payments.contract_id')
+            ->leftJoin('burials as b', fn ($join) => $join->where('b.id', '=', $snapshot))
+            ->selectRaw('payments.id, payments.created_at, coalesce(b.plot_id, contracts.plot_id) as plot_id, '
+                .'date(payments.payment_date) as date_paid, payments.receipt_number, payments.amount as amount_paid, '
+                .'coalesce(b.deceased_name, contracts.deceased_name_old) as deceased_name, '
+                .'coalesce(b.deceased_name_new, contracts.deceased_name_new) as deceased_name_new, '
+                .'coalesce(b.date_of_birth, contracts.born_on_new) as date_of_birth, '
+                .'coalesce(b.date_of_death, contracts.died_on_old) as date_of_death, '
+                .'coalesce(b.date_of_death_new, contracts.died_on_new) as date_of_death_new, '
+                .'b.term_begin, b.term_end')
+            ->addSelect(array_map(fn (string $column) => "b.$column", $context));
+
+        // Keep legacy ledger entries only where there are no receipt records for the contract.
+        $legacy = DB::table('burials as b')->select([
+            'id', 'created_at', 'plot_id', 'date_paid', 'receipt_number', 'amount_paid',
+            'deceased_name', 'deceased_name_new', 'date_of_birth', 'date_of_death',
+            'date_of_death_new', 'term_begin', 'term_end', ...$context,
+        ])->whereNotExists(fn ($q) => $q->selectRaw('1')->from('payments')
+            ->whereColumn('payments.contract_id', 'b.contract_id'));
+
+        return $receipts->unionAll($legacy);
     }
 
     /**
@@ -313,12 +358,16 @@ class ReportController extends Controller
         }
 
         $payment = trim((string) $request->input('payment', ''));
+        $credited = fn (Builder $q) => $q->whereNotNull('renewed_from_contract_id')
+            ->whereRaw('coalesce(prepaid_credit_amount, 0) > 0')
+            ->whereRaw('coalesce(total_amount, 0) + coalesce(additional_fees_total, 0) = 0')
+            ->whereRaw('coalesce(balance_remaining, 0) = 0');
         match ($payment) {
-            'paid' => $query->where('amount_paid', '>', 0)
-                ->whereRaw('coalesce(balance_remaining, 0) <= 0'),
+            'paid' => $query->whereRaw('coalesce(balance_remaining, 0) <= 0')
+                ->where(fn (Builder $q) => $q->where('amount_paid', '>', 0)->orWhere($credited)),
             'outstanding' => $query->where('amount_paid', '>', 0)
                 ->whereRaw('coalesce(balance_remaining, 0) > 0'),
-            'unpaid' => $query->whereRaw('coalesce(amount_paid, 0) <= 0'),
+            'unpaid' => $query->whereRaw('coalesce(amount_paid, 0) <= 0')->whereNot($credited),
             default => null,
         };
 
@@ -382,10 +431,10 @@ class ReportController extends Controller
         $to = trim((string) $request->input('date_to', ''));
         $dateExpr = $dialect === 'ledger' ? 'coalesce(date_paid, burial_date)' : 'burial_date';
         if ($from !== '') {
-            $query->whereRaw("{$dateExpr} >= ?", [$from]);
+            $query->whereRaw("date({$dateExpr}) >= ?", [$from]);
         }
         if ($to !== '') {
-            $query->whereRaw("{$dateExpr} <= ?", [$to]);
+            $query->whereRaw("date({$dateExpr}) <= ?", [$to]);
         }
 
         $status = trim((string) $request->input('status', ''));
@@ -464,19 +513,16 @@ class ReportController extends Controller
         }
 
         $section = trim((string) $request->input('section', ''));
-        if ($section !== '') {
-            $query->whereHas('contract', fn (Builder $c) => $c->whereHas(
-                'plot',
-                fn (Builder $p) => $p->whereRaw("lower(coalesce(section, '')) = ?", [strtolower($section)])
-            ));
-        }
-
         $plot = trim((string) $request->input('plot', ''));
-        if ($plot !== '') {
-            $query->whereHas('contract', fn (Builder $c) => $c->whereHas(
-                'plot',
-                fn (Builder $p) => $p->whereRaw("lower(coalesce(plot_number, '')) like ?", ['%' . mb_strtolower($plot) . '%'])
-            ));
+        if ($section !== '' || $plot !== '') {
+            $this->whereDeceasedPlot($query, function (Builder $p) use ($section, $plot) {
+                if ($section !== '') {
+                    $p->whereRaw("lower(coalesce(section, '')) = ?", [strtolower($section)]);
+                }
+                if ($plot !== '') {
+                    $p->whereRaw("lower(coalesce(plot_number, '')) like ?", ['%' . mb_strtolower($plot) . '%']);
+                }
+            });
         }
 
         $search = trim((string) $request->input('q', ''));
@@ -498,16 +544,21 @@ class ReportController extends Controller
                                 }
                             });
                         });
-                        $w->orWhereHas('plot', function (Builder $p) use ($like) {
-                            $p->where(fn (Builder $inner) => $this->likeWhere($inner, 'plot_number', $like));
-                        });
                     });
                 });
                 $q->orWhereHas('inquiry', function (Builder $i) use ($like) {
                     $i->where(fn (Builder $w) => $this->likeWhere($w, 'full_name', $like));
                 });
+                $q->orWhere(fn (Builder $w) => $this->whereDeceasedPlot($w, fn (Builder $p) =>
+                    $p->whereRaw("lower(coalesce(plot_number, '')) like ?", [$like])));
             });
         }
+    }
+
+    private function whereDeceasedPlot(Builder $query, \Closure $matches): void
+    {
+        $query->where(fn (Builder $q) => $q->whereHas('contract.plot', $matches)
+            ->orWhere(fn (Builder $direct) => $direct->whereDoesntHave('contract.plot')->whereHas('plot', $matches)));
     }
 
     private function applyOccupancyFilters(Builder $query, Request $request): void
@@ -519,7 +570,7 @@ class ReportController extends Controller
 
         $lotType = trim((string) $request->input('lot_type', ''));
         if ($lotType !== '' && $lotType !== 'all') {
-            $query->where('lot_type', $lotType);
+            $query->where('lot_type', $lotType === 'individual' ? 'single' : $lotType);
         }
 
         $section = trim((string) $request->input('section', ''));
@@ -532,15 +583,13 @@ class ReportController extends Controller
             $query->whereRaw("lower(coalesce(plot_number, '')) like ?", ['%' . mb_strtolower($plot) . '%']);
         }
 
-        // Occupancy has no inherent transaction date — same created_at range
-        // the old client filter applied (labelled "Updated" in the UI).
         $from = trim((string) $request->input('date_from', ''));
         if ($from !== '') {
-            $query->whereDate('created_at', '>=', $from);
+            $query->whereDate('updated_at', '>=', $from);
         }
         $to = trim((string) $request->input('date_to', ''));
         if ($to !== '') {
-            $query->whereDate('created_at', '<=', $to);
+            $query->whereDate('updated_at', '<=', $to);
         }
 
         $search = trim((string) $request->input('q', ''));
@@ -569,6 +618,7 @@ class ReportController extends Controller
             'commencement_date' => $c->commencement_date?->toDateString(),
             'expiration_date' => $c->expiration_date?->toDateString(),
             'total_amount' => $c->total_amount,
+            'total_due' => round((float) $c->total_amount + (float) $c->additional_fees_total, 2),
             'amount_paid' => $c->amount_paid,
             'balance_remaining' => $c->balance_remaining,
             'deceased_name_new' => $c->deceased_name_new,
@@ -723,7 +773,7 @@ class ReportController extends Controller
             'occupant_count' => $used,
             'remaining_capacity' => max(0, $capacity - $used),
             'created_at' => $p->created_at,
-            'updated_at' => $p->updated_at,
+            'updated_at' => $p->updated_at?->toDateString(),
         ];
     }
 }

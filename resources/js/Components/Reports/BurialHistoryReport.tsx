@@ -4,7 +4,7 @@ import ReportFrame, { type SummaryCard } from './ReportFrame';
 import PaginationRow from './PaginationRow';
 import { DateField, TextField } from './FilterFields';
 import type { ReportFilterState } from './reportFilters';
-import { fmtDateShort, sectionOf } from './reportFilters';
+import { fmtDateShort, lotOf, sectionOf } from './reportFilters';
 import { downloadCsv, downloadXlsx } from '@/lib/reportExport';
 import { useReportRows, fetchReportAll } from './useReportRows';
 
@@ -53,7 +53,7 @@ export default function BurialHistoryReport({ filters, onFiltersChange, onClearF
     return p;
   }, [page, deferredSearch, filters.dateFrom, filters.dateTo, filters.section, filters.plot, filters.status]);
 
-  const { rows, meta, summary, loading } = useReportRows<Burial, HistorySummary>(URL, params);
+  const { rows, meta, summary, loading, loadFailed, printAll } = useReportRows<Burial, HistorySummary>(URL, params);
 
   const summaryCards: SummaryCard[] = useMemo(() => {
     if (!summary) return [];
@@ -85,7 +85,7 @@ export default function BurialHistoryReport({ filters, onFiltersChange, onClearF
       b.deceased_name || '',
       b.deceased_name_new || '',
       sectionOf(b),
-      b.tomb_lot_no || b.plot?.plot_number || '',
+      lotOf(b),
       b.ledger_number || '',
       b.death_certificate_number || '',
       b.notes || '',
@@ -99,7 +99,9 @@ export default function BurialHistoryReport({ filters, onFiltersChange, onClearF
       onFiltersChange={onFiltersChange}
       statusLabels={STATUS_LABELS}
       resultCount={meta.total}
-      loading={loading}
+      loading={loading || deferredSearch !== filters.search}
+      loadFailed={loadFailed}
+      onPrint={printAll}
       summary={summaryCards}
       onClearFilters={onClearFilters}
       filterControls={
@@ -201,7 +203,7 @@ export default function BurialHistoryReport({ filters, onFiltersChange, onClearF
                 <td className="p-3 text-foreground">{b.deceased_name || '—'}</td>
                 <td className="p-3 text-muted-fg">{b.deceased_name_new || '—'}</td>
                 <td className="p-3">{sectionOf(b) || '—'}</td>
-                <td className="p-3 text-primary font-bold">{b.tomb_lot_no || b.plot?.plot_number || '—'}</td>
+                <td className="p-3 text-primary font-bold">{lotOf(b) || '—'}</td>
                 <td className="p-3 font-mono">{b.ledger_number || '—'}</td>
                 <td className="p-3 font-mono">{b.death_certificate_number || '—'}</td>
                 <td className="p-3 max-w-[180px] truncate italic" title={b.notes || ''}>

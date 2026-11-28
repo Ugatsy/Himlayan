@@ -115,6 +115,10 @@ class AssignPlotController extends Controller
                     $freshContract->markReleased();
                     $freshContract->refresh();
                 }
+
+                if ($freshContract->commencement_date && $freshContract->expiration_date) {
+                    $freshContract->computeTermStatus();
+                }
             } else {
                 // Normal workflow: transition from for_plot_assignment to draft.
                 if ($freshContract->status === Contract::STATUS_FOR_PLOT_ASSIGNMENT) {
@@ -199,6 +203,35 @@ class AssignPlotController extends Controller
 
         if ($contract->plot_id === null) {
             return response()->json(['success' => false, 'error' => 'This contract has no plot to unassign.'], 422);
+        }
+
+        // A renewal cycle's plot mirrors its chain root; a root already
+        // superseded by a newer cycle still carries the chain's one
+        // allocation unit. Either way, unassigning here would strand
+        // approvals/burial/successors with the plot gone from under them.
+        if ($contract->isRenewalCycle() || $contract->hasActiveSuccessor()) {
+            return response()->json([
+                'success' => false,
+                'error' => 'Cannot unassign the plot of a contract that is part of a renewal chain.',
+            ], 422);
+        }
+
+        // Past payment on a current-workflow cycle: unassigning now would
+        // strand its payment/approval history with no plot. Imports keep
+        // today's behaviour — this is the "data correction" case for a
+        // wrongly auto-matched legacy row.
+        if (! $contract->isHistoricalImportCycle()
+            && in_array($contract->status, [
+                Contract::STATUS_PAID,
+                Contract::STATUS_PENDING_APPROVAL,
+                Contract::STATUS_APPROVED,
+                Contract::STATUS_RELEASED,
+            ], true)
+        ) {
+            return response()->json([
+                'success' => false,
+                'error' => 'This contract has already been paid — unassigning the plot now would strand its payment and approval history. Cancel the contract instead.',
+            ], 422);
         }
 
         $oldPlotId = $contract->plot_id;

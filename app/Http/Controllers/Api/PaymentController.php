@@ -96,7 +96,21 @@ class PaymentController extends Controller
             return response()->json(['success' => false, 'error' => 'Payment not found'], 404);
         }
 
-        $payment->fill($request->only(['amount', 'payment_method', 'receipt_number', 'notes']));
+        if ($this->blockedByApprovalStatus($payment)) {
+            return response()->json([
+                'success' => false,
+                'error' => 'Cannot edit a payment once the contract has been approved or released.',
+            ], 422);
+        }
+
+        $data = $request->validate([
+            'amount' => ['sometimes', 'numeric', 'min:0'],
+            'payment_method' => ['sometimes', 'nullable', 'string', 'in:cash,check,bank_transfer,gcash,installment,other'],
+            'receipt_number' => ['sometimes', 'nullable', 'string'],
+            'notes' => ['sometimes', 'nullable', 'string'],
+        ]);
+
+        $payment->fill($data);
         $payment->save();
 
         $payment->contract?->refreshPaymentTotals();
@@ -114,6 +128,13 @@ class PaymentController extends Controller
             return response()->json(['success' => false, 'error' => 'Payment not found'], 404);
         }
 
+        if ($this->blockedByApprovalStatus($payment)) {
+            return response()->json([
+                'success' => false,
+                'error' => 'Cannot delete a payment once the contract has been approved or released.',
+            ], 422);
+        }
+
         $reference = $payment->receipt_number ?? $payment->id;
 
         ActivityLog::record('DELETE_PAYMENT', 'Payments', "Deleted payment record {$reference}", $request);
@@ -123,6 +144,16 @@ class PaymentController extends Controller
         $payment->contract?->refreshPaymentTotals();
 
         return response()->json(['success' => true]);
+    }
+
+    /** Editing/deleting a payment once the contract is approved+ would silently change a signed-off balance. */
+    private function blockedByApprovalStatus(Payment $payment): bool
+    {
+        return in_array($payment->contract?->status, [
+            Contract::STATUS_PENDING_APPROVAL,
+            Contract::STATUS_APPROVED,
+            Contract::STATUS_RELEASED,
+        ], true);
     }
 
     /**

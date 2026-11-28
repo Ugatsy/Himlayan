@@ -25,6 +25,10 @@ class SendContractTermReminders extends Command
             ->whereNotNull('expiration_date')
             ->where('expiration_date', '<=', $fiveMonthsFromNow)
             ->where('expiration_date', '>=', $oneYearAfterExpiry)
+            ->where('status', '!=', Contract::STATUS_CANCELLED)
+            // Already superseded by a newer cycle — its own term is no
+            // longer the one that matters.
+            ->whereDoesntHave('successors', fn ($s) => $s->where('status', '!=', Contract::STATUS_CANCELLED))
             ->with(['client', 'plot', 'inquiry'])
             ->get();
 
@@ -45,18 +49,17 @@ class SendContractTermReminders extends Command
             $inquiry = $contract->inquiry;
             $client = $contract->client;
 
-            $informantName = $inquiry->full_name
-                ?? [$inquiry->inquirer_last_name, $inquiry->inquirer_first_name]->filter()->implode(', ')
-                ?? $client->full_name
+            $inquirerJoined = collect([$inquiry?->inquirer_last_name, $inquiry?->inquirer_first_name])->filter()->implode(', ');
+            $informantName = $inquiry?->full_name
+                ?? ($inquirerJoined !== '' ? $inquirerJoined : null)
+                ?? $client?->full_name
                 ?? 'Informant';
 
-            $contactNumber = $inquiry->contact_number
-                ?? $client->contact_number
-                ?? null;
+            $contactNumber = $inquiry?->contact_number
+                ?? $client?->contact_number;
 
-            $email = $inquiry->email
-                ?? $client->email
-                ?? null;
+            $email = $inquiry?->email
+                ?? $client?->email;
 
             $subject = $overdue
                 ? "Cemetery Contract Expiration Overdue — Lot #{$lotNumber}"

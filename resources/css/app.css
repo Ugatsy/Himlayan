@@ -504,3 +504,25 @@ input[type="range"].accent-violet-500::-webkit-slider-thumb {
 .guide-body__table tbody tr:hover {
     background: var(--color-muted);
 }
+@media print {
+    .dashboard-scope:has([data-report-print]) {
+        display: block;
+        height: auto;
+        overflow: visible;
+    }
+
+    .dashboard-scope:has([data-report-print]) > :is(aside, nav),
+    .dashboard-scope:has([data-report-print]) > div > header {
+        display: none;
+    }
+
+    [data-report-print] table {
+        min-width: 0;
+        overflow-wrap: anywhere;
+    }
+
+    [data-report-print] :is(th, td) {
+        position: static;
+        white-space: normal;
+    }
+}

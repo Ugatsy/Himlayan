@@ -1,4 +1,6 @@
 import type { Burial } from '@/types';
+import { PESO_EXCEL_FORMAT } from '@/lib/reportExport';
+import { lotOf, sectionOf } from './reportFilters';
 
 /**
  * Official MTO Lot Rental Ledger workbook, cell-for-cell with the office's own
@@ -59,8 +61,8 @@ export function ledgerRow(b: Burial, index: number): Cell[] {
     toCellDate(b.date_of_birth),
     toCellDate(b.date_of_death),
     toCellDate(b.date_of_death_new),
-    text(b.section || b.plot?.section),
-    text(b.tomb_lot_no || b.plot?.plot_number),
+    text(sectionOf(b)),
+    text(lotOf(b)),
     text(b.tomb_lot_letter),
     toLedgerCell(b.tomb_size),
     toCellDate(b.date_paid),
@@ -69,11 +71,11 @@ export function ledgerRow(b: Burial, index: number): Cell[] {
     toLedgerCell(b.term_begin),
     toLedgerCell(b.term_end),
     text(b.informant_name),
-    toLedgerCell(b.informant_address_no),
+    text(b.informant_address_no),
     text(b.informant_address_street),
     text(b.informant_address_brgy),
     text(b.informant_address_town),
-    toLedgerCell(b.remarks),
+    text(b.remarks),
   ];
 }
 
@@ -119,6 +121,7 @@ export async function buildLedgerWorkbook(filtered: Burial[], section = '', now 
       const cell = row.getCell(c);
       cell.font = FONT;
       if (cell.value instanceof Date) cell.numFmt = DATE_FMT;
+      if (c === 13 && typeof cell.value === 'number') cell.numFmt = PESO_EXCEL_FORMAT;
     }
   }
 

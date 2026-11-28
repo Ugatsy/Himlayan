@@ -1,10 +1,13 @@
 import type { Contract } from '@/types';
 import { formatClientName } from '@/lib/clientFormat';
+import { PESO_EXCEL_FORMAT } from '@/lib/reportExport';
+
+export type ReportContract = Contract & { total_due: number };
 
 /** Official MTO deed-contracts workbook — filtered contracts only. */
-export async function exportMtoContractsXlsx(contracts: Contract[]): Promise<void> {
+export async function exportMtoContractsXlsx(contracts: ReportContract[]): Promise<void> {
   const XLSX = await import('xlsx');
-  const COLS = 20;
+  const COLS = 22;
   const aoa: unknown[][] = [];
   const merges: Array<{ s: { r: number; c: number }; e: { r: number; c: number } }> = [];
 
@@ -25,6 +28,8 @@ export async function exportMtoContractsXlsx(contracts: Contract[]): Promise<voi
   h1[12] = 'Term of Contract';
   h1[14] = 'INFORMANT';
   h1[19] = 'Rem';
+  h1[20] = 'Total amount';
+  h1[21] = 'Balance';
   aoa.push(h1);
 
   const h2: unknown[] = new Array(COLS).fill('');
@@ -70,21 +75,13 @@ export async function exportMtoContractsXlsx(contracts: Contract[]): Promise<voi
     { s: { r: 2, c: 14 }, e: { r: 3, c: 14 } },
     { s: { r: 2, c: 15 }, e: { r: 2, c: 18 } },
     { s: { r: 1, c: 19 }, e: { r: 3, c: 19 } },
+    { s: { r: 1, c: 20 }, e: { r: 3, c: 20 } },
+    { s: { r: 1, c: 21 }, e: { r: 3, c: 21 } },
   );
 
   const str = (v?: string | number | null) => (v === undefined || v === null ? '' : String(v));
-  const toDateStr = (v?: string | null) => {
-    if (!v) return '';
-    const d = new Date(v);
-    if (Number.isNaN(d.getTime())) return '';
-    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-  };
-  const toYear = (v?: string | null) => {
-    if (!v) return '';
-    const d = new Date(v);
-    if (Number.isNaN(d.getTime())) return '';
-    return String(d.getFullYear());
-  };
+  const toDateStr = (v?: string | null) => v?.slice(0, 10) ?? '';
+  const toYear = (v?: string | null) => v?.slice(0, 4) ?? '';
 
   contracts.forEach((c) => {
     const plot = c.plot;
@@ -110,7 +107,7 @@ export async function exportMtoContractsXlsx(contracts: Contract[]): Promise<voi
         : str(c.dimension) || str(c.lot_area),
       toDateStr(c.date_paid),
       str(c.or_number),
-      Number(c.total_amount) || 0,
+      c.amount_paid,
       toYear(c.commencement_date),
       toYear(c.expiration_date),
       formatClientName(client),
@@ -119,16 +116,25 @@ export async function exportMtoContractsXlsx(contracts: Contract[]): Promise<voi
       addressBrgy,
       addressTown,
       str(c.status),
+      c.total_due,
+      c.balance_remaining,
     ]);
   });
 
   const ws = XLSX.utils.aoa_to_sheet(aoa);
+  for (let row = 6; row <= aoa.length; row++) {
+    for (const col of ['L', 'U', 'V']) {
+      const cell = ws[`${col}${row}`];
+      if (cell?.t === 'n') cell.z = PESO_EXCEL_FORMAT;
+    }
+  }
   ws['!merges'] = merges;
   ws['!cols'] = [
     { wch: 21 }, { wch: 8 }, { wch: 7.3 }, { wch: 15.6 }, { wch: 8 }, { wch: 7.1 },
-    { wch: 5.7 }, { wch: 4.4 }, { wch: 9.3 }, { wch: 15.6 }, { wch: 10.3 }, { wch: 8 },
+    { wch: 5.7 }, { wch: 4.4 }, { wch: 9.3 }, { wch: 15.6 }, { wch: 10.3 }, { wch: 16 },
     { wch: 6 }, { wch: 8 }, { wch: 23.4 }, { wch: 3.7 }, { wch: 14 }, { wch: 8 },
     { wch: 7.3 }, { wch: 5.6 },
+    { wch: 16 }, { wch: 16 },
   ];
 
   const wb = XLSX.utils.book_new();

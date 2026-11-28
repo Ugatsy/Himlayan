@@ -4,7 +4,7 @@ import ReportFrame, { type SummaryCard } from './ReportFrame';
 import PaginationRow from './PaginationRow';
 import { DateField, SelectField, TextField } from './FilterFields';
 import type { ReportFilterState } from './reportFilters';
-import { fmtDateShort, fmtPhp, sectionOf } from './reportFilters';
+import { fmtDateShort, fmtPhp, lotOf, sectionOf } from './reportFilters';
 import { downloadCsv } from '@/lib/reportExport';
 import { exportMtoLedgerXlsx } from './exportMtoLedger';
 import { useReportRows, fetchReportAll } from './useReportRows';
@@ -54,7 +54,7 @@ export default function FinancialLedgerReport({ filters, onFiltersChange, onClea
     return p;
   }, [page, deferredSearch, filters.dateFrom, filters.dateTo, filters.section, filters.plot, filters.orNumber, filters.status]);
 
-  const { rows, meta, summary, loading } = useReportRows<Burial, LedgerSummary>(URL, params);
+  const { rows, meta, summary, loading, loadFailed, printAll } = useReportRows<Burial, LedgerSummary>(URL, params);
 
   const summaryCards: SummaryCard[] = useMemo(() => {
     if (!summary) return [];
@@ -89,10 +89,10 @@ export default function FinancialLedgerReport({ filters, onFiltersChange, onClea
       b.deceased_name || '',
       b.deceased_name_new || '',
       sectionOf(b),
-      b.tomb_lot_no || '',
+      lotOf(b),
       b.date_paid ? String(b.date_paid).slice(0, 10) : '',
       b.receipt_number || '',
-      Number(b.amount_paid) || 0,
+      b.amount_paid ?? '',
       b.term_begin || '',
       b.term_end || '',
       b.informant_name || '',
@@ -107,7 +107,9 @@ export default function FinancialLedgerReport({ filters, onFiltersChange, onClea
       onFiltersChange={onFiltersChange}
       statusLabels={STATUS_LABELS}
       resultCount={meta.total}
-      loading={loading}
+      loading={loading || deferredSearch !== filters.search}
+      loadFailed={loadFailed}
+      onPrint={printAll}
       summary={summaryCards}
       onClearFilters={onClearFilters}
       filterControls={
@@ -196,7 +198,7 @@ export default function FinancialLedgerReport({ filters, onFiltersChange, onClea
                 <td className="p-3 text-foreground">{b.deceased_name || '—'}</td>
                 <td className="p-3 text-muted-fg">{b.deceased_name_new || '—'}</td>
                 <td className="p-3">{sectionOf(b) || '—'}</td>
-                <td className="p-3 text-primary font-bold">{b.tomb_lot_no || '—'}</td>
+                <td className="p-3 text-primary font-bold">{lotOf(b) || '—'}</td>
                 <td className="p-3">{fmtDateShort(b.date_paid)}</td>
                 <td className="p-3 font-mono">{b.receipt_number || '—'}</td>
                 <td className="p-3 text-right font-bold text-foreground">{fmtPhp(b.amount_paid)}</td>

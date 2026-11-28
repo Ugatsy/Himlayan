@@ -89,6 +89,10 @@ export function sectionOf(row: { section?: string | null; plot?: { section?: str
   return row.section || row.plot?.section || '';
 }
 
+export function lotOf(row: { tomb_lot_no?: string | null; plot?: { plot_number?: string | null } | null }): string {
+  return row.tomb_lot_no || row.plot?.plot_number || '';
+}
+
 export function matchesSection(rowSection: string, filterSection: string): boolean {
   if (!filterSection) return true;
   return rowSection.toUpperCase() === filterSection.toUpperCase();
@@ -103,7 +107,10 @@ export function fmtDateShort(d?: string | null): string {
   if (!d) return '—';
   const dt = new Date(d);
   if (Number.isNaN(dt.getTime())) return String(d);
-  return dt.toLocaleDateString('en-PH', { year: 'numeric', month: 'short', day: 'numeric' });
+  return dt.toLocaleDateString('en-PH', {
+    year: 'numeric', month: 'short', day: 'numeric',
+    timeZone: /^\d{4}-\d{2}-\d{2}$/.test(d) ? 'UTC' : undefined,
+  });
 }
 
 /** Report money cells. Delegates so reports can't drift from the rest of the UI. */

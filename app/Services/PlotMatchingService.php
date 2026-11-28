@@ -434,6 +434,10 @@ class PlotMatchingService
             Burial::query()->where('contract_id', $contract->id)
                 ->whereNull('plot_id')->update(['plot_id' => $plot->id]);
 
+            if ($contract->commencement_date && $contract->expiration_date) {
+                $contract->computeTermStatus();
+            }
+
             return true;
         });
     }

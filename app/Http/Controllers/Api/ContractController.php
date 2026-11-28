@@ -219,7 +219,10 @@ class ContractController extends Controller
     {
         return Contract::query()
             ->where('status', '!=', 'cancelled')
-            ->whereIn('term_status', ['expiring_soon', 'expired']);
+            ->whereIn('term_status', ['expiring_soon', 'expired'])
+            // Already superseded by a newer (non-cancelled) cycle — not
+            // itself awaiting renewal. Mirrors Contract::scopeRenewable().
+            ->whereDoesntHave('successors', fn (Builder $s) => $s->where('status', '!=', Contract::STATUS_CANCELLED));
     }
 
     /** Ready to renew: 10-year gate passed, and (current cycle approved/released, or historical import with a plot). */
@@ -325,7 +328,8 @@ class ContractController extends Controller
 
         if ($tab === 'renewal') {
             $query->where('status', '!=', 'cancelled')
-                ->whereIn('term_status', ['expiring_soon', 'expired']);
+                ->whereIn('term_status', ['expiring_soon', 'expired'])
+                ->whereDoesntHave('successors', fn (Builder $s) => $s->where('status', '!=', Contract::STATUS_CANCELLED));
             $this->applyRenewalFilter($query, $renewalFilter);
         } elseif ($status !== 'all') {
             // Same CASE expression as the stats fold — filter and chip
@@ -1582,13 +1586,38 @@ TOOLBAR;
             ]);
         }
 
+        // Finalize can run again after a fee reopened the balance and the
+        // contract was re-approved — never create a second burial record
+        // for the same contract.
+        $existingBurial = $contract->burials()->where('burial_status', 'completed')->latest('created_at')->first();
+
+        if ($existingBurial !== null) {
+            $contract->markReleased();
+
+            ActivityLog::record('FINALIZE_CONTRACT', 'Contracts', "Finalized contract {$contract->contract_number} — burial record {$existingBurial->id} already exists", $request);
+
+            return response()->json([
+                'success' => true,
+                'message' => 'Contract finalized. Existing burial record kept.',
+                'data' => [
+                    'burial_id' => $existingBurial->id,
+                    'contract' => $contract->load(['client', 'plot', 'preparedBy']),
+                ],
+                'document_email' => app(ContractDocumentEmailService::class)->send(
+                    $contract,
+                    EmailLog::TYPE_CONTRACT_DOCUMENT_RELEASED,
+                    $request,
+                ),
+            ]);
+        }
+
         // Create Burial record in Deceased Records
         $dr = $contract->deceasedRecord;
         $burial = \App\Models\Burial::create([
             'id' => 'bur-'.Str::uuid(),
             'contract_id' => $contract->id,
             'plot_id' => $contract->plot_id,
-            'deceased_name' => $dr?->full_name ?? $contract->deceased_name_old ?? $contract->client?->full_name ?? 'Unknown',
+            'deceased_name' => $contract->deceased_name_old ?: ($dr?->full_name ?? $contract->client?->full_name ?? 'Unknown'),
             'deceased_name_new' => $dr?->full_name ?? $contract->deceased_name_new,
             'date_of_death' => $contract->died_on_old,
             'date_of_death_new' => $dr?->date_of_death ?? $contract->died_on_new,
@@ -1643,6 +1672,13 @@ TOOLBAR;
 
         if (! $contract) {
             return response()->json(['success' => false, 'error' => 'Contract not found'], 404);
+        }
+
+        if ($contract->hasActiveSuccessor()) {
+            return response()->json([
+                'success' => false,
+                'error' => 'A newer renewal cycle already continues this contract — add the fee there instead.',
+            ], 422);
         }
 
         $data = $request->validate([

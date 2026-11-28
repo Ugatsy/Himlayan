@@ -6,9 +6,12 @@ use App\Models\Burial;
 use App\Models\Client;
 use App\Models\Contract;
 use App\Models\DeceasedRecord;
+use App\Models\Payment;
 use App\Models\Plot;
 use App\Models\Setting;
 use App\Models\User;
+use App\Services\ContractRenewalService;
+use Illuminate\Support\Facades\Mail;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
@@ -174,6 +177,19 @@ class ReportRegistersTest extends TestCase
         $this->assertSame(6000.0, (float) $summary['balance']);
     }
 
+    public function test_contract_report_due_includes_fees_in_summary_and_detail(): void
+    {
+        $this->makeContract('with-fees', [
+            'total_amount' => 1000, 'additional_fees_total' => 200,
+            'amount_paid' => 500, 'balance_remaining' => 700,
+        ]);
+
+        $this->actingAs($this->cemeteryAdminUser())->getJson('/api/reports/contracts?per_page=all')->assertOk()
+            ->assertJsonPath('summary.total_due', 1200)->assertJsonPath('data.0.total_due', 1200)
+            ->assertJsonPath('summary.total_paid', 500)->assertJsonPath('data.0.amount_paid', 500)
+            ->assertJsonPath('summary.balance', 700)->assertJsonPath('data.0.balance_remaining', 700);
+    }
+
     public function test_contracts_register_status_type_and_payment_filters(): void
     {
         $this->makeContract('rel', ['status' => 'released']);
@@ -205,6 +221,22 @@ class ReportRegistersTest extends TestCase
 
         $unpaid = $this->actingAs($this->cemeteryAdminUser())->getJson('/api/reports/contracts?payment=unpaid')->assertOk();
         $this->assertSame(['HMC-RPT-unpaid'], array_column($unpaid->json('data'), 'contract_number'));
+    }
+
+    public function test_contract_report_treats_fully_credited_renewal_as_paid(): void
+    {
+        $source = $this->makeContract('credit-source');
+        $this->makeContract('credited', [
+            'contract_type' => 'renewal', 'renewal_kind' => ContractRenewalService::KIND_NEW_DECEASED, 'renewed_from_contract_id' => $source->id,
+            'total_amount' => 0, 'amount_paid' => 0, 'balance_remaining' => 0, 'prepaid_credit_amount' => 1000,
+        ]);
+        $this->makeContract('draft-zero', ['contract_type' => 'renewal', 'status' => 'draft', 'total_amount' => 0, 'amount_paid' => 0]);
+
+        $url = '/api/reports/contracts?contract_type=renewal&per_page=all&payment=';
+        $this->actingAs($this->cemeteryAdminUser())->getJson($url.'paid')->assertOk()
+            ->assertJsonCount(1, 'data')->assertJsonPath('data.0.contract_number', 'HMC-RPT-credited');
+        $this->getJson($url.'unpaid')->assertOk()
+            ->assertJsonCount(1, 'data')->assertJsonPath('data.0.contract_number', 'HMC-RPT-draft-zero');
     }
 
     public function test_contracts_register_section_plot_or_and_date_filters(): void
@@ -271,6 +303,19 @@ class ReportRegistersTest extends TestCase
         $this->assertSame(2, $summary['sections']);
     }
 
+    public function test_burial_sections_summary_includes_the_displayed_plot_fallback(): void
+    {
+        $plot = $this->makePlot('section-fallback', 'Z');
+        $this->makeBurial('001', ['section' => null, 'plot_id' => $plot->id]);
+        $this->makeBurial('002', ['section' => 'Z']);
+
+        $this->actingAs($this->cemeteryAdminUser())->getJson('/api/reports/burials?section=Z&per_page=all')->assertOk()
+            ->assertJsonPath('summary.total', 2)->assertJsonPath('summary.sections', 1)
+            ->assertJsonPath('data.0.plot.section', 'Z');
+        $this->getJson('/api/reports/burials?plot=section-fallback&per_page=all')->assertOk()
+            ->assertJsonPath('summary.total', 1)->assertJsonPath('summary.sections', 1);
+    }
+
     public function test_burials_history_status_and_date_filters(): void
     {
         $this->makeBurial('done', ['burial_status' => 'completed', 'burial_date' => now()->subMonths(2)]);
@@ -284,6 +329,78 @@ class ReportRegistersTest extends TestCase
             ->getJson('/api/reports/burials?date_to='.now()->toDateString())
             ->assertOk();
         $this->assertSame(['bur-rpt-done'], array_column($past->json('data'), 'id'));
+    }
+
+    public function test_finalizing_preserves_old_and_new_deceased_names_in_both_reports(): void
+    {
+        Mail::fake();
+        $contract = $this->makeContract('with-new-deceased', [
+            'status' => 'approved', 'contract_type' => 'renewal',
+            'renewal_kind' => ContractRenewalService::KIND_NEW_DECEASED,
+            'deceased_name_old' => 'Old Person', 'deceased_name_new' => 'New Person',
+            'approved_by_treasurer_at' => now(), 'approved_by_mayor_at' => now(),
+        ]);
+        $this->makeDeceased('new-person', [
+            'contract_id' => $contract->id, 'first_name' => 'New', 'last_name' => 'Person',
+        ]);
+
+        $this->actingAs($this->cemeteryAdminUser())->postJson("/api/contracts/{$contract->id}/finalize")->assertOk();
+        foreach (['history', 'ledger'] as $report) {
+            $this->getJson("/api/reports/burials?report=$report")->assertOk()
+                ->assertJsonPath('data.0.deceased_name', 'Old Person')
+                ->assertJsonPath('data.0.deceased_name_new', 'New Person');
+        }
+    }
+
+    public function test_snapshot_repair_lists_before_writing_and_only_updates_affected_rows(): void
+    {
+        $contract = $this->makeContract('repair', ['deceased_name_old' => 'Old Person', 'deceased_name_new' => 'New Person']);
+        $data = ['contract_id' => $contract->id, 'deceased_name' => 'New Person', 'deceased_name_new' => 'New Person'];
+        $affected = $this->makeBurial('001', $data + ['notes' => "Finalized from contract {$contract->contract_number}"]);
+        $manual = $this->makeBurial('002', $data);
+
+        $this->artisan('reports:repair-burial-names')->expectsOutputToContain($affected->id)->assertSuccessful();
+        $this->assertSame('New Person', $affected->fresh()->deceased_name);
+
+        $this->artisan('reports:repair-burial-names', ['--apply' => true])
+            ->expectsOutputToContain($affected->id)
+            ->expectsConfirmation('Apply the corrections listed above?', 'yes')->assertSuccessful();
+        $this->assertSame('Old Person', $affected->fresh()->deceased_name);
+        $this->assertSame('New Person', $affected->fresh()->deceased_name_new);
+        $this->assertSame('New Person', $manual->fresh()->deceased_name);
+        $this->artisan('reports:repair-burial-names')->expectsOutput('No affected burial snapshots found.')->assertSuccessful();
+    }
+
+    public function test_burial_and_legacy_ledger_end_date_includes_the_afternoon(): void
+    {
+        $this->makeBurial('001', ['burial_date' => '2026-11-24 14:30:00']);
+        $this->makeBurial('002', ['burial_date' => '2026-11-25 00:00:00']);
+
+        foreach (['history', 'ledger'] as $report) {
+            $this->actingAs($this->cemeteryAdminUser())
+                ->getJson("/api/reports/burials?report=$report&date_from=2026-11-24&date_to=2026-11-24&per_page=all")
+                ->assertOk()->assertJsonCount(1, 'data')->assertJsonPath('data.0.id', 'bur-rpt-001');
+        }
+    }
+
+    public function test_financial_register_counts_renewal_payments_and_does_not_double_count_snapshots(): void
+    {
+        $renewal = $this->makeContract('paid-renewal', ['contract_type' => 'renewal', 'renewal_kind' => 'renew_only']);
+        $released = $this->makeContract('paid-released');
+        $this->makeBurial('001', ['contract_id' => $released->id, 'amount_paid' => 300, 'receipt_number' => 'SNAPSHOT']);
+        foreach ([[$renewal, 500], [$released, 300], [$released, 100]] as $i => [$contract, $amount]) {
+            Payment::create([
+                'id' => "pay-rpt-$i", 'contract_id' => $contract->id, 'amount' => $amount,
+                'payment_date' => '2026-11-24', 'receipt_number' => "OR-RPT-$i",
+            ]);
+        }
+
+        $url = '/api/reports/burials?report=ledger&per_page=all';
+        $report = $this->actingAs($this->cemeteryAdminUser())->getJson($url)->assertOk();
+        $report->assertJsonPath('summary.total', 3)->assertJsonPath('summary.total_paid', 900);
+        $this->assertSame(900.0, array_sum(array_map('floatval', array_column($report->json('data'), 'amount_paid'))));
+        $this->getJson($url.'&or_number=OR-RPT-0&date_from=2026-11-24&date_to=2026-11-24')
+            ->assertOk()->assertJsonPath('summary.total_paid', 500)->assertJsonCount(1, 'data');
     }
 
     public function test_burials_ledger_dialect_payment_filters_and_summary(): void
@@ -408,6 +525,38 @@ class ReportRegistersTest extends TestCase
     }
 
     // ── Occupancy register ──────────────────────────────────────────────
+
+    public function test_deceased_report_filters_by_direct_plot_without_a_contract(): void
+    {
+        $plot = $this->makePlot('direct', 'Z');
+        $this->makeDeceased('direct', ['plot_id' => $plot->id]);
+        $this->makeDeceased('unmapped');
+
+        foreach (['section=z', 'plot=rpt-direct', 'q=rpt-direct'] as $filter) {
+            $this->actingAs($this->cemeteryAdminUser())->getJson("/api/reports/deceased?per_page=all&$filter")
+                ->assertOk()->assertJsonPath('summary.total', 1)->assertJsonPath('data.0.plot.id', $plot->id);
+        }
+    }
+
+    public function test_occupancy_report_individual_filter_returns_single_plots(): void
+    {
+        $single = $this->makePlot('single');
+        $this->makePlot('family', 'B', ['lot_type' => 'family']);
+        $this->actingAs($this->cemeteryAdminUser())->getJson('/api/reports/occupancy?lot_type=individual&per_page=all')
+            ->assertOk()->assertJsonCount(1, 'data')->assertJsonPath('data.0.id', $single->id);
+    }
+
+    public function test_occupancy_report_date_window_uses_last_update(): void
+    {
+        $old = $this->makePlot('old-updated');
+        $new = $this->makePlot('newer-update');
+        Plot::query()->whereKey($old->id)->update(['created_at' => '2025-01-01', 'updated_at' => '2026-11-24 14:30:00']);
+        Plot::query()->whereKey($new->id)->update(['created_at' => '2026-11-24', 'updated_at' => '2026-11-25']);
+
+        $this->actingAs($this->cemeteryAdminUser())
+            ->getJson('/api/reports/occupancy?date_from=2026-11-24&date_to=2026-11-24&per_page=all')
+            ->assertOk()->assertJsonCount(1, 'data')->assertJsonPath('data.0.id', $old->id);
+    }
 
     public function test_occupancy_register_paginates_and_derives_status_in_sql(): void
     {

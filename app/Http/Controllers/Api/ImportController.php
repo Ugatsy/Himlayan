@@ -264,6 +264,23 @@ class ImportController extends Controller
             }
         }
 
+        // ── Phase 2.5: link an imported row explicitly tagged
+        // contract_type: 'renewal' to the one earlier, not-yet-superseded
+        // contract on the same lot reference — see linkImportedRenewals().
+        // Must run BEFORE Phase 3 and excludes these rows from its capacity-
+        // gated matching entirely (see the $newContracts query below): a
+        // renewal cycle shares its predecessor's slot rather than consuming
+        // a second one, which the normal plot-matching capacity check has
+        // no way to know — it would otherwise reject the renewal outright
+        // on a capacity-1 (individual) plot once its predecessor already
+        // holds the one slot. inheritRenewalPlots() (Phase 3.5, after
+        // Phase 3) gives it the predecessor's plot_id directly instead,
+        // exactly as ContractRenewalService::createCycle() already does for
+        // a system-created renewal.
+        foreach ($this->linkImportedRenewals($createdContractIds) as $warning) {
+            $warnings[] = ['row' => null, 'warning' => $warning];
+        }
+
         // ── Phase 3: match the newly-inserted contracts/deceased records
         // against existing plots, transactionally, through the one
         // authoritative matching policy (PlotMatchingService) — not a
@@ -288,6 +305,10 @@ class ImportController extends Controller
                 ->whereNull('plot_id')
                 ->where('status', Contract::STATUS_FOR_PLOT_ASSIGNMENT)
                 ->whereNotNull('legacy_plot_location')
+                // A linked renewal (Phase 2.5) is handled by
+                // inheritRenewalPlots() below, never by capacity-gated
+                // matching — see the Phase 2.5 comment above.
+                ->whereNull('renewed_from_contract_id')
                 ->get();
 
             foreach (\App\Services\PlotMatchingService::matchPendingContractsBatch($newContracts, false, $sharedCounts) as $result) {
@@ -295,6 +316,15 @@ class ImportController extends Controller
                     $matchedContracts++;
                 }
             }
+
+            // ── Phase 3.5: give each linked renewal row its predecessor's
+            // plot directly (no capacity check — it shares the slot, see
+            // Phase 2.5). Only takes effect once the predecessor itself has
+            // a plot, whether from an earlier import or from Phase 3 above;
+            // otherwise the renewal stays unassigned like any other pending
+            // row and a later reconciliation pass on the predecessor is
+            // needed to pick it up.
+            $matchedContracts += $this->inheritRenewalPlots($createdContractIds);
         }
 
         if ($createdDeceasedRecordIds !== []) {
@@ -723,6 +753,121 @@ class ImportController extends Controller
             'INVALID_REFERENCE' => $summary['invalid_reference']++,
             default => null,
         };
+    }
+
+    /**
+     * Link each newly-inserted row explicitly tagged contract_type: 'renewal'
+     * to the one earlier, not-yet-superseded contract on the same lot
+     * reference, via renewed_from_contract_id — the same link
+     * ContractRenewalService uses for a system-created renewal. Without
+     * this, an imported original and its imported renewal are two
+     * unrelated rows that can each independently pass canRenew() and race
+     * to claim the same (capacity-constrained) plot — exactly the risk
+     * detectRenewalCollisions() warns about for the ambiguous (no explicit
+     * contract_type) case.
+     *
+     * Only links when exactly one candidate exists on the lot; an ambiguous
+     * lot (more than one un-superseded prior contract) is left for staff to
+     * reconcile by hand, same philosophy as the existing collision warning
+     * — a lot match alone is not strong enough evidence to guess between
+     * two candidates.
+     *
+     * Processes oldest-dated renewal first so a lot with two imported
+     * renewals chains them in order (second links to the first, not to the
+     * original) instead of both racing for the same predecessor.
+     *
+     * @param  array<int, string>  $createdContractIds
+     * @return array<int, string> warning messages, for an ambiguous lot
+     */
+    private function linkImportedRenewals(array $createdContractIds): array
+    {
+        if ($createdContractIds === []) {
+            return [];
+        }
+
+        $warnings = [];
+
+        $renewalRows = Contract::query()
+            ->whereIn('id', $createdContractIds)
+            ->where('contract_type', 'renewal')
+            ->whereNull('renewed_from_contract_id')
+            ->whereNotNull('legacy_plot_location')
+            ->orderBy('contract_date')
+            ->get(['id', 'legacy_plot_location', 'contract_date', 'contract_number']);
+
+        foreach ($renewalRows as $row) {
+            $candidates = Contract::query()
+                ->where('id', '!=', $row->id)
+                ->where('status', '!=', Contract::STATUS_CANCELLED)
+                ->whereRaw('LOWER(legacy_plot_location) = ?', [mb_strtolower((string) $row->legacy_plot_location)])
+                ->whereDoesntHave('successors', fn ($s) => $s->where('status', '!=', Contract::STATUS_CANCELLED))
+                ->get(['id']);
+
+            if ($candidates->count() === 1) {
+                $row->update(['renewed_from_contract_id' => $candidates->first()->id]);
+            } elseif ($candidates->count() > 1) {
+                $warnings[] = "Imported renewal contract {$row->contract_number} matches {$candidates->count()} prior "
+                    ."contracts on lot \"{$row->legacy_plot_location}\" — link renewed_from_contract_id to the correct one by hand.";
+            }
+        }
+
+        return $warnings;
+    }
+
+    /**
+     * Give each newly-linked renewal row (see linkImportedRenewals()) its
+     * predecessor's plot_id directly, once the predecessor has one —
+     * mirroring ContractRenewalService::createCycle(), which copies
+     * `$source->plot_id` onto a system-created renewal with no capacity
+     * check, because the renewal shares its predecessor's slot rather than
+     * consuming a second one. Syncs the renewal's own DeceasedRecord/Burial
+     * plot_id the same way PlotMatchingService::linkContractToPlot() does.
+     *
+     * @param  array<int, string>  $createdContractIds
+     * @return int  number of renewal rows that inherited a plot
+     */
+    private function inheritRenewalPlots(array $createdContractIds): int
+    {
+        if ($createdContractIds === []) {
+            return 0;
+        }
+
+        $inherited = 0;
+
+        $pendingRenewals = Contract::query()
+            ->whereIn('id', $createdContractIds)
+            ->where('contract_type', 'renewal')
+            ->whereNotNull('renewed_from_contract_id')
+            ->whereNull('plot_id')
+            ->get(['id', 'renewed_from_contract_id']);
+
+        foreach ($pendingRenewals as $renewal) {
+            $predecessorPlotId = Contract::where('id', $renewal->renewed_from_contract_id)->value('plot_id');
+
+            if ($predecessorPlotId === null) {
+                continue;
+            }
+
+            $renewal->update([
+                'plot_id' => $predecessorPlotId,
+                'assignment_status' => Contract::ASSIGNMENT_ASSIGNED,
+                'assigned_at' => now(),
+            ]);
+
+            DeceasedRecord::query()->where('contract_id', $renewal->id)->whereNull('plot_id')
+                ->update(['plot_id' => $predecessorPlotId]);
+            \App\Models\Burial::query()->where('contract_id', $renewal->id)->whereNull('plot_id')
+                ->update(['plot_id' => $predecessorPlotId]);
+
+            $renewal->refresh();
+            if ($renewal->commencement_date && $renewal->expiration_date) {
+                $renewal->computeTermStatus();
+            }
+
+            $inherited++;
+        }
+
+        return $inherited;
     }
 
     /**

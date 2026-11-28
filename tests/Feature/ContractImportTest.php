@@ -864,6 +864,58 @@ class ContractImportTest extends TestCase
         $this->assertSame($plot->id, $deceased->plot_id, 'Contract-linked deceased plot_id must sync on import auto-match');
     }
 
+    public function test_import_links_a_renewal_row_to_its_predecessor_and_shares_its_plot(): void
+    {
+        $user = $this->cemeteryAdminUser();
+        // Capacity 1: without the chain link, the renewal would be rejected
+        // as CAPACITY_EXCEEDED once its predecessor claims the one slot.
+        $plot = $this->createPlot(['plot_number' => 'RENEW-LOT-1', 'lot_type' => 'single', 'lot_kind' => 'individual', 'capacity' => 1]);
+
+        $original = $this->row(['loc' => 'RENEW-LOT-1', 'or_number' => 'OR-ORIGINAL-1', 'contract_type' => 'new']);
+        $renewal = $this->row(['loc' => 'RENEW-LOT-1', 'or_number' => 'OR-RENEWAL-1', 'contract_type' => 'renewal']);
+
+        $response = $this->actingAs($user)->postJson('/api/import/contracts', [
+            'rows' => [$original, $renewal],
+            'source_file' => 'legacy-ledger.xlsx',
+        ]);
+
+        $response->assertOk()->assertJsonPath('matched_contracts', 2);
+
+        $batchId = $response->json('batch_id');
+        $originalContract = Contract::where('import_batch_id', $batchId)->where('or_number', 'OR-ORIGINAL-1')->firstOrFail();
+        $renewalContract = Contract::where('import_batch_id', $batchId)->where('or_number', 'OR-RENEWAL-1')->firstOrFail();
+
+        $this->assertSame($originalContract->id, $renewalContract->renewed_from_contract_id);
+        $this->assertSame($plot->id, $originalContract->plot_id);
+        $this->assertSame($plot->id, $renewalContract->plot_id, 'The renewal must share the same capacity-1 plot as its predecessor');
+        $this->assertTrue($originalContract->hasActiveSuccessor());
+    }
+
+    public function test_import_leaves_an_ambiguous_renewal_lot_unlinked_with_a_warning(): void
+    {
+        $user = $this->cemeteryAdminUser();
+
+        // Two distinct, un-superseded prior contracts on the same lot — no
+        // way to safely guess which one the renewal continues.
+        $firstOriginal = $this->row(['loc' => 'AMBIG-LOT-1', 'or_number' => 'OR-FIRST-1', 'contract_type' => 'new', 'client_name' => 'Client A']);
+        $secondOriginal = $this->row(['loc' => 'AMBIG-LOT-1', 'or_number' => 'OR-SECOND-1', 'contract_type' => 'new', 'client_name' => 'Client B']);
+        $renewal = $this->row(['loc' => 'AMBIG-LOT-1', 'or_number' => 'OR-RENEWAL-1', 'contract_type' => 'renewal', 'client_name' => 'Client C']);
+
+        $response = $this->actingAs($user)->postJson('/api/import/contracts', [
+            'rows' => [$firstOriginal, $secondOriginal, $renewal],
+            'source_file' => 'legacy-ledger.xlsx',
+        ]);
+
+        $response->assertOk();
+
+        $batchId = $response->json('batch_id');
+        $renewalContract = Contract::where('import_batch_id', $batchId)->where('or_number', 'OR-RENEWAL-1')->firstOrFail();
+
+        $this->assertNull($renewalContract->renewed_from_contract_id);
+        $warnings = collect($response->json('warnings'))->pluck('warning')->implode(' ');
+        $this->assertStringContainsString('matches 2 prior contracts', $warnings);
+    }
+
     public function test_import_leaves_contract_unassigned_when_no_plot_exists_yet(): void
     {
         // Workflow B: import first, draw the grave later — the matched count

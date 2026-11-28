@@ -1,5 +1,4 @@
 import React, { useEffect, useMemo, useState, useDeferredValue } from 'react';
-import type { Contract } from '@/types';
 import { formatClientName } from '@/lib/clientFormat';
 import ReportFrame, { type SummaryCard } from './ReportFrame';
 import PaginationRow from './PaginationRow';
@@ -7,7 +6,7 @@ import { DateField, SelectField, TextField } from './FilterFields';
 import type { ReportFilterState } from './reportFilters';
 import { fmtDateShort, fmtPhp } from './reportFilters';
 import { downloadCsv } from '@/lib/reportExport';
-import { exportMtoContractsXlsx } from './exportMtoContracts';
+import { exportMtoContractsXlsx, type ReportContract } from './exportMtoContracts';
 import { useReportRows, fetchReportAll } from './useReportRows';
 
 const PAGE_SIZE = 25;
@@ -79,7 +78,7 @@ export default function ContractRegisterReport({ filters, onFiltersChange, onCle
     return p;
   }, [page, deferredSearch, filters.status, filters.lotType, filters.gender, filters.dateFrom, filters.dateTo, filters.section, filters.plot, filters.orNumber]);
 
-  const { rows, meta, summary, loading } = useReportRows<Contract, RegisterSummary>(URL, params);
+  const { rows, meta, summary, loading, loadFailed, printAll } = useReportRows<ReportContract, RegisterSummary>(URL, params);
 
   const summaryCards: SummaryCard[] = useMemo(() => {
     if (!summary) return [];
@@ -111,7 +110,7 @@ export default function ContractRegisterReport({ filters, onFiltersChange, onCle
     'Amount paid',
     'Balance',
   ];
-  const exportRows = (all: Contract[]) =>
+  const exportRows = (all: ReportContract[]) =>
     all.map((c, i) => [
       i + 1,
       c.contract_number || '',
@@ -128,7 +127,7 @@ export default function ContractRegisterReport({ filters, onFiltersChange, onCle
       c.expiration_date ? String(c.expiration_date).slice(0, 10) : '',
       c.or_number || '',
       c.date_paid ? String(c.date_paid).slice(0, 10) : '',
-      Number(c.total_amount) || 0,
+      c.total_due,
       Number(c.amount_paid) || 0,
       Number(c.balance_remaining) || 0,
     ]);
@@ -141,7 +140,9 @@ export default function ContractRegisterReport({ filters, onFiltersChange, onCle
       onFiltersChange={onFiltersChange}
       statusLabels={{ ...STATUS_LABELS, ...PAYMENT_LABELS }}
       resultCount={meta.total}
-      loading={loading}
+      loading={loading || deferredSearch !== filters.search}
+      loadFailed={loadFailed}
+      onPrint={printAll}
       summary={summaryCards}
       onClearFilters={onClearFilters}
       filterControls={
@@ -213,9 +214,9 @@ export default function ContractRegisterReport({ filters, onFiltersChange, onCle
         </>
       }
       onExportCsv={async () =>
-        downloadCsv(`CONTRACT-REGISTER-${new Date().toISOString().slice(0, 10)}.csv`, headers, exportRows(await fetchReportAll<Contract>(URL, params)))
+        downloadCsv(`CONTRACT-REGISTER-${new Date().toISOString().slice(0, 10)}.csv`, headers, exportRows(await fetchReportAll<ReportContract>(URL, params)))
       }
-      onExportExcel={async () => exportMtoContractsXlsx(await fetchReportAll<Contract>(URL, params))}
+      onExportExcel={async () => exportMtoContractsXlsx(await fetchReportAll<ReportContract>(URL, params))}
     >
       <div className="flex-1 min-h-0 overflow-auto print:overflow-visible print:h-auto">
         <table className="w-full text-left text-xs text-muted-fg min-w-[1100px] border-collapse">
@@ -262,7 +263,7 @@ export default function ContractRegisterReport({ filters, onFiltersChange, onCle
                   {fmtDateShort(c.commencement_date)} → {fmtDateShort(c.expiration_date)}
                 </td>
                 <td className="p-3 font-mono">{c.or_number || '—'}</td>
-                <td className="p-3 text-right">{fmtPhp(c.total_amount)}</td>
+                <td className="p-3 text-right">{fmtPhp(c.total_due)}</td>
                 <td className="p-3 text-right font-bold text-primary">{fmtPhp(c.amount_paid)}</td>
                 <td className="p-3 text-right font-bold text-secondary-fg">{fmtPhp(c.balance_remaining)}</td>
               </tr>
